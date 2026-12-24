@@ -112,19 +112,53 @@ namespace Jularr.Backend.Logic.Acquisition
 
         private static (string Quality, int FormatScore, IReadOnlyList<string> Languages, bool NeedsReplacement)? Installed(QualityProfile profile, IEnumerable<InstalledFile> files)
         {
-            var best = files
-                .Select(file => (file.Quality, file.RuntimeMinutes, file.Facts, Candidate: StoredFileFormatLogic.Candidate(file.Facts)))
-                .Select(file => (file.Quality, file.Facts, Score: file.Candidate is { } release ? ReleaseScorer.Score(profile,
-                    new ReleaseCandidate(release.Release, release.SizeBytes) { IndexerFlags = release.IndexerFlags, Languages = release.Languages, RuntimeMinutes = file.RuntimeMinutes is > 0 ? file.RuntimeMinutes : null }) : null,
-                    Languages: StoredFileFormatLogic.AudioLanguages(file.Facts, file.Candidate)))
-                .Select(file => (file.Quality, Score: file.Score?.FormatScore ?? 0, file.Languages,
-                    NeedsReplacement: profile.UpgradeAllowed && file.Score is { Accepted: false, QualityKey: not null and not "Unknown" }))
-                .OrderBy(file => file.NeedsReplacement).ThenBy(file => UpgradePolicy.RankOf(profile, file.Quality)).ThenByDescending(file => file.Score)
+            // A file without a known quality is nothing to upgrade, but its languages are there.
+            var versions = Versions(profile, files);
+            var best = versions.Where(file => file.Quality is not null)
+                .OrderBy(file => file.NeedsReplacement).ThenBy(file => UpgradePolicy.RankOf(profile, file.Quality)).ThenByDescending(file => file.FormatScore)
                 .ThenBy(file => UpgradePolicy.LanguageRank(profile, file.Languages)).Take(1).ToArray();
-            return best.Length == 0 ? null : (best[0].Quality, best[0].Score, best[0].Languages, best[0].NeedsReplacement);
+            if (best.Length == 0) return null;
+
+            // What a video's language chains still lack is judged on all its files together; one with unknown audio leaves nothing open.
+            var languages = profile.IsVideo && UpgradePolicy.FirstLanguages(profile).Length > 0
+                ? versions.Any(file => file.Languages.Count == 0) ? [] : [.. versions.SelectMany(file => file.Languages).Distinct(StringComparer.OrdinalIgnoreCase)]
+                : best[0].Languages;
+            return (best[0].Quality!, best[0].FormatScore, languages, best[0].NeedsReplacement);
         }
 
-        private sealed record InstalledFile(string Quality, long? WorkUnitId, StoredReleaseEvidence Facts, decimal? RuntimeMinutes = null);
+        // Every present file as the current rules see it.
+        private static InstalledVersion[] Versions(QualityProfile profile, IEnumerable<InstalledFile> files) =>
+        [
+            .. files
+                .Select(file => (file.Quality, file.RuntimeMinutes, file.Facts, Candidate: StoredFileFormatLogic.Candidate(file.Facts)))
+                .Select(file => (file.Quality, Score: file.Candidate is { } release ? ReleaseScorer.Score(profile,
+                    new ReleaseCandidate(release.Release, release.SizeBytes) { IndexerFlags = release.IndexerFlags, Languages = release.Languages, RuntimeMinutes = file.RuntimeMinutes is > 0 ? file.RuntimeMinutes : null }) : null,
+                    Languages: StoredFileFormatLogic.AudioLanguages(file.Facts, file.Candidate)))
+                .Select(file => new InstalledVersion(file.Quality, file.Score?.FormatScore ?? 0, file.Languages,
+                    profile.UpgradeAllowed && file.Quality is not null && file.Score is { Accepted: false, QualityKey: not null and not "Unknown" }))
+        ];
+
+        // A video's versions live side by side by language: a release competes only with the files that have every first language it brings (a file with unknown audio has all).
+        // None has them: it is a second version and competes with nothing, unless upgrades or second versions are off; then it competes with the file that has the most of them.
+        private static InstalledVersion? Rival(QualityProfile profile, InstalledVersion[] files, IReadOnlyList<string> languages, bool secondVersions)
+        {
+            var brought = UpgradePolicy.FirstsIn(profile, languages);
+            var rivals = files.Where(file => file.Languages.Count == 0 || brought.All(first => UpgradePolicy.Carries(file.Languages, first))).ToArray();
+            if (rivals.Length == 0)
+            {
+                return profile.UpgradeAllowed && secondVersions ? null : files.MaxBy(file => UpgradePolicy.FirstsCovered(profile, file.Languages));
+            }
+
+            // Language before quality: a file with more first languages than the release stays the only one, a better release in one of them would double it.
+            return rivals
+                .OrderBy(file => file.NeedsReplacement)
+                .ThenByDescending(file => UpgradePolicy.LanguageValue(profile, file.Languages).Covered)
+                .ThenBy(file => UpgradePolicy.LanguageValue(profile, file.Languages).Step)
+                .ThenBy(file => UpgradePolicy.RankOf(profile, file.Quality)).ThenByDescending(file => file.FormatScore)
+                .FirstOrDefault();
+        }
+
+        private sealed record InstalledFile(string? Quality, long? WorkUnitId, StoredReleaseEvidence Facts, decimal? RuntimeMinutes = null);
 
         // A target is an immutable database snapshot; keep only its parsed evidence, never a cached policy decision.
         private static Dictionary<long, InstalledFile[]> ReadInstalledEvidence(WantedTargetData target) => InstalledEvidence.GetValue(target,
@@ -222,9 +256,23 @@ namespace Jularr.Backend.Logic.Acquisition
                 IsAudiobook = existing.IsAudiobook || found.IsAudiobook
             };
 
+        // A season pack or a multi-episode release, by its name.
+        public static bool NamesSeveralEpisodes(string title) => ReleaseParser.TryParse(title, out var parsed)
+            && (parsed.IsSeasonPack || parsed.EpisodeEnd > parsed.EpisodeStart || parsed.AbsoluteEpisodeEnd > parsed.AbsoluteEpisodeStart);
+
+        // The units a release brings, of the group the scope is in: every one of a season pack, both of a double episode; the asked unit when its name does not tell.
+        private static TargetUnit[] BroughtUnits(AcquisitionKind kind, UnitScope scope, string title)
+        {
+            var (parent, start, end) = ReadCoverage(kind, title, scope.Units.All);
+            TargetUnit[] units = start is { } first ? parent != scope.ParentNumber ? [] : [.. scope.Units.All.Where(unit => unit.Number >= first && unit.Number <= (end ?? first))]
+                : scope.UnitNumber is null || ReleaseParser.TryParse(title, out var parsed) && parsed.IsSeasonPack ? [.. scope.Units.All] : [];
+            return units.Length > 0 ? units : [scope.Unit];
+        }
+
         // An automatic choice rejects what a manual search only marks for a person (a book's size outside its limits).
+        // Without second versions a release in another first language is not taken beside the present files.
         public static SelectionResult Select(QualityProfile profile, WantedTargetData target, AcquisitionKind kind, UnitScope? scope, IEnumerable<ReleaseOffer> offers, string? focusLanguage = null,
-            bool automatic = true)
+            bool automatic = true, bool secondVersions = true)
         {
             // A language no file covers is not an upgrade of the files in the others.
             var installed = target.MissingLanguages.Length == 0 && (scope is null || scope.UnitNumber is not null) ? Installed(profile, target, scope?.Unit.Id) : null;
@@ -241,6 +289,30 @@ namespace Jularr.Backend.Logic.Acquisition
             // An imported release with files present for other units and none for this one does not hold this unit: taking it again would only bring those files a second time.
             var heldNames = installed is null && target.ImportedReleaseIdentities.Length > 0
                 ? ReadInstalledEvidence(target).Values.SelectMany(files => files).Select(file => file.Facts.ReleaseName).ToHashSet(StringComparer.Ordinal) : [];
+
+            // What a release is measured against: a video with chain languages per language (see Rival), everything else against the best present file.
+            var byLanguage = profile.IsVideo && UpgradePolicy.FirstLanguages(profile).Length > 0;
+            var versions = new Dictionary<long, InstalledVersion[]>();
+            InstalledVersion[] VersionsOf(long unitId) =>
+                versions.TryGetValue(unitId, out var known) ? known : versions[unitId] = Versions(profile, ReadInstalledEvidence(target).GetValueOrDefault(unitId) ?? []);
+
+            // A release of several episodes competes with the files of every one it brings, searched for or not: those would lie there twice. With a wanted one missing it is simply needed.
+            IEnumerable<InstalledVersion[]> Present(ReleaseOffer offer)
+            {
+                if (scope is null) return VersionsOf(0) is { Length: > 0 } own ? [own] : [];
+                var brought = BroughtUnits(kind, scope, offer.Title);
+                return brought.Any(unit => !unit.HasFile && scope.Units.Wanted.Any(wanted => wanted.Id == unit.Id)) ? [] : brought.Select(unit => VersionsOf(unit.Id)).Where(files => files.Length > 0);
+            }
+
+            IReadOnlyList<InstalledVersion> Rivals(ReleaseOffer offer, IReadOnlyList<string> languages) =>
+                byLanguage ? [.. Present(offer).Select(files => Rival(profile, files, languages, secondVersions)).OfType<InstalledVersion>()]
+                : installed is { } best ? [new InstalledVersion(best.Quality, best.FormatScore, best.Languages, best.NeedsReplacement)] : [];
+
+            // A season pack or multi-episode release that was imported would bring its other episodes a second time, whichever indexer offers it now. With no file left it may come again.
+            bool IsImportedCollection(string title) => kind is AcquisitionKind.Tv or AcquisitionKind.Anime
+                && target.ImportedReleaseTitles.Contains(TextLimit.Cut(title, 1000)!, StringComparer.OrdinalIgnoreCase)
+                && ReadInstalledEvidence(target).Count > 0
+                && NamesSeveralEpisodes(title);
 
             // An album with songs missing takes another release of at least its quality, which brings them; that is no upgrade.
             var lacksSongs = kind == AcquisitionKind.Music && scope is null && installed is not null && ReadInstalledEvidence(target).Keys.Count(unit => unit != 0) is > 0 and var songs && songs < target.TrackCount;
@@ -277,15 +349,12 @@ namespace Jularr.Backend.Logic.Acquisition
                     LanguagesAssumedOriginal = judgement.LanguagesAssumedOriginal,
                     SubtitleLanguages = judgement.SubtitleLanguages,
                     SubtitlesInChain = judgement.SubtitleLanguages.Any(language => language == "*" || profile.LanguageOrder.Contains(language, StringComparer.OrdinalIgnoreCase)),
-                    InstalledQuality = lacksSongs && judgement.Parsed is { } fill && UpgradePolicy.RankOf(profile, ReleaseQuality.GetKey(fill)) <= UpgradePolicy.RankOf(profile, installed!.Value.Quality)
-                        ? null : installed?.Quality,
-                    InstalledNeedsReplacement = installed?.NeedsReplacement ?? false,
-                    IsInstalledRelease = installed is not null && (presentNames.Contains(TextLimit.Cut(offer.Title, 500)!) || target.ImportedReleaseIdentities.Contains(offer.Identity, StringComparer.Ordinal))
+                    Rivals = lacksSongs && judgement.Parsed is { } fill && UpgradePolicy.RankOf(profile, ReleaseQuality.GetKey(fill)) <= UpgradePolicy.RankOf(profile, installed!.Value.Quality)
+                        ? [] : Rivals(offer, judgement.Languages ?? judgement.Parsed?.AudioLanguages ?? []),
+                    IsInstalledRelease = IsImportedCollection(offer.Title) || installed is not null && (presentNames.Contains(TextLimit.Cut(offer.Title, 500)!) || target.ImportedReleaseIdentities.Contains(offer.Identity, StringComparer.Ordinal))
                         || heldNames.Contains(TextLimit.Cut(offer.Title, 500)!) && target.ImportedReleaseIdentities.Contains(offer.Identity, StringComparer.Ordinal),
                     RuntimeMinutes = judgement.Parsed?.IsSeasonPack == true && scope is { Units.All.Count: > 0 } && profile.RuntimeMinutes is { } minutes
-                        ? (decimal)minutes * scope.Units.All.Count : null,
-                    InstalledFormatScore = installed?.FormatScore,
-                    InstalledLanguages = installed?.Languages
+                        ? (decimal)minutes * scope.Units.All.Count : null
                 };
             }
         }

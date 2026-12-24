@@ -29,6 +29,10 @@ namespace Jularr.Backend.Logic.Worker
             return await ctx.ReadSql.ReadListAsync<WorkerJobRowData>(sql, ct);
         }
 
+        // Whether the Owner paused a job; one without a row runs.
+        public static async Task<bool> IsWorkerJobPausedAsync(this LogicContext ctx, string key, CancellationToken ct) =>
+            (await ctx.ReadWorkerJobsAsync(ct)).Any(job => job.Key == key && job.IsPaused);
+
         // The intervals the Owner chose; every worker reads them through the registry.
         public static Task<WorkerSettingsData> ReadWorkerSettingsAsync(this LogicContext ctx, CancellationToken ct)
         {

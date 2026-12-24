@@ -5,6 +5,7 @@ using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Logic.Acquisition;
+using Jularr.Backend.Logic.Worker;
 using Jularr.Backend.Service.Admin.Acquisition.V1;
 using Jularr.Integrations.Data.Newznab;
 using Jularr.Integrations.Logic.Newznab;
@@ -45,9 +46,9 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         public async Task<int> RunAsync(LogicContext context, CancellationToken ct)
         {
             var now = _time.GetUtcNow().UtcDateTime;
-            var (connections, clients, wantsAudiobooks) = await context.ExecuteBatchAsync(async (ctx, token) =>
+            var (connections, clients, wantsAudiobooks, isSearchPaused) = await context.ExecuteBatchAsync(async (ctx, token) =>
                 (await ctx.ReadEnabledConnectionsAsync(AcquisitionConnectionRole.Search, token), await ctx.ReadEnabledConnectionsAsync(AcquisitionConnectionRole.Download, token),
-                    await ctx.HasOpenAudiobookWishAsync(token)), ct);
+                    await ctx.HasOpenAudiobookWishAsync(token), await ctx.IsWorkerJobPausedAsync("wantedSearch", token)), ct);
             var found = new Dictionary<long, List<ReleaseOffer>>();
             IReadOnlyList<FeedTargetData>? targets = null;
             foreach (var indexer in connections)
@@ -82,6 +83,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 }
             }
 
+            // While the Owner pauses the search for wanted titles, the feed adds no second version for a language either; missing titles and upgrades still come.
             // Every indexer's releases of a title are judged together, so the best of them is taken; a title that fails does not cost the others their releases (they are seen already).
             var grabbed = 0;
             foreach (var (wantedItemId, offers) in found.OrderBy(pair => pair.Key))
@@ -89,7 +91,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 IReadOnlyList<string> taken;
                 try
                 {
-                    taken = await _acquisition.TakeFromFeedAsync(context, wantedItemId, offers, clients, ct);
+                    taken = await _acquisition.TakeFromFeedAsync(context, wantedItemId, offers, clients, secondVersions: !isSearchPaused, ct);
                 }
                 catch (Exception exception) when (!ct.IsCancellationRequested)
                 {

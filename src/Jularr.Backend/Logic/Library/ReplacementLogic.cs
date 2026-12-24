@@ -3,6 +3,7 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Data.Logic.Library;
+using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.Logic.Storage;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
@@ -117,7 +118,7 @@ namespace Jularr.Backend.Logic.Library
             // Files of the other versions on writable libraries; protected versions only go on an administrator's confirmation.
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 SELECT
                     replacing."Id" AS "NewMediaAssetId",
                     file."Id" AS "StoredFileId",
@@ -128,8 +129,8 @@ namespace Jularr.Backend.Logic.Library
                     earlierMedia."Revision" AS "EarlierRevision",
                     replacingMedia."QualityKey" AS "NewQualityKey",
                     replacingMedia."Revision" AS "NewRevision",
-                    earlierFacts."Evidence"::text AS "EarlierEvidence",
-                    newFacts."Evidence"::text AS "NewEvidence",
+                    earlierFacts."LanguageEvidence"::text AS "EarlierEvidence",
+                    newFacts."LanguageEvidence"::text AS "NewEvidence",
                     earlierTracks."Files" AS "EarlierTracks",
                     newTracks."Files" AS "NewTracks"
                 FROM
@@ -165,24 +166,10 @@ namespace Jularr.Backend.Logic.Library
                         LIMIT 1
                     ) AS replacingMedia ON TRUE
                     LEFT JOIN LATERAL (
-                        SELECT
-                            jsonb_agg(jsonb_build_object('RelativePath', heard."RelativePath", 'IsSubtitle', heard."IsSubtitle", 'IsProbed', heard."ProbedAt" IS NOT NULL,
-                                'Audio', heard."AudioLanguageCodes", 'Subtitles', heard."SubtitleLanguageCodes"))::text AS "Files"
-                        FROM
-                            "StoredFiles" AS heard
-                        WHERE
-                            heard."MediaAssetId" = earlier."Id"
-                            AND heard."MissingSince" IS NULL
+                        {{TracksSql("earlier")}}
                     ) AS earlierTracks ON TRUE
                     LEFT JOIN LATERAL (
-                        SELECT
-                            jsonb_agg(jsonb_build_object('RelativePath', heard."RelativePath", 'IsSubtitle', heard."IsSubtitle", 'IsProbed', heard."ProbedAt" IS NOT NULL,
-                                'Audio', heard."AudioLanguageCodes", 'Subtitles', heard."SubtitleLanguageCodes"))::text AS "Files"
-                        FROM
-                            "StoredFiles" AS heard
-                        WHERE
-                            heard."MediaAssetId" = replacing."Id"
-                            AND heard."MissingSince" IS NULL
+                        {{TracksSql("replacing")}}
                     ) AS newTracks ON TRUE
                     LEFT JOIN "StoredFileFormatEvidence" AS earlierFacts ON earlierFacts."StoredFileId" = earlierMedia."Id"
                     LEFT JOIN "StoredFileFormatEvidence" AS newFacts ON newFacts."StoredFileId" = replacingMedia."Id"
@@ -221,15 +208,125 @@ namespace Jularr.Backend.Logic.Library
             return ctx.ReadSql.ReadListAsync<ReplacedFileData>(sql, ct);
         }
 
+        // The files of one asset with what was read of their tracks, a sound track without a language as null.
+        private static string TracksSql(string asset) =>
+            $"""
+            SELECT
+                jsonb_agg(jsonb_build_object('RelativePath', heard."RelativePath", 'IsSubtitle', heard."IsSubtitle", 'IsProbed', heard."ProbedAt" IS NOT NULL,
+                    'Audio', coalesce((SELECT jsonb_agg(track."Language") FROM "MediaTracks" AS track WHERE track."StoredFileId" = heard."Id" AND track."MediaTrackTypeId" = 2), '[]'),
+                    'Subtitles', heard."SubtitleLanguageCodes"))::text AS "Files"
+            FROM
+                "StoredFiles" AS heard
+            WHERE
+                heard."MediaAssetId" = {asset}."Id"
+                AND heard."MissingSince" IS NULL
+            """;
+
+        // For a video a pack brought: each of its files beside each present version that shares an episode with it. The pack's file is the earlier one here and the present
+        // version the one that would take its place; a version that still waits for its own comparison is no present one.
+        public static Task<IReadOnlyList<ReplacedFileData>> ReadPresentBesideAsync(this LogicContext ctx, MediaAssetIdData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                $$"""
+                SELECT
+                    present."Id" AS "NewMediaAssetId",
+                    file."Id" AS "StoredFileId",
+                    mount."Id" AS "StorageMountId",
+                    root."RelativePath" AS "RootPath",
+                    file."RelativePath",
+                    broughtMedia."QualityKey" AS "EarlierQualityKey",
+                    broughtMedia."Revision" AS "EarlierRevision",
+                    presentMedia."QualityKey" AS "NewQualityKey",
+                    presentMedia."Revision" AS "NewRevision",
+                    broughtFacts."LanguageEvidence"::text AS "EarlierEvidence",
+                    presentFacts."LanguageEvidence"::text AS "NewEvidence",
+                    broughtTracks."Files" AS "EarlierTracks",
+                    presentTracks."Files" AS "NewTracks"
+                FROM
+                    "MediaAssets" AS brought
+                    JOIN "WorkVersions" AS broughtVersion ON broughtVersion."Id" = brought."WorkVersionId"
+                    JOIN "MediaAssets" AS present ON present."WorkId" = brought."WorkId" AND present."MediaAssetTypeId" = brought."MediaAssetTypeId" AND present."Id" <> brought."Id"
+                    JOIN "WorkVersions" AS presentVersion ON presentVersion."Id" = present."WorkVersionId" AND presentVersion."WorkEditionId" = broughtVersion."WorkEditionId"
+                    JOIN LATERAL (
+                        SELECT main."Id", main."QualityKey", main."Revision"
+                        FROM "StoredFiles" AS main
+                        WHERE main."MediaAssetId" = brought."Id" AND NOT main."IsSubtitle"
+                        ORDER BY main."Id"
+                        LIMIT 1
+                    ) AS broughtMedia ON TRUE
+                    JOIN LATERAL (
+                        SELECT main."Id", main."QualityKey", main."Revision"
+                        FROM "StoredFiles" AS main
+                        WHERE main."MediaAssetId" = present."Id" AND NOT main."IsSubtitle" AND main."MissingSince" IS NULL
+                        ORDER BY main."Id"
+                        LIMIT 1
+                    ) AS presentMedia ON TRUE
+                    LEFT JOIN LATERAL (
+                        {{TracksSql("brought")}}
+                    ) AS broughtTracks ON TRUE
+                    LEFT JOIN LATERAL (
+                        {{TracksSql("present")}}
+                    ) AS presentTracks ON TRUE
+                    LEFT JOIN "StoredFileFormatEvidence" AS broughtFacts ON broughtFacts."StoredFileId" = broughtMedia."Id"
+                    LEFT JOIN "StoredFileFormatEvidence" AS presentFacts ON presentFacts."StoredFileId" = presentMedia."Id"
+                    JOIN "StoredFiles" AS file ON file."MediaAssetId" = brought."Id"
+                    JOIN "LibraryRoots" AS root ON root."Id" = file."LibraryRootId"
+                    JOIN "StorageMounts" AS mount ON mount."Id" = root."StorageMountId"
+                WHERE
+                    brought."Id" = @Id
+                    AND NOT brought."IsProtected"
+                    AND file."MissingSince" IS NULL
+                    AND NOT mount."IsReadOnly"
+                    AND NOT EXISTS (SELECT 1 FROM "PendingReplacements" AS waiting WHERE waiting."MediaAssetId" = present."Id")
+                    AND EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "MediaAssetUnitCoverage" AS mine
+                            JOIN "MediaAssetUnitCoverage" AS theirs ON theirs."WorkUnitId" = mine."WorkUnitId"
+                        WHERE
+                            mine."MediaAssetId" = brought."Id"
+                            AND theirs."MediaAssetId" = present."Id"
+                    )
+                ORDER BY
+                    file."Id",
+                    present."Id";
+                """;
+            sql.Parameters.Add(data);
+            return ctx.ReadSql.ReadListAsync<ReplacedFileData>(sql, ct);
+        }
+
+        // The episodes each of the versions holds.
+        public static Task<IReadOnlyList<MediaAssetCoverageData>> ReadAssetUnitsAsync(this LogicContext ctx, ReplacingAssetsData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    coverage."MediaAssetId",
+                    coverage."WorkId",
+                    coverage."WorkUnitId"
+                FROM
+                    "MediaAssetUnitCoverage" AS coverage
+                WHERE
+                    coverage."MediaAssetId" = ANY (@MediaAssetIds)
+                    AND coverage."WorkUnitId" IS NOT NULL;
+                """;
+            sql.Parameters.Add(data);
+            return ctx.ReadSql.ReadListAsync<MediaAssetCoverageData>(sql, ct);
+        }
+
         public static Task<int> AddPendingReplacementsAsync(this LogicContext ctx, ReplacingAssetsData data, CancellationToken ct)
         {
             var sql = new SqlStatement();
             sql.Statement =
                 """
                 INSERT INTO
-                    "PendingReplacements" ("MediaAssetId")
+                    "PendingReplacements" ("MediaAssetId", "IsFromCollection")
                 SELECT
-                    unnest(@MediaAssetIds)
+                    unnest(@MediaAssetIds),
+                    @IsFromCollection
                 ON CONFLICT ("MediaAssetId") DO NOTHING;
                 """;
             sql.Parameters.Add(data);
@@ -244,7 +341,8 @@ namespace Jularr.Backend.Logic.Library
                 """
                 SELECT
                     pending."MediaAssetId",
-                    wanted."Id" AS "WantedItemId"
+                    wanted."Id" AS "WantedItemId",
+                    pending."IsFromCollection"
                 FROM
                     "PendingReplacements" AS pending
                     JOIN "MediaAssets" AS asset ON asset."Id" = pending."MediaAssetId"
@@ -452,22 +550,16 @@ namespace Jularr.Backend.Logic.Library
                 return false;
             }
 
-            (string First, string? Second)[] wanted =
-            [
-                .. chains.Length > 0 ? chains.Select(chain => (chain.First, chain.Second)) : profile.LanguageOrder.Select(language => (language, (string?)null)),
-                .. household
-            ];
+            var wanted = Wanted(profile, chains, household);
             string[] had = [.. earlier.Sound, .. earlier.Subtitles];
             string[] has = [.. replacing.Sound, .. replacing.Subtitles];
-
-            // Wanted sound only counts as sound, wanted subtitles as sound or subtitles.
-            if (earlier.Sound.Except(replacing.Sound).Any(language => IsWanted(wanted, language, replacing.Sound))
-                || earlier.Subtitles.Except(has).Any(language => IsWanted(wanted, language, has)))
+            if (Loses(wanted, earlier, replacing))
             {
                 return false;
             }
 
-            if (IsBetter(profile, file))
+            // Both sides have been read: what the tracks say counts, a release name that promises more does not.
+            if (IsBetter(profile, file, earlier.Sound, replacing.Sound))
             {
                 return true;
             }
@@ -486,7 +578,39 @@ namespace Jularr.Backend.Logic.Library
             // Equal in every other way: the earlier one is not better than the new one the other way round either.
             return replacing.Subtitles.Except(had).Any(language => IsWanted(wanted, language, has))
                 && !IsBetter(profile, new ReplacedFileData(file.NewMediaAssetId, file.StoredFileId, file.StorageMountId, file.RootPath, file.RelativePath,
-                    file.NewQualityKey, file.NewRevision, file.EarlierQualityKey, file.EarlierRevision, file.NewEvidence, file.EarlierEvidence));
+                    file.NewQualityKey, file.NewRevision, file.EarlierQualityKey, file.EarlierRevision, file.NewEvidence, file.EarlierEvidence), replacing.Sound, earlier.Sound);
+        }
+
+        // Whether the file a pack brought goes because the present version (the "new" side of the data) may stay in its place: it is as good or better and holds every wanted
+        // language the pack's file has. Anything unknown on either side keeps both.
+        public static bool MakesNeedless(QualityProfile profile, (string First, string? Second, bool UsesOriginal)[] chains, (string First, string? Second)[] household, ReplacedFileData file)
+        {
+            if (ReadLanguages(file.EarlierTracks, everySoundNamed: true) is not { } brought || ReadLanguages(file.NewTracks, everySoundNamed: true) is not { } present
+                || UpgradePolicy.RankOf(profile, file.EarlierQualityKey) == int.MaxValue || UpgradePolicy.RankOf(profile, file.NewQualityKey) == int.MaxValue
+                || Loses(Wanted(profile, chains, household), brought, present))
+            {
+                return false;
+            }
+
+            return !IsBetter(profile, new ReplacedFileData(file.NewMediaAssetId, file.StoredFileId, file.StorageMountId, file.RootPath, file.RelativePath,
+                file.NewQualityKey, file.NewRevision, file.EarlierQualityKey, file.EarlierRevision, file.NewEvidence, file.EarlierEvidence), present.Sound, brought.Sound);
+        }
+
+        // Whether every video was analysed and every sound track of it names a language.
+        public static bool IsFullyRead(string? tracks) => ReadLanguages(tracks, everySoundNamed: true) is not null;
+
+        private static (string First, string? Second)[] Wanted(QualityProfile profile, (string First, string? Second, bool UsesOriginal)[] chains, (string First, string? Second)[] household) =>
+        [
+            .. chains.Length > 0 ? chains.Select(chain => (chain.First, chain.Second)) : profile.LanguageOrder.Select(language => (language, (string?)null)),
+            .. household
+        ];
+
+        // Wanted sound only counts as sound, wanted subtitles as sound or subtitles.
+        private static bool Loses((string First, string? Second)[] wanted, (string[] Sound, string[] Subtitles) from, (string[] Sound, string[] Subtitles) to)
+        {
+            string[] offered = [.. to.Sound, .. to.Subtitles];
+            return from.Sound.Except(to.Sound).Any(language => IsWanted(wanted, language, to.Sound))
+                || from.Subtitles.Except(offered).Any(language => IsWanted(wanted, language, offered));
         }
 
         // A first language always counts; English as a chain's second language only while the offered languages lack that chain's first one.
@@ -511,20 +635,23 @@ namespace Jularr.Backend.Logic.Library
                 [.. videos.SelectMany(video => video.Subtitles).Concat(beside).Select(LanguageCodes.ToTwoLetter).OfType<string>().Distinct()]);
         }
 
-        private sealed record TrackedFile(string RelativePath, bool IsSubtitle, bool IsProbed, string[] Audio, string[] Subtitles);
+        private sealed record TrackedFile(string RelativePath, bool IsSubtitle, bool IsProbed, string?[] Audio, string[] Subtitles);
 
         // An import compares the same quality, format and language evidence as selection; later revisions also replace equal versions.
         // When either quality is unknown to the profile, only the administrator decides.
-        public static bool IsBetter(QualityProfile profile, ReplacedFileData file)
+        // The sound of a video is what was read from its tracks where the caller has read them, else what its evidence states.
+        public static bool IsBetter(QualityProfile profile, ReplacedFileData file, IReadOnlyList<string>? earlierSound = null, IReadOnlyList<string>? newSound = null)
         {
             var earlier = UpgradePolicy.RankOf(profile, file.EarlierQualityKey);
             var replacing = UpgradePolicy.RankOf(profile, file.NewQualityKey);
             if (replacing == int.MaxValue || earlier == int.MaxValue) return false;
 
             // A video's language comes before its quality, as in selection: the file that serves the chain better stays.
-            if (profile.IsVideo && file.EarlierEvidence is { } beforeJson && file.NewEvidence is { } afterJson
-                && StoredFileFormatLogic.AudioLanguages(JsonSerializer.Deserialize<StoredReleaseEvidence>(beforeJson)!) is { Count: > 0 } beforeLanguages
-                && StoredFileFormatLogic.AudioLanguages(JsonSerializer.Deserialize<StoredReleaseEvidence>(afterJson)!) is { Count: > 0 } afterLanguages)
+            static IReadOnlyList<string>? Stated(string? evidence) =>
+                evidence is null ? null : StoredFileFormatLogic.AudioLanguages(JsonSerializer.Deserialize<StoredReleaseEvidence>(evidence)!);
+
+            if (profile.IsVideo && (earlierSound ?? Stated(file.EarlierEvidence)) is { Count: > 0 } beforeLanguages
+                && (newSound ?? Stated(file.NewEvidence)) is { Count: > 0 } afterLanguages)
             {
                 if (UpgradePolicy.IsBetterLanguage(profile, afterLanguages, beforeLanguages)) return true;
                 if (UpgradePolicy.IsBetterLanguage(profile, beforeLanguages, afterLanguages)) return false;
@@ -567,11 +694,7 @@ namespace Jularr.Backend.Logic.Library
                     chain."FirstLanguage",
                     chain."SecondLanguage"
                 FROM
-                    "ProfileLanguages" AS chain
-                    JOIN "Profiles" AS profile ON profile."Id" = chain."ProfileId"
-                    JOIN "Accounts" AS account ON account."Id" = profile."OwnerAccountId"
-                WHERE
-                    account."IsEnabled";
+                    "ProfileLanguages" AS chain;
                 """;
             return ctx.ReadSql.ReadListAsync<HouseholdLanguageData>(sql, ct);
         }

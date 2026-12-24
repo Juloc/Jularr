@@ -81,6 +81,15 @@ namespace Jularr.Backend.Logic.Acquisition
                             release."WantedItemId" = wanted."Id"
                             AND release."AcquisitionReleaseStatusTypeId" = 2
                     ) AS "ImportedReleaseIdentities",
+                    ARRAY(
+                        SELECT
+                            release."Title"
+                        FROM
+                            "AcquisitionReleases" AS release
+                        WHERE
+                            release."WantedItemId" = wanted."Id"
+                            AND release."AcquisitionReleaseStatusTypeId" = 2
+                    ) AS "ImportedReleaseTitles",
                     wanted."IsPaused",
                     EXISTS (
                         SELECT
@@ -191,14 +200,15 @@ namespace Jularr.Backend.Logic.Acquisition
                     coalesce((
                         SELECT
                             jsonb_agg(jsonb_build_object('Quality', evidence."QualityKey", 'WorkUnitId', coalesce(coverage."WorkUnitId", evidence."WorkUnitId"),
-                                'Facts', evidence."Evidence", 'RuntimeMinutes', installed."DurationMs" / 60000.0))
+                                'Facts', evidence."LanguageEvidence", 'RuntimeMinutes', installed."DurationMs" / 60000.0))
                         FROM
                             "StoredFileFormatEvidence" AS evidence
                             JOIN "StoredFiles" AS installed ON installed."Id" = evidence."StoredFileId"
                             LEFT JOIN "MediaAssetUnitCoverage" AS coverage ON coverage."MediaAssetId" = installed."MediaAssetId"
                         WHERE
                             evidence."WorkId" = work."Id"
-                            AND evidence."QualityKey" IS NOT NULL
+                            -- A film or episode file without a known quality counts too: the languages it has are not fetched again.
+                            AND (evidence."QualityKey" IS NOT NULL OR work."MediaTypeId" IN (1, 2))
                             AND (work."MediaTypeId" <> 3 OR EXISTS (SELECT 1 FROM "MediaAssets" AS heard WHERE heard."Id" = installed."MediaAssetId" AND heard."MediaAssetTypeId" = 2) = wanted."IsAudiobook")
                     ), '[]')::text AS "InstalledFiles",
                     ARRAY(

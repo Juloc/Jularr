@@ -86,8 +86,9 @@ namespace Jularr.Backend.Data.Logic.Library
 
     internal sealed class ReplacingAssetsData : BaseData
     {
-        public ReplacingAssetsData(long[] mediaAssetIds, bool isConfirmed)
+        public ReplacingAssetsData(long[] mediaAssetIds, bool isConfirmed, bool isFromCollection = false)
         {
+            IsFromCollection = isFromCollection;
             MediaAssetIds = mediaAssetIds;
             IsConfirmed = isConfirmed;
         }
@@ -99,6 +100,10 @@ namespace Jularr.Backend.Data.Logic.Library
         // An administrator chose them: assets added by hand go too.
         [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.IsConfirmed))]
         public bool IsConfirmed { get; }
+
+        // They came with a season pack or multi-episode release.
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.IsFromCollection))]
+        public bool IsFromCollection { get; }
     }
 
     // A file of an earlier asset of the same film, episode or volume, with the library it lies in.
@@ -182,8 +187,9 @@ namespace Jularr.Backend.Data.Logic.Library
     // A newly imported video that still has to be compared with the earlier versions, with the wish whose profile and languages decide.
     internal sealed class PendingReplacementData : BaseData
     {
-        public PendingReplacementData(long mediaAssetId, long? wantedItemId)
+        public PendingReplacementData(long mediaAssetId, long? wantedItemId, bool isFromCollection)
         {
+            IsFromCollection = isFromCollection;
             MediaAssetId = mediaAssetId;
             WantedItemId = wantedItemId;
         }
@@ -193,6 +199,9 @@ namespace Jularr.Backend.Data.Logic.Library
 
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.Id), false)]
         public long? WantedItemId { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.IsFromCollection))]
+        public bool IsFromCollection { get; }
     }
 
     internal sealed class RetiredFilesData : BaseData

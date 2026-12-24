@@ -133,7 +133,7 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.OK, changed.StatusCode, await changed.Content.ReadAsStringAsync());
             using var own = await host.SendAsync(HttpMethod.Get, "/api/v1/works/10/request-state");
             Assert.AreEqual("ja", (await own.Content.ReadFromJsonAsync<RequestStateV1>())!.SearchLanguage);
-            Assert.AreEqual("ja", await host.ScalarAsync("SELECT \"FirstLanguage\"::text FROM \"WantedItemChains\""));
+            Assert.AreEqual("ja", await host.ScalarAsync("SELECT \"FirstLanguage\"::text FROM \"WantedItemChains\" WHERE \"Position\" = 1"));
         }
 
         private static CandidateEvaluation Evaluation(string title, string[] languages, ReleaseIdentityEvidence identity, string? safety = null)

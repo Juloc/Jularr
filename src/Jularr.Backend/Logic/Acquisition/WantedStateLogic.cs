@@ -18,13 +18,13 @@ namespace Jularr.Backend.Logic.Acquisition
                         FROM
                             "WantedBelowCutoff" AS below
                     ), language_state AS MATERIALIZED (
-                        -- The films and series none of whose first languages their files have (the reason of their place below the cutoff).
+                        -- The films and series whose files lack the first language of the order (the reason of their place below the cutoff).
                         SELECT DISTINCT
                             language."WantedItemId"
                         FROM
                             "WantedVideoLanguages" AS language
                         WHERE
-                            language."IsNoneCovered"
+                            language."IsFirstMissing"
                     )
                     SELECT
                         wanted."Id",
