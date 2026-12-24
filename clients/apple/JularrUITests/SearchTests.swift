@@ -32,9 +32,10 @@ final class SearchTests: XCTestCase {
         return field
     }
 
-    private func search(landscape: Bool, _ name: String) {
+    private func search(landscape: Bool, width: Int? = nil, _ name: String) {
         XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
         app.launchArguments += ["-demo", "start"]
+        if let width { app.launchArguments += ["-demo-width", "\(width)"] }
         app.launch()
         let field = openSearch()
         picture("feld-\(name)")
@@ -51,6 +52,16 @@ final class SearchTests: XCTestCase {
     func testTypingUpright() { search(landscape: false, "hoch") }
 
     func testTypingAcross() { search(landscape: true, "quer") }
+
+    /// Windows as narrow as beside another app, where the system rearranges the bar too.
+    func testTypingInNarrowWindows() throws {
+        try XCTSkipUnless(isPad, "only an iPad has narrow windows")
+        let arguments = app.launchArguments
+        for (width, name) in [(375, "schmal"), (590, "halb")] {
+            app.launchArguments = arguments
+            search(landscape: true, width: width, name)
+        }
+    }
 
     /// The whole way against a server of the test: connect, pair, then search; the question has to arrive there.
     func testSearchReachesTheServer() throws {
