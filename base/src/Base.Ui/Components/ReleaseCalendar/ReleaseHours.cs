@@ -4,7 +4,7 @@ namespace Base.Ui;
 
 /// <summary>
 /// A week of releases as a board: a column for each day (today's tinted), the releases without a time in the first row, then one row for every hour in which anything comes out on any day, so the same hour stands at the same height on all days.
-/// A cell shows at most <see cref="Most"/> cards, else one fewer and "+n more", which opens the day. On a phone (below 700 px) the board gives way to the strip of the seven days and the chosen day (<see cref="ReleaseStrip"/>, <see cref="ReleaseDay"/>).
+/// A cell shows at most <see cref="Most"/> cards, else one fewer and "+n more", which opens the day. Where the calendar has less than 900 px (a phone, a tablet beside a wide menu) the board gives way to the strip of the seven days and the chosen day (<see cref="ReleaseStrip"/>, <see cref="ReleaseDay"/>).
 /// One page is one week: server markup and style only, no script.
 /// </summary>
 public sealed class ReleaseHours(IReadOnlyList<ReleaseDate> week, DateOnly today, DateOnly chosen) : IComponent
@@ -44,7 +44,8 @@ public sealed class ReleaseHours(IReadOnlyList<ReleaseDate> week, DateOnly today
         {
             h.Open(Tag.H2); h.Class("rc-head"u8); h.Class(ReleaseParts.Columns[i + 2]); h.Class(Rows[1]); if (week[i].Day == today) h.Set(Attr.AriaCurrent, "date");
             ReleaseParts.Number(ref h, week[i].Day, week[i].Day == today);
-            h.Open(Tag.Span); h.Class("rc-wt"u8); h.T(ReleaseParts.LongWeekday(week[i].Day)); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("rc-wt"u8); h.Class("rc-long"u8); h.T(ReleaseParts.LongWeekday(week[i].Day)); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("rc-wt"u8); h.Class("rc-short"u8); ReleaseParts.ShortWeekdayWord(ref h, week[i].Day); h.Close(Tag.Span);
             h.Close(Tag.H2);
         }
         var row = 2;

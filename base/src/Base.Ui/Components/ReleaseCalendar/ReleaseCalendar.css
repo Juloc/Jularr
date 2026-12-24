@@ -1,5 +1,5 @@
-/* A calendar of releases (ReleaseCard, ReleaseHours, ReleaseDay, ReleaseStrip, ReleaseMonthBoard), as in the design the owner accepted on 23 Dec: the measures are fixed, a wider window makes wider columns, never larger covers. Depth only from the materials. Below 700 px it is the phone's. */
-.rc { --rc-kw: 48px; --rc-kh: 86px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; min-width: 0; font: 14px/1.4 var(--font); color: var(--text); }
+/* A calendar of releases (ReleaseCard, ReleaseHours, ReleaseDay, ReleaseStrip, ReleaseMonthBoard), as in the design the owner accepted on 23 Dec: the measures are fixed, a wider window makes wider columns, never larger covers. Depth only from the materials. What fits is decided by the calendar's own width, not the window's. */
+.rc { container: rc / inline-size; --rc-kw: 48px; --rc-kh: 86px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; min-width: 0; font: 14px/1.4 var(--font); color: var(--text); }
 .rc *, .rc-strip * { box-sizing: border-box; }
 .rc a { color: inherit; text-decoration: none; }
 .rc a:focus-visible, .rc-strip a:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
@@ -44,12 +44,8 @@
 .rc-wo > .rc-sp.today { background: color-mix(in oklab, var(--accent) 13%, var(--set-in-fill)); }
 .rc-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; height: 52px; padding: 4px 8px 0 12px; font: inherit; }
 .rc-head .rc-wt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rc-ze { container: rc-cell / inline-size; display: grid; gap: 7px; align-content: start; padding: 4px 7px 6px; }
-/* a narrow column (a small screen beside a wide menu): the card takes a little from its gaps, so the time stays inside it */
-@container rc-cell (max-width: 130px) {
-  .rc-ze .rc-card { gap: 7px; padding-right: 4px; }
-  .rc-ze .rc-under { gap: 4px; }
-}
+.rc-head .rc-short { display: none; }
+.rc-ze { display: grid; gap: 7px; align-content: start; padding: 4px 7px 6px; }
 .rc-hour { grid-column: 1; padding: 12px 4px 0 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 .rc-oz { grid-column: 1; padding: 12px 4px 0 0; text-align: right; color: var(--text-2); font-size: 12px; font-weight: 600; line-height: 1.25; }
 .rc-li { grid-column: 1 / -1; height: 1px; margin: 5px 6px 5px 62px; background: var(--line-2); }
@@ -118,6 +114,26 @@
 .rc-n27 { grid-template-rows: auto repeat(25, auto) minmax(8px, 1fr); }
 .rc-n28 { grid-template-rows: auto repeat(26, auto) minmax(8px, 1fr); }
 
+/* a board beside a wide menu (a 1440 px window): the gaps give a little, so the time stays inside its card and a unit has two lines */
+@container rc (max-width: 1180px) {
+  .rc-wo { column-gap: 6px; }
+  .rc-wo .rc-head .rc-wt { font-size: 13px; }
+  .rc-ze { padding: 4px 5px 6px; }
+  .rc-ze .rc-card { gap: 7px; padding-right: 4px; }
+  .rc-ze .rc-under { gap: 4px; }
+  .rc-ze .rc-line { white-space: normal; line-height: 1.15; }
+  .rc-ze .rc-time + .rc-line { display: none; }
+}
+/* narrower (a 1280 px window): sign and time stand beside the cover, the title has the whole width below; the cover keeps its size */
+@container rc (max-width: 1065px) {
+  .rc-head .rc-long { display: none; }
+  .rc-head .rc-short { display: block; }
+  .rc-ze .rc-card { height: auto; gap: 6px; padding: 7px; align-items: start; }
+  .rc-ze .rc-words { display: contents; }
+  .rc-ze .rc-under { grid-column: 2; grid-row: 1; flex-direction: column; align-items: flex-start; align-self: center; margin: 0; }
+  .rc-ze .rc-title { grid-column: 1 / -1; grid-row: 2; width: 100%; }
+  .rc-ze .rc-time + .rc-line { display: block; }
+}
 /* the strip of the days of a week (a phone) */
 .rc-strip { box-sizing: border-box; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 5px; border-radius: 20px; background: var(--set-in-fill); box-shadow: var(--set-in); }
 .rc-strip a { display: grid; justify-items: center; gap: 1px; padding: 7px 0 6px; border-radius: 15px; font-size: 12px; color: var(--text-2); text-decoration: none; }
@@ -152,19 +168,22 @@
 .rc-tz .rc-time { color: var(--text-2); font-size: 11.5px; font-weight: 680; }
 .rc-pick { display: none; }
 
+/* too narrow for seven columns of cards (a phone, or a tablet beside a wide menu): the week is the strip of its days, the month shows one cover a day, and the chosen day stands below */
+@container rc (max-width: 899px) {
+  .rc-wo, .rc-month > .rc-wide, .rc-k, .rc-tz { display: none; }
+  .rc-phone { display: flex; flex-direction: column; gap: 12px; }
+  .rc-ta { min-height: 74px; padding: 5px; }
+  .rc-ta.chosen { outline: 2.5px solid var(--accent); }
+  .rc-ta small { font-size: 11.5px; }
+  .rc-pick { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 5px; min-height: 26px; }
+  .rc-pick .rc-pic { width: 30px; }
+}
+
 @media (max-width: 699px) {
   .rc { gap: 12px; }
-  .rc-phone { display: flex; flex-direction: column; gap: 12px; }
-  .rc-wo, .rc-month > .rc-wide { display: none; }
   .rc-tag > h2 { display: block; }
   .rc-lauf { grid-template-columns: 50px minmax(0, 1fr); gap: 0 10px; }
   .rc-lauf > time { font-size: 15px; }
   .rc-rei { padding-left: 10px; }
   .rc-mon { gap: 5px; padding: 6px; }
-  .rc-ta { min-height: 74px; padding: 5px; }
-  .rc-ta.chosen { outline: 2.5px solid var(--accent); }
-  .rc-k, .rc-tz { display: none; }
-  .rc-pick { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 5px; min-height: 26px; }
-  .rc-pick .rc-pic { width: 30px; }
-  .rc-ta small { font-size: 11.5px; }
 }

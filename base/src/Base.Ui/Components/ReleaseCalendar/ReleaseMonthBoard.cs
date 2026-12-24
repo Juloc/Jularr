@@ -1,7 +1,7 @@
 namespace Base.Ui;
 
 /// <summary>
-/// A month of releases: raised days on a set-in board. Wide, a day shows its number (to the view of that day) and up to <see cref="Most"/> small tiles with cover, title and time, each a link to the title; "+n more" in its head counts the rest. On a phone (below 700 px) a day shows its first
+/// A month of releases: raised days on a set-in board. Wide, a day shows its number (to the view of that day) and up to <see cref="Most"/> small tiles with cover, title and time, each a link to the title; "+n more" in its head counts the rest. Where the calendar has less than 900 px (a phone, a tablet beside a wide menu) a day shows its first
 /// cover and "+n", a press chooses it (<see cref="ReleaseDate.PickHref"/>), and the chosen day stands below (<see cref="ReleaseDay"/>). <paramref name="month"/> holds every day of the month, also an empty one.
 /// </summary>
 public sealed class ReleaseMonthBoard(IReadOnlyList<ReleaseDate> month, DateOnly today, DateOnly chosen) : IComponent
