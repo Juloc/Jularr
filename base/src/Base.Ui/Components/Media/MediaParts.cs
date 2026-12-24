@@ -151,6 +151,9 @@ public sealed partial class MediaHero(string title, string text) : IComponent
     public int? Tone { get; init; }
 
     public LinkButton? Primary { get; init; }
+
+    /// <summary>A key of its own in the place of <see cref="Primary"/>: a <see cref="JobKey"/> that shows its job in itself (decision 995). It wins over <see cref="Primary"/>.</summary>
+    public IComponent? PrimaryKey { get; init; }
     public LinkButton? Secondary { get; init; }
 
     /// <summary>A lower banner for a start page (about two poster widths high, a little lower on a phone) with the title at its size and at most two lines (three on a phone).</summary>
@@ -325,11 +328,11 @@ public sealed partial class MediaHero(string title, string text) : IComponent
             new Meter(pr.Percent, 100) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" }.Write(ref h);
             h.Close(Tag.Div);
         }
-        if (Primary is not null || PrimaryPost is not null || Secondary is not null || More.Length > 0 || Actions.Length > 0 || MenuItems.Length > 0)
+        if (PrimaryKey is not null || Primary is not null || PrimaryPost is not null || Secondary is not null || More.Length > 0 || Actions.Length > 0 || MenuItems.Length > 0)
         {
             var swap = Swap.Open(ref h, SwapParts);
             h.Open(Tag.Div); h.Class("cluster"u8); h.Class("media-actions"u8);
-            Primary?.Write(ref h);
+            if (PrimaryKey is { } key) key.Write(ref h); else Primary?.Write(ref h);
             PrimaryPost?.Write(ref h);
             Secondary?.Write(ref h);
             foreach (var b in More) b.Write(ref h);
