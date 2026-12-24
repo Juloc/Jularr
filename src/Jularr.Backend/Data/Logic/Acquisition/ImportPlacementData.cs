@@ -28,5 +28,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public WorkUnitType? WorkUnitTypeId { get; }
         public decimal? UnitNumber { get; }
         public decimal? ParentUnitNumber { get; }
+
+        // A file of a game's file set, with its place in it; the set's files all join the main file's asset.
+        public bool IsSetFile { get; init; }
+        public int? PartNumber { get; init; }
     }
 }

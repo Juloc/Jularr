@@ -144,6 +144,7 @@ namespace Jularr.Backend.Logic.Media
                     AND file."MediaAssetId" IS NULL
                     AND file."MissingSince" IS NULL
                     AND file."ProbedAt" IS NOT NULL
+                    AND coalesce(file."PartNumber", 1) = 1
                 ORDER BY
                     file."Id"
                 LIMIT 100;
