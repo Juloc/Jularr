@@ -2300,6 +2300,24 @@ namespace Jularr.Backend.Tests
                 """);
             usenet.History = $$$"""{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_1","name":"Example","status":"Completed","storage":"/downloads/movies/{{{Feature}}}"}]}}""";
             await RunAsync<MonitorDownloadsV1>(host);
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"Operations\" WHERE \"OperationTypeId\" = 1 AND \"OperationStatusTypeId\" = 1"));
+
+            // The new video's tracks are not read yet, so the earlier file stays until the scan the import queued has compared them.
+            Assert.IsTrue(File.Exists(Path.Combine(library, "Example Movie (2020) [DVD].mkv")));
+            var written = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(Path.Combine(library, "Example Movie (2020) [DVD].mkv"), written);
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "StoredFiles" SET "ModifiedAt" = '2020-01-01Z' WHERE "Id" = 900;
+                UPDATE "StoredFiles" SET "ProbedAt" = now() WHERE "MediaAssetId" IS NOT NULL;
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced")
+                    SELECT "Id", 1, 2, 'ger', TRUE, FALSE FROM "StoredFiles" WHERE "MediaAssetId" IS NOT NULL AND NOT "IsSubtitle";
+                """);
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                Assert.IsTrue(await OperationWorker.RunNextAsync(scope.ServiceProvider, NullLogger.Instance, OperationType.LibraryScan, CancellationToken.None, CancellationToken.None));
+            }
+
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"PendingReplacements\""));
 
             Assert.AreEqual(downloadCompletedAt, (await ReadActivityAsync(host, ActivityFilterType.History)).Single().DownloadCompletedAt,
                 "Import completion does not change when the downloader finished.");
@@ -2321,7 +2339,6 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("GRP", await host.ScalarAsync("SELECT \"ReleaseGroup\" FROM \"StoredFiles\" WHERE \"RelativePath\" LIKE '%(2).mkv'"));
             Assert.AreEqual("WEBDL-1080p", await host.ScalarAsync("SELECT \"QualityKey\" FROM \"StoredFiles\" WHERE \"RelativePath\" LIKE '%(2).mkv'"));
             Assert.AreEqual((short)6, await host.ScalarAsync("SELECT \"AcquisitionRequestStatusTypeId\" FROM \"AcquisitionRequests\""));
-            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"Operations\" WHERE \"OperationTypeId\" = 1 AND \"OperationStatusTypeId\" = 1"));
             using var history = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/wanted/" + wantedId + "/releases");
             var release = (await history.Content.ReadFromJsonAsync<BaseDataList<WantedReleaseV1>>())!.Single();
             Assert.AreEqual(AcquisitionReleaseStatusType.Imported, release.AcquisitionReleaseStatusTypeId);

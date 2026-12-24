@@ -1,6 +1,7 @@
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Enums.Storage;
+using Jularr.Backend.Data.Fields.Acquisition;
 using Jularr.Backend.Data.Fields.Instance;
 using Jularr.Backend.Data.Fields.Library;
 using Jularr.Backend.Data.Fields.Media;
@@ -104,10 +105,13 @@ namespace Jularr.Backend.Data.Logic.Library
     internal sealed class ReplacedFileData : BaseData
     {
         public ReplacedFileData(long newMediaAssetId, long storedFileId, long storageMountId, string rootPath,
-            string relativePath, string? earlierQualityKey, int earlierRevision, string? newQualityKey, int newRevision, string? earlierEvidence = null, string? newEvidence = null)
+            string relativePath, string? earlierQualityKey, int earlierRevision, string? newQualityKey, int newRevision, string? earlierEvidence = null, string? newEvidence = null,
+            string? earlierTracks = null, string? newTracks = null)
         {
             EarlierEvidence = earlierEvidence;
             NewEvidence = newEvidence;
+            EarlierTracks = earlierTracks;
+            NewTracks = newTracks;
             EarlierQualityKey = earlierQualityKey;
             EarlierRevision = earlierRevision;
             NewQualityKey = newQualityKey;
@@ -150,6 +154,29 @@ namespace Jularr.Backend.Data.Logic.Library
         public string? EarlierEvidence { get; }
         [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Payload), false)]
         public string? NewEvidence { get; }
+
+        // The files of each version with what was read of their tracks, as ReplacementLogic.KeepsWantedLanguages takes them.
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Payload), false)]
+        public string? EarlierTracks { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Payload), false)]
+        public string? NewTracks { get; }
+    }
+
+    // A newly imported video that still has to be compared with the earlier versions, with the wish whose profile and languages decide.
+    internal sealed class PendingReplacementData : BaseData
+    {
+        public PendingReplacementData(long mediaAssetId, long? wantedItemId)
+        {
+            MediaAssetId = mediaAssetId;
+            WantedItemId = wantedItemId;
+        }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.Id))]
+        public long MediaAssetId { get; }
+
+        [DataField(typeof(WantedItemFields), nameof(WantedItemFields.Id), false)]
+        public long? WantedItemId { get; }
     }
 
     internal sealed class RetiredFilesData : BaseData

@@ -3,6 +3,7 @@ using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Storage;
 using Jularr.Integrations.Data.Nas;
@@ -24,11 +25,25 @@ namespace Jularr.Backend.Service.Core
             _logger = logger;
         }
 
-        // After an import; without a profile nothing is known to be better.
+        // After an import; without a profile nothing is known to be better. A new video's tracks are not read yet: it waits for ReplaceProbedAsync.
         public async Task ReplaceAsync(LogicContext context, IReadOnlyList<long> newMediaAssetIds, QualityProfile? profile, CancellationToken ct)
         {
             if (newMediaAssetIds.Count == 0 || profile is null)
             {
+                return;
+            }
+
+            if (profile.IsVideo)
+            {
+                await context.ExecuteBatchAsync(async (ctx, token) =>
+                {
+                    if (!(await ctx.ReadReplacementSettingsAsync(token)).KeepsReleases)
+                    {
+                        await ctx.AddPendingReplacementsAsync(new ReplacingAssetsData([.. newMediaAssetIds], false), token);
+                    }
+
+                    return true;
+                }, ct);
                 return;
             }
 
@@ -37,6 +52,26 @@ namespace Jularr.Backend.Service.Core
             if (!settings.KeepsReleases)
             {
                 await RetireAsync(context, settings, files.Where(file => ReplacementLogic.IsBetter(profile, file)).ToArray(), ActivityEventType.Upgraded, null, ct);
+            }
+        }
+
+        // After a scan has analysed a library: its waiting imports are compared once, by the profile and language chains of their wish. Only they are looked at.
+        public async Task ReplaceProbedAsync(LogicContext context, long libraryRootId, CancellationToken ct)
+        {
+            var waiting = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadProbedReplacementsAsync(new LibraryRootIdData(libraryRootId), token), ct);
+            foreach (var item in waiting)
+            {
+                var (settings, target, files) = await context.ExecuteBatchAsync(async (ctx, token) =>
+                    (await ctx.ReadReplacementSettingsAsync(token), item.WantedItemId is { } wish ? await ctx.ReadWantedTargetAsync(wish, token) : null,
+                        await ctx.ReadReplacedFilesAsync(new ReplacingAssetsData([item.MediaAssetId], false), token)), ct);
+                if (!settings.KeepsReleases && target?.Definition is not null)
+                {
+                    var profile = AcquisitionSelectionLogic.ReadProfile(target);
+                    var chains = AcquisitionSelectionLogic.Chains(target);
+                    await RetireAsync(context, settings, files.Where(file => ReplacementLogic.Replaces(profile, chains, file)).ToArray(), ActivityEventType.Upgraded, null, ct);
+                }
+
+                await context.ExecuteBatchAsync((ctx, token) => ctx.ForgetPendingReplacementAsync(new MediaAssetIdData(item.MediaAssetId), token), ct);
             }
         }
 
