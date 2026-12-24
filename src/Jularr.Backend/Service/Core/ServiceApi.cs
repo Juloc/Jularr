@@ -95,6 +95,9 @@ namespace Jularr.Backend.Service.Core
         public const string SessionScheme = "jularr.session";
         public const string DeviceBearerScheme = "jularr.device";
         public const string BaseSessionScheme = "jularr.base";
+
+        // The keyed data source on base's schema of the same database.
+        public const string BaseDataSource = "jularr.base";
         public const string DeviceTokenHeader = "Jularr-Device-Token";
         public const string AdminPolicyName = "jularr.admin";
         public const string StorageReadPolicyName = "storage.read";
@@ -133,8 +136,8 @@ namespace Jularr.Backend.Service.Core
             var webStatementTimeout = configuration.GetValue<TimeSpan?>("Database:WebStatementTimeout") ?? SqlLanes.WebStatementTimeout;
             var workerStatementTimeout = configuration.GetValue<TimeSpan?>("Database:WorkerStatementTimeout") ?? SqlLanes.WorkerStatementTimeout;
             // The sessions of the base host live in its schema of this same database; its own data source, its own pool, and the Search Path is base's schema alone (base refuses any other).
-            services.AddKeyedSingleton("jularr.base", (_, _) => Base.Data.Database.Create(new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = null }.ConnectionString, null, Jularr.Shared.BaseHostIdentity.Schema));
-            services.AddSingleton(provider => new SessionReader(provider.GetRequiredKeyedService<NpgsqlDataSource>("jularr.base")));
+            services.AddKeyedSingleton(BaseDataSource, (_, _) => Base.Data.Database.Create(new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = null }.ConnectionString, null, Jularr.Shared.BaseHostIdentity.Schema));
+            services.AddSingleton(provider => new SessionReader(provider.GetRequiredKeyedService<NpgsqlDataSource>(BaseDataSource)));
             services.AddSingleton(_ => SqlDatabase.Create(connectionString, SqlLane.Web, SqlLanes.WebPoolSize, SqlLanes.WebIdleInTransaction, webStatementTimeout));
             services.AddKeyedSingleton(SqlLane.Worker, (_, _) => SqlDatabase.Create(connectionString, SqlLane.Worker, SqlLanes.WorkerPoolSize, SqlLanes.WorkerIdleInTransaction, workerStatementTimeout));
             services.AddSingleton(provider => new DatabaseBaseline(connectionString, provider.GetRequiredService<IOptions<BackupOptions>>().Value, provider.GetRequiredService<PostgresBackupTools>(),
@@ -430,7 +433,7 @@ namespace Jularr.Backend.Service.Core
             // Recent warnings and errors for the Owner's system page.
             services.TryAddSingleton<AcquisitionSearchSignal>();
             // Base's notifications of the same database; a bare container (tests) has no base data source and sends nothing.
-            services.TryAddSingleton(provider => new Jularr.Backend.Service.System.Acquisition.V1.BaseNotices(provider.GetKeyedService<NpgsqlDataSource>("jularr.base")));
+            services.TryAddSingleton(provider => new Jularr.Backend.Service.System.Acquisition.V1.BaseNotices(provider.GetKeyedService<NpgsqlDataSource>(BaseDataSource)));
             services.TryAddSingleton<LiveChanges>();
             services.TryAddSingleton<RemoteSignals>();
             services.TryAddSingleton<ActiveSearches>();

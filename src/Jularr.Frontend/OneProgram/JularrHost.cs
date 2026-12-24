@@ -73,7 +73,7 @@ public static class JularrHost
         services.AddSingleton<HostSignIn>(provider => provider.GetRequiredService<OneSignIn>());
 
         var database = builder.Configuration["JULARR_DB"];
-        services.AddKeyedSingleton<NpgsqlDataSource>("jularr.base", (_, _) => Base.Data.Database.Create(
+        services.AddKeyedSingleton<NpgsqlDataSource>(ServiceApi.BaseDataSource, (_, _) => Base.Data.Database.Create(
             new NpgsqlConnectionStringBuilder(database) { SearchPath = null, MaxPoolSize = BaseSessionPoolSize }.ConnectionString, null, JularrWebHost.Schema));
 
         // an address both sides have leads to the old page unless it is written as the new one is; a new page of an area that is off is never chosen
