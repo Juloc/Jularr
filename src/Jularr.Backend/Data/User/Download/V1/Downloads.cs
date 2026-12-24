@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.User.Playback.V1;
 
@@ -81,13 +82,13 @@ namespace Jularr.Backend.Data.User.Download.V1
     // The file's bytes: the response honours Range and If-Range against the entity tag.
     public sealed class DownloadContentV1(Stream content, string contentType, string etag) : BaseResponse, ITaggedFileOutput
     {
-        [System.Text.Json.Serialization.JsonIgnore]
+        [JsonIgnore]
         public Stream Content { get; } = content;
 
-        [System.Text.Json.Serialization.JsonIgnore]
+        [JsonIgnore]
         public string ContentType { get; } = contentType;
 
-        [System.Text.Json.Serialization.JsonIgnore]
+        [JsonIgnore]
         public string ETag { get; } = etag;
     }
 }
