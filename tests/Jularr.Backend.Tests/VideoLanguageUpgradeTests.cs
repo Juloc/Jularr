@@ -162,8 +162,12 @@ namespace Jularr.Backend.Tests
             Kept(Household(Files(("WEBDL-1080p", German), ("WEBDL-1080p", Indonesian))), "Example.Movie.2020.German.1080p.WEB-DL.H264-HHH");
 
         [TestMethod]
-        public void SecondVersion_BetterGermanBesideGermanAndIndonesianInOneFile_IsAnUpgrade() =>
-            Taken(Household(File(Multi)), "Example.Movie.2020.German.1080p.BluRay.H264-HHH");
+        public void SecondVersion_BetterGermanBesideGermanAndIndonesianInOneFile_IsNotTaken() =>
+            Kept(Household(File(Multi)), "Example.Movie.2020.German.1080p.BluRay.H264-HHH");
+
+        [TestMethod]
+        public void SecondVersion_BetterGermanBesideOneFilePerLanguage_IsAnUpgrade() =>
+            Taken(Household(Files(("WEBDL-1080p", German), ("WEBDL-1080p", Indonesian))), "Example.Movie.2020.German.1080p.BluRay.H264-HHH");
 
         [TestMethod]
         public void SecondVersion_BothLanguagesBesideGerman_IsTaken() => Taken(Household(File(German)), Multi);

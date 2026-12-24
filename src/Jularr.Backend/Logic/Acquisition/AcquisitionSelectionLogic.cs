@@ -149,14 +149,13 @@ namespace Jularr.Backend.Logic.Acquisition
                 rivals = files;
             }
 
-            // The best language comes first only for a release without a first language; rivals of the others serve it equally.
-            var best = rivals
+            // Language before quality: a file with more first languages than the release stays the only one, a better release in one of them would double it.
+            return rivals
                 .OrderBy(file => file.NeedsReplacement)
-                .ThenByDescending(file => brought.Length == 0 ? UpgradePolicy.LanguageValue(profile, file.Languages!).Covered : 0)
-                .ThenBy(file => brought.Length == 0 ? UpgradePolicy.LanguageValue(profile, file.Languages!).Step : 0)
+                .ThenByDescending(file => UpgradePolicy.LanguageValue(profile, file.Languages!).Covered)
+                .ThenBy(file => UpgradePolicy.LanguageValue(profile, file.Languages!).Step)
                 .ThenBy(file => UpgradePolicy.RankOf(profile, file.Quality)).ThenByDescending(file => file.FormatScore)
                 .FirstOrDefault();
-            return best is null || brought.Length == 0 ? best : best with { Languages = null };
         }
 
         private sealed record InstalledFile(string Quality, long? WorkUnitId, StoredReleaseEvidence Facts, decimal? RuntimeMinutes = null);
