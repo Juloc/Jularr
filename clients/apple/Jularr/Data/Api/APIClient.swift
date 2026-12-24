@@ -78,7 +78,8 @@ struct APIClient: Sendable {
         return request
     }
 
-    /// The body of a successful answer. A GET refused because the token was renewed meanwhile is tried once more.
+    /// The body of a successful answer. A request refused because the token was renewed meanwhile is tried once more; the
+    /// server checks the token before it does anything, so nothing happens twice.
     func send(_ reference: String, method: String = "GET", body: Data? = nil,
               accept: String = "application/json") async throws -> (data: Data, response: HTTPURLResponse) {
         for attempt in 1... {
@@ -100,7 +101,7 @@ struct APIClient: Sendable {
             }
             if (200..<300).contains(http.statusCode) { return (data, http) }
 
-            if http.statusCode == 401, attempt == 1, method == "GET", let token, sent != "Bearer \(token.value)" { continue }
+            if http.statusCode == 401, attempt == 1, let token, sent != "Bearer \(token.value)" { continue }
             throw APIError(status: http.statusCode, retryAfter: http.value(forHTTPHeaderField: "Retry-After"), body: data)
         }
         throw APIError.invalidResponse

@@ -136,5 +136,7 @@ struct WatchlistSyncTests {
 
 extension RefusingSource {
     func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title] { [] }
-    func search(_ text: String, kind: TitleKind?) async throws -> SearchResults { SearchResults() }
+    func search(_ text: String, kind: TitleKind?) -> AsyncThrowingStream<SearchResults, any Error> {
+        AsyncThrowingStream { $0.finish() }
+    }
 }

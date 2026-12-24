@@ -140,10 +140,12 @@ namespace Jularr.Backend.Service.System.Operation.V1
         private readonly ILogger<ExecuteLibraryScanV1> _logger;
         private readonly BookWorkMatching _books;
         private readonly AudiobookIdentification _audiobooks;
+        private readonly LibraryReplacements _replacements;
 
         internal ExecuteLibraryScanV1(StorageAccess storage, MediaProbeClient probe, GameRomIdentification roms, MusicTagIdentification music, WorkMetadata metadata, ILogger<ExecuteLibraryScanV1> logger, BookWorkMatching books,
-            AudiobookIdentification audiobooks)
+            AudiobookIdentification audiobooks, LibraryReplacements replacements)
         {
+            _replacements = replacements;
             _audiobooks = audiobooks;
             _logger = logger;
             _books = books;
@@ -340,10 +342,14 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 await _audiobooks.KeepPostersAsync(Context, root.Id, storage, directory, CancellationToken);
             }
 
+            // Imported videos whose tracks are now read may replace earlier versions; one imported while this scan ran is analysed by the next.
+            await _replacements.ReplaceProbedAsync(Context, root.Id, CancellationToken);
+            var unprobed = _probe.IsAvailable && await Context.ExecuteBatchAsync((ctx, ct) => ctx.HasUnprobedReplacementAsync(new LibraryRootIdData(root.Id), ct), CancellationToken);
+
             await Context.ExecuteBatchAsync((ctx, ct) => ctx.UpdateOperationAsync(new OperationProgressData(Parameters.OperationId, processed, OperationStatusType.Completed), ct), CancellationToken);
-            if (unfinished || unfinishedBooks || unfinishedAudiobooks)
+            if (unfinished || unfinishedBooks || unfinishedAudiobooks || unprobed)
             {
-                // Titles still waiting for their catalog entry are taken by the next scan, which starts once this one is completed.
+                // Titles still waiting for their catalog entry and videos still to analyse are taken by the next scan, which starts once this one is completed.
                 await Context.ExecuteBatchAsync(async (ctx, ct) =>
                 {
                     await ctx.QueueLibraryScanAsync(new OperationCreationData(OperationKind.LibraryScan, root.Id, null), ct);
