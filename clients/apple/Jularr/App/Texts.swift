@@ -194,8 +194,8 @@ enum Texts {
             text("Für diesen Titel gibt es noch keine Datei.", "There is no file for this title yet.",
                  key: "tv.playback_missing_text")
         case .forbidden:
-            text("Abspielen ist für diesen Account nicht freigegeben.", "Playback is not enabled for this account.", key: "apple.player_not_allowed",
-                 key: "tv.playback_not_allowed")
+            text("Abspielen ist für diesen Account nicht freigegeben.", "Playback is not enabled for this account.", 
+                 key: "apple.player_not_allowed")
         case .unreachable, .insecure, .noTLS: unreachable
         default: playbackFailed
         }

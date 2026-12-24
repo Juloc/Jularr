@@ -165,7 +165,6 @@ tv.person_role_translator
 tv.search_nothing
 tv.search_reset
 tv.search_only_own
-tv.playback_not_allowed
 tv.playback_missing_text
 tv.search_unreachable
 tv.anime_seasons_count
