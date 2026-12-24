@@ -329,6 +329,8 @@ final class PictureTests: XCTestCase {
         }
         start()
         shot("bedienung")
+        // The row starts at its left end, also after the screen was turned.
+        inSight("player-episodes")
         press("player-episodes")
         Thread.sleep(forTimeInterval: 2)
         XCTAssertTrue(element("episode-2-4").waitForExistence(timeout: 10))

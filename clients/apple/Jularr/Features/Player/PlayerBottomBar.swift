@@ -147,7 +147,12 @@ struct PlayerBottomBar: View {
         .mask { edges }
         .simultaneousGesture(TapGesture().onEnded { touched() })
         .task(id: reveal) {
-            guard let place = reveal.place, reveal.viewport > 0 else { return }
+            guard reveal.viewport > 0 else { return }
+            guard let place = reveal.place else {
+                // With no panel open a row that got less room, as after turning the device, starts at its left end.
+                if reveal.content > reveal.viewport { position.scrollTo(edge: .leading) }
+                return
+            }
             let target = RowMath.offset(centring: place, viewport: reveal.viewport, content: reveal.content)
             withAnimation(.snappy) { position.scrollTo(x: target) }
         }
