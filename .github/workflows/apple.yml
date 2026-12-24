@@ -51,10 +51,12 @@ jobs:
         id: build
         run: |
           xcodebuild -version
+          # Signed for this machine only ("-"): an app without any signature has no Keychain.
           xcodebuild build-for-testing -quiet \
             -project clients/apple/Jularr.xcodeproj -scheme Jularr \
             -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath derived ARCHS=arm64
+            -derivedDataPath derived ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
           cat > "$RUNNER_TEMP/test.sh" <<'SH'
           # test.sh <device> <name> [xcodebuild arguments]
           set -euo pipefail
