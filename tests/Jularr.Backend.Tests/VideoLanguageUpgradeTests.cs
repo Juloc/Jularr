@@ -248,6 +248,15 @@ namespace Jularr.Backend.Tests
         public void SeasonPack_BesideASeasonWithAMissingEpisode_IsTaken() => Assert.IsNotNull(Pack(GermanPack, GermanSeason[0]).Winner);
 
         [TestMethod]
+        public void Order_GermanIn720p_GoesBeforeIndonesianIn1080p()
+        {
+            var result = Select(Household(null!, Definition720), Indonesian, German720);
+
+            Assert.AreEqual(German720, result.Winner!.Candidate.Parsed!.RawTitle);
+            Assert.AreEqual("PreferredLanguage", result.WinnerReason!.Code);
+        }
+
+        [TestMethod]
         public void FileWithoutRecordedAudio_CoversEveryLanguage()
         {
             var target = Target("[{\"Quality\":\"WEBDL-1080p\",\"WorkUnitId\":null,\"Facts\":{\"ReleaseName\":\"Example Movie\",\"SizeBytes\":1,\"IndexerFlags\":[],\"Movie\":true,\"OriginalLanguage\":null,\"Year\":2020,\"MediaTypeId\":1}}]", "de||1");
