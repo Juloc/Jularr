@@ -22,7 +22,7 @@ public sealed class EntryGrid(params IComponent[] fields) : IComponent
 
 /// <summary>
 /// A score as a number one can type and a thin slider one can pull, kept in step (<c>EntryFields.js</c>); the arrow keys work in both. Only the number is posted, so without script the field works alone and the slider is not drawn. An empty number is "no score".
-/// The label stands above; as a <see cref="Row"/> it is label, slider, number in ONE line. Inside a <see cref="ScoreSet"/> the scores give their average to the field with an <see cref="OwnName"/>.
+/// The label stands above, the slider under the number; as a <see cref="Row"/>, and on a phone always, it is label, slider, number in ONE line. Inside a <see cref="ScoreSet"/> the scores give their average to the field with an <see cref="OwnName"/>.
 /// </summary>
 /// <param name="name">The name of the number in the post.</param>
 /// <param name="labelKey">The text key of the label; <see cref="Label"/> writes words of the data instead.</param>
@@ -111,17 +111,22 @@ public sealed class EntryChecks(string labelKey, params IComponent[] checks) : I
     }
 }
 
-/// <summary>The plate an entry stands on: the fields, and at the foot quiet words (saved by itself, when it was last sent) with the few keys that are not a field. It ends where the fields would only get longer.</summary>
-public sealed class EntryCard(IComponent fields, IComponent? words, params IComponent[] keys) : IComponent
+/// <summary>The plate an entry stands on; it ends where its fields would only get longer.</summary>
+public sealed class EntryCard(params IComponent[] children) : IComponent
 {
     public void Write(ref Html h)
     {
         h.Use("c/MediaPanels.css"); h.Use("c/EntryFields.css");
-        h.Open(Tag.Div); h.Class("panel-card"u8); h.Class("entry-card"u8);
-        fields.Write(ref h);
-        h.Open(Tag.Div); h.Class("entry-foot"u8);
-        if (words is not null) { h.Open(Tag.P); words.Write(ref h); h.Close(Tag.P); }
-        foreach (var key in keys) key.Write(ref h);
-        h.Close(Tag.Div); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("panel-card"u8); h.Class("entry-card"u8); foreach (var child in children) child.Write(ref h); h.Close(Tag.Div);
+    }
+}
+
+/// <summary>The foot of an entry: quiet words (saved by itself, when it was last sent) and the few keys that are not a field; in a narrow column the keys stand under the words.</summary>
+public sealed class EntryFoot(IComponent words, params IComponent[] keys) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Use("c/EntryFields.css");
+        h.Open(Tag.Div); h.Class("entry-foot"u8); h.Open(Tag.P); words.Write(ref h); h.Close(Tag.P); foreach (var key in keys) key.Write(ref h); h.Close(Tag.Div);
     }
 }
