@@ -1,0 +1,55 @@
+name: Apple try
+on:
+  push:
+    branches: ["apple/search-typing"]
+permissions:
+  contents: read
+concurrency:
+  group: apple-try-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  search:
+    name: search (${{ matrix.name }})
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ipad-26, mac: macos-26-intel, device: iPad Pro 11-inch (M5), os: iOS-26-5 }
+          - { name: iphone-26, mac: macos-26-intel, device: iPhone 17, os: iOS-26-5 }
+          - { name: ipad-27, mac: xcode-27, device: iPad Pro 11-inch (M5), os: iOS-27-0 }
+          - { name: iphone-27, mac: xcode-27, device: iPhone 17, os: iOS-27-0 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test
+        env:
+          DEVICE: ${{ matrix.device }}
+          OS: ${{ matrix.os }}
+        run: |
+          xcodebuild build-for-testing -quiet -project clients/apple/Jularr.xcodeproj -scheme Jularr \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath derived ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO
+          udid=$(xcrun simctl create try "$DEVICE" "com.apple.CoreSimulator.SimRuntime.$OS")
+          xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b
+          xcodebuild test-without-building -xctestrun "$(ls derived/Build/Products/*.xctestrun | head -1)" \
+            -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO \
+            -only-testing:JularrUITests/SearchTests -resultBundlePath result.xcresult
+      - name: Pictures
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path result.xcresult --output-path out || true
+          python3 - <<'PY'
+          import json, os, re, shutil
+          os.makedirs("pictures", exist_ok=True)
+          for test in json.load(open("out/manifest.json")):
+              for a in test.get("attachments", []):
+                  n = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.)", "", a["suggestedHumanReadableName"])
+                  shutil.copy("out/" + a["exportedFileName"], "pictures/" + n)
+          PY
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: search-${{ matrix.name }}
+          path: pictures
