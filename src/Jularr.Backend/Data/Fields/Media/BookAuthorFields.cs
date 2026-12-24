@@ -9,6 +9,7 @@ namespace Jularr.Backend.Data.Fields.Media
         public static readonly StringField Name = new(NpgsqlDbType.Varchar) { MaximumLength = 300, AllowBlank = false };
         public static readonly StringField LifeDates = new(NpgsqlDbType.Varchar) { MaximumLength = 50 };
         public static readonly StringField Query = new() { MaximumLength = 200, AllowBlank = false, Trim = true, Format = StringFormat.SingleLine };
+        public static readonly StringField Language = new(NpgsqlDbType.Varchar) { MaximumLength = 2, Format = StringFormat.Language };
         public static readonly BoolField Switch = new();
         // The titles of an author as JSON rows.
         public static readonly StringField Entries = new();

@@ -81,9 +81,9 @@ namespace Jularr.Backend.Data.User.Listening.V1
         public long Id { get; }
     }
 
-    // A new audiobook or audio play of a followed author. FirstReleaseDate is "yyyy-MM" or "yyyy"; IsInLibrary says an audio file of it is there, IsRequested that the profile asked for the book's audiobook.
+    // A new audiobook or audio play of a followed author. FirstReleaseDate is "yyyy-MM" or "yyyy"; IsInLibrary says an audio file of it is there, IsRequested that the profile asked for the book's audiobook in that Language ("de" or "en").
     public sealed class NewAudiobookV1(long id, string authorId, string authorName, string title, EditionFormat kind, string[] narrators, string? firstReleaseDate, string[] isbns,
-        DateTime proposedAt, bool isInLibrary, bool isRequested) : BaseResponse
+        DateTime proposedAt, string language, bool isInLibrary, bool isRequested) : BaseResponse
     {
         public long Id { get; } = id;
         public string AuthorId { get; } = authorId;
@@ -94,6 +94,7 @@ namespace Jularr.Backend.Data.User.Listening.V1
         public string? FirstReleaseDate { get; } = firstReleaseDate;
         public string[] Isbns { get; } = isbns;
         public DateTime ProposedAt { get; } = proposedAt;
+        public string Language { get; } = language;
         public bool IsInLibrary { get; } = isInLibrary;
         public bool IsRequested { get; } = isRequested;
     }
