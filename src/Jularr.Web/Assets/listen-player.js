@@ -931,10 +931,10 @@ function start(root) {
         if (!asset) return;
         event.preventDefault();
         event.stopPropagation();
-        const row = link.closest('.track-list .episode-row[id^="u"]'), album = location.pathname.match(/^\/title\/(\d+)$/)?.[1];
-        if (row && album) {
+        const row = link.closest('.track-list .episode-row[id^="u"]'), album = location.pathname.match(/^\/title\/(\d+)$/)?.[1], artist = location.pathname.match(/^\/person\/(\d+)$/)?.[1];
+        if (row && (album || artist)) {
             const song = Number(row.id.slice(1));
-            if (isMusic() && item().workUnitId === song) toggle(); else startMusic({ albumWorkId: Number(album), startWorkUnitId: song, shuffle: false });
+            if (isMusic() && item().workUnitId === song) toggle(); else startMusic({ ...(album ? { albumWorkId: Number(album) } : { artistId: Number(artist) }), startWorkUnitId: song, shuffle: false });
             return;
         }
         const at = url.searchParams.has('t') ? Number(url.searchParams.get('t')) * 1000 : undefined;
@@ -946,14 +946,14 @@ function start(root) {
 
     document.addEventListener('submit', event => {
         const form = event.target, by = event.submitter;
-        const to = new URL(by?.hasAttribute('formaction') ? by.formAction : form.action, location.href).pathname.match(/^\/title\/(\d+)\/play$/);
+        const to = new URL(by?.hasAttribute('formaction') ? by.formAction : form.action, location.href).pathname.match(/^\/(title|person)\/(\d+)\/play$/);
         if (!to) return;
         const data = new FormData(form, by);
         // "play next" and "play later" stay the page's own post: it says so itself, and the queue is read again with the page
         if (data.has('next') || data.has('later')) return;
         event.preventDefault();
         event.stopPropagation();
-        startMusic({ albumWorkId: Number(to[1]), startWorkUnitId: Number(data.get('start')) || null, shuffle: data.get('shuffle') === '1' });
+        startMusic({ ...(to[1] === 'title' ? { albumWorkId: Number(to[2]) } : { artistId: Number(to[2]) }), startWorkUnitId: Number(data.get('start')) || null, shuffle: data.get('shuffle') === '1' });
     }, true);
 
     onPage(() => {
