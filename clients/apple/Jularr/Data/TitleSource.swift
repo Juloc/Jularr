@@ -61,7 +61,8 @@ protocol TitleSource: Sendable {
     func personWorks(_ id: String, page: Int) async throws -> TitlePage
     /// Titles while typing; empty where the server has nothing to suggest.
     func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title]
-    func search(_ text: String, kind: TitleKind?) async throws -> SearchResults
+    /// The library's hits as soon as they are known, then everything. Only the last answer is complete.
+    func search(_ text: String, kind: TitleKind?) -> AsyncThrowingStream<SearchResults, any Error>
     /// The further pages of a search.
     func moreResults(_ text: String, kind: TitleKind?, at pages: SearchPages) async throws -> MoreResults
 
