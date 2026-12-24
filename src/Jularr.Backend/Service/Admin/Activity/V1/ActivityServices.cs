@@ -76,6 +76,8 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                     coalesce(release."Title", root."Name", CASE WHEN operation."OperationTypeId" = 7 THEN 'Media import' END, operation."WorkerJobKey", '') AS "Title",
                     work."Id" AS "WorkId",
                     work."CanonicalTitle" AS "WorkTitle",
+                    coalesce((SELECT fact."Value" FROM "WorkMetadataFacts" AS fact WHERE fact."WorkId" = work."Id" AND fact."FactKey" = 'Poster' ORDER BY fact."IsManual" DESC LIMIT 1), work."ImageUrl") AS "PosterUrl",
+                    work."ReleaseYear"::integer AS "ReleaseYear",
                     operation."ProgressPercent"::integer AS "ProgressPercent",
                     coalesce(operation."AttentionKey", operation."ErrorKey", operation."HintKey") AS "ReasonKey",
                     operation."CreatedAt",
@@ -166,9 +168,18 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                         )
                         -- A downloader's history starts at post-processing, independently of its library import.
                         OR @DownloadsOnly AND operation."OperationTypeId" = 2 AND (
+                            -- every open download whatever it does now (the Downloads page's cards), by phase: 1 loading, 2 processing, 3 waiting or paused, 4 needs a person
+                            @OpenPhase::integer IS NOT NULL AND operation."OperationStatusTypeId" IN (1, 2) AND (
+                                @OpenPhase = 0
+                                OR @OpenPhase = 1 AND operation."AttentionKey" IS NULL AND operation."DownloadStateTypeId" = 2
+                                OR @OpenPhase = 2 AND operation."AttentionKey" IS NULL AND operation."DownloadStateTypeId" IN (4, 5, 6, 7, 8, 9)
+                                OR @OpenPhase = 3 AND operation."AttentionKey" IS NULL AND coalesce(operation."DownloadStateTypeId", 1) IN (1, 3, 10)
+                                OR @OpenPhase = 4 AND operation."AttentionKey" IS NOT NULL
+                            )
+                            OR @OpenPhase::integer IS NULL AND (
                             @ActivityFilterTypeId = 3 AND (operation."OperationStatusTypeId" IN (3, 4) OR operation."DownloadStateTypeId" IN (4, 5, 6, 7, 8, 9))
                             OR @ActivityFilterTypeId <> 3 AND operation."OperationStatusTypeId" IN (1, 2)
-                                AND coalesce(operation."DownloadStateTypeId", 1) NOT IN (4, 5, 6, 7, 8, 9)
+                                AND coalesce(operation."DownloadStateTypeId", 1) NOT IN (4, 5, 6, 7, 8, 9))
                         )
                     )
                     -- The Files view includes all supported external download clients.
@@ -233,7 +244,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 """;
             sql.Parameters.Add(new ActivityFilterData(Parameters.ActivityFilterTypeId, Parameters.TorrentOnly, Parameters.DownloadsOnly, Parameters.FailedOnly, Parameters.DownloadClientKindId,
                 Parameters.AcquisitionConnectionId, Parameters.MediaTypeId, Parameters.DownloadPriorityTypeId, Parameters.MediaTypeIds, Parameters.MediaSubtypeIds, Parameters.TasksOnly, Parameters.QueueOnly,
-                Parameters.QueueReasonTypeId, Parameters.Search, Parameters.AfterId, Parameters.HistoryStatus));
+                Parameters.QueueReasonTypeId, Parameters.Search, Parameters.AfterId, Parameters.HistoryStatus, Parameters.OpenPhase));
             // The cursor only belongs to the downloads lists; elsewhere the markers are empty.
             var cursor = Parameters is { DownloadsOnly: true, AfterId: not null } ? Cursor(Parameters.ActivityFilterTypeId == Jularr.Backend.Data.Enums.Operation.ActivityFilterType.History) : (Join: "", Where: "");
             sql.Statement = sql.Statement.Replace("/*CURSOR_JOIN*/", cursor.Join, StringComparison.Ordinal).Replace("/*CURSOR_WHERE*/", cursor.Where, StringComparison.Ordinal);

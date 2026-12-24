@@ -25,8 +25,9 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
         public ReadActivityParametersV1(ActivityFilterType activityFilterTypeId = ActivityFilterType.All, int page = 1, int pageSize = 25, bool torrentOnly = false, bool downloadsOnly = false,
             bool failedOnly = false, DownloadClientKind? downloadClientKindId = null, long? acquisitionConnectionId = null, MediaType? mediaTypeId = null,
             DownloadPriorityType? downloadPriorityTypeId = null, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null, bool tasksOnly = false, bool queueOnly = false,
-            QueueReasonType? queueReasonTypeId = null, string? search = null, long? afterId = null, int? historyStatus = null)
+            QueueReasonType? queueReasonTypeId = null, string? search = null, long? afterId = null, int? historyStatus = null, int? openPhase = null)
         {
+            OpenPhase = openPhase;
             Search = string.IsNullOrWhiteSpace(search) ? null : search.Trim()[..Math.Min(100, search.Trim().Length)];
             AfterId = afterId;
             HistoryStatus = historyStatus;
@@ -61,6 +62,10 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
         // The history of the downloads by state: <see cref="ActivityHistoryStatus"/>; none lets every entry through.
         [DataField(typeof(OperationFields), nameof(OperationFields.ActivityHistoryStatus), false)]
         public int? HistoryStatus { get; }
+
+        // With DownloadsOnly: every open download (queue and post-processing), all of them (0) or one phase of <see cref="ActivityOpenPhase"/>; none: the queue or the history as before.
+        [DataField(typeof(OperationFields), nameof(OperationFields.ActivityOpenPhase), false)]
+        public int? OpenPhase { get; }
 
         [DataField(typeof(OperationFields), nameof(OperationFields.TorrentOnly))]
         public bool TorrentOnly { get; }
@@ -197,8 +202,10 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
             long? acquisitionConnectionId = null, DownloadClientKind? downloadClientKindId = null, MediaType? mediaTypeId = null, bool canRetry = false,
             DownloadPriorityType downloadPriorityTypeId = DownloadPriorityType.Normal, string[]? unmatchedFiles = null, string[]? unmatchedFileReasons = null,
             string? qualityKey = null, int? parentUnitNumber = null, int? unitStart = null, int? unitEnd = null, string? unitTitle = null, DateTime? waitUntil = null, DateTime? downloadCompletedAt = null, DateTime? downloadWaitUntil = null,
-            bool useVpn = false)
+            bool useVpn = false, string? posterUrl = null, int? releaseYear = null)
         {
+            PosterUrl = posterUrl;
+            ReleaseYear = releaseYear;
             UseVpn = useVpn;
             NetworkPath = Jularr.Backend.Logic.Network.DownloadPaths.OfDownload(downloadClientKindId, useVpn);
             DownloadWaitUntil = downloadWaitUntil;
@@ -210,6 +217,7 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
             UnitTitle = unitTitle;
             WaitUntil = waitUntil;
             Languages = operationTypeId == OperationType.Download ? ReleaseWords.ReadLanguages(title) : [];
+            TaggedLanguages = operationTypeId == OperationType.Download ? ReleaseWords.ReadLanguages(title, "") : [];
             UnmatchedFiles = unmatchedFiles;
             UnmatchedFileReasons = unmatchedFileReasons;
             DownloadPriorityTypeId = downloadPriorityTypeId;
@@ -260,6 +268,13 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
 
         [DataField(typeof(WorkFields), nameof(WorkFields.CanonicalTitle), false)]
         public string? WorkTitle { get; }
+
+        // The title's poster as stored for the work (a cover address of this server, else nothing usable) and the year of its first release.
+        [DataField(typeof(Jularr.Backend.Data.Fields.Media.WorkManagementFields), nameof(Jularr.Backend.Data.Fields.Media.WorkManagementFields.ImageUrl))]
+        public string? PosterUrl { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.ReleaseYear), false)]
+        public int? ReleaseYear { get; }
 
         [DataField(typeof(OperationFields), nameof(OperationFields.ProgressPercent))]
         public int? ProgressPercent { get; }
@@ -377,6 +392,10 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
 
         [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.Languages))]
         public string[] Languages { get; }
+
+        // Only the languages the release names; none where Languages only assumes English.
+        [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.Languages))]
+        public string[] TaggedLanguages { get; }
 
         // A grab the indexer limited waits, not failed: it is tried again when the indexer's pause ends.
         [DataField(typeof(OperationFields), nameof(OperationFields.DownloadWaitUntil))]

@@ -48,6 +48,7 @@ namespace Jularr.Backend.Data.Fields.Operation
         public static readonly StringField ActivitySearch = new() { MaximumLength = 400, Required = false };
         public static readonly LongField ActivityAfterId = new() { Minimum = 1, Required = false };
         public static readonly IntField ActivityHistoryStatus = new() { Minimum = 1, Maximum = 3, Required = false };
+        public static readonly IntField ActivityOpenPhase = new() { Minimum = 0, Maximum = 4, Required = false };
         public static readonly EnumField DownloadPriorityTypeId = new(typeof(DownloadPriorityType));
         public static readonly IntField QueuePosition = new() { Minimum = 0, Required = false };
         public static readonly LongArrayField SpeedSamples = new() { Minimum = 0, MaximumLength = 120 };
