@@ -1,3 +1,17 @@
+-- A disabled account wants nothing: its languages are neither searched for nor kept.
+CREATE OR REPLACE VIEW "ProfileLanguages" AS
+SELECT
+    profile."Id" AS "ProfileId",
+    coalesce(profile."FirstContentLanguage", CASE WHEN lower(split_part(locale."Locale", '-', 1)) ~ '^[a-z]{2}$' THEN lower(split_part(locale."Locale", '-', 1)) ELSE 'en' END)::varchar(2) AS "FirstLanguage",
+    profile."SecondContentLanguage" AS "SecondLanguage",
+    profile."LanguageUsesOriginal" AS "UsesOriginal"
+FROM "Profiles" AS profile
+    JOIN "UiLocales" AS locale ON locale."Id" = profile."UiLocaleId"
+    JOIN "Accounts" AS account ON account."Id" = profile."OwnerAccountId" AND account."IsEnabled";
+
+CREATE TRIGGER "TR_Accounts_WantedState_Update" AFTER UPDATE OF "IsEnabled" ON "Accounts" FOR EACH ROW
+    WHEN (OLD."IsEnabled" IS DISTINCT FROM NEW."IsEnabled") EXECUTE FUNCTION "RequestWantedState"();
+
 -- The household's first languages hold for requested films and series too: a request's chain comes first, the monitored chains follow it, so another account's language is still wanted.
 -- Books and everything else keep the chains as in 0087; a title's own chain still replaces every other source.
 CREATE OR REPLACE VIEW "WantedItemChains" AS

@@ -549,11 +549,7 @@ namespace Jularr.Backend.Logic.Library
                     chain."FirstLanguage",
                     chain."SecondLanguage"
                 FROM
-                    "ProfileLanguages" AS chain
-                    JOIN "Profiles" AS profile ON profile."Id" = chain."ProfileId"
-                    JOIN "Accounts" AS account ON account."Id" = profile."OwnerAccountId"
-                WHERE
-                    account."IsEnabled";
+                    "ProfileLanguages" AS chain;
                 """;
             return ctx.ReadSql.ReadListAsync<HouseholdLanguageData>(sql, ct);
         }

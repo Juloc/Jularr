@@ -815,6 +815,10 @@ namespace Jularr.Backend.Tests
             const string chains = """SELECT string_agg("WantedItemId" || ':' || languages, ' ' ORDER BY "WantedItemId") FROM (SELECT "WantedItemId", string_agg("FirstLanguage", ',' ORDER BY "Position") AS languages FROM "WantedItemChains" GROUP BY "WantedItemId") AS chains""";
             Assert.AreEqual("701:id,de 702:id 703:en", (string)(await ScalarAsync(cs, chains))!);
 
+            // A disabled account's language is wanted no more.
+            await ExecuteAsync(cs, """UPDATE "Accounts" SET "IsEnabled" = FALSE WHERE "Id" = 41;""");
+            Assert.AreEqual("701:id 702:id 703:en", (string)(await ScalarAsync(cs, chains))!);
+
             // A fixed chain for monitored titles also follows the request.
             await ExecuteAsync(cs, """UPDATE "InstanceSettings" SET "MonitoredLanguageModeId" = 2, "MonitoredFirstLanguage" = 'ja';""");
             Assert.AreEqual("701:id,ja 702:id 703:en", (string)(await ScalarAsync(cs, chains))!);
