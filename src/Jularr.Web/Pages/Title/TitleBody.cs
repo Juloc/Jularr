@@ -85,8 +85,8 @@ internal sealed class TitleBody
 
     private static bool IsVolumeWork(WorkDetailsV1 work, IReadOnlyList<WorkUnitItemV1> units) => work.MediaTypeId == MediaType.Book && (work.MediaSubtypeId is MediaSubtype.Manga or MediaSubtype.LightNovel || units.Any(x => x.WorkUnitTypeId == WorkUnitType.Volume));
 
-    /// <summary>DRAFT: what one can still choose at: the arrangement of the AniList tab (A as AniList, B two columns, C one line) and how it looks without an account.</summary>
-    public static (string Key, string Name, int Count)[] Drafts(WorkDetailsV1 work) => HasAniList(work) ? [("form", "Formular", 3), ("konto", "AniList-Konto (B: nicht verbunden)", 2)] : [];
+    /// <summary>DRAFT: the one part one can still look at both ways: the AniList tab with and without an account.</summary>
+    public static (string Key, string Name, int Count)[] Drafts(WorkDetailsV1 work) => HasAniList(work) ? [("konto", "AniList-Konto (B: nicht verbunden)", 2)] : [];
 
     public static bool HasAniList(WorkDetailsV1 work) => work.AniListId is not null || work.MediaSubtypeId is not null;
 
