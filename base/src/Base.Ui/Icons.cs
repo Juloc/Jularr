@@ -24,11 +24,11 @@ public sealed class IconSet(string file, bool filled, Func<string, string>? addr
     /// <summary>The address of another file of the base (<c>flags/de.svg</c>). Every file is served under the hash of its own bytes, so the app's <see cref="Assets.Url"/> gives it; without one (a test) it is the icon file's folder.</summary>
     internal string Asset(string path) => address?.Invoke(path) ?? file[..(file.LastIndexOf('/') + 1)] + path;
 
-    /// <summary>The same files in the named pack.</summary>
-    internal IconSet InPack(bool pack) => pack == filled ? this : new IconSet(file, pack, address);
-
     /// <summary>The filled pack of 0.x. The set "Relief" has one motif per name (decision 925), so it changes the class <c>filled</c> only, and the <c>-filled</c> symbol of an app's own icon.</summary>
     public bool Filled => filled;
+
+    /// <summary>The same addresses in the named pack.</summary>
+    internal IconSet As(bool pack) => new(file, pack, address);
 }
 
 /// <summary>
@@ -69,7 +69,7 @@ public static partial class IconSprite
     {
         Ic.ArrowLeft, Ic.ArrowRight, Ic.Ban, Ic.Barcode, Ic.Bed, Ic.Branch, Ic.Bulb, Ic.Calculator, Ic.Camera, Ic.Cards, Ic.Cast, Ic.Chat, Ic.ChefHat, Ic.Code, Ic.Container, Ic.Contrast, Ic.Crop, Ic.Cursor, Ic.Eraser,
         Ic.FastForward, Ic.FilePlus, Ic.Film, Ic.Flag, Ic.FolderOpen, Ic.FolderPlus, Ic.Fullscreen, Ic.FullscreenExit, Ic.Gauge, Ic.Grip, Ic.HeartLine, Ic.History, Ic.Layers, Ic.Library, Ic.MailOpen, Ic.MapPin, Ic.Metronome, Ic.Mic, Ic.MicOff,
-        Ic.MoreVertical, Ic.Network, Ic.Package, Ic.Palette, Ic.Percent, Ic.Pin, Ic.Print, Ic.Qr, Ic.Redo, Ic.Repeat, Ic.Rewind, Ic.Rotate, Ic.Save, Ic.Scale, Ic.Scan, Ic.Server, Ic.Settings, Ic.Shuffle, Ic.SkipBack, Ic.SkipNext,
+        Ic.MoreVertical, Ic.Network, Ic.Package, Ic.Palette, Ic.PaneRight, Ic.PaneBelow, Ic.PaneOff, Ic.Percent, Ic.Pin, Ic.Print, Ic.Qr, Ic.Redo, Ic.Repeat, Ic.Restart, Ic.Rewind, Ic.Rotate, Ic.Save, Ic.Scale, Ic.Scan, Ic.Server, Ic.Settings, Ic.Shuffle, Ic.SkipBack, Ic.SkipNext,
         Ic.Snowflake, Ic.Steps, Ic.Stop, Ic.Table, Ic.Target, Ic.Thermometer, Ic.Timer, Ic.TrendDown, Ic.TrendUp, Ic.Trophy, Ic.Tv, Ic.Undo, Ic.Update, Ic.UserPlus, Ic.Users, Ic.VolumeOff, Ic.WifiOff, Ic.Window,
     };
 
@@ -301,12 +301,13 @@ public static class Ic
     public const string ArrowLeft = "arrow-left", ArrowRight = "arrow-right", Ban = "ban", Barcode = "barcode", Bed = "bed", Branch = "branch", Bulb = "bulb", Calculator = "calculator", Camera = "camera", Cards =
         "cards", Cast = "cast", Chat = "chat", ChefHat = "chef-hat", Code = "code", Container = "container", Contrast = "contrast", Crop = "crop", Cursor = "cursor", Eraser = "eraser", FastForward =
         "fast-forward", FilePlus = "file-plus", Film = "film", Flag = "flag", FolderOpen = "folder-open", FolderPlus = "folder-plus", Fullscreen = "fullscreen", FullscreenExit = "fullscreen-exit",
-        Gauge = "gauge", Grip = "grip", HeartLine = "heart-line", History = "history", Layers = "layers", Library = "library", MailOpen = "mail-open", MapPin = "map-pin", Metronome = "metronome", Mic = "mic", MicOff =
+        Gauge = "gauge", Grip = "grip", History = "history", Layers = "layers", Library = "library", MailOpen = "mail-open", MapPin = "map-pin", Metronome = "metronome", Mic = "mic", MicOff =
         "mic-off", MoreVertical = "more-vertical", Network = "network", Package = "package", Palette = "palette", Percent = "percent", Pin = "pin", Print = "print", Qr = "qr", Redo = "redo", Repeat
         = "repeat", Rewind = "rewind", Rotate = "rotate", Save = "save", Scale = "scale", Scan = "scan", Server = "server", Settings = "settings", Shuffle = "shuffle", SkipBack = "skip-back",
         SkipNext = "skip-next", Snowflake = "snowflake", Steps = "steps", Stop = "stop", Table = "table", Target = "target", Thermometer = "thermometer", Timer = "timer", TrendDown = "trend-down",
         TrendUp = "trend-up", Trophy = "trophy", Tv = "tv", Undo = "undo", Update = "update", UserPlus = "user-plus", Users = "users", VolumeOff = "volume-off", WifiOff = "wifi-off", Window =
-        "window";
+        "window", Expand = "expand", Collapse = "collapse", Bug = "bug", Heart = "heart", HeartLine = "heart-line", StarLine = "star-line", BookmarkLine = "bookmark-line",
+        Wifi = "wifi", PinOff = "pin-off", Restore = "restore", Square = "square", Restart = "restart", PaneRight = "pane-right", PaneBelow = "pane-below", PaneOff = "pane-off";
 }
 
 /// <summary>
@@ -332,8 +333,8 @@ public sealed class Icon(string name, string? cls = null) : IComponent
     public static void Write(ref Html h, string name, string? cls, bool filled)
     {
         h.Open(Tag.Svg); h.Class("icon"u8); if (filled) h.Class("filled"u8); if (cls is not null) h.Class(cls);
-        h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
-        h.Open(Tag.Use); h.IconHref(h.Icons.InPack(filled), name); h.Close(Tag.Use);
+        h.Set(Attr.AriaHidden, "true");
+        h.Open(Tag.Use); h.IconHref(h.Icons.As(filled), name); h.Close(Tag.Use);
         h.Close(Tag.Svg);
     }
 
@@ -341,7 +342,7 @@ public sealed class Icon(string name, string? cls = null) : IComponent
     public static void Write(ref Html h, string name, string? cls = null)
     {
         h.Open(Tag.Svg); h.Class("icon"u8); if (h.Icons.Filled) h.Class("filled"u8); if (cls is not null) h.Class(cls);
-        h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+        h.Set(Attr.AriaHidden, "true");
         h.Open(Tag.Use); h.IconHref(h.Icons, name); h.Close(Tag.Use);
         h.Close(Tag.Svg);
     }
@@ -350,7 +351,7 @@ public sealed class Icon(string name, string? cls = null) : IComponent
     public static void WriteSmall(ref Html h, string name, string? cls = null)
     {
         h.Open(Tag.Svg); h.Class("icon"u8); if (h.Icons.Filled) h.Class("filled"u8); if (cls is not null) h.Class(cls);
-        h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+        h.Set(Attr.AriaHidden, "true");
         h.Open(Tag.Use); h.IconHref(h.Icons, name, small: true); h.Close(Tag.Use);
         h.Close(Tag.Svg);
     }

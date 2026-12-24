@@ -1,6 +1,5 @@
 
 
-.toast .toast-text, .toast .icon { color: inherit; }
 .menu-wrap > .menu { max-width: calc(100vw - 16px); }
 /* A13: the hint under a switch is read whole, it wraps */
 .switch-text .field-hint { padding-inline: 0; font-size: var(--text-xs); overflow: visible; text-overflow: clip; white-space: normal; }
@@ -8,8 +7,6 @@
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; height: 100%; background: var(--bg); overflow-x: clip; scroll-padding-top: calc(var(--s3) + env(safe-area-inset-top, 0px)); }
 @media (max-width: 899px) {
   html { scroll-padding-top: calc(var(--head-h) + var(--s3) + env(safe-area-inset-top, 0px)); }
-  /* a phone's toast appears under the bar, never over the pill, the "+" or the button just pressed (A31, Calendar 2) */
-  .toasts, body:has(.action-bar, .float-bar, .selection-bar) .toasts { top: calc(var(--head-h) + var(--s2) + env(safe-area-inset-top, 0px)); bottom: auto; }
   /* A16: the same gap under the bar on every page: the first thing of the page starts var(--s3) below it, whatever it is */
   .shell-main { padding-top: var(--s3); }
   .shell-main > :first-child, .shell-main > .page-head:first-child { margin-top: 0; }
@@ -17,7 +14,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; height: 100%; bac
   .shell-main > .page-head:not(:has(.page-title)) { margin: 0 0 var(--s2); min-height: 0; padding-right: 0; }
 }
 @media (min-width: 900px) { html:has(.shell.topbar) { scroll-padding-top: calc(var(--head-h) + var(--s3)); } }
-@keyframes toast-down { from { transform: translateY(calc(var(--s4) * -1)); opacity: 0; } }
 
 /* ---- decision 481: a dialog on its own address is part of the page ---- */
 @media (max-width: 599px) {
@@ -83,7 +79,7 @@ b-table.selecting .table.rich .t-acts > form:has(.row-tick) { display: none; }
 b-table .c-sel .t-check::before { border-radius: 8px; }
 /* K18, A06: a title wraps to two lines and ends in dots after that (it was cut to one line at every size); a name without a space (a file name) breaks where it must */
 .table.rich td.c-title .t-text:not(.wrap), .t-explorer .table.rich td.c-title .t-text:not(.wrap) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere; }
-/* Remote: the group row of a plain rich table on a phone is one row (the title, then the buttons at the right), not four stacked cells of 50 px (a 250 px block) */
+/* the group row of a plain rich table on a phone is one row: the title, then the buttons at the right */
 @container t-table (max-width: 639px) {
   .table.rich tr.t-group { display: flex; align-items: center; }
   .table-panel:not(.t-explorer) .table.rich tr.t-group { background: var(--surface-1); }
@@ -91,11 +87,11 @@ b-table .c-sel .t-check::before { border-radius: 8px; }
   .table.rich tr.t-group > td.c-gname { flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
   .table.rich tr.t-group > td:is(.c-act, .c-active) { flex: none; width: auto; padding: 0 8px 0 0; display: flex; align-items: center; }
   .table.rich tr.t-group > td:is(.t-from-m, .t-from-l, .t-from-xl, .t-p-m, .t-p-l, .t-hid, :empty) { display: none; }
-  /* Remote: a table whose row link opens something else (or that asks for it, ShowActionsOnPhone) keeps the row's quiet buttons on a phone: there is no row page to reach them from */
-  .table.rich.t-showq .t-acts .btn.quiet { display: inline-flex; }
-  .t-explorer .table.rich.t-showq tr.t-row > td.c-act { display: block; grid-area: 1 / 4; }
-  .t-explorer .table.rich.t-showq tr.t-row .t-acts { display: inline-flex; }
-  .t-explorer .table.rich.t-showq tr.t-row .t-acts > :not(.t-more) { grid-area: auto; }
+  /* ShowActionsOnPhone, or a row link that opens something else: the row's quiet buttons stay on a phone */
+  .t-showq .table.rich .t-acts .btn.quiet { display: inline-flex; }
+  .t-explorer.t-showq .table.rich tr.t-row > td.c-act { display: block; grid-area: 1 / 4; }
+  .t-explorer.t-showq .table.rich tr.t-row .t-acts { display: inline-flex; }
+  .t-explorer.t-showq .table.rich tr.t-row .t-acts > :not(.t-more) { grid-area: auto; }
 }
 /* A06: a name that is allowed to wrap (Column.Wrap, a file name) breaks anywhere at every width, so the table's smallest width is small and a table at 768 never needs to scroll or push its actions out */
 .table.rich .t-text.wrap { overflow-wrap: anywhere; white-space: normal; min-width: 0; }
@@ -124,7 +120,7 @@ input[type="color"] { min-height: 40px; }
 @media (pointer: coarse), (max-width: 899px) { .drop .drop-title, .drop .drop-hint { display: none; } }
 /* 7. the row-menu sheet at 375 names its row (Table.js writes the title as its first line) */
 .menu-row-name { display: none; }
-@media (max-width: 599px) { :is(.t-explorer .t-more, .row-more) .menu-wrap[open] > .menu > .menu-row-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; padding: var(--s1) var(--s3) var(--s2); color: var(--text); font-weight: 650; font-size: var(--text-m); text-transform: none; letter-spacing: 0; } }
+@media (max-width: 599px) { :is(.t-explorer .t-more, .row-more) .menu-wrap[open] > .menu > .menu-row-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; text-align: start; padding: var(--s1) var(--s3) var(--s2); color: var(--text); font-weight: 650; font-size: var(--text-m); text-transform: none; letter-spacing: 0; } }
 
 /* Round 2b, Calendar b/c/d */
 @media (max-width: 599px) {
