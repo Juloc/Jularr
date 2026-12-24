@@ -55,10 +55,17 @@ namespace Jularr.Backend.Service.Core
             }
         }
 
-        // After a scan has analysed a library: its waiting imports are compared once, by the profile and language chains of their wish. Only they are looked at.
+        // After a scan has analysed a library: its waiting imports are compared once, by the profile and language chains of their wish and the household's languages. Only they are looked at.
         public async Task ReplaceProbedAsync(LogicContext context, long libraryRootId, CancellationToken ct)
         {
             var waiting = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadProbedReplacementsAsync(new LibraryRootIdData(libraryRootId), token), ct);
+            if (waiting.Count == 0)
+            {
+                return;
+            }
+
+            var household = (await context.ExecuteBatchAsync((ctx, token) => ctx.ReadHouseholdLanguagesAsync(token), ct))
+                .Select(person => (person.FirstLanguage!, person.SecondLanguage)).ToArray();
             foreach (var item in waiting)
             {
                 var (settings, target, files) = await context.ExecuteBatchAsync(async (ctx, token) =>
@@ -68,7 +75,7 @@ namespace Jularr.Backend.Service.Core
                 {
                     var profile = AcquisitionSelectionLogic.ReadProfile(target);
                     var chains = AcquisitionSelectionLogic.Chains(target);
-                    await RetireAsync(context, settings, files.Where(file => ReplacementLogic.Replaces(profile, chains, file)).ToArray(), ActivityEventType.Upgraded, null, ct);
+                    await RetireAsync(context, settings, files.Where(file => ReplacementLogic.Replaces(profile, chains, household, file)).ToArray(), ActivityEventType.Upgraded, null, ct);
                 }
 
                 await context.ExecuteBatchAsync((ctx, token) => ctx.ForgetPendingReplacementAsync(new MediaAssetIdData(item.MediaAssetId), token), ct);

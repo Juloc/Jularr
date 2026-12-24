@@ -2376,6 +2376,51 @@ namespace Jularr.Backend.Tests
                 (await steps.Content.ReadFromJsonAsync<BaseDataList<RequestStepV1>>())!.Select(step => step.ActivityEventTypeId).ToArray());
         }
 
+        // The requester asked in German; another account that did not request the film wants Indonesian. A disabled account's language does not count.
+        [TestMethod]
+        public async Task ImportComparison_KeepsTheLanguageOfAnotherAccount_ThatDidNotRequestTheFilm()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var usenet = new FakeUsenet();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, usenet);
+            await CreateWantedMovieAsync(host);
+            var folder = Directory.CreateDirectory(Path.Combine(storage.Path, "1", "Movies", "Example Movie (2020)")).FullName;
+            foreach (var name in new[] { "Indonesian.mkv", "Japanese.mkv", "German.mkv" })
+            {
+                File.WriteAllText(Path.Combine(folder, name), "x");
+                File.SetLastWriteTimeUtc(Path.Combine(folder, name), new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            }
+
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "Accounts" ("Id", "Username", "DisplayName", "AccountRoleTypeId", "IsEnabled")
+                    SELECT item."Id", item."Name", item."Name", account."AccountRoleTypeId", item."IsEnabled"
+                    FROM "Accounts" AS account, (VALUES (901, 'second', TRUE), (902, 'gone', FALSE)) AS item("Id", "Name", "IsEnabled") WHERE account."Id" = 42;
+                INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId", "FirstContentLanguage") VALUES (901, 901, 'Second', 1, 'id'), (902, 902, 'Gone', 1, 'ja');
+                INSERT INTO "WorkEditions" ("Id", "WorkId") SELECT 900, "Id" FROM "Works";
+                INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") SELECT 900, "Id", 900 FROM "Works";
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId")
+                    SELECT item."Id", work."Id", 900, 1 FROM "Works" AS work, (VALUES (901), (902), (903)) AS item("Id");
+                INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId", "QualityKey", "ReleaseName", "ProbedAt")
+                    SELECT item."Id", root."Id", 'Example Movie (2020)/' || item."Name" || '.mkv', 1, '2020-01-01Z', now(), item."Id", item."Quality", 'Example.Movie.2020.' || item."Name", now()
+                    FROM "LibraryRoots" AS root, (VALUES (901, 'Indonesian', 'WEBDL-720p'), (902, 'Japanese', 'WEBDL-720p'), (903, 'German', 'WEBDL-1080p')) AS item("Id", "Name", "Quality")
+                    WHERE root."RelativePath" = 'Movies';
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced")
+                    VALUES (901, 1, 2, 'ind', TRUE, FALSE), (902, 1, 2, 'jpn', TRUE, FALSE), (903, 1, 2, 'ger', TRUE, FALSE);
+                INSERT INTO "PendingReplacements" ("MediaAssetId") VALUES (903);
+                INSERT INTO "Operations" ("OperationTypeId", "LibraryRootId") SELECT 1, "Id" FROM "LibraryRoots" WHERE "RelativePath" = 'Movies';
+                """);
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                Assert.IsTrue(await OperationWorker.RunNextAsync(scope.ServiceProvider, NullLogger.Instance, OperationType.LibraryScan, CancellationToken.None, CancellationToken.None));
+            }
+
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"PendingReplacements\""));
+            Assert.IsTrue(File.Exists(Path.Combine(folder, "Indonesian.mkv")), "Another account wants Indonesian.");
+            Assert.IsFalse(File.Exists(Path.Combine(folder, "Japanese.mkv")), "Nobody who is still here wants Japanese.");
+            Assert.IsTrue(File.Exists(Path.Combine(folder, "German.mkv")));
+        }
+
         [TestMethod]
         public async Task AutomaticSearch_GrabsTheBestRelease_AndSkipsItAfterAReleaseFault()
         {

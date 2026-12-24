@@ -163,6 +163,22 @@ namespace Jularr.Backend.Data.Logic.Library
         public string? NewTracks { get; }
     }
 
+    // One person's content languages.
+    internal sealed class HouseholdLanguageData : BaseData
+    {
+        public HouseholdLanguageData(string? firstLanguage, string? secondLanguage)
+        {
+            FirstLanguage = firstLanguage;
+            SecondLanguage = secondLanguage;
+        }
+
+        [DataField(typeof(LanguageChainFields), nameof(LanguageChainFields.FirstLanguage), false)]
+        public string? FirstLanguage { get; }
+
+        [DataField(typeof(LanguageChainFields), nameof(LanguageChainFields.SecondLanguage), false)]
+        public string? SecondLanguage { get; }
+    }
+
     // A newly imported video that still has to be compared with the earlier versions, with the wish whose profile and languages decide.
     internal sealed class PendingReplacementData : BaseData
     {

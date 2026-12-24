@@ -418,44 +418,72 @@ namespace Jularr.Backend.Logic.Library
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
-        // Whether the earlier file goes for the new one: it is better, and for a video nothing a household wants is lost with it.
-        public static bool Replaces(QualityProfile profile, (string First, string? Second, bool UsesOriginal)[] chains, ReplacedFileData file)
+        // Whether the earlier file goes for the new one. A book, song or game: when the new one is better. A video only when nothing wanted is lost with it, and then when the new one
+        // is better or has more that is wanted: more sound at any quality, as language comes before quality; more subtitles only when the earlier file is not the better one.
+        // Wanted are the first and second languages of the title's chains (the profile's languages, each as a first one, for a title without chains) and of the whole household.
+        public static bool Replaces(QualityProfile profile, (string First, string? Second, bool UsesOriginal)[] chains, (string First, string? Second)[] household, ReplacedFileData file)
         {
             if (!profile.IsVideo)
             {
                 return IsBetter(profile, file);
             }
 
-            // A title without chains wants the profile's languages, each as a first one.
-            var wanted = chains.Length > 0 ? chains : [.. profile.LanguageOrder.Select(language => (language, (string?)null, false))];
-            return KeepsWantedLanguages(wanted, file) && IsBetter(profile, file);
-        }
-
-        // Whether the new version has every wanted language the earlier one has, by the tracks read from both (and the subtitle files beside them). Wanted are the first and second
-        // languages of all chains, sound and subtitles apart: wanted sound only counts as sound, wanted subtitles as sound or subtitles. A first language always counts; English as
-        // a chain's second language counts only while the new version lacks that chain's first language. When the tracks of either were not surely read, the answer is no.
-        private static bool KeepsWantedLanguages((string First, string? Second, bool UsesOriginal)[] chains, ReplacedFileData file)
-        {
-            if (ReadLanguages(file.EarlierTracks) is not { } earlier || ReadLanguages(file.NewTracks) is not { } replacing)
+            // Tracks that were not surely read on either side remove nothing. An earlier sound track of no language could be any, so it counts as not read.
+            if (ReadLanguages(file.EarlierTracks, everySoundNamed: true) is not { } earlier || ReadLanguages(file.NewTracks, everySoundNamed: false) is not { } replacing)
             {
                 return false;
             }
 
-            string[] understood = [.. replacing.Sound, .. replacing.Subtitles];
-            return !earlier.Sound.Except(replacing.Sound).Any(language => IsWanted(chains, language, replacing.Sound))
-                && !earlier.Subtitles.Except(understood).Any(language => IsWanted(chains, language, understood));
+            (string First, string? Second)[] wanted =
+            [
+                .. chains.Length > 0 ? chains.Select(chain => (chain.First, chain.Second)) : profile.LanguageOrder.Select(language => (language, (string?)null)),
+                .. household
+            ];
+            string[] had = [.. earlier.Sound, .. earlier.Subtitles];
+            string[] has = [.. replacing.Sound, .. replacing.Subtitles];
+
+            // Wanted sound only counts as sound, wanted subtitles as sound or subtitles.
+            if (earlier.Sound.Except(replacing.Sound).Any(language => IsWanted(wanted, language, replacing.Sound))
+                || earlier.Subtitles.Except(has).Any(language => IsWanted(wanted, language, has)))
+            {
+                return false;
+            }
+
+            if (IsBetter(profile, file))
+            {
+                return true;
+            }
+
+            // A quality the profile does not know is the administrator's to decide.
+            if (UpgradePolicy.RankOf(profile, file.EarlierQualityKey) == int.MaxValue || UpgradePolicy.RankOf(profile, file.NewQualityKey) == int.MaxValue)
+            {
+                return false;
+            }
+
+            if (replacing.Sound.Except(earlier.Sound).Any(language => IsWanted(wanted, language, replacing.Sound)))
+            {
+                return true;
+            }
+
+            // Equal in every other way: the earlier one is not better than the new one the other way round either.
+            return replacing.Subtitles.Except(had).Any(language => IsWanted(wanted, language, has))
+                && !IsBetter(profile, new ReplacedFileData(file.NewMediaAssetId, file.StoredFileId, file.StorageMountId, file.RootPath, file.RelativePath,
+                    file.NewQualityKey, file.NewRevision, file.EarlierQualityKey, file.EarlierRevision, file.NewEvidence, file.EarlierEvidence));
         }
 
-        private static bool IsWanted((string First, string? Second, bool UsesOriginal)[] chains, string language, string[] offered) =>
+        // A first language always counts; English as a chain's second language only while the offered languages lack that chain's first one.
+        private static bool IsWanted((string First, string? Second)[] chains, string language, string[] offered) =>
             chains.Any(chain => LanguageCodes.ToTwoLetter(chain.First) == language
                 || LanguageCodes.ToTwoLetter(chain.Second) == language && (language != "en" || !offered.Contains(LanguageCodes.ToTwoLetter(chain.First))));
 
-        // The sound and subtitle languages of a version; null unless every video of it was analysed and names a real sound language.
-        private static (string[] Sound, string[] Subtitles)? ReadLanguages(string? tracks)
+        // The sound and subtitle languages of a version, by the tracks read from it and the subtitle files beside it; null unless every video of it was analysed and names a real
+        // sound language (with everySoundNamed: no other kind of sound language either).
+        private static (string[] Sound, string[] Subtitles)? ReadLanguages(string? tracks, bool everySoundNamed)
         {
             var files = tracks is null ? [] : JsonSerializer.Deserialize<TrackedFile[]>(tracks)!;
             var videos = files.Where(file => !file.IsSubtitle).ToArray();
-            if (videos.Length == 0 || videos.Any(video => !video.IsProbed || !video.Audio.Any(code => LanguageCodes.ToTwoLetter(code) is not null)))
+            if (videos.Length == 0 || videos.Any(video => !video.IsProbed || !video.Audio.Any(code => LanguageCodes.ToTwoLetter(code) is not null)
+                || everySoundNamed && video.Audio.Any(code => LanguageCodes.ToTwoLetter(code) is null)))
             {
                 return null;
             }
@@ -509,6 +537,25 @@ namespace Jularr.Backend.Logic.Library
                 }
             }
             return file.NewRevision > file.EarlierRevision;
+        }
+
+        // The content languages of every account that can sign in: what the household wants, whether or not it asked for a title.
+        public static Task<IReadOnlyList<HouseholdLanguageData>> ReadHouseholdLanguagesAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT DISTINCT
+                    chain."FirstLanguage",
+                    chain."SecondLanguage"
+                FROM
+                    "ProfileLanguages" AS chain
+                    JOIN "Profiles" AS profile ON profile."Id" = chain."ProfileId"
+                    JOIN "Accounts" AS account ON account."Id" = profile."OwnerAccountId"
+                WHERE
+                    account."IsEnabled";
+                """;
+            return ctx.ReadSql.ReadListAsync<HouseholdLanguageData>(sql, ct);
         }
 
         public static async Task ProtectStoredFileAsync(this LogicContext ctx, StoredFileProtectionData data, CancellationToken ct)
