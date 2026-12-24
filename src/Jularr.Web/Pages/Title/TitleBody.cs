@@ -33,9 +33,9 @@ internal sealed record TitleKnown(WorkDetailsV1 Work, IReadOnlyList<WorkSeasonV1
 /// </summary>
 internal sealed class TitleBody
 {
-    public const string Over = "over", Units = "units", People = "people", Similar = "like", AniList = "anilist", Chapters = "chapters", Editions = "editions", Series = "series", Saves = "saves", More = "more";
+    public const string Over = "over", Units = "units", People = "people", Similar = "like", AniList = "anilist", Series = "series", Saves = "saves", More = "more";
 
-    private const string Volume = "band", Edition = "edition", Listen = "hoeren";
+    private const string Volume = "band", Listen = "hoeren";
 
     public required TitleKnown Known { get; init; }
     public required TextSet Texts { get; init; }
@@ -46,9 +46,8 @@ internal sealed class TitleBody
     public bool Admin { get; init; }
     public bool List { get; init; }
 
-    /// <summary>The volume that is open (its number; -1: none on purpose), the edition that is chosen.</summary>
+    /// <summary>The volume that is open (its number; -1: none on purpose).</summary>
     public decimal? OpenVolume { get; init; }
-    public long? ChosenEdition { get; init; }
     /// <summary>The chapters of the recording are shown in the place of the text's.</summary>
     public bool Listens { get; init; }
     public string Tab { get; private set; } = Over;
@@ -86,16 +85,8 @@ internal sealed class TitleBody
 
     private static bool IsVolumeWork(WorkDetailsV1 work, IReadOnlyList<WorkUnitItemV1> units) => work.MediaTypeId == MediaType.Book && (work.MediaSubtypeId is MediaSubtype.Manga or MediaSubtype.LightNovel || units.Any(x => x.WorkUnitTypeId == WorkUnitType.Volume));
 
-    /// <summary>DRAFT: the parts of this title one can choose a look of.</summary>
-    public static (string Key, string Name, int Count)[] Drafts(WorkDetailsV1 work, IReadOnlyList<WorkUnitItemV1> units)
-    {
-        var parts = new List<(string, string, int)>(4);
-        if (work.MediaTypeId == MediaType.Book && !IsVolumeWork(work, units)) parts.Add(("buch", "Buch", 3));
-        else if (work.MediaTypeId is MediaType.Series or MediaType.Movie || work.MediaTypeId == MediaType.Book) parts.Add(("ueber", "Übersicht", 3));
-        if (work.MediaTypeId is MediaType.Series or MediaType.Movie) parts.Add(("leute", "Mitwirkende", 2));
-        if (HasAniList(work)) { parts.Add(("ani", "AniList", 2)); parts.Add(("konto", "AniList-Konto (B: nicht verbunden)", 2)); }
-        return [.. parts];
-    }
+    /// <summary>DRAFT: the one part one can still choose at: how the AniList tab looks without an account. The three new forms of the tab get their row here.</summary>
+    public static (string Key, string Name, int Count)[] Drafts(WorkDetailsV1 work) => HasAniList(work) ? [("konto", "AniList-Konto (B: nicht verbunden)", 2)] : [];
 
     public static bool HasAniList(WorkDetailsV1 work) => work.AniListId is not null || work.MediaSubtypeId is not null;
 
@@ -106,11 +97,6 @@ internal sealed class TitleBody
         yield return (Over, Word("title.tab.over"));
         if (Known.Seasons.Count > 0) yield return (Units, Word("title.tab.episodes"));
         else if (IsVolumes && Known.Units.Count > 0) yield return (Units, Word(Known.Units.Any(x => x.WorkUnitTypeId == WorkUnitType.Volume) ? "title.tab.volumes" : "title.tab.chapters"));
-        if (IsBook && Draft["buch"] == 'b')
-        {
-            if (Known.Units.Count > 0 || Known.Files.Any(x => x.MediaAssetTypeId == MediaAssetType.Audio)) yield return (Chapters, Word("title.tab.chapters"));
-            yield return (Editions, Word("title.edition"));
-        }
         if (IsBook && Work.FranchiseId is not null) yield return (Series, Word("title.tab.series"));
         if (TitlePeople.Has(this)) yield return (People, Word("title.people"));
         if (Work.MediaTypeId == MediaType.Music && Artist is { } artist) yield return (More, MediaCards.Fill(Texts, "title.tab.more_of", artist.Name));
@@ -125,12 +111,11 @@ internal sealed class TitleBody
     public string? ArtistPicture { get; private set; }
 
     /// <summary>The address of the page with another choice; only what differs from the page as it opens stands in it.</summary>
-    public string Href(string? tab = null, decimal? volume = null, long? edition = null, bool? list = null, bool? listen = null)
+    public string Href(string? tab = null, decimal? volume = null, bool? list = null, bool? listen = null)
     {
         var query = new List<string>(5); var number = CultureInfo.InvariantCulture;
         if ((tab ?? Tab) != Over) query.Add("tab=" + (tab ?? Tab));
         if ((volume ?? (tab is null ? OpenVolume : null)) is { } open) query.Add(Volume + "=" + open.ToString("0.###", number));
-        if ((edition ?? (tab is null ? ChosenEdition : null)) is { } chosen) query.Add(Edition + "=" + chosen.ToString(number));
         if (list ?? List) query.Add("view=list");
         if (listen ?? (tab is null && Listens)) query.Add(Listen + "=1");
         if (From is not null) query.Add("from=" + Uri.EscapeDataString(From));
@@ -147,7 +132,6 @@ internal sealed class TitleBody
             Size = await MediaSizes.OfAsync(c),
             Known = known, Texts = texts, From = from, Admin = admin, List = c.Query("view") == "list", Listens = c.Query(Listen) == "1", Draft = draft,
             OpenVolume = decimal.TryParse(c.Query(Volume), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, number, out var volume) ? volume : null,
-            ChosenEdition = long.TryParse(c.Query(Edition), NumberStyles.None, number, out var edition) ? edition : null,
         };
         if (known.AniList is { } entry) body.AniListState = await TitleAniListState.ReadAsync(c, known.Work.Id, entry);
         body.Tab = c.Query("tab") is { } asked && body.Tabs().Any(tab => tab.Key == asked) ? asked : Over;
@@ -197,16 +181,14 @@ internal sealed class TitleBody
         }
         switch (Tab)
         {
-            case Over or Chapters or Editions:
-                if (Tab == Over) Languages = await Of<ReadWorkLanguagesV1>().ExecuteAsync<WorkLanguagesV1>(title, c.Ct);
+            case Over:
+                Languages = await Of<ReadWorkLanguagesV1>().ExecuteAsync<WorkLanguagesV1>(title, c.Ct);
                 if (IsBook || Work.MediaTypeId is MediaType.Movie or MediaType.Game) { BookEditions = await Of<ReadWorkEditionsV1>().ExecuteAsync<BaseDataList<WorkEditionV1>>(title, c.Ct); if (!IsBook) await ReadFiles(); }
                 if (IsBook) await Try(async () =>
                 {
-                    var chosen = Files.FirstOrDefault(x => x.WorkEditionId == ChosenEdition)?.Id;
-                    if ((Audiobooks.FirstOrDefault(x => x.MediaAssetId == chosen) ?? Listening ?? Audiobooks.FirstOrDefault()) is { } recording) Recording = await Of<ReadAudiobookV1>().ExecuteAsync<AudiobookDetailV1>(new MediaAssetParametersV1(recording.MediaAssetId), c.Ct);
+                    if ((Listening ?? Audiobooks.FirstOrDefault()) is { } recording) Recording = await Of<ReadAudiobookV1>().ExecuteAsync<AudiobookDetailV1>(new MediaAssetParametersV1(recording.MediaAssetId), c.Ct);
                 });
-                if (Tab == Over && Work.MediaTypeId == MediaType.Music) await Try(async () => Songs = await Of<ReadAlbumSongsV1>().ExecuteAsync<BaseDataList<SongV1>>(new MusicAlbumParametersV1(Work.Id), c.Ct));
-                if (IsBook && Tab == Over) await ReadSeries();
+                if (Work.MediaTypeId == MediaType.Music) await Try(async () => Songs = await Of<ReadAlbumSongsV1>().ExecuteAsync<BaseDataList<SongV1>>(new MusicAlbumParametersV1(Work.Id), c.Ct));
                 if (Work.MediaTypeId == MediaType.Game) await ReadSaves();
                 break;
             case Series: await ReadSeries(); break;
@@ -228,8 +210,6 @@ internal sealed class TitleBody
         People => [TitlePeople.All(this)],
         Similar => [TitleSimilar.Of(Work.Id)],
         AniList => TitleAniList.Show(this),
-        Chapters => TitleBook.ChaptersTab(this),
-        Editions => TitleBook.EditionsTab(this),
         Series => [Shelf(SeriesTitles)],
         More => OtherTitles.Count == 0 ? [new EmptyState(Ic.Music, "title.more_none") { Compact = true }] : [Shelf(OtherTitles)],
         Saves => TitleGame.Saves(this),

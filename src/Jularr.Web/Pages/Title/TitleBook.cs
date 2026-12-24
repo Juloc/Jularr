@@ -18,8 +18,7 @@ using Jularr.Backend.Service.User.Request.V1;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// A book that is one volume: its editions as things one can take, its chapters with the place one is at, its facts. Three looks to choose from (DRAFT, <c>d_buch</c>): A everything on the overview (the editions on top, the chapters under them, the facts beside); B the overview says where one is and the
-/// chapters and the editions have tabs of their own; C one edition is chosen at the left and everything at the right is about it. The other books of its series have a tab of their own in all three.
+/// A book that is one volume: its editions as things one can take on top, its chapters with the place one is at under them, its facts beside. The other books of its series have a tab of their own.
 /// </summary>
 internal static class TitleBook
 {
@@ -97,12 +96,12 @@ internal static class TitleBook
     }
 
     // a chapter of a book has no file of its own: it opens the edition at its place in the table of contents
-    private static EpisodeGrid Rows(TitleBody t, WorkUnitItemV1[] chapters, Copy? copy, int from = 0, int? take = null)
+    private static EpisodeGrid Rows(TitleBody t, WorkUnitItemV1[] chapters, Copy? copy)
     {
         var place = Place(chapters); var here = t.Href();
-        return new EpisodeGrid([.. chapters.Skip(from).Take(take ?? chapters.Length).Select((x, i) =>
+        return new EpisodeGrid([.. chapters.Select((x, at) =>
         {
-            var at = from + i; var named = !string.IsNullOrWhiteSpace(x.Title);
+            var named = !string.IsNullOrWhiteSpace(x.Title);
             var percent = x.IsCompleted ? null : x.Progression is > 0 and { } share ? (int?)Math.Clamp((int)Math.Round(share * 100), 1, 100) : null;
             var href = x.MediaAssetId is { } own ? "/Read/" + own.ToString(Plain) : copy is { Listens: false, Href: { } book } ? book + "?s=" + at.ToString(Plain) : copy?.Href;
             var lines = new List<MenuItem>(4);
@@ -121,25 +120,18 @@ internal static class TitleBook
     private static string Read(TitleBody t, WorkUnitItemV1[] chapters) => MediaCards.Fill(t.Texts, "title.chapters_read", chapters.Count(x => x.IsCompleted), chapters.Length);
 
     /// <summary>The chapters of the text or, with the switch at the right, of the recording: two lists that have nothing to do with each other (a recording is cut as its publisher cut it), so one is shown at a time.</summary>
-    private static PanelPart? ChapterPart(TitleBody t, Copy? copy, WorkUnitItemV1[] chapters, bool choice = true)
+    private static PanelPart? ChapterPart(TitleBody t, Copy? copy, WorkUnitItemV1[] chapters)
     {
         var recording = t.Recording is { Chapters.Count: > 1 } x ? x : null;      // a recording in one piece has nothing to choose
-        var listens = recording is not null && (chapters.Length == 0 || (choice ? t.Listens : copy?.Listens == true));
+        var listens = recording is not null && (chapters.Length == 0 || t.Listens);
         if (chapters.Length == 0 && recording is null) return null;
         var text = copy is { Listens: true } ? Copies(t).FirstOrDefault(c => c is { Here: true, Listens: false }) : copy;
-        var side = choice && recording is not null && chapters.Length > 0
+        var side = recording is not null && chapters.Length > 0
             ? new Capsule("title.tab.chapters", new NavLink(t.Href(listen: false), "title.read", !listens, Ic.Book), new NavLink(t.Href(listen: true), "title.listen", listens, Ic.Headphones)) : null;
         return new PanelPart(listens ? "title.chapters_recording" : "title.tab.chapters", new PanelCard(listens ? TitleAudiobook.Rows(t, recording!) : Rows(t, chapters, text))) { Note = listens ? TitleAudiobook.Far(t, recording!) : Read(t, chapters), Side = side };
     }
 
-    /// <summary>The books of the series in one row (its arrows need its own heading), with the way to the tab that has them all.</summary>
-    private static MediaRow? SeriesRow(TitleBody t) => t.SeriesTitles.Count < 2 ? null
-        : new MediaRow([.. t.SeriesTitles.Select(x => TitleShelf.Card(x, t.Texts, t.Profile, t.Href()))]) { Size = t.Size, Title = t.Work.FranchiseName, AllHref = t.Href(TitleBody.Series) };
-
-    public static IComponent[] Overview(TitleBody t) => t.Draft["buch"] switch { 'b' => WhereIAm(t), 'c' => Choose(t), _ => AllInOne(t) };
-
-    // A: the editions first, then the chapters with the facts beside them
-    private static IComponent[] AllInOne(TitleBody t)
+    public static IComponent[] Overview(TitleBody t)
     {
         var chapters = Chapters(t); var facts = new FactGroups(TitleOverview.Facts(t)) { Look = FactGroupsLook.Sheet }; var first = Copies(t).FirstOrDefault(x => x.Here);
         var parts = new List<IComponent>(3);
@@ -147,69 +139,6 @@ internal static class TitleBook
         if (ChapterPart(t, first, chapters) is { } list) parts.Add(new PanelCols([list], [new PanelPart("title.about_book", facts)])); else parts.Add(new FactGroups(TitleOverview.Facts(t)));
         return [.. parts];
     }
-
-    // B: where I am, large, with the chapters around that place; the facts as plates; the rest in tabs
-    private static IComponent[] WhereIAm(TitleBody t)
-    {
-        var copies = Copies(t); var reads = Reading(t, copies.FirstOrDefault(x => x is { Here: true, Listens: false })); var listens = Hearing(t, copies.FirstOrDefault(x => x is { Here: true, Listens: true })); var parts = new List<IComponent>(3);
-        if (reads is not null && listens is not null) parts.Add(new PanelCols([reads], [listens]) { Even = true });
-        else if ((reads ?? listens) is { } one) parts.Add(one);
-        else if (t.BookEditions.Count > 0) parts.Add(new PanelPart("title.edition", Editions(t)));
-        parts.Add(new FactGroups(TitleOverview.Facts(t)));
-        if (SeriesRow(t) is { } series) parts.Add(series);
-        return [.. parts];
-    }
-
-    // the half for reading: the chapter one is in, how far, the chapters round it
-    private static PanelPart? Reading(TitleBody t, Copy? copy)
-    {
-        var chapters = Chapters(t); var place = Place(chapters);
-        if (copy is null) return null;
-        if (chapters.Length == 0) return new PanelPart("title.read", new PanelCard(new PanelHead(Format(t, copy), null, null, Key(t, copy, true)) { Progress = copy.Percent is { } share ? (Far(t, copy)!, share) : null }));
-        var from = Math.Clamp(place - 1, 0, Math.Max(0, chapters.Length - 4)); var now = place >= 0 ? chapters[place] : chapters[0];
-        var name = MediaCards.UnitText(t.Texts, WorkUnitType.Chapter, now.Number, null) + (string.IsNullOrWhiteSpace(now.Title) ? "" : " \u00b7 " + now.Title);
-        var far = Math.Clamp(t.Work.ProgressPercent, 0, 100);
-        var head = new PanelHead(name, Format(t, copy) + (copy.Edition.LanguageCode is { } code ? " \u00b7 " + TitleHead.Language(t.Texts, code) : ""), null, Key(t, copy, true))
-        { Progress = place >= 0 ? (MediaCards.Fill(t.Texts, "title.book_far", far, chapters.Count(x => x.IsCompleted), chapters.Length), far) : null };
-        return new PanelPart("title.read", new PanelCard(head, Rows(t, chapters, copy, from, 4))) { MoreHref = t.Href(TitleBody.Chapters, listen: false), MoreKey = "title.chapters_all" };
-    }
-
-    // the half for listening: the recording's own chapter, its narrator, the chapters round it
-    private static PanelPart? Hearing(TitleBody t, Copy? copy)
-    {
-        if (copy is null) return null;
-        var recording = t.Recording is { Chapters.Count: > 0 } x ? x : null; var place = recording is null ? -1 : TitleAudiobook.Place(recording.Chapters, recording.Audiobook.PositionMs);
-        var now = recording?.Chapters[Math.Max(0, place)];
-        var name = now is null ? Format(t, copy) : MediaCards.UnitText(t.Texts, WorkUnitType.Chapter, now.Number, null) + (string.IsNullOrWhiteSpace(now.Title) ? "" : " \u00b7 " + now.Title);
-        var narrator = copy.Audio is { } audio && TitleAudiobook.Narrators(audio) is { } names ? MediaCards.Fill(t.Texts, "title.read_by", names) : null;
-        var head = new PanelHead(name, string.Join(" \u00b7 ", new[] { Format(t, copy), narrator }.OfType<string>()), null, Key(t, copy, true))
-        { Progress = copy.Percent is { } share ? (Far(t, copy)! + (recording is null || MediaCards.LeftText(t.Texts, recording.Audiobook.PositionMs, recording.Audiobook.TotalDurationMs) is not { } left ? "" : " \u00b7 " + left), share) : null };
-        return new PanelPart("title.listen", recording is null ? new PanelCard(head) : new PanelCard(head, TitleAudiobook.Rows(t, recording, Math.Clamp(place - 1, 0, Math.Max(0, recording.Chapters.Count - 4)), 4))) { MoreHref = t.Href(TitleBody.Chapters, listen: true), MoreKey = "title.chapters_all" };
-    }
-
-    // C: choose an edition at the left, see it at the right
-    private static IComponent[] Choose(TitleBody t)
-    {
-        var copies = Copies(t); var chapters = Chapters(t);
-        if (copies.Length == 0) return AllInOne(t);
-        var chosen = copies.FirstOrDefault(x => x.Edition.Id == t.ChosenEdition) ?? copies[0];
-        var choices = copies.Select(x => new TakeChoice(t.Href(edition: x.Edition.Id), Format(t, x), x == chosen)
-        {
-            Image = MediaCards.Image(t.Work.PosterUrl, 250), Sources = MediaCards.Sources(t.Work.PosterUrl, 250), KindIcon = Icon(x), Sub = Language(t, x), Missing = !x.Here,
-            Note = x.Here ? Far(t, x) ?? MediaCards.Plain(t.Texts, "title.here_now") : MediaCards.Plain(t.Texts, "title.unit.missing"),
-        }).ToArray();
-        var shown = new List<IComponent> { new TakeGrid(new TakeCard(Format(t, chosen))
-        {
-            Image = MediaCards.Image(t.Work.PosterUrl, 500), Sources = MediaCards.Sources(t.Work.PosterUrl, 500), KindIcon = Icon(chosen), Sub = Language(t, chosen), Lines = Lines(t, chosen), Availability = chosen.Here ? MediaAvailability.Have : MediaAvailability.Missing,
-            Progress = chosen.Percent, ProgressText = Far(t, chosen), Key = Key(t, chosen, chosen.Here),
-        }) };
-        if (chosen.Here && ChapterPart(t, chosen, chapters, choice: false) is { } list) shown.Add(list);
-        return [new TakePicker("title.edition", choices, [.. shown]) { Under = new FactGroups(TitleOverview.Facts(t)) { Look = FactGroupsLook.Sheet } }];
-    }
-
-    public static IComponent[] ChaptersTab(TitleBody t) => ChapterPart(t, Copies(t).FirstOrDefault(x => x.Here), Chapters(t)) is { } part ? [part] : [new EmptyState(Ic.Book, "title.no_units") { Compact = true }];
-
-    public static IComponent[] EditionsTab(TitleBody t) => t.BookEditions.Count == 0 ? [new EmptyState(Ic.Book, "title.no_units") { Compact = true }] : [Editions(t)];
 }
 
 /// <summary>The request of a book: as e-book, as audiobook or both (base's dialog over the title's page). Every place that asks for a book leads here, with the form it stands for chosen already.</summary>

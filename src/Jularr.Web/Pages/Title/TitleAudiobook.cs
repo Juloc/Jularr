@@ -30,12 +30,11 @@ internal static class TitleAudiobook
     }
 
     /// <summary>The recording's chapters as slim rows with their lengths, the ones behind the place done.</summary>
-    public static EpisodeGrid Rows(TitleBody t, AudiobookDetailV1 x, int from = 0, int? take = null)
+    public static EpisodeGrid Rows(TitleBody t, AudiobookDetailV1 x)
     {
         var place = x.Audiobook.IsCompleted ? x.Chapters.Count : Place(x.Chapters, x.Audiobook.PositionMs);
-        return new EpisodeGrid([.. x.Chapters.Skip(from).Take(take ?? x.Chapters.Count).Select((chapter, i) =>
+        return new EpisodeGrid([.. x.Chapters.Select((chapter, at) =>
         {
-            var at = from + i;
             var into = at == place && chapter.DurationMs is > 0 and { } length ? (int?)Math.Clamp((x.Audiobook.PositionMs!.Value - chapter.StartMs) * 100 / length, 1, 100) : null;
             var name = MediaCards.UnitText(t.Texts, Jularr.Backend.Data.Enums.Media.WorkUnitType.Chapter, chapter.Number, null)!;
             return new EpisodeCard(name, chapter.Title ?? "")

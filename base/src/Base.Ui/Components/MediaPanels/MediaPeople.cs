@@ -3,8 +3,8 @@ namespace Base.Ui;
 /// <summary>The people of one task of a work ("Cast", "Direction", "Music") under its name and icon.</summary>
 public sealed record PeopleGroup(string TitleKey, string Icon, params MediaCredit[] People);
 
-/// <summary>How <see cref="MediaPeople"/> look: <see cref="Portraits"/> upright pictures like the covers of a list, each group under its heading; <see cref="Faces"/> large round pictures for the first group (the cast) and beside it the other groups as calm lines; <see cref="Lines"/> a small picture and the words beside it, for one or two people in a narrow place.</summary>
-public enum PeopleLook { Portraits, Faces, Lines }
+/// <summary>How <see cref="MediaPeople"/> look: <see cref="Faces"/> large round pictures for the first group (the cast) and beside it the other groups as calm lines (the owner's choice, 24 Dec); <see cref="Lines"/> a small picture and the words beside it, for one or two people in a narrow place.</summary>
+public enum PeopleLook { Faces, Lines }
 
 /// <summary>
 /// The people of a work, large and in groups: who plays whom, who directed, wrote and composed. A person with a picture shows it, else their initials (the kit's <see cref="Avatar"/>); a person with an address is one link. With <see cref="OneRow"/> only as many as fit in one line are shown
@@ -17,7 +17,7 @@ public sealed class MediaPeople(params PeopleGroup[] groups) : IComponent
     /// <summary>One line of the first people of all groups, without headings.</summary>
     public bool OneRow { get; init; }
 
-    /// <summary>With <see cref="OneRow"/>: two lines of them, beside a tall column.</summary>
+    /// <summary>With <see cref="OneRow"/>: two lines of them, beside a tall column. A row that is not wide has two lines anyway: one would be three people.</summary>
     public bool TwoRows { get; init; }
 
     public void Write(ref Html h)
@@ -25,20 +25,15 @@ public sealed class MediaPeople(params PeopleGroup[] groups) : IComponent
         var shown = groups.Where(g => g.People.Length > 0).ToArray();
         if (shown.Length == 0) return;
         h.Use("c/MediaPanels.css");
-        h.Open(Tag.Div); h.Class("people-wrap"u8); h.Open(Tag.Div); h.Class("media-people"u8); h.Class(Look switch { PeopleLook.Portraits => "portraits"u8, PeopleLook.Faces => "faces"u8, _ => "people-crew"u8 });
+        h.Open(Tag.Div); h.Class("people-wrap"u8); h.Open(Tag.Div); h.Class("media-people"u8); h.Class(Look == PeopleLook.Faces ? "faces"u8 : "people-crew"u8);
         if (OneRow)
         {
             h.Class("one-row"u8); if (TwoRows) h.Class("two"u8);
             h.Open(Tag.Ul);
-            foreach (var p in shown.SelectMany(g => g.People).Take(TwoRows ? 28 : 14)) Person(ref h, p);
+            foreach (var p in shown.SelectMany(g => g.People).Take(28)) Person(ref h, p);
             h.Close(Tag.Ul);
         }
         else if (Look == PeopleLook.Lines) { h.Open(Tag.Ul); foreach (var p in shown.SelectMany(g => g.People)) Person(ref h, p); h.Close(Tag.Ul); }
-        else if (Look == PeopleLook.Portraits) 
-        {
-            Group(ref h, shown[0], lines: false);
-            if (shown.Length > 1) { h.Open(Tag.Div); h.Class("people-more"u8); foreach (var g in shown.Skip(1)) Group(ref h, g, lines: false); h.Close(Tag.Div); }
-        }
         else
         {
             Group(ref h, shown[0], lines: false);

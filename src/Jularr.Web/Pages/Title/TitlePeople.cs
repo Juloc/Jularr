@@ -15,13 +15,13 @@ using Jularr.Backend.Service.User.Profile.V1;
 
 namespace Jularr.Web.Pages;
 
-/// <summary>The people of a title in their groups, two looks to choose from (DRAFT, <c>d_leute</c>): A upright portraits under a heading for each group, B the cast as large round faces and the others as lines beside them. Every person leads to <see cref="PersonPage"/>.</summary>
+/// <summary>The people of a title in their groups: the cast as large round faces, the others as lines beside them. Every person leads to <see cref="PersonPage"/>.</summary>
 internal static class TitlePeople
 {
     /// <summary>One or two people are facts of the overview; from three on they have a tab.</summary>
     public static bool Has(TitleBody t) => t.Work.MediaTypeId is MediaType.Movie or MediaType.Series && t.Credits.Select(x => x.PersonId).Distinct().Count() >= 3;
 
-    public static MediaPeople All(TitleBody t) => new(Groups(t)) { Look = t.Draft["leute"] == 'b' ? PeopleLook.Faces : PeopleLook.Portraits };
+    public static MediaPeople All(TitleBody t) => new(Groups(t));
 
     public static PeopleGroup[] Groups(TitleBody t)
     {

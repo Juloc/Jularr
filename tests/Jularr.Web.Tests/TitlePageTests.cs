@@ -83,6 +83,7 @@ public sealed class TitlePageTests
         Assert.Contains("episode-grid pic-side", list);
         var (_, over) = await DownloadsPageTests.GetAsync(app, "/title/501", member);
         Assert.Contains("next-episodes", over);
+        Assert.Contains("<h2>Weiterschauen</h2>", over);
         Assert.Contains("fact-groups", over);
         Assert.DoesNotContain("/title-similar/501", over);
         Assert.Contains("/title-similar/501", (await DownloadsPageTests.GetAsync(app, "/title/501?tab=like", member)).Body);
@@ -436,19 +437,19 @@ public sealed class TitlePageTests
         Assert.Contains("sized pt-7 po-3", await Page("/title-similar/502"));
 
         // without an account one invitation; with one the entry changes field by field, a wrong value changes nothing, and the undo brings the last one back
-        Assert.Contains("Verbinde dein AniList-Konto", await Page("/title/502?tab=anilist"));
+        Assert.Contains("automatisch auf deiner Liste", await Page("/title/502?tab=anilist"));
         await db.ExecAsync("""
             INSERT INTO "AniListConnections" ("ProfileId", "ViewerId", "ViewerName", "ProtectedToken")
             SELECT profile."ProfileId", 1, 'made-up', '\\x00' FROM "AccountProfiles" AS profile JOIN "Accounts" AS account ON account."Id" = profile."AccountId" WHERE account."Username" = 'ulrich';
             INSERT INTO "AniListEntries" ("ProfileId", "MediaId", "ListEntryId", "IsManga", "Title", "Status", "Progress", "Score", "TotalCount", "RemoteUpdatedAt") SELECT "ProfileId", 4711, 1, FALSE, 'A Made-Up Film', 'CURRENT', 0, 70, 1, now() FROM "AniListConnections";
             """);
-        Assert.Contains("aria-pressed=\"true\">7<", await Page("/title/502?tab=anilist&d_ani=b"));
+        Assert.Contains("aria-pressed=\"true\">7<", await Page("/title/502?tab=anilist"));
         await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502), member, [("score", "9")]);
-        Assert.Contains("aria-pressed=\"true\">9<", await Page("/title/502?tab=anilist&d_ani=b"));
+        Assert.Contains("aria-pressed=\"true\">9<", await Page("/title/502?tab=anilist"));
         await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502), member, [("score", "11")]);
-        Assert.Contains("aria-pressed=\"true\">9<", await Page("/title/502?tab=anilist&d_ani=b"));
+        Assert.Contains("aria-pressed=\"true\">9<", await Page("/title/502?tab=anilist"));
         await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502) + "?undo=1", member, []);
-        Assert.Contains("aria-pressed=\"true\">7<", await Page("/title/502?tab=anilist&d_ani=b"));
+        Assert.Contains("aria-pressed=\"true\">7<", await Page("/title/502?tab=anilist"));
         await app.StopAsync();
     }
 }

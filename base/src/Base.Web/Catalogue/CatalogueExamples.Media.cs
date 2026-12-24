@@ -207,19 +207,19 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Title head", "The head of a title's own page, three looks of one markup (MediaHero.Look): Wide (the picture is the head, the words at the left, the poster raised at the right), Cover (a low strip, a large poster over its lower edge, the keys on the page) and Panel (the picture clean on its own plate, the facts beside it in the colours of the title). The way back is a round key that takes no height, the heart stands at the top right, there is one strong key; the key that asks stays after the click and says so (Ask), a small sign says that another place is in step (Sync).", typeof(MediaHero))]
+    [Example("Media", "Title head", "The head of a title's own page (MediaHero.Look Wide): the picture is the head, the words at the left, the poster raised at the right. The way back is a round key that takes no height, the heart stands at the top right, there is one strong key; the key that asks stays after the click and says so (Ask), a small sign says that another place is in step (Sync).", typeof(MediaHero))]
     private static IComponent TitleHeadExample()
     {
         // show
-        MediaHero Head(MediaHeroLook look, bool asked) => new("The Long Harbour", "A ferry line, one winter and the people who keep it running. The captain counts the days to spring, the cook counts the passengers, and the boy at the rail counts the lights of the coast.")
+        MediaHero Head(bool asked) => new("The Long Harbour", "A ferry line, one winter and the people who keep it running. The captain counts the days to spring, the cook counts the passengers, and the boy at the rail counts the lights of the coast.")
         {
-            Look = look, Image = "/icon.svg", Poster = "/icon.svg", Back = "/base/catalog", Heart = new MediaHeart("/base/catalog", false),
+            Look = MediaHeroLook.Wide, Image = "/icon.svg", Poster = "/icon.svg", Back = "/base/catalog", Heart = new MediaHeart("/base/catalog", false),
             Tags = [new MediaTag("Anime"), new MediaTag("2026"), new MediaTag("7.9", Lead: "AniList", IconName: Ic.Star)], Availability = MediaAvailability.Partial, AvailabilityCount = (16, 24),
             Sync = new MediaSync(true, "In step with AniList", "Last compared: today 17:37", "/base/catalog"),
             Progress = new MediaHeroProgress("4 of 24 episodes seen", "Next: S1 E5 \"Thaw\"", 17), Primary = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = "play" },
             Ask = new MediaAsk("catalog.media.details", "catalog.media.preview", asked) { Post = new MediaPost("/base/catalog") }, MenuItems = MediaMenu(),
         };
-        return new El(Tag.Div, Head(MediaHeroLook.Wide, false), Head(MediaHeroLook.Cover, true), Head(MediaHeroLook.Panel, false)).Class("stack");
+        return new El(Tag.Div, Head(false), Head(true)).Class("stack");
         // end
     }
 
@@ -240,7 +240,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Title panels", "What stands under the head of a title, inside a TabPanel: PanelPart (a heading with a link or a switch at its right), PanelCols (a wide column and a narrower one, one under the other when there is no room), FactGroups (facts in groups with an icon: plates over the width, or one sheet beside other parts), MediaPeople (portraits, or large faces with the crew as lines; OneRow for a look at the first ones), TakeCard in a TakeGrid (an edition, a version, a platform: cover, facts, how far, ONE key), TakePicker (choose at the left, see at the right), TrackList (the tracks of an album as slim rows).", typeof(PanelPart), typeof(PanelCols), typeof(FactGroups), typeof(FactGroup), typeof(RatingValue), typeof(MediaPeople), typeof(PeopleGroup), typeof(TakeCard), typeof(TakeGrid), typeof(TakePicker), typeof(TakeChoice), typeof(PanelCard), typeof(PanelHead), typeof(PersonHead), typeof(NextEpisodes), typeof(LeadEpisode), typeof(TrackList), typeof(Track))]
+    [Example("Media", "Title panels", "What stands under the head of a title, inside a TabPanel: PanelPart (a heading with a link or a switch at its right), PanelCols (a wide column and a narrower one, one under the other when there is no room; Level closes both in one line), FactGroups (facts in groups with an icon: plates over the width, or one sheet beside other parts), MediaPeople (large round faces with the crew as lines; OneRow for a look at the first ones), TakeCard in a TakeGrid (an edition, a version, a platform: cover, facts, how far, ONE key), TrackList (the tracks of an album as slim rows).", typeof(PanelPart), typeof(PanelCols), typeof(FactGroups), typeof(FactGroup), typeof(RatingValue), typeof(MediaPeople), typeof(PeopleGroup), typeof(TakeCard), typeof(TakeGrid), typeof(PanelCard), typeof(PanelHead), typeof(PersonHead), typeof(NextEpisodes), typeof(TrackList), typeof(Track))]
     private static IComponent TitlePanelsExample()
     {
         // show
@@ -252,7 +252,7 @@ internal static partial class CatalogueExamples
             new PanelPart("catalog.title", new TakeGrid(
                 new TakeCard("E-book") { Sub = new Text("English"), Lines = [(Ic.List, new Text("24 chapters"))], Availability = MediaAvailability.Have, Progress = 32, ProgressText = "32 % read", Current = true, Key = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = Ic.Book } },
                 new TakeCard("Audiobook") { KindIcon = Ic.Headphones, Sub = new Text("English"), Lines = [(Ic.Clock, new Text("9 h 25 min"))], Availability = MediaAvailability.Have, Key = new LinkButton("/base/catalog", "catalog.media.play", ButtonKind.Neutral) { IconName = Ic.Headphones } })) { MoreHref = "/base/catalog" },
-            new PanelCols([people], [facts]),
+            new PanelCols([new PanelCard(people)], [facts]) { Level = true },
             new PanelPart("catalog.media.details", new TrackList(new Track("1", "Low Tide", "/base/catalog", "2:41"), new Track("2", "Night Ferry", "/base/catalog", "3:15") { Current = true }, new Track("3", "Beacon", null, null) { Note = "not available" })));
         // end
     }

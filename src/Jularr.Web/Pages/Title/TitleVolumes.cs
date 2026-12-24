@@ -51,7 +51,7 @@ internal static class TitleVolumes
         var current = Current(volumes, [.. t.Known.Units.Where(x => x.WorkUnitTypeId == WorkUnitType.Chapter)]);
         var from = Math.Clamp(current is null ? volumes.Length : Array.IndexOf(volumes, current), 0, Math.Max(0, volumes.Length - 3));
         var begun = t.Work.ProgressStateId == ProgressStateType.InProgress;
-        return new PanelPart(begun ? "title.now" : "title.now_first", new TakeGrid([.. volumes.Skip(from).Take(3).Select(x => Card(t, x, begun && x == current))])) { MoreHref = t.Href(TitleBody.Units), MoreKey = "title.volumes_all" };
+        return new PanelPart(begun ? "title.read_on_plain" : "title.first_volumes", new TakeGrid([.. volumes.Skip(from).Take(3).Select(x => Card(t, x, begun && x == current))])) { MoreHref = t.Href(TitleBody.Units), MoreKey = "title.volumes_all" };
     }
 
     private static TakeCard Card(TitleBody t, WorkUnitItemV1 x, bool current)

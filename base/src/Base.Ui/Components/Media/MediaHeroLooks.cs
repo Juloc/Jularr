@@ -1,13 +1,10 @@
 namespace Base.Ui;
 
 /// <summary>
-/// How a <see cref="MediaHero"/> is composed. <see cref="Banner"/>: the banner of a start page, and the first details form. The other three are the head of a title's own page (the owner chooses one, 23 Dec): in all of them the back key takes no height,
-/// the heart is a round key at the top right, there is one strong key and nothing is pressed to the foot.
-/// <see cref="Wide"/>: the picture over the whole head, the words at the left in the middle of the height, the poster raised at the right, as in the banner of Discover (a phone: the picture stays free at the top, the words stand under it on the shade).
-/// <see cref="Cover"/>: a low strip of the picture with the name in it, a large poster that stands over its lower edge, and beside the poster on the page itself how far the person is, the keys and the text.
-/// <see cref="Panel"/>: the picture clean on its own plate (left on a computer, on top on a phone) and beside it the facts on a light plate in the colours of the title.
+/// How a <see cref="MediaHero"/> is composed. <see cref="Banner"/>: the banner of a start page, and the first details form. <see cref="Wide"/>: the head of a title's own page (the owner's choice, 24 Dec): the picture over the whole head, the words at the left in the middle of the height, the
+/// poster raised at the right, as in the banner of Discover (a phone: the picture stays free at the top, the words stand under it on the shade). The back key takes no height, the heart is a round key at the top right, there is one strong key and nothing is pressed to the foot.
 /// </summary>
-public enum MediaHeroLook { Banner, Wide, Cover, Panel }
+public enum MediaHeroLook { Banner, Wide }
 
 /// <summary>
 /// The key that asks for a title or for what is missing of it. After the click it STAYS in its place, pressed in, as wide as it was, and says <paramref name="DoneKey"/> ("Requested"): nothing vanishes and nothing moves (owner, 23 Dec).
@@ -71,11 +68,10 @@ public sealed partial class MediaHero
     {
         h.Use("c/TitleHead.css");
         var bare = Image is null;      // no picture of its own: its ground is the cover, large and soft
-        h.Open(Tag.Section); h.Class("title-head"u8); h.Class(Look switch { MediaHeroLook.Wide => "wide", MediaHeroLook.Cover => "cover", _ => "panel" }); if (bare) h.Class("from-cover"u8); if (Poster is null) h.Class("no-poster"u8);
+        h.Open(Tag.Section); h.Class("title-head"u8); h.Class("wide"u8); if (bare) h.Class("from-cover"u8); if (Poster is null) h.Class("no-poster"u8);
         var soft = PosterSources.Length > 0 ? PosterSources[0].Src : Poster;      // the smallest file is enough for what is drawn very soft
-        if (Look == MediaHeroLook.Panel && soft is not null) { h.Open(Tag.Div); h.Class("title-head-pic"u8); h.Class("tint"u8); h.Set(Attr.AriaHidden, "true"); MediaPicture.Write(ref h, soft, load, [], "100vw"); h.Close(Tag.Div); }
         h.Open(Tag.Div); h.Class("title-head-pic"u8); h.Set(Attr.AriaHidden, "true");
-        if (Image is not null) MediaPicture.Write(ref h, Image, load, Sources, Look == MediaHeroLook.Panel ? "(max-width: 899px) 100vw, 50vw" : "100vw");
+        if (Image is not null) MediaPicture.Write(ref h, Image, load, Sources, "100vw");
         else if (soft is not null) MediaPicture.Write(ref h, soft, load, [], "100vw");
         h.Close(Tag.Div);
         if (Back is not null)
@@ -87,7 +83,7 @@ public sealed partial class MediaHero
         }
         if (Heart is { } heart) { h.Open(Tag.Div); h.Class("title-head-heart"u8); MediaCard.WriteHeartForm(ref h, heart, title); h.Close(Tag.Div); }
         h.Open(Tag.Div); h.Class("title-head-body"u8);
-        if (Poster is not null && (Look != MediaHeroLook.Panel || bare))
+        if (Poster is not null)
         {
             h.Open(Tag.Div); h.Class("title-head-poster"u8); if (SquarePoster) h.Class("square"u8); h.Set(Attr.AriaHidden, "true");
             MediaPicture.Write(ref h, Poster, load == MediaLoad.High ? MediaLoad.Eager : load, PosterSources, "(max-width: 899px) 148px, 272px");

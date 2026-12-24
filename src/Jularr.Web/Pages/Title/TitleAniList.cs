@@ -69,7 +69,7 @@ internal sealed record TitleAniListState(WorkAniListV1 Entry, AniListEntry Here,
     }
 }
 
-/// <summary>The AniList tab, two looks to choose from (DRAFT, <c>d_ani</c>): A one form for the entry with one key to save, the sync beside it; B three plates (status, progress, score) where every press counts at once, and under them the two places beside each other. Not connected: one invitation.</summary>
+/// <summary>The AniList tab (DRAFT: three new forms are to come): three plates (status, progress, score) where every press counts at once, and under them the two places beside each other. Not connected (<c>d_konto=b</c> shows it): one invitation.</summary>
 internal static class TitleAniList
 {
     private static readonly CultureInfo Plain = CultureInfo.InvariantCulture;
@@ -82,7 +82,7 @@ internal static class TitleAniList
             return [new InviteCard(Ic.Link, "title.anilist.invite", "title.anilist.invite_text", new IComponent?[] { new LinkButton(AniListSettingsPage.Path, "title.anilist.connect", true) { IconName = Ic.Link }, open is null ? null : new LinkButton(open, "title.anilist.open", ButtonKind.Neutral) { IconName = "external", NewTab = true } }.OfType<IComponent>().ToArray())];
         if (!state.Entry.IsOnList && !state.Changed)
             return [new InviteCard(Ic.Plus, "title.anilist.not_listed", "title.anilist.not_listed_text", new Form(TitleAniListPage.Door(t.Work.Id), new HiddenField("back", t.Href()), new HiddenField("status", "PLANNING"), Button.Primary("title.anilist.add", Ic.Plus)) { Layout = "", SwapParts = Parts })];
-        return t.Draft["ani"] == 'b' ? Plates(t, state) : OneForm(t, state);
+        return Plates(t, state);
     }
 
     private static string StatusWord(TitleBody t, string status) => MediaCards.Plain(t.Texts, "title.anilist.status." + status.ToLowerInvariant() + (t.Work.MediaTypeId == MediaType.Book && status == "CURRENT" ? "_read" : ""));
@@ -90,19 +90,19 @@ internal static class TitleAniList
     private static string UnitWord(TitleBody t, TitleAniListState s) => MediaCards.Plain(t.Texts, s.Entry.IsVolume ? "title.tab.volumes" : t.Work.MediaTypeId == MediaType.Book ? "title.tab.chapters" : "title.tab.episodes");
 
     // the one sentence a person wants: do both agree, and what goes over next
-    private static SyncLine Agree(TitleBody t, TitleAniListState s, bool withOpen)
+    private static SyncLine Agree(TitleBody t, TitleAniListState s)
     {
         var differs = s.Here.Differs(s.There).ToArray();
         var when = new Compose((ref Html h) => { if (s.MetAt is { } at) { h.T("title.anilist.met"); h.Text(" "); h.Ago(at); } else h.T("title.anilist.met_never"); });
         var keys = new List<IComponent>(2);
         if (differs.Length > 0) keys.Add(new Form(TitleAniListPage.Door(t.Work.Id), new HiddenField("back", t.Href()), new HiddenField("send", "1"), Button.Primary("title.anilist.send_now", Ic.Send)) { Layout = "", SwapParts = Parts });
-        if (withOpen && TitleHead.AniListHref(t.Work) is { } href) keys.Add(new LinkButton(href, "title.anilist.open", ButtonKind.Neutral) { IconName = "external", NewTab = true });
+        if (TitleHead.AniListHref(t.Work) is { } href) keys.Add(new LinkButton(href, "title.anilist.open", ButtonKind.Neutral) { IconName = "external", NewTab = true });
         if (differs.Length == 0) return new SyncLine(SyncMood.InStep, new T("title.anilist.in_step"), when, [.. keys]);
         var next = new Compose((ref Html h) => { h.T("title.anilist.next"); h.Text(" "); for (var i = 0; i < differs.Length; i++) { if (i > 0) h.Text(", "); h.T(differs[i]); } h.Text(" \u00b7 "); when.Write(ref h); });
         return new SyncLine(SyncMood.OnItsWay, new Say(differs.Length == 1 ? "title.anilist.one_change" : "title.anilist.changes", ("n", differs.Length.ToString(Plain))), next, [.. keys]);
     }
 
-    private static SyncTable Compare(TitleBody t, TitleAniListState s, bool all)
+    private static SyncTable Compare(TitleBody t, TitleAniListState s)
     {
         string Score(int score) => score == 0 ? "\u2013" : score.ToString(Plain) + " / 10";
         string Date(string day) => DateOnly.TryParseExact(day, "yyyy-MM-dd", Plain, DateTimeStyles.None, out var date) ? t.Day(date) : "\u2013";
@@ -113,30 +113,13 @@ internal static class TitleAniList
             new("title.anilist.f.progress", Progress(s.Here.Progress), Progress(s.There.Progress), s.Here.Progress == s.There.Progress),
             new("title.anilist.f.score", Score(s.Here.Score), Score(s.There.Score), s.Here.Score == s.There.Score),
         };
-        if (all)
-        {
-            rows.Add(new("title.anilist.f.started", Date(s.Here.Started), Date(s.There.Started), s.Here.Started == s.There.Started));
-            rows.Add(new("title.anilist.f.finished", Date(s.Here.Finished), Date(s.There.Finished), s.Here.Finished == s.There.Finished));
-            rows.Add(new("title.anilist.f.repeats", s.Here.Repeats.ToString(Plain), s.There.Repeats.ToString(Plain), s.Here.Repeats == s.There.Repeats));
-        }
+        rows.Add(new("title.anilist.f.started", Date(s.Here.Started), Date(s.There.Started), s.Here.Started == s.There.Started));
+        rows.Add(new("title.anilist.f.finished", Date(s.Here.Finished), Date(s.There.Finished), s.Here.Finished == s.There.Finished));
+        rows.Add(new("title.anilist.f.repeats", s.Here.Repeats.ToString(Plain), s.There.Repeats.ToString(Plain), s.Here.Repeats == s.There.Repeats));
         return new SyncTable("Jularr", "AniList", [.. rows]);
     }
 
-    // A: the entry as one form with one key; beside it whether both agree
-    private static IComponent[] OneForm(TitleBody t, TitleAniListState s)
-    {
-        var state = FormState.Empty; var most = s.Entry.Total ?? 9999;
-        var form = new Form(TitleAniListPage.Door(t.Work.Id), new HiddenField("back", t.Href()),
-            new FormPick("status", "title.anilist.f.status", state, [.. AniListEntry.States.Select(x => (x, StatusWord(t, x)))], s.Here.Status),
-            new El(Tag.Div, new FormStepper("progress", "title.anilist.f.progress", state, 0, most, s.Here.Progress) { After = s.Entry.Total is { } total ? MediaCards.Fill(t.Texts, "title.anilist.total", total, UnitWord(t, s)) : UnitWord(t, s) }, new FormStepper("repeats", "title.anilist.f.repeats", state, 0, 99, s.Here.Repeats) { After = MediaCards.Plain(t.Texts, "title.anilist.times") }).Class("panel-keys fields"),
-            new FormSlider("score", "title.anilist.f.score", state, 0, 10, s.Here.Score),
-            new FieldPair(new FormControl("started", "title.anilist.f.started", state, ControlKind.Date, start: s.Here.Started), new FormControl("finished", "title.anilist.f.finished", state, ControlKind.Date, start: s.Here.Finished)),
-            new FormControl("notes", "title.anilist.f.notes", state, ControlKind.Multiline, 500, s.Here.Notes),
-            new El(Tag.Div, Button.Primary("title.anilist.save", Ic.Check)).Class("panel-keys")) { SwapParts = Parts };
-        return [new PanelCols([new PanelPart("title.anilist.own", new PanelCard(form))], [new PanelPart("title.anilist.sync", Agree(t, s, true), new PanelCard(Compare(t, s, false)))]) { Even = true }];
-    }
-
-    // B: three plates where a press counts at once; under them the two places beside each other
+    // three plates where a press counts at once; under them the two places beside each other
     private static IComponent[] Plates(TitleBody t, TitleAniListState s)
     {
         IComponent Post(params IComponent[] keys) => new Form(TitleAniListPage.Door(t.Work.Id), [new HiddenField("back", t.Href()), .. keys]) { SwapParts = Parts };
@@ -153,7 +136,7 @@ internal static class TitleAniList
         var more = Post(new FieldPair(new FormControl("started", "title.anilist.f.started", state, ControlKind.Date, start: s.Here.Started), new FormControl("finished", "title.anilist.f.finished", state, ControlKind.Date, start: s.Here.Finished)),
             new FormStepper("repeats", "title.anilist.f.repeats", state, 0, 99, s.Here.Repeats) { After = MediaCards.Plain(t.Texts, "title.anilist.times") },
             new FormControl("notes", "title.anilist.f.notes", state, ControlKind.Multiline, 500, s.Here.Notes), new El(Tag.Div, Button.Neutral("title.anilist.save", Ic.Check)).Class("panel-keys"));
-        return [Agree(t, s, true), tiles, new PanelCols([new PanelPart("title.anilist.compare", new PanelCard(Compare(t, s, true)))], [new PanelPart("title.anilist.more", new PanelCard(more))]) { Even = true }];
+        return [Agree(t, s), tiles, new PanelCols([new PanelPart("title.anilist.compare", new PanelCard(Compare(t, s)))], [new PanelPart("title.anilist.more", new PanelCard(more))]) { Even = true }];
     }
 }
 

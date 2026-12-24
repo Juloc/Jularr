@@ -49,7 +49,6 @@
 .title-head.wide .btn.title-asked { --own: var(--surface-1); }
 .btn.title-asked .icon { color: var(--ok); stroke-width: 3; }
 .title-head-keys > .btn.title-asked.main { width: 100%; height: 48px; font-size: 1rem; }
-.title-head:is(.cover, .panel) .title-head-keys :is(.btn.neutral, .row-more .btn):not(.go, .title-asked) { --btn-edge: var(--raised-line); }     /* white keys on a light ground have the fine line, else only their shadow is seen */
 .episode-acts :is(.btn, form) { width: 100%; }
 .episode-acts .btn { --btn-edge: var(--raised-line); height: 32px; min-height: 0; justify-content: flex-start; padding-inline: var(--s3); font-size: var(--text-s); }
 .episode-tile:is(:hover, :focus-within) .episode-acts > a.btn:first-child { --own: var(--accent); --btn-ink: var(--on-accent); --btn-edge: var(--raised); }     /* the row under the pointer: its play key is the strong one */
@@ -61,6 +60,6 @@
 .title-head-heart > .media-heart > .btn.icon-only:not(.top-act) .icon { width: 22px; height: 22px; }
 .title-head-heart > .media-heart > .btn.icon-only:not(.top-act):is(:hover, [aria-pressed="true"]) { --btn-ink: var(--like); }
 @media (min-width: 600px) {
-  .title-head:not(.panel) .title-head-keys > :is(.btn.go, .btn.title-asked.main, form > .btn.go) { width: auto; padding-inline: var(--s5); }
-  .title-head:not(.panel) .title-head-second :is(.btn, form) { width: auto; }
+  .title-head .title-head-keys > :is(.btn.go, .btn.title-asked.main, form > .btn.go) { width: auto; padding-inline: var(--s5); }
+  .title-head .title-head-second :is(.btn, form) { width: auto; }
 }

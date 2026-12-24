@@ -32,67 +32,29 @@ public sealed class PanelCols(IComponent[] main, IComponent[] side) : IComponent
     /// <summary>The two columns are equally wide.</summary>
     public bool Even { get; init; }
 
-    /// <summary>The narrower column keeps its share on a very wide screen (rows with pictures); else it stops growing, as facts need no more room.</summary>
-    public bool Broad { get; init; }
+    /// <summary>Both columns end at the same height: the last part of each takes what is left, so the plates close in one line. For parts that are about equally high.</summary>
+    public bool Level { get; init; }
 
     public void Write(ref Html h)
     {
         h.Use("c/MediaPanels.css");
-        h.Open(Tag.Div); h.Class("panel-cols"u8); h.Open(Tag.Div); h.Class("panel-cols-grid"u8); if (Even) h.Class("even"u8); else if (Broad) h.Class("broad"u8);
+        h.Open(Tag.Div); h.Class("panel-cols"u8); h.Open(Tag.Div); h.Class("panel-cols-grid"u8); if (Even) h.Class("even"u8); if (Level) h.Class("level"u8);
         h.Open(Tag.Div); h.Class("panel-col"u8); foreach (var c in main) c.Write(ref h); h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("panel-col"u8); foreach (var c in side) c.Write(ref h); h.Close(Tag.Div);
         h.Close(Tag.Div); h.Close(Tag.Div);
     }
 }
 
-/// <summary>The next episodes on an overview: the known tiles in ONE row that always fills the width (two on a phone, three to five on a computer); what does not fit is not shown.</summary>
+/// <summary>The next episodes on an overview: the known tiles in ONE row, two on a phone, on a computer as many as there is room for; what does not fit is not shown.</summary>
 public sealed class NextEpisodes(params EpisodeCard[] cards) : IComponent
 {
-    /// <summary>Under each other with the picture at the left, for the column beside a <see cref="LeadEpisode"/>.</summary>
-    public bool Side { get; init; }
-
     public void Write(ref Html h)
     {
         if (cards.Length == 0) return;
         h.Use("c/MediaPanels.css");
-        if (Side) { h.Open(Tag.Div); h.Class("next-side"u8); new EpisodeGrid(cards) { Layout = EpisodeLayout.List }.Write(ref h); h.Close(Tag.Div); return; }
         h.Open(Tag.Div); h.Class("next-episodes"u8);
         new EpisodeGrid(cards).Write(ref h);
         h.Close(Tag.Div);
-    }
-}
-
-/// <summary>The one episode a person goes on with, large: its picture (which plays), what it is about in full and its keys beside it.</summary>
-public sealed class LeadEpisode(EpisodeCard card, params IComponent[] keys) : IComponent
-{
-    /// <summary>The small line over its name ("Next for you").</summary>
-    public string? OverKey { get; init; }
-
-    public void Write(ref Html h)
-    {
-        MediaStyles.Use(ref h); h.Use("c/Episodes.css"); h.Use("c/MediaPanels.css");
-        h.Open(Tag.Div); h.Class("lead-wrap"u8); h.Open(Tag.Section); h.Class("lead-episode"u8);
-        h.Open(Tag.Div); h.Class("episode-pic"u8);
-        new MediaStill(card.Image, true, Ic.Film) { Load = MediaLoad.Eager, Room = "800px" }.Write(ref h);
-        if (card.PlayHref is { } play)
-        {
-            h.Open(Tag.A); h.Class("episode-pic-link"u8); h.Set(Attr.Href, play); h.Set(Attr.Tabindex, "-1"); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.A);
-            h.Open(Tag.Span); h.Class("episode-play"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, "play"); h.Close(Tag.Span);
-        }
-        h.Close(Tag.Div);
-        h.Open(Tag.Div); h.Class("lead-words"u8);
-        if (OverKey is not null) { h.Open(Tag.Span); h.Class("lead-over"u8); h.T(OverKey); h.Close(Tag.Span); }
-        h.Open(Tag.H3); h.Text(card.FullName); h.Close(Tag.H3);
-        h.Open(Tag.P); h.Class("episode-facts"u8);
-        if (card.HereText is not null) { h.Open(Tag.B); h.Class("episode-here"u8); h.Text(card.HereText); h.Close(Tag.B); }
-        if (card.Facts is not null) { h.Open(Tag.Span); h.Text(card.Facts); h.Close(Tag.Span); }
-        if (card.Aired is not null) { h.Open(Tag.Span); h.Text(card.Aired); h.Close(Tag.Span); }
-        h.Close(Tag.P);
-        if (card.Progress is { } far) new Meter(far, 100) { Bare = true, LabelKey = "media.progress" }.Write(ref h);
-        if (card.Summary is not null) { h.Open(Tag.P); h.Class("lead-about"u8); h.Text(card.Summary); h.Close(Tag.P); }
-        if (keys.Length > 0) { h.Open(Tag.Div); h.Class("panel-keys"u8); foreach (var k in keys) k.Write(ref h); h.Close(Tag.Div); }
-        h.Close(Tag.Div);
-        h.Close(Tag.Section); h.Close(Tag.Div);
     }
 }
 

@@ -97,54 +97,6 @@ public sealed class TakeGrid(params TakeCard[] cards) : IComponent
     }
 }
 
-/// <summary>One entry of a <see cref="TakePicker"/>: a link that chooses it (the choice lives in the address).</summary>
-public sealed record TakeChoice(string Href, string Name, bool Current)
-{
-    public string? Image { get; init; }
-    public MediaSource[] Sources { get; init; } = [];
-    public string KindIcon { get; init; } = Ic.Book;
-    public IComponent? Sub { get; init; }
-
-    /// <summary>What to say at the end of the entry: how far the person is, or that it is not here.</summary>
-    public string? Note { get; init; }
-
-    /// <summary>It is not here: drawn quieter, still a choice.</summary>
-    public bool Missing { get; init; }
-}
-
-/// <summary>
-/// Choose one of a few things at the left and see it at the right (editions of a book): the choices are the entries of a set-in tray, the chosen one is the raised key, as in the side menu; on a phone they stand over the shown one. What is shown belongs to the choice: the page writes it into <paramref name="shown"/>.
-/// </summary>
-public sealed class TakePicker(string labelKey, TakeChoice[] choices, params IComponent[] shown) : IComponent
-{
-    /// <summary>What stands under the choices and does not change with them (the facts); null for nothing.</summary>
-    public IComponent? Under { get; init; }
-
-    public void Write(ref Html h)
-    {
-        MediaStyles.Use(ref h); h.Use("c/MediaPanels.css");
-        h.Open(Tag.Div); h.Class("take-picker"u8); h.Open(Tag.Div); h.Class("take-picker-grid"u8);
-        h.Open(Tag.Div); h.Class("take-left"u8);
-        h.Open(Tag.Nav); h.Class("take-choices"u8); h.AttrT(Attr.AriaLabel, labelKey);
-        foreach (var c in choices)
-        {
-            h.Open(Tag.A); h.Class("take-choice"u8); if (c.Missing) h.Class("gone"u8); h.Set(Attr.Href, c.Href); h.Flag(PanelStay.Mark); if (c.Current) h.Set(Attr.AriaCurrent, "true");
-            TakePicture.Write(ref h, c.Image, c.Sources, c.KindIcon, false);
-            h.Open(Tag.Span); h.Class("take-words"u8);
-            h.Open(Tag.Strong); h.Text(c.Name); h.Close(Tag.Strong);
-            if (c.Sub is not null) { h.Open(Tag.Span); h.Class("take-sub"u8); c.Sub.Write(ref h); h.Close(Tag.Span); }
-            if (c.Note is not null) { h.Open(Tag.Span); h.Class("take-far"u8); h.Text(c.Note); h.Close(Tag.Span); }
-            h.Close(Tag.Span);
-            h.Close(Tag.A);
-        }
-        h.Close(Tag.Nav);
-        if (Under is not null) { h.Open(Tag.Div); h.Class("take-under"u8); Under.Write(ref h); h.Close(Tag.Div); }
-        h.Close(Tag.Div);
-        h.Open(Tag.Div); h.Class("take-shown"u8); foreach (var part in shown) part.Write(ref h); h.Close(Tag.Div);
-        h.Close(Tag.Div); h.Close(Tag.Div);
-    }
-}
-
 /// <summary>A link inside a <see cref="TabPanel"/> that opens something in place (a volume, an edition): the page keeps its scroll place, also far down.</summary>
 public static class PanelStay
 {

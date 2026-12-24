@@ -160,7 +160,7 @@ public sealed class EpisodeCard(string label, string title) : IComponent
 
     /// <summary>The tile form for a grid: the still (16:9; the cover, upright, when <paramref name="poster"/>), number and title (the one link when there is a <see cref="PlayHref"/>, stretched over the tile), the facts with the air date (<see cref="HereText"/> in the accent for the
     /// current one), what it is about, and the bar of a started one: over the whole width under the picture, or in the column of the words in a row (<paramref name="side"/>). A seen one is quiet: a dimmed picture with a small tick. The keys of <see cref="SeenPost"/> come last.</summary>
-    internal void WriteTile(ref Html h, bool poster = false, bool side = false, bool over = false)
+    internal void WriteTile(ref Html h, bool poster = false, bool side = false)
     {
         MediaStyles.Use(ref h); h.Use("c/Episodes.css");
         if (Progress is { } p && (p < 0 || p > 100)) throw new ArgumentOutOfRangeException(nameof(Progress), "A progress is a whole percent from 0 to 100.");
@@ -177,7 +177,6 @@ public sealed class EpisodeCard(string label, string title) : IComponent
         var marks = SeenPost is not null && MenuItems is not null && FormId is not null;
         if (marks) WriteSeenKey(ref h, seen);
         else if (seen) SeenSign.Write(ref h, SeenPost?.Word ?? default, "episode-tick");
-        if (over) { h.Open(Tag.Div); h.Class("episode-over"u8); h.Set(Attr.AriaHidden, "true"); h.Open(Tag.B); h.Text(FullName); h.Close(Tag.B); h.Close(Tag.Div); }      // decoration: the name itself is the link under it
         h.Close(Tag.Div);
         if (!side) Bar(ref h);
         h.Open(Tag.Div); h.Class("episode-text"u8);
@@ -321,16 +320,13 @@ public sealed class EpisodeGrid(params EpisodeCard[] cards) : IComponent
     /// <summary>The picture is the upright cover (2:3) instead of the still (16:9): volumes, books, albums.</summary>
     public bool Poster { get; init; }
 
-    /// <summary>The tiles have their name on the foot of the picture and one line of facts under it: less words, more picture. False: the name stands under the picture with two lines of what it is about.</summary>
-    public bool NameOnPicture { get; init; }
-
     public void Write(ref Html h)
     {
         MediaStyles.Use(ref h);
         h.Open(Tag.Div); h.Class("episode-wrap"u8);      // the columns follow the room the grid has (a container), not the window
         var rows = Layout == EpisodeLayout.Rows;
-        h.Open(Tag.Ul); h.Class("episode-grid"u8); h.Class(rows ? "slim"u8 : Poster ? "posters"u8 : Layout == EpisodeLayout.List ? "pic-side"u8 : "pic-top"u8); if (NameOnPicture && Layout == EpisodeLayout.Tiles && !Poster) h.Class("name-over"u8);     // own words: the kit has .tiles and .list
-        foreach (var c in cards) { h.Open(Tag.Li); if (rows) c.WriteRow(ref h); else c.WriteTile(ref h, Poster, !Poster && Layout == EpisodeLayout.List, NameOnPicture && Layout == EpisodeLayout.Tiles && !Poster); h.Close(Tag.Li); }
+        h.Open(Tag.Ul); h.Class("episode-grid"u8); h.Class(rows ? "slim"u8 : Poster ? "posters"u8 : Layout == EpisodeLayout.List ? "pic-side"u8 : "pic-top"u8);     // own words: the kit has .tiles and .list
+        foreach (var c in cards) { h.Open(Tag.Li); if (rows) c.WriteRow(ref h); else c.WriteTile(ref h, Poster, !Poster && Layout == EpisodeLayout.List); h.Close(Tag.Li); }
         h.Close(Tag.Ul);
         h.Close(Tag.Div);
     }

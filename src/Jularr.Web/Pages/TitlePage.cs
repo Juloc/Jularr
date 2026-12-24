@@ -116,7 +116,7 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
                 try { aniList = await readAniList.ExecuteAsync<WorkAniListV1>(title, c.Ct); }
                 catch (SecurityException) { /* the AniList module is off: the tab has the link alone, the head no sign */ }
             }
-            _draft = DraftChoice.Read(c, [("hero", "Kopf", 3), ("tabs", "Reiter", 2), .. _seasons.Count > 0 ? new[] { ("folgen", "Folgen", 2) } : [], .. TitleBody.Drafts(work, _units)]);
+            _draft = DraftChoice.Read(c, TitleBody.Drafts(work));
             // what stands under the head: its tabs, and what the open one needs
             _body = await TitleBody.ReadAsync(c, new TitleKnown(work, _seasons, _episodes, _units, _credits, _files, _next, aniList), _texts, _draft, _from, _admin);
             _tab = _body.Tab;
@@ -179,14 +179,14 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
         // the banner is the head and the name stands once; a phone's bar has the way back and says where one is
         page.HeadInPage(MediaCards.Plain(_texts, kind?.TextKey ?? "mylibrary.all")).Back(_back);
         page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, kind));
-        page.Add(_draft.Panel());
+        if (TitleBody.HasAniList(work)) page.Add(_draft.Panel());
         page.Add(FavoriteHearts.Script);
         page.Add(new SwapPart(TitleUnits.HeadPart, Hero(work)));
         var body = _body!;
         var tabs = body.Tabs().ToArray();
         IComponent[] shown = _tab == Units && _seasons.Count > 0 ? UnitList(work) : body.Show();
         var bar = tabs.Length > 1 ? new Tabs("title.tabs", [.. tabs.Select(tab => new NavLink(body.Href(tab.Key, list: false), "", tab.Key == _tab) { Text = tab.Text })]) : null;
-        page.Add(new TabPanel(bar, shown) { Name = TitleUnits.ListPart, Tray = _draft["tabs"] == 'a' });
+        page.Add(new TabPanel(bar, shown) { Name = TitleUnits.ListPart });
     }
 
     private EpisodeWord Word(WorkDetailsV1 work) => work.MediaTypeId switch { MediaType.Book => EpisodeWord.Read, MediaType.Music => EpisodeWord.Heard, _ => EpisodeWord.Seen };

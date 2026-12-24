@@ -6,38 +6,21 @@ using Jularr.Backend.Data.User.Media.V1;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// The overview of a series, a film and a manga, the first tab: what comes next, the facts in groups, the most important people. Three looks to choose from (DRAFT, <c>d_ueber</c>): A the next episodes and the people at the left, all facts on one sheet at the right; B everything in bands
-/// over the whole width, the facts as four plates; C the one episode a person goes on with, large. No similar titles here: they have their own tab.
+/// The overview of a series, a film and a manga, the first tab: what comes next and the most important people at the left, the facts in groups on one sheet at the right; both end in one line. Without people the facts stand under it over the whole width, so nothing beside them stays empty.
+/// No similar titles here: they have their own tab.
 /// </summary>
 internal static class TitleOverview
 {
     /// <summary>As many next episodes as the widest row shows; a narrower one leaves the rest out.</summary>
     private const int NextCount = 7;
 
-    public static IComponent[] Show(TitleBody t) => t.Draft["ueber"] switch { 'b' => Bands(t), 'c' => Lead(t), _ => Columns(t) };
-
-    private static IComponent[] Columns(TitleBody t) => t.Known.Episodes.Count == 0 && Now(t) is { } wide ? [wide, .. PeopleRow(t, PeopleLook.Portraits, two: true) is { } people ? new IComponent[] { new PanelCols([people], [new FactGroups(Facts(t)) { Look = FactGroupsLook.Sheet }]) } : [new FactGroups(Facts(t)) { Look = FactGroupsLook.Sheet }]]
-        : [new PanelCols([.. Parts(Now(t), PeopleRow(t, PeopleLook.Portraits))], [new FactGroups(Facts(t)) { Look = FactGroupsLook.Sheet }])];
-
-    private static IComponent[] Bands(TitleBody t) => [.. Parts(Now(t), new FactGroups(Facts(t)), PeopleRow(t, PeopleLook.Faces))];
-
-    private static IComponent[] Lead(TitleBody t)
+    public static IComponent[] Show(TitleBody t)
     {
-        var below = Parts(PeopleRow(t, PeopleLook.Portraits), new FactGroups(Facts(t)) { Look = FactGroupsLook.Sheet }).ToArray();
-        if (t.Known.Episodes.Count == 0) return [.. Parts(Now(t)), .. below];
-        var on = On(t); var from = Start(t);
-        EpisodeCard Card(int at) => TitleUnits.Episode(t.Known.Episodes[at], on, t.Texts, t.Day, at == 0);
-        var first = Card(from); var episode = t.Known.Episodes[from];
-        var keys = new List<IComponent>(2);
-        if (first.PlayHref is { } play) keys.Add(new LinkButton(play, episode.ResumePositionMs is > 0 && !episode.IsCompleted ? "title.watch_on_plain" : "title.play", true) { IconName = "play" });
-        if (first.SeenPost is not null) keys.Add(new Form(TitleMarkPage.Door(t.Work.Id), [.. TitleMarkPage.Fields(t.Href(), episode.Id, EpisodeWord.Seen).Select(f => new HiddenField(f.Name, f.Value)), new Button(EpisodeSeen.TextKey(EpisodeWord.Seen, undo: episode.IsCompleted), ButtonKind.Neutral) { Name = EpisodeSeen.Field, Value = episode.IsCompleted ? "false" : "true", IconName = episode.IsCompleted ? Ic.X : Ic.Check }]) { Layout = "", SwapParts = [TitleUnits.ListPart, TitleUnits.HeadPart] });
-        var after = Enumerable.Range(from + 1, Math.Max(0, Math.Min(3, t.Known.Episodes.Count - from - 1))).Select(Card).ToArray();
-        var lead = new LeadEpisode(first, [.. keys]) { OverKey = on.Ongoing ? "title.unit.next" : "title.start_here" };
-        IComponent now = after.Length == 0 ? lead : new PanelCols([lead], [new NextEpisodes(after) { Side = true }]) { Broad = true };
-        return [new PanelPart("title.now", now) { MoreHref = t.Href(TitleBody.Units), MoreKey = "title.now_all" }, .. below];
+        var now = Now(t); var facts = new FactGroups(Facts(t)) { Look = FactGroupsLook.Sheet };
+        if (People(t, beside: t.Known.Episodes.Count == 0) is not { } people) return now is null ? [facts] : [now, facts];
+        // the versions of a film and the volumes of a manga are wide cards: they stand above, the episodes are a row that fits beside the facts
+        return t.Known.Episodes.Count > 0 && now is not null ? [new PanelCols([now, people], [facts]) { Level = true }] : [.. now is null ? [] : new IComponent[] { now }, new PanelCols([people], [facts]) { Level = true }];
     }
-
-    private static IEnumerable<IComponent> Parts(params IComponent?[] parts) => parts.OfType<IComponent>();
 
     internal static TitleUnitContext On(TitleBody t) => new(t.Work.Id, t.Href(), MediaCards.Image(t.Work.BackdropUrl ?? t.Work.PosterUrl, 500), t.Known.Next?.AssetId, t.Work.ProgressStateId == ProgressStateType.InProgress) { Admin = t.Admin };
 
@@ -56,17 +39,17 @@ internal static class TitleOverview
         {
             var on = On(t); var from = Start(t);
             var cards = t.Known.Episodes.Skip(from).Take(NextCount).Select((x, at) => TitleUnits.Episode(x, on, t.Texts, t.Day, from + at == 0)).ToArray();
-            return new PanelPart(on.Ongoing ? "title.now" : "title.now_first", new NextEpisodes(cards)) { MoreHref = t.Href(TitleBody.Units), MoreKey = "title.now_all" };
+            return new PanelPart(on.Ongoing ? "title.watch_on_plain" : "title.first_episodes", new NextEpisodes(cards)) { MoreHref = t.Href(TitleBody.Units), MoreKey = "title.now_all" };
         }
         if (t.Work.MediaTypeId == MediaType.Movie) return TitleFilm.Versions(t);
         return t.IsVolumes ? TitleVolumes.Next(t) : null;
     }
 
-    /// <summary>The first people in one line, with the way to all of them.</summary>
-    private static PanelPart? PeopleRow(TitleBody t, PeopleLook look, bool two = false) => !TitlePeople.Has(t) ? null
-        : new PanelPart("title.people", new MediaPeople(TitlePeople.Groups(t)) { Look = look, OneRow = true, TwoRows = two }) { MoreHref = t.Href(TitleBody.People), MoreKey = "title.people_all" };
+    /// <summary>The first people as round faces on a plate, with the way to all of them; <paramref name="beside"/>: alone beside the facts, so two lines of them.</summary>
+    private static PanelPart? People(TitleBody t, bool beside) => !TitlePeople.Has(t) ? null
+        : new PanelPart("title.people", new PanelCard(new MediaPeople(TitlePeople.Groups(t)) { OneRow = true, TwoRows = beside })) { MoreHref = t.Href(TitleBody.People), MoreKey = "title.people_all" };
 
-    /// <summary>The facts in four groups: when and how long, where from and which languages, who made it, how good.</summary>
+    /// <summary>The facts in four groups: when it came out and how much it is, the languages, the team, the rest.</summary>
     internal static FactGroup[] Facts(TitleBody t)
     {
         var work = t.Work; var texts = t.Texts;
@@ -79,8 +62,10 @@ internal static class TitleOverview
         var seasons = t.Known.Seasons.Count(x => x.SeasonNumber != 0);
         var size = t.Known.Seasons.Count > 0 ? t.Known.Seasons.Where(x => x.SeasonNumber != 0).Sum(x => x.EpisodeCount) : t.Known.Units.Count(x => x.WorkUnitTypeId == WorkUnitType.Volume);
         if (size == 0) size = t.Known.Units.Count;
-        if (seasons > 1) Add(when, "title.fact.size", MediaCards.Fill(texts, "title.fact.size_seasons", size, seasons));
-        else Add(when, work.MediaTypeId == MediaType.Movie ? "title.fact.length" : "title.fact.size", IsPlainBook(t) ? null : TitleHead.Size(work, size, texts));
+        // "Episodes: 12", not "Size: 12 episodes"
+        var counted = work.MediaTypeId switch { MediaType.Series => "title.tab.episodes", MediaType.Music => "title.tab.tracks", _ => t.Known.Units.Any(x => x.WorkUnitTypeId == WorkUnitType.Volume) ? "title.tab.volumes" : "title.tab.chapters" };
+        if (work.MediaTypeId == MediaType.Movie) Add(when, "title.fact.length", TitleHead.Size(work, size, texts));
+        else if (size > 0 && !t.IsBook) Add(when, counted, seasons > 1 ? MediaCards.Fill(texts, "title.fact.size_seasons", size, seasons) : size.ToString(CultureInfo.InvariantCulture));
         if (t.Known.Episodes.FirstOrDefault(x => x.RuntimeMinutes is > 0)?.RuntimeMinutes is { } minutes) Add(when, "title.fact.episode_length", MediaCards.Fill(texts, "title.fact.each", minutes));
         if (work.FranchiseName is { } series) Add(when, "title.fact.franchise", work.FranchisePosition is { } at ? MediaCards.Fill(texts, "title.fact.series_at", series, at.ToString("0.##", CultureInfo.InvariantCulture)) : series);
 
@@ -90,7 +75,6 @@ internal static class TitleOverview
         Speak(where, "title.fact.language", work.OriginalLanguage ?? "");
         if (!string.Equals(work.OriginalTitle, work.CanonicalTitle, StringComparison.OrdinalIgnoreCase)) Add(where, "title.fact.original", work.OriginalTitle);
 
-        Add(who, "title.role.artist", By(PersonRole.Artist));
         Add(who, "title.role.author", By(PersonRole.Author));
         Add(who, "title.role.illustrator", By(PersonRole.Illustrator));
         Add(who, "title.fact.studio", work.Studio);
@@ -106,11 +90,10 @@ internal static class TitleOverview
         Add(how, "title.fact.quality", TitleFilm.Quality(t.Languages?.Height));
         Add(how, "title.fact.platforms", string.Join(", ", work.Platforms));
 
-        // only a day is no "how long"
-        return [new(Ic.Calendar, when.Any(x => x.Item1 is "title.fact.size" or "title.fact.length") ? "title.group.when" : "title.group.published", [.. when]), new(Ic.Globe, "title.group.where", [.. where]), new(Ic.Users, "title.group.who", [.. who.Take(5)]), new(Ic.Star, "title.group.how", [.. how])];
+        // the artist of an album has a card of their own above the facts
+        return [new(Ic.Calendar, work.MediaTypeId == MediaType.Series ? "title.group.aired" : "title.group.published", [.. when]), new(Ic.Globe, "title.group.where", [.. where]),
+            new(Ic.Users, work.MediaTypeId is MediaType.Book ? "title.people" : "title.group.team", [.. who.Take(5)]), new(Ic.Star, "title.group.details", [.. how])];
     }
-
-    private static bool IsPlainBook(TitleBody t) => t.IsBook;
 
     /// <summary>Languages as their flags and their names; null when nothing says one.</summary>
     internal static El? Spoken(TextSet texts, params string[] codes)
