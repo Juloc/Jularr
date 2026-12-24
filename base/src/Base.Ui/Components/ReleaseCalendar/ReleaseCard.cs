@@ -77,6 +77,9 @@ internal static class ReleaseParts
 
     public static string ShortWeekday(DateOnly day) => ShortWeekdays[Weekday(day)];
 
+    /// <summary>The short weekday without the dot of the abbreviation ("Mo"): the strip and the heads of a month.</summary>
+    public static void ShortWeekdayWord(ref Html h, DateOnly day) => h.Text(h.Plain(ShortWeekday(day)).TrimEnd('.'));
+
     public static string LongWeekday(DateOnly day) => LongWeekdays[(int)day.DayOfWeek];
 
     public static string Clock(TimeOnly at) => at.ToString("HH:mm", CultureInfo.InvariantCulture);

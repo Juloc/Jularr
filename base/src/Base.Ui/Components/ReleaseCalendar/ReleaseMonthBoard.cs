@@ -17,7 +17,7 @@ public sealed class ReleaseMonthBoard(IReadOnlyList<ReleaseDate> month, DateOnly
         h.Open(Tag.Div); h.Class("rc"u8); h.Class("rc-month"u8);
         h.Open(Tag.Div); h.Class("rc-mon"u8);
         var monday = month[0].Day.AddDays(1 - ReleaseParts.Weekday(month[0].Day));
-        for (var i = 0; i < 7; i++) { h.Open(Tag.Span); h.Class("rc-wd"u8); h.Set(Attr.AriaHidden, "true"); h.T(ReleaseParts.ShortWeekday(monday.AddDays(i))); h.Close(Tag.Span); }
+        for (var i = 0; i < 7; i++) { h.Open(Tag.Span); h.Class("rc-wd"u8); h.Set(Attr.AriaHidden, "true"); ReleaseParts.ShortWeekdayWord(ref h, monday.AddDays(i)); h.Close(Tag.Span); }
         foreach (var d in month) Cell(ref h, d);
         h.Close(Tag.Div);
         if (month.All(d => d.Releases.Count == 0)) ReleaseParts.None(ref h, "releases.none_month", "rc-wide");

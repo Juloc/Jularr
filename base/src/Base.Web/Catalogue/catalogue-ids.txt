@@ -242,6 +242,7 @@ two-forms-on-a-page
 values-box-and-number-trio
 values-box-and-quiet-line
 video
+view-without-an-end
 wake-a-sleeping-resource
 week-grid-and-weekday-strip
 week-square-year-grid

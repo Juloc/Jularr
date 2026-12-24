@@ -12,7 +12,7 @@ public sealed class ReleaseStrip(IReadOnlyList<ReleaseDate> week, DateOnly chose
         foreach (var d in week)
         {
             h.Open(Tag.A); if (d.Day == today) h.Class("today"u8); h.Set(Attr.Href, d.PickHref); if (d.Day == chosen) h.Set(Attr.AriaCurrent, "date");
-            h.Open(Tag.Span); h.T(ReleaseParts.ShortWeekday(d.Day)); h.Close(Tag.Span);
+            h.Open(Tag.Span); ReleaseParts.ShortWeekdayWord(ref h, d.Day); h.Close(Tag.Span);
             h.Open(Tag.B); h.Number(d.Day.Day); h.Close(Tag.B);
             h.Open(Tag.Span); h.Class("rc-count"u8); h.Set(Attr.AriaHidden, "true"); if (d.Releases.Count > 0) h.Number(d.Releases.Count); h.Close(Tag.Span);
             if (d.Releases.Count > 0) { h.Open(Tag.Span); h.Class("sr-only"u8); h.Plural("releases.count", d.Releases.Count); h.Close(Tag.Span); }

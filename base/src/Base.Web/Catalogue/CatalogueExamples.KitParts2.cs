@@ -86,7 +86,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Calendar", "Calendar bar", "The one-line bar of a calendar: Today, back, forward, the date (which opens a date choice, here as a dialog) and a menu of views. The date has a long wording from 900 px and a short one below; a search button stands before the menu on a wide screen only. Everything stays on one line on a narrow phone, where only the date is cut. Every button is a link, so it works without script.", typeof(CalendarBar))]
+    [Example("Calendar", "Calendar bar", "The one-line bar of a calendar: Today, back, forward, the date (which opens a date choice, here as a dialog) and a menu of views. The date has a long wording from 900 px and a short one below; a search button stands before the menu on a wide screen only. Everything stays on one line on a narrow phone, where only the date is cut. Every button is a link, so it works without script.", typeof(CalendarBar), typeof(CalendarToggle))]
     private static IComponent KitCalendarBarExample()
     {
         // show
@@ -101,7 +101,21 @@ internal static partial class CatalogueExamples
             new CalendarBar("/base/catalog?day=2026-12-23", "/base/catalog?day=2026-12-14", "/base/catalog?day=2026-12-28",
                 "21–27 December 2026 · week 52", "Week 52", "/base/catalog?pick=1", "catalog.calbar.week", Views("week")) { DateDialog = true, Trailing = Search() },
             new CalendarBar("/base/catalog?day=2026-12-23", "/base/catalog?day=2026-12-21", "/base/catalog?day=2027-01-04",
-                "28 December 2026 – 3 January 2027 · week 53", "28 Dec – 3 Jan", "/base/catalog?pick=1", "catalog.calbar.overview", Views("overview")) { Trailing = Search() }).Class("stack");
+                "28 December 2026 – 3 January 2027 · week 53", "28 Dec – 3 Jan", "/base/catalog?pick=1", "catalog.calbar.overview", Views("overview")) { Trailing = Search() },
+            new CalendarBar("/base/catalog?day=2026-12-23", "/base/catalog?day=2026-12-14", "/base/catalog?day=2026-12-28", "21–27 December", "21–27 Dec", null, "catalog.calbar.week")
+            {
+                Keys = true, Segments = [new NavLink("/base/catalog?view=day", "catalog.calbar.day"), new NavLink("/base/catalog?view=week", "catalog.calbar.week", true), new NavLink("/base/catalog?view=month", "catalog.calbar.month")],
+                Trailing = new CalendarToggle("/base/catalog?family=1", "catalog.calbar.family", Ic.HeartLine, true),
+            }).Class("stack");
+        // end
+    }
+
+    [Example("Calendar", "View without an end", "A view that goes on in both directions (Endless), here down with one box for each week; what comes in beside it is a part of its own (EndlessMore). A card with forms of its own swaps itself (SwapCard).", typeof(Endless), typeof(EndlessItem), typeof(EndlessMore), typeof(Stretch), typeof(SwapCard))]
+    private static IComponent KitEndlessExample()
+    {
+        // show
+        var week = new Stretch("2026-12-21", "21–27 December 2026", "21–27 Dec", "/base/catalog");
+        return new Endless("catalog-endless", "catalog.kp2.week", new EndlessItem(week, new SwapCard(new MediaCard("The Lighthouse", "/base/catalog") { Id = "cat-endless" })));
         // end
     }
 

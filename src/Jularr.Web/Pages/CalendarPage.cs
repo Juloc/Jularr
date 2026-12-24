@@ -152,14 +152,15 @@ public sealed class CalendarBoard
         if (Query.View == CalendarView.Month) return Month(Chosen.Month, false) + " " + Chosen.Year.ToString(CultureInfo.InvariantCulture);
         if (Query.View == CalendarView.Day)
         {
-            var weekday = Word(brief ? "fmt.weekday." + (((int)Chosen.DayOfWeek + 6) % 7 + 1).ToString(CultureInfo.InvariantCulture) : "day.wd." + ((int)Chosen.DayOfWeek).ToString(CultureInfo.InvariantCulture));
+            var weekday = brief ? Word("fmt.weekday." + (((int)Chosen.DayOfWeek + 6) % 7 + 1).ToString(CultureInfo.InvariantCulture)).TrimEnd('.') : Word("day.wd." + ((int)Chosen.DayOfWeek).ToString(CultureInfo.InvariantCulture));
             var day = MediaCards.Fill(Texts, "calendar.day_title", weekday, Chosen.Day, Month(Chosen.Month, false)) + Year(Chosen);
             var before = brief ? null : Chosen == Today ? "calendar.today" : Chosen == Today.AddDays(1) ? "calendar.tomorrow" : null;
             return before is null ? day : Word(before) + ", " + day;
         }
         var first = CalendarStep.MondayOf(Chosen);
         var last = first.AddDays(6);
-        return (first.Month == last.Month ? MediaCards.Fill(Texts, brief ? "calendar.range.short" : "calendar.range.month", first.Day, last.Day, Month(last.Month, brief))
+        // within one month the whole wording fits a phone too
+        return (first.Month == last.Month ? MediaCards.Fill(Texts, "calendar.range.month", first.Day, last.Day, Month(last.Month, false))
             : MediaCards.Fill(Texts, "calendar.range.months", first.Day, Month(first.Month, true), last.Day, Month(last.Month, brief))) + Year(last);
     }
 

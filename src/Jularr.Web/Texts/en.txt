@@ -382,7 +382,6 @@ calendar.view.week = Week
 calendar.view.month = Month
 calendar.list.mine = Only mine
 calendar.range.month = {0}–{1} {2}
-calendar.range.short = {0}–{1} {2}
 calendar.today = Today
 calendar.tomorrow = Tomorrow
 calendar.range.months = {0} {1} – {2} {3}
