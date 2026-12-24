@@ -65,7 +65,7 @@ struct ServerPlayback: PlaybackSource {
         let offered = tracks.filter { $0.isSupported && $0.isPicture != true }
         func list(_ type: Int) -> [PlaybackTrack] {
             offered.filter { $0.mediaTrackTypeId == type }.map { track in
-                PlaybackTrack(key: track.key, language: (track.languageCode ?? track.language).map { Language.code($0) },
+                PlaybackTrack(key: track.key, language: Language.tags([track.languageCode ?? track.language].compactMap { $0 }).first,
                               title: track.title.flatMap { $0.isEmpty ? nil : $0 }, isForced: track.isForced ?? false,
                               isSelected: track.isSelected ?? false, isSecond: track.isSecond ?? false,
                               offsetMs: track.offsetMs ?? 0, tempo: track.tempo.flatMap { $0 > 0 ? $0 : nil } ?? 1)
