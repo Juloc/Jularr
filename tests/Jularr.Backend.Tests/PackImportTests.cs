@@ -48,6 +48,9 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public Task PresentFileWithSeveralEpisodes_NeverGoesForOneOfThem() => CaseAsync([new("both", [1, 2], Web, "ger")], [new("pack", [1], BluRay, "ger")], "both", "pack");
+
+        [TestMethod]
         public Task KeepsSeveralReleases_NothingGoes() => CaseAsync([new("old", [1], BluRay, "ger")], [new("pack", [1], Web, "ger")], true, "old", "pack");
 
         // The pack's file of an episode that had none stays; the others are compared.

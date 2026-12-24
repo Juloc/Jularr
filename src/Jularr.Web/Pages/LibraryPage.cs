@@ -133,7 +133,10 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
 
         var started = titles.Started.Count > 0;
         if (started)
+        {
+            page.Add(ContinueCards.Fit);
             page.Add(new MediaRow([.. titles.Started.Select(x => MediaCards.Card(x, _texts, true, MediaCards.DetailsHref(x.WorkId), heart: FavoriteHearts.Of(x, _query.Here)))]) { TitleKey = "mylibrary.continue", Size = _query.Size, EagerFirst = MediaListQuery.FirstSeen });
+        }
 
         // the grid has a name only under another row
         var name = started ? "mylibrary.all" : null;

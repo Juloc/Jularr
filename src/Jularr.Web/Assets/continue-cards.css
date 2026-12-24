@@ -1,0 +1,4 @@
+/* Stopgap for base ReleaseCalendar/MediaCard: the line over a started title ("S1 · F3 · noch 14 Min.") is cut off on a narrow card. continue-cards.js breaks it where it does not fit; these are its two lines. */
+.media-said > span.broken { white-space: pre-line; overflow: visible; overflow-wrap: break-word; }
+.media-said:has(> span.broken) { align-items: flex-start; }
+.media-said:has(> span.broken) > .icon { margin-top: 1px; }
