@@ -1,50 +1,75 @@
-// A score (ScoreField): its thin slider and its number say the same; only the number is posted. Inside <b-scores> (ScoreSet) the scores give their average to the total, until the person sets the total; the key beside its label takes the average again.
-// One listener on the document, so a field a swap brings is kept too. Without this script the number works alone (EntryFields.css hides the slider).
+// <b-scores> (ScoreSet): in each score (ScoreField) in it the slider and the number say the same; only the number is posted. The scores give their average to the total, until the person sets the total; the key beside its label takes the average again.
+// Without this script the number works alone (EntryFields.css hides the slider).
 
-/** The average of the scores that are given (0 and empty are none), in steps of the total's field; null when there is none. */
+/** A typed score as a number: a comma and a point are the same; NaN when it is none, 0 when it is empty. */
+export const read = (text) => Number(String(text).trim().replace(',', '.'));
+
+/** A score as the reader writes it ("8,2" where the page is German); empty for none. */
+export const write = (n, lang) => (n > 0 ? n.toLocaleString(lang || undefined, { maximumFractionDigits: 2, useGrouping: false }) : '');
+
+/** The average of the scores that are given (0, empty and nonsense are none), in steps of the total's field; null when there is none. */
 export function average(scores, step) {
-  const given = scores.map(Number).filter((n) => n > 0);
+  const given = scores.map(read).filter((n) => n > 0);
   if (!given.length) return null;
-  const sum = given.reduce((a, b) => a + b, 0) / given.length;
-  return Number((Math.round(sum / step + 1e-9) * step).toFixed(2));
+  return Number((Math.round(given.reduce((a, b) => a + b, 0) / given.length / step + 1e-9) * step).toFixed(2));
 }
 
-const numberOf = (field) => field.querySelector('input[data-score]');
+const lang = () => document.documentElement.lang;
+const numberOf = (box) => box?.querySelector('input[data-score]');
 
-function pull(field) {      // the slider follows the number
-  const number = numberOf(field), range = field.querySelector('input[type=range]');
-  if (!range || !number) return;
-  range.value = number.value || 0;
-  range.style.setProperty('--p', Math.min(100, Math.max(0, (Number(number.value) || 0) / Number(range.max) * 100)) + '%');
+function pull(box) {      // the slider follows the number
+  const range = box.querySelector('input[type=range]'), n = read(numberOf(box).value) || 0;
+  if (!range) return;
+  range.value = n;
+  range.style.setProperty('--p', Math.min(100, Math.max(0, n / Number(range.max) * 100)) + '%');
 }
 
 function total(set, own) {
-  const field = set?.querySelector('input[data-score=total]');
+  const field = set.querySelector('input[data-score=total]');
   if (!field) return;
-  const box = field.closest('.score-field'), kept = box.querySelector('input[type=hidden]'), key = box.querySelector('[data-score-auto]');
+  const box = field.closest('.score-field'), kept = box.querySelector('input[type=hidden]');
   if (own !== undefined) kept.value = own ? '1' : '0';
-  const mean = average([...set.querySelectorAll('input[data-score=part]')].map((i) => i.value), Number(field.step) || 1);
-  if (kept.value !== '1' && mean !== null) { field.value = mean; pull(box); }
-  key.hidden = kept.value !== '1' || mean === null;
+  const mean = average([...set.querySelectorAll('input[data-score=part]')].map((i) => i.value), Number(field.dataset.step) || 1);
+  if (kept.value !== '1' && mean !== null) field.value = write(mean, lang());
+  box.querySelector('[data-score-auto]').hidden = kept.value !== '1' || mean === null;
   box.querySelector('[data-score-mean]').hidden = kept.value === '1' || mean === null;
 }
 
-if (typeof document !== 'undefined') {
-  document.addEventListener('input', (e) => {
-    const box = e.target instanceof HTMLInputElement ? e.target.closest('.score-field') : null, number = box && numberOf(box);
-    if (!number) return;
-    if (e.target.type === 'range') number.value = Number(e.target.value) || ''; else pull(box);
-    total(box.closest('b-scores'), number.dataset.score === 'total' ? number.value !== '' : undefined);
-  });
-  document.addEventListener('change', (e) => {      // the slider has no name of its own: its number tells the form
-    if (e.target instanceof HTMLInputElement && e.target.type === 'range') e.target.closest('.score-field')?.querySelector('input[data-score]')?.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  document.addEventListener('click', (e) => {
-    const key = e.target instanceof Element ? e.target.closest('[data-score-auto]') : null;
-    if (!key) return;
-    const number = numberOf(key.closest('.score-field'));
-    total(key.closest('b-scores'), false);
-    number.focus();
-    number.dispatchEvent(new Event('change', { bubbles: true }));
+const tell = (field, ...types) => { for (const type of types) field.dispatchEvent(new Event(type, { bubbles: true })); };
+
+if (typeof customElements !== 'undefined') {
+  customElements.define('b-scores', class extends HTMLElement {
+    #stop = null;
+
+    connectedCallback() {
+      this.#stop = new AbortController();
+      const on = (type, run) => this.addEventListener(type, run, { signal: this.#stop.signal });
+      on('input', (e) => {
+        const box = e.target instanceof HTMLInputElement ? e.target.closest('.score-field') : null, number = numberOf(box);
+        if (!number) return;
+        if (e.target.type === 'range') number.value = write(Number(e.target.value), lang()); else pull(box);
+        total(this, number.dataset.score === 'total' ? number.value.trim() !== '' : undefined);
+      });
+      on('change', (e) => {      // the slider has no name of its own: its number tells the form
+        if (e.target instanceof HTMLInputElement && e.target.type === 'range') { const number = numberOf(e.target.closest('.score-field')); if (number) tell(number, 'change'); }
+      });
+      on('keydown', (e) => {      // the arrow keys step the number, as in every number field
+        const field = e.target instanceof HTMLInputElement && e.target.dataset.score ? e.target : null, way = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+        if (!field || !way || e.isComposing) return;
+        e.preventDefault();
+        const step = Number(field.dataset.step) || 1;
+        field.value = write(Math.min(Number(field.dataset.max), Math.max(0, Math.round(((read(field.value) || 0) + way * step) / step) * step)), lang());
+        tell(field, 'input', 'change');
+      });
+      on('click', (e) => {
+        const key = e.target instanceof Element ? e.target.closest('[data-score-auto]') : null, number = key && numberOf(key.closest('.score-field'));
+        if (!number) return;
+        total(this, false);
+        number.focus();
+        tell(number, 'change');
+      });
+    }
+
+    disconnectedCallback() { this.#stop?.abort(); }
   });
 }

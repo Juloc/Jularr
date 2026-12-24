@@ -8,8 +8,6 @@ export function wordsOf(el, lang) {
   if (el.tagName === 'SELECT') return [...el.selectedOptions].filter((o) => o.value !== '').map((o) => o.textContent.trim()).join(', ');
   if (el.type === 'checkbox' || el.type === 'radio') return el.checked ? labelOf(el) : '';
   const value = el.value.trim();
-  if (el.type === 'range' && !el.name) return '';                                 // the slider of a ScoreField: its number speaks
-  if (el.dataset?.score || el.closest?.('b-stepper')) return Number(value) ? labelOf(el) + ' ' + Number(value).toLocaleString(lang || undefined) : '';      // a score, a count: "Story 7,5"; none says nothing
   if (!value || el.type !== 'date') return value;
   const day = new Date(value + 'T00:00:00Z');
   return Number.isNaN(day.getTime()) ? value : new Intl.DateTimeFormat(lang || undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(day);

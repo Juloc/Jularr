@@ -1,48 +1,58 @@
-/* EntryGrid, ScoreField, ScoreSet, EntryChecks, EntryCard, EntryFoot: the fields of a short entry (a list of what one has seen) beside each other, and a score as a thin slider with its number. The fields are the family's own (.input, .rng, b-stepper): nothing here is larger than they are. */
-.entry-grid { --cols: 3; container-type: inline-size; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(10.5rem, (100% - (var(--cols) - 1) * var(--s3)) / var(--cols))), 1fr)); gap: var(--s3); align-items: start; min-width: 0; }
-.entry-grid.one { grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
-.entry-grid.two { --cols: 2; }
-.entry-grid.four { --cols: 4; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@container (max-width: 34rem) { .entry-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container (max-width: 25.99rem) { .entry-grid.four { grid-template-columns: minmax(0, 1fr); gap: var(--s1); } }
-.entry-grid > * { min-width: 0; }
-b-scores { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); min-width: 0; }
+/* EntryLayout, EntryGrid, ScoreField, ScoreSet, EntryChecks, EntryFoot: a short entry (what one has seen of a title, when, how good it was) as the editor of a list has it. The fields are the family's own (.input, .rng, b-stepper): nothing here is larger than they are. */
+b-scores { display: block; container: entry / inline-size; min-width: 0; }
+.entry-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+.entry-layout > * { min-width: 0; }
+@container entry (min-width: 52rem) {
+  .entry-layout { grid-template-columns: minmax(0, 1fr) 16rem; column-gap: var(--s5); grid-template-areas: "fields lists" "note end" "scores end"; }
+  .entry-fields { grid-area: fields; } .entry-note { grid-area: note; } .entry-scores { grid-area: scores; } .entry-lists { grid-area: lists; } .entry-end { grid-area: end; }
+}
+@container entry (min-width: 80rem) {
+  .entry-layout { grid-template-columns: minmax(0, 48rem) minmax(0, 1fr) 18rem; grid-template-rows: auto 1fr; grid-template-areas: "fields note lists" "scores note end"; }
+  .entry-note { display: grid; grid-template-rows: minmax(0, 1fr); }
+  .entry-note > .field { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+}
+
+.entry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); align-items: start; }
+.entry-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.entry-grid > *, .entry-cell > * { min-width: 0; }
+@container entry (max-width: 33.99rem) {
+  .entry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .entry-grid.four { grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
+  .entry-cell.at-1 { order: 1; } .entry-cell.at-2 { order: 2; } .entry-cell.at-3 { order: 3; } .entry-cell.at-4 { order: 4; } .entry-cell.at-5 { order: 5; } .entry-cell.at-6 { order: 6; } .entry-cell.at-7 { order: 7; } .entry-cell.at-8 { order: 8; }
+  .entry-grid :is(.input, .dd-button, .select) { padding-inline: var(--s3); }
+  .entry-grid .stepper-value > span { display: none; }
+}
+@container entry (max-width: 16.99rem) { .entry-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* a count beside other fields is as high as they are, its number as large as theirs */
 .entry-grid b-stepper { width: 100%; height: var(--input-h); justify-content: space-between; }
 .entry-grid b-stepper > .btn { width: calc(var(--input-h) - 6px); min-width: 0; height: calc(var(--input-h) - 6px); min-height: 0; }
+.entry-grid .stepper-value { min-width: 0; padding-inline: 0; }
 .entry-grid .stepper-value > input { font: 500 var(--text-m)/1.3 var(--font); }
 
 .score-field .input { font-variant-numeric: tabular-nums; }
 .score-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); min-width: 0; }
 .score-head > label { color: var(--text-2); font: 400 12px/1.45 var(--font); }
-.score-field > .rng { order: 3; margin-block: -13px -15px; }     /* 44 px for the finger, the room of the thin groove to the eye */
-.score-mean, .score-own { font: 400 12px/1.45 var(--font); white-space: nowrap; }
-.score-mean { color: var(--text-2); }
-.score-own { display: inline-flex; align-items: center; gap: 4px; margin: -6px -4px; padding: 6px 4px; border: 0; background: none; color: var(--accent-ink); cursor: pointer; }
+.score-mean { color: var(--text-2); font: 400 12px/1.45 var(--font); white-space: nowrap; }
+.score-own { font: 400 12px/1.45 var(--font); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; margin: -6px -4px; padding: 6px 4px; border: 0; background: none; color: var(--accent-ink); cursor: pointer; }
 :is(.score-mean, .score-own)[hidden] { display: none; }
 .score-own:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-radius: var(--r-field); }
 
-/* one line: the name, the slider, the number */
-.score-field.in-row { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr) 4.5rem; align-items: center; column-gap: var(--s3); }
-.score-field.in-row > .rng { order: 0; margin-block: -11px; }
-.score-field.in-row > .score-head { flex-direction: column; align-items: flex-start; gap: 0; }
-.score-field.in-row > .score-head > label { color: var(--text); font-size: var(--text-s); }
-.score-field.in-row > .input { padding-inline: var(--s2); text-align: center; }
-.score-field.in-row > :not(.score-head, .rng, .input) { grid-column: 1 / -1; }
-@container (min-width: 26rem) { .score-field.in-row { grid-template-columns: 7rem minmax(0, 1fr) 4.75rem; } }
-@container (max-width: 25.99rem) {
-  .score-field:has(> .rng) { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr) 4.5rem; align-items: center; column-gap: var(--s3); }
-  .score-field > .rng { order: 0; margin-block: -11px; }
-  .score-field:has(> .rng) > .score-head { flex-direction: column; align-items: flex-start; gap: 0; }
-  .score-field:has(> .rng) > .score-head > label { color: var(--text); font-size: var(--text-s); }
-  .score-field:has(> .rng) > .input { padding-inline: var(--s2); text-align: center; }
+/* the slider in a room of its own height, whatever the look of the slider needs; a finger that moves up or down still scrolls the page */
+.score-pull { order: 3; display: grid; align-items: center; height: 24px; }
+.score-pull > .rng { margin-block: 0; touch-action: pan-y; }
+@container entry (max-width: 33.99rem) {
+  .score-field.pulled { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr) 4.5rem; align-items: center; column-gap: var(--s3); }
+  .pulled > .score-pull { order: 0; }
+  .pulled > .score-head > label { color: var(--text); font-size: var(--text-s); overflow-wrap: anywhere; }
+  .pulled > .input { padding-inline: var(--s2); text-align: center; }
+  .pulled > :not(.score-head, .score-pull, .input) { grid-column: 1 / -1; }
 }
-
-@media (scripting: none) { .score-field > .rng { display: none; } .score-field.in-row { grid-template-columns: minmax(0, 1fr) 4.75rem; } }
+@media (scripting: none) { .score-pull { display: none; } }
 
 .entry-checks { align-content: start; gap: 0; }
-@media (pointer: fine) and (min-width: 900px) { .entry-checks .check { min-height: 32px; } }
-.entry-card { max-width: 68rem; }
-.entry-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
-.entry-foot > p { flex: 1 1 14rem; margin: 0; color: var(--text-2); font: 400 var(--text-s)/1.4 var(--font); }
+.entry-checks > .field-label { padding: 0; line-height: 1.45; }
+.entry-checks .check { min-height: var(--input-h); }
+.entry-foot { display: grid; gap: var(--s3); justify-items: start; }
+.entry-foot > p { margin: 0; color: var(--text-2); font: 400 var(--text-s)/1.45 var(--font); }
+.entry-foot > div { display: flex; flex-wrap: wrap; gap: var(--s2); }
