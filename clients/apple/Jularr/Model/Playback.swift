@@ -70,6 +70,8 @@ struct PlaybackTrack: Sendable, Equatable, Identifiable {
     /// The remembered timing of a subtitle: a cue at track time t is due at video time t / tempo + offset.
     var offsetMs: Int64 = 0
     var tempo = 1.0
+    /// Of a sound track, where the server knows them.
+    var channels: Int?
 
     var id: String { key }
 

@@ -140,15 +140,16 @@ struct APIClientTests {
         #expect(kept.value == ["new"])
     }
 
-    @Test func refusedGetWithAReplacedTokenIsTriedOnce() async throws {
+    @Test(arguments: ["GET", "POST"])
+    func refusedWithAReplacedTokenIsTriedOnce(method: String) async throws {
         let token = SessionToken("old")
         let session = Stub.session([.init(status: 401, headers: [APIClient.tokenHeader: "new"]), .init()])
-        _ = try await APIClient(origin: home, token: token, session: session).send("/a")
+        _ = try await APIClient(origin: home, token: token, session: session).send("/a", method: method)
         #expect(Stub.sent.withLock { $0 } == ["Bearer old", "Bearer new"])
     }
 
-    @Test func refusedPostIsNotRepeated() async {
-        let session = Stub.session([.init(status: 401, headers: [APIClient.tokenHeader: "new"]), .init()])
+    @Test func refusedWithTheSameTokenIsNotRepeated() async {
+        let session = Stub.session([.init(status: 401), .init()])
         let client = APIClient(origin: home, token: SessionToken("old"), session: session)
         await #expect(throws: APIError.unauthorized) { try await client.send("/a", method: "POST") }
         #expect(Stub.sent.withLock { $0.count } == 1)
@@ -452,10 +453,12 @@ struct HttpFallbackTests {
 
 struct ConnectTextsTests {
     @Test func serverWordsReplaceOurs() {
-        var texts = ConnectTexts(german: true)
+        var texts = ConnectTexts(language: "de")
         #expect(texts.who == "Wer schaut?")
         texts.server = ["tv.account_who": "Who is watching?"]
         #expect(texts.who == "Who is watching?")
-        #expect(ConnectTexts(german: false).next == "Continue")
+        #expect(ConnectTexts(language: "en").next == "Continue")
+        #expect(ConnectTexts(language: "id").next == "Lanjutkan")
+        #expect(ConnectTexts(language: "fr").next == "Continue")
     }
 }

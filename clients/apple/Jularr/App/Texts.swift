@@ -76,7 +76,8 @@ enum Texts {
     static var notify: String { text("Benachrichtigen", "Notify me", key: "tv.details_notify") }
 
     static func languageName(_ code: String) -> String {
-        Locale(identifier: german ? "de" : "en").localizedString(forLanguageCode: code) ?? code.uppercased()
+        let bare = Language.code(code)
+        return Locale(identifier: german ? "de" : "en").localizedString(forLanguageCode: bare) ?? bare.uppercased()
     }
 
     static func notIn(_ code: String) -> String {
@@ -92,7 +93,7 @@ enum Texts {
         return text("Lädt · {0} %", "Loading · {0} %", key: "tv.details_downloading", "\(percent)")
     }
 
-    static var season: String { text("Staffel", "Season") }
+    static var season: String { text("Staffel", "Season", key: "apple.title_season") }
     static func seasonName(_ number: Int) -> String { text("Staffel {0}", "Season {0}", key: "tv.player_season", "\(number)") }
 
     static func seasons(_ count: Int) -> String {
@@ -149,20 +150,19 @@ enum Texts {
         text("Nächste Folge in {0} Sek.", "Next episode in {0} s", key: "tv.player_next_in", "\(seconds)")
     }
     static var close: String { text("Schließen", "Close", key: "tv.player_close") }
-    static var position: String { text("Position im Video", "Position in the video") }
+    static var position: String { text("Position im Video", "Position in the video", key: "apple.player_position") }
     static var chapters: String { text("Kapitel", "Chapters", key: "tv.player_chapters") }
     static func chapter(_ number: Int) -> String { text("Kapitel {0}", "Chapter {0}", key: "tv.player_chapter", "\(number)") }
     static var audio: String { text("Ton", "Audio", key: "tv.player_audio") }
     static var subtitles: String { text("Untertitel", "Subtitles", key: "tv.player_subtitles") }
-    static var speed: String { text("Tempo", "Speed", key: "tv.player_speed") }
+    static var speed: String { text("Tempo", "Speed", key: "apple.player_speed") }
     static var off: String { text("Aus", "Off", key: "tv.player_off") }
     static var pause: String { text("Pause", "Pause", key: "tv.player_pause") }
 
     /// The flag and language, with the track's own name or "forced" behind it.
     static func track(_ track: PlaybackTrack, number: Int) -> String {
-        let flag = track.language.map { Flags.text([$0]) } ?? ""
-        let name = track.language.map { languageName($0) } ?? track.title ?? text("Spur {0}", "Track {0}", "\(number)")
-        let named = flag.isEmpty ? name : "\(flag) \(name)"
+        let named = track.language.map { Flags.named($0, languageName($0)) }
+            ?? track.title ?? text("Spur {0}", "Track {0}", key: "apple.player_track", "\(number)")
         var extra = track.language == nil ? nil : track.title
         if track.isForced { extra = text("Nur fremdsprachige Dialoge", "Foreign speech only", key: "tv.player_subtitle_forced") }
         return extra.map { "\(named) · \($0)" } ?? named
@@ -177,7 +177,7 @@ enum Texts {
              key: "tv.playback_waking", "\(attempt)", "\(maximum)")
     }
 
-    static var playbackFailed: String { text("Dieser Titel konnte nicht abgespielt werden.", "This title could not be played.") }
+    static var playbackFailed: String { text("Dieser Titel konnte nicht abgespielt werden.", "This title could not be played.", key: "apple.player_failed") }
 
     static func playbackError(_ error: APIError) -> String {
         switch error {
@@ -187,22 +187,22 @@ enum Texts {
             text("Die Festplatte des Servers ist nicht erreichbar.", "The server's disk is not reachable.",
                  key: "tv.playback_storage_unavailable")
         case .server(_, "playback_capacity_exhausted"?):
-            text("Der Server ist ausgelastet.", "The server is busy.")
+            text("Der Server ist ausgelastet.", "The server is busy.", key: "apple.player_server_busy")
         case .server(_, "playback_conversion_unavailable"?):
-            text("Der Server kann dieses Video nicht umwandeln.", "The server cannot convert this video.")
+            text("Der Server kann dieses Video nicht umwandeln.", "The server cannot convert this video.", key: "apple.player_no_conversion")
         case .notFound:
             text("Für diesen Titel gibt es noch keine Datei.", "There is no file for this title yet.",
                  key: "tv.playback_missing_text")
         case .forbidden:
-            text("Abspielen ist für diesen Account nicht freigegeben.", "Playback is not enabled for this account.",
-                 key: "tv.playback_not_allowed")
+            text("Abspielen ist für diesen Account nicht freigegeben.", "Playback is not enabled for this account.", 
+                 key: "apple.player_not_allowed")
         case .unreachable, .insecure, .noTLS: unreachable
         default: playbackFailed
         }
     }
-    static var back: String { text("10 Sekunden zurück", "Back 10 seconds") }
-    static var forward: String { text("30 Sekunden vor", "Forward 30 seconds") }
-    static var pip: String { text("Bild in Bild", "Picture in picture") }
+    static var back: String { text("10 Sekunden zurück", "Back 10 seconds", key: "apple.player_back_10") }
+    static var forward: String { text("30 Sekunden vor", "Forward 30 seconds", key: "apple.player_forward_30") }
+    static var pip: String { text("Bild in Bild", "Picture in picture", key: "apple.player_pip") }
     static var filterTitle: String { text("Filter", "Filter") }
     static var sort: String { text("Sortieren nach", "Sort by") }
     static var sortAdded: String { text("Zuletzt hinzugefügt", "Recently added", key: "tv.library_sort_added") }

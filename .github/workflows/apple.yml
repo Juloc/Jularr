@@ -51,10 +51,12 @@ jobs:
         id: build
         run: |
           xcodebuild -version
+          # Signed for this machine only ("-"): an app without any signature has no Keychain.
           xcodebuild build-for-testing -quiet \
             -project clients/apple/Jularr.xcodeproj -scheme Jularr \
             -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath derived ARCHS=arm64
+            -derivedDataPath derived ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
           cat > "$RUNNER_TEMP/test.sh" <<'SH'
           # test.sh <device> <name> [xcodebuild arguments]
           set -euo pipefail
@@ -99,9 +101,9 @@ jobs:
                       name = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.)", "", item["suggestedHumanReadableName"])
                       if name.startswith(("iphone-", "ipad-")) and name.endswith(".png"):
                           shutil.copy(os.path.join(out, item["exportedFileName"]), os.path.join("pictures", name))
-          # Landscape screenshots come in the screen's portrait frame; turn them upright.
+          # Landscape screenshots come in the screen's portrait frame; turn them upright. "-hoch" ones are upright.
           for name in os.listdir("pictures"):
-              if not (name.startswith("ipad-") or "-player-" in name):
+              if "-hoch" in name or not (name.startswith("ipad-") or "-player-" in name):
                   continue
               path = os.path.join("pictures", name)
               with open(path, "rb") as png:

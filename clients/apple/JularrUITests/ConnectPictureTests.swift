@@ -10,10 +10,11 @@ final class ConnectPictureTests: XCTestCase {
         continueAfterFailure = true
     }
 
-    private func picture(_ screen: String, _ name: String, appearance: String = "dark") {
+    private func picture(_ screen: String, _ name: String, appearance: String = "dark", language: String = "de") {
         XCUIDevice.shared.orientation = isPad ? .landscapeLeft : .portrait
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", screen, "-appearance", appearance, "-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
+        app.launchArguments = ["-demo", screen, "-appearance", appearance, "-AppleLanguages", "(\(language))",
+                               "-AppleLocale", language == "id" ? "id_ID" : "de_DE"]
         app.launch()
         XCTAssertTrue(app.staticTexts["pending"].firstMatch.waitForExistence(timeout: 60), "app did not start")
         // Alerts and pushed pages slide in.
@@ -38,6 +39,8 @@ final class ConnectPictureTests: XCTestCase {
         picture("connect-nothing", "verbinden-nichts-dark")
         picture("connect-denied", "verbinden-verboten-dark")
         picture("connect-denied", "verbinden-verboten-light", appearance: "light")
+        picture("connect-found", "verbinden-gefunden-id", language: "id")
+        picture("connect-denied", "verbinden-verboten-id", language: "id")
     }
 
     func testPairing() {

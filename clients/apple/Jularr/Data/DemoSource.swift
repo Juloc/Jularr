@@ -112,7 +112,12 @@ struct DemoSource: TitleSource {
     }
 
     func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title] { searchResults(text, kind: kind).all }
-    func search(_ text: String, kind: TitleKind?) async throws -> SearchResults { searchResults(text, kind: kind) }
+    func search(_ text: String, kind: TitleKind?) -> AsyncThrowingStream<SearchResults, any Error> {
+        AsyncThrowingStream { output in
+            output.yield(searchResults(text, kind: kind))
+            output.finish()
+        }
+    }
 
     var options: FilterOptions {
         FilterOptions(genres: Set(Self.genres.values).sorted(), languages: LanguageChoice.group(["de", "en", "ja"]))

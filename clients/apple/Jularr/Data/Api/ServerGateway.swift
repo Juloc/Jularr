@@ -97,9 +97,16 @@ struct LiveGateway: ServerGateway {
         return id
     }
 
-    /// The server's own words, in the language of the profile. They are the TV app's keys.
+    /// The server's own words, in the language of the profile: the TV app's keys, those of the favorites and the phone
+    /// player that say the same here, and this app's own.
     func texts(_ origin: ServerOrigin, token: SessionToken) async throws -> [String: String] {
-        try await client(origin, token).get(Texts.self, "/api/v1/localization/texts/current?prefix=tv.").texts
+        let client = client(origin, token)
+        var texts: [String: String] = [:]
+        for prefix in ["tv.", "media.", "mobile.player_", "apple."] {
+            let part = try await client.get(Texts.self, "/api/v1/localization/texts/current?prefix=\(prefix)").texts
+            texts.merge(part) { _, new in new }
+        }
+        return texts
     }
 
     func signOut(_ origin: ServerOrigin, token: SessionToken) async throws {

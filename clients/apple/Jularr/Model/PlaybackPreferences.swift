@@ -27,7 +27,7 @@ extension PlaybackPreferences {
     /// the app where nothing is chosen.
     func viewerLanguages(app: String) -> [String] {
         let chosen = [audioLanguage, subtitleLanguage ?? app, secondSubtitleLanguage].compactMap { $0 }
-        return Array(StartRows.distinctCodes(chosen.map(Language.code)).prefix(2))
+        return Array(StartRows.distinctCodes(chosen.map(Language.code).filter { !$0.isEmpty }).prefix(2))
     }
 }
 
