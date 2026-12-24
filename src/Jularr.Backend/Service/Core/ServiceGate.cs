@@ -89,9 +89,10 @@ namespace Jularr.Backend.Service.Core
                 throw new UnauthorizedAccessException("An administrative role is required.");
             }
 
-            // A signed-in request counts as use of Jularr, unless an app sent it by itself.
+            // A signed-in request counts as use of Jularr, unless an app sent it by itself or its service counts it.
             var sent = _accessor.HttpContext;
-            if (sent?.GetEndpoint()?.Metadata.GetMetadata<SentByItselfAttribute>()?.Covers(sent.Request) != true)
+            var route = sent?.GetEndpoint()?.Metadata;
+            if (route?.GetMetadata<CountsItsOwnUseAttribute>() is null && route?.GetMetadata<SentByItselfAttribute>()?.Covers(sent!.Request) != true)
             {
                 _activity.Touch();
             }

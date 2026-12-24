@@ -555,8 +555,8 @@ namespace Jularr.Backend.Logic.Media
         // Feed numbers as DiscoverFeedType: 1 trending, 2 top, 3 new, 4 upcoming, 5 this season, 6 next season, 7 popular, 8 manhwa, 9 top 100;
         // only the shelf's own list is read, in the order of its index. A chosen order (DiscoverSort) narrows the same way and sorts what it finds;
         // trending then reads the whole catalog, trending titles first.
-        private const string ShelfBranch =
-            """
+        private static readonly string ShelfBranch =
+            $$"""
                 SELECT
                     shelf."Shelf",
                     work."CatalogNamespace" AS "Namespace",
@@ -694,7 +694,9 @@ namespace Jularr.Backend.Logic.Media
                         WHEN shelf."Feed" IN (2, 9) THEN ARRAY(
                             SELECT work."Id" FROM "Works" AS work
                             WHERE work."CatalogNamespace" = shelf."Namespace" AND work."MediaTypeId" = shelf."MediaTypeId" AND coalesce(work."MediaSubtypeId", 0) = shelf."MediaSubtypeId"
-                                AND NOT work."IsAdult" AND work."ImageUrl" IS NOT NULL AND work."Votes" >= @TopVotes
+                                AND NOT work."IsAdult" AND work."ImageUrl" IS NOT NULL
+                                -- The number is written out: only then can the planner use the partial index "IX_Works_CatalogTop" (also with a generic plan).
+                                AND work."Votes" >= {{TopVotes}}
                             ORDER BY work."Rating" DESC NULLS LAST, work."Votes" DESC, work."Id"
                             LIMIT @Limit OFFSET @Offset)
                         WHEN shelf."Feed" = 3 THEN ARRAY(
