@@ -40,7 +40,8 @@ internal static class TitleBook
         int? percent = audio is { PositionMs: > 0, TotalDurationMs: > 0, IsCompleted: false } ? (int)Math.Clamp(audio.PositionMs.Value * 100 / audio.TotalDurationMs.Value, 1, 100)
             : file is not null && file.Id == t.Known.Next?.AssetId && t.Work.ProgressStateId == ProgressStateType.InProgress ? Math.Clamp(t.Work.ProgressPercent, 1, 100) : null;
         return new Copy(e, file, audio, percent);
-    }).OrderBy(x => !x.Here).ThenByDescending(x => x.Percent is not null && !x.Listens)];
+    // the recording the head goes on with first, then what else was begun
+    }).OrderBy(x => !x.Here).ThenByDescending(x => x.Audio is not null && x.Audio == t.Listening).ThenByDescending(x => x.Percent is not null)];
 
     private static WorkUnitItemV1[] Chapters(TitleBody t) => [.. t.Known.Units.Where(x => x.WorkUnitTypeId == WorkUnitType.Chapter)];
 
