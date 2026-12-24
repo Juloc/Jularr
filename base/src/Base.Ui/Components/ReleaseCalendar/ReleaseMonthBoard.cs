@@ -8,7 +8,7 @@ public sealed class ReleaseMonthBoard(IReadOnlyList<ReleaseDate> month, DateOnly
 {
     public const int Most = 3;
 
-    // how much comes out on a day, as the strength of its key's colour
+    // how much comes out on a day against the fullest day of the month, as the strength of its key's colour
     private static readonly string[] Depths = ["rc-q1", "rc-q2", "rc-q3", "rc-q4"];
 
 
@@ -36,6 +36,7 @@ public sealed class ReleaseMonthBoard(IReadOnlyList<ReleaseDate> month, DateOnly
     {
         var cards = d.Ordered();
         var isToday = d.Day == today;
+        var most = month.Max(m => m.Releases.Count);
         h.Open(Tag.Section); h.Class("rc-ta"u8); if (isToday) h.Class("today"u8); if (d.Day.Day == 1) h.Class(ReleaseParts.Columns[ReleaseParts.Weekday(d.Day)]);
 
         h.Open(Tag.A); h.Class("rc-k"u8); h.Set(Attr.Href, d.Href); if (isToday) h.Set(Attr.AriaCurrent, "date");
@@ -55,7 +56,7 @@ public sealed class ReleaseMonthBoard(IReadOnlyList<ReleaseDate> month, DateOnly
         }
 
         // the key of a phone; a month without any release has nowhere to go
-        h.Open(Tag.A); h.Class("rc-pick"u8); if (cards.Count > 0) h.Class(Depths[Math.Min(cards.Count, Depths.Length) - 1]);
+        h.Open(Tag.A); h.Class("rc-pick"u8); if (cards.Count > 0) h.Class(Depths[(cards.Count * Depths.Length + most - 1) / most - 1]);
         if (ReleaseDaysList.Target(month, d.Day) is { } to) h.Set(Attr.Href, ReleaseDaysList.Anchor(to));
         if (d.Day == chosen) h.Set(Attr.AriaCurrent, "date");
         ReleaseParts.Number(ref h, d.Day, false);
