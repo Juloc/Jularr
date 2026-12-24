@@ -67,6 +67,8 @@ tv.player_sync
 tv.player_sync_offset
 tv.player_sync_tempo
 tv.player_sync_reset
+tv.player_sync_two
+tv.player_sync_remember
 tv.player_tempo_25_23
 tv.player_tempo_23_25
 tv.player_tempo_24_25

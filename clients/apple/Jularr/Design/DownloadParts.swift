@@ -16,40 +16,44 @@ enum RingState: Equatable {
     }
 }
 
-/// The one small ring of a running download, the same on the button, on a cover and in a list: thin, white in the
-/// dark and black in the light.
+/// The one small ring of a running download, the same on the button, on a cover and in a list: a thin ring around a
+/// small dot, both filled clockwise, white in the dark and black in the light.
 struct DownloadRing: View {
     let state: RingState
     var size: CGFloat = 22
     @State private var turned = false
 
-    private var line: CGFloat { max(2, size / 9) }
-
     var body: some View {
-        ZStack {
-            Circle().stroke(Color.primary.opacity(0.25), lineWidth: line)
+        Group {
             switch state {
             case .turning:
-                arc(0.25)
+                disc(0.25)
                     .rotationEffect(.degrees(turned ? 360 : 0))
                     .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: turned)
                     .onAppear { turned = true }
                     .onDisappear { turned = false }
             case .filling(let share):
-                arc(share).animation(.easeOut(duration: 0.3), value: share)
+                disc(share).animation(.easeOut(duration: 0.3), value: share)
             }
         }
-        .padding(line / 2)
+        // The approved draft's shape: the ring an eighth of the width, the dot a little under a third.
+        .mask {
+            ZStack {
+                Circle().strokeBorder(lineWidth: size / 8)
+                Circle().frame(width: size * 0.31, height: size * 0.31)
+            }
+        }
         .frame(width: size, height: size)
         .accessibilityElement()
         .accessibilityLabel(label)
     }
 
-    private func arc(_ share: Double) -> some View {
-        Circle()
-            .trim(from: 0, to: share)
-            .stroke(Color.primary, style: StrokeStyle(lineWidth: line, lineCap: .round))
-            .rotationEffect(.degrees(-90))
+    /// The whole disc, pale, with the part that is done on it; the mask cuts ring and dot out of it.
+    private func disc(_ share: Double) -> some View {
+        ZStack {
+            Circle().fill(Color.primary.opacity(0.27))
+            Pie(share: share).fill(Color.primary)
+        }
     }
 
     private var label: String {
@@ -57,6 +61,27 @@ struct DownloadRing: View {
         case .turning: Texts.loading
         case .filling(let share): "\(Int((share * 100).rounded())) %"
         }
+    }
+}
+
+/// The part of a disc from twelve o'clock on, clockwise.
+private struct Pie: Shape {
+    var share: Double
+
+    var animatableData: Double {
+        get { share }
+        set { share = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let centre = CGPoint(x: rect.midX, y: rect.midY)
+        var path = Path()
+        path.move(to: centre)
+        // Screen coordinates grow downwards, so this "not clockwise" runs clockwise for the eye.
+        path.addArc(center: centre, radius: min(rect.width, rect.height) / 2, startAngle: .degrees(-90),
+                    endAngle: .degrees(-90 + 360 * share), clockwise: false)
+        path.closeSubpath()
+        return path
     }
 }
 
