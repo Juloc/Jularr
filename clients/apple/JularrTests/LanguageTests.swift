@@ -83,7 +83,7 @@ private struct HearingSource: TitleSource {
     func libraryOptions(_ kind: TitleKind?) async throws -> FilterOptions { try await demo.libraryOptions(kind) }
     func watchlist(page: Int) async throws -> TitlePage { try await demo.watchlist(page: page) }
     func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title] { [] }
-    func search(_ text: String, kind: TitleKind?) async throws -> SearchResults { SearchResults() }
+    func search(_ text: String, kind: TitleKind?) -> AsyncThrowingStream<SearchResults, any Error> { AsyncThrowingStream { $0.finish() } }
 }
 
 @MainActor

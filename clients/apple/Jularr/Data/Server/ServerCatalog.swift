@@ -1,7 +1,11 @@
 import Foundation
+import OSLog
 
 /// Library, watchlist and search of the server.
 extension ServerTitleSource {
+    /// Neither what was searched nor the server's address stands in it.
+    private static let log = Logger(subsystem: "de.juloc.jularr", category: "search")
+
     static let pageSize = 48
     /// The most ids in one question, so its address stays well below the usual limit of 8 KB.
     static let presenceLimit = 200
@@ -83,13 +87,30 @@ extension ServerTitleSource {
         return StartRows.distinct(answer.compactMap { mapping.card($0) })
     }
 
-    /// Library, films and series, and anime are asked side by side. One that fails does not hide the others; only when
-    /// nothing answered, or nothing is left to show, is it an error.
-    func search(_ text: String, kind: TitleKind?) async throws -> SearchResults {
-        async let library = attempt { try await ownHits(text, kind: kind, page: 1) }
-        async let video = attempt(if: kind != .anime) { try await videoHits(text, kind: kind, page: 1) }
-        async let anime = attempt(if: kind == nil || kind == .anime) { try await animeHits(text) }
+    func search(_ text: String, kind: TitleKind?) -> AsyncThrowingStream<SearchResults, any Error> {
+        AsyncThrowingStream { output in
+            let task = Task {
+                do {
+                    output.yield(try await everything(text, kind: kind) { output.yield($0) })
+                    output.finish()
+                } catch {
+                    output.finish(throwing: error)
+                }
+            }
+            output.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// Library, films and series, and anime are asked side by side, and the library's hits do not wait for the others.
+    /// One that fails does not hide the others; only when nothing answered, or nothing is left to show, is it an error.
+    private func everything(_ text: String, kind: TitleKind?, early: (SearchResults) -> Void) async throws -> SearchResults {
+        async let library = attempt("library") { try await ownHits(text, kind: kind, page: 1) }
+        async let video = attempt("films", if: kind != .anime) { try await videoHits(text, kind: kind, page: 1) }
+        async let anime = attempt("anime", if: kind == nil || kind == .anime) { try await animeHits(text) }
         let own = await library
+        if case .success(let page)? = own, !page.titles.isEmpty {
+            early(SearchOrder.join(library: page.titles, outside: [], online: .asking))
+        }
         let films = await video
         let outside = [films, await anime].compactMap { $0 }
 
@@ -102,7 +123,7 @@ extension ServerTitleSource {
         let others = outside.map { (try? $0.get()) ?? [] }
         if let first = failures.first, ownTitles.isEmpty, others.allSatisfy(\.isEmpty) { throw first }
         let silent = !outside.isEmpty && outside.allSatisfy { (try? $0.get()) == nil }
-        var results = SearchOrder.join(library: ownTitles, outside: others, onlyOwn: silent)
+        var results = SearchOrder.join(library: ownTitles, outside: others, online: silent ? .silent : .answered)
         // The anime catalog answers once; the library and the films and series have pages.
         let filmsFound = (try? films?.get())?.isEmpty == false
         results.next = SearchPages(library: ownPage?.hasMore == true ? 2 : nil, online: filmsFound ? 2 : nil).orNil
@@ -110,10 +131,10 @@ extension ServerTitleSource {
     }
 
     func moreResults(_ text: String, kind: TitleKind?, at pages: SearchPages) async throws -> MoreResults {
-        async let library = attempt(if: pages.library != nil) {
+        async let library = attempt("library", if: pages.library != nil) {
             try await ownHits(text, kind: kind, page: pages.library ?? 1)
         }
-        async let video = attempt(if: pages.online != nil) {
+        async let video = attempt("films", if: pages.online != nil) {
             try await videoHits(text, kind: kind, page: pages.online ?? 1)
         }
         let own = await library
@@ -140,12 +161,15 @@ extension ServerTitleSource {
         return more
     }
 
-    private func attempt<Value: Sendable>(if wanted: Bool = true,
+    private func attempt<Value: Sendable>(_ name: StaticString, if wanted: Bool = true,
                                           _ load: () async throws -> Value) async -> Result<Value, Error>? {
         guard wanted else { return nil }
         do {
             return .success(try await load())
         } catch {
+            if !(error is CancellationError) {
+                Self.log.error("\(name, privacy: .public): \(String(describing: error), privacy: .public)")
+            }
             return .failure(error)
         }
     }
