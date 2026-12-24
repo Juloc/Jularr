@@ -216,7 +216,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 batch.Add(new ScannedFile(file.RelativePath, file.SizeBytes, file.ModifiedAt, facts?.ReleaseName, facts?.ReleaseGroup, facts?.QualityKey, facts?.Edition, facts?.Revision ?? 1));
                 if (batch.Count == BatchSize)
                 {
-                    processed += await SaveBatchAsync(root.Id, seenAt, batch, processed);
+                    processed += await SaveBatchAsync(root.Id, storage, directory, seenAt, batch, processed);
                 }
             }
 
@@ -277,7 +277,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 await AddAsync(text);
             }
 
-            processed += await SaveBatchAsync(root.Id, seenAt, batch, processed);
+            processed += await SaveBatchAsync(root.Id, storage, directory, seenAt, batch, processed);
 
             // Only a complete scan may mark files missing.
             if (!state.IsComplete)
@@ -380,14 +380,17 @@ namespace Jularr.Backend.Service.System.Operation.V1
             return files.Select(file => file.RelativePath).Where(path => !scanned.Contains(LibraryFileTypes.Extension(path))).ToHashSet(StringComparer.Ordinal);
         }
 
-        private async Task<int> SaveBatchAsync(long libraryRootId, DateTime seenAt, List<ScannedFile> batch, long processed)
+        private async Task<int> SaveBatchAsync(long libraryRootId, StorageFiles storage, string directory, DateTime seenAt, List<ScannedFile> batch, long processed)
         {
             if (batch.Count == 0)
             {
                 return 0;
             }
 
-            var data = new StoredFileBatchData(libraryRootId, seenAt, JsonSerializer.Serialize(batch));
+            // An import may have replaced or removed a file since it was listed: a path without a present row is saved only while its file is still there.
+            var present = await ReadPresentPathsAsync(libraryRootId, seenAt, batch);
+            var gone = await FindGoneFilesAsync(storage, directory, batch.Select(file => file.RelativePath).Where(path => !present.Contains(path)), CancellationToken);
+            var data = new StoredFileBatchData(libraryRootId, seenAt, JsonSerializer.Serialize(batch.Where(file => !gone.Contains(file.RelativePath))));
             var count = batch.Count;
             batch.Clear();
             await Context.ExecuteBatchAsync(async (ctx, ct) =>
@@ -396,6 +399,67 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 return await ctx.UpdateOperationAsync(new OperationProgressData(Parameters.OperationId, processed + count, OperationStatusType.Running), ct);
             }, CancellationToken);
             return count;
+        }
+
+        // The paths of the batch whose row says the file is there; they cost no call to the storage.
+        private async Task<HashSet<string>> ReadPresentPathsAsync(long libraryRootId, DateTime seenAt, List<ScannedFile> batch)
+        {
+            var data = new StoredFileBatchData(libraryRootId, seenAt, JsonSerializer.Serialize(batch));
+            var files = await Context.ExecuteBatchAsync((ctx, ct) =>
+            {
+                var sql = new SqlStatement();
+                sql.Statement =
+                    """
+                    SELECT
+                        file."Id",
+                        file."RelativePath",
+                        file."SizeBytes",
+                        file."ModifiedAt",
+                        NULL::bigint AS "WorkId"
+                    FROM
+                        jsonb_to_recordset(@Files::jsonb) AS item("RelativePath" text)
+                        JOIN "StoredFiles" AS file ON file."LibraryRootId" = @LibraryRootId AND file."RelativePath" = item."RelativePath"
+                    WHERE
+                        file."MissingSince" IS NULL;
+                    """;
+                sql.Parameters.Add(data);
+                return ctx.ReadSql.ReadListAsync<StoredFileCandidateData>(sql, ct);
+            }, CancellationToken);
+            return files.Select(file => file.RelativePath).ToHashSet(StringComparer.Ordinal);
+        }
+
+        // The paths below the directory that hold no file any more, asked with one listing per folder (the first scan of a big library asks for every file).
+        // Only an answer counts: storage that fails keeps its files.
+        internal static async Task<HashSet<string>> FindGoneFilesAsync(StorageFiles storage, string directory, IEnumerable<string> paths, CancellationToken ct)
+        {
+            var gone = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var folder in paths.GroupBy(StoragePath.Parent, StringComparer.Ordinal))
+            {
+                var path = StoragePath.Combine(directory, folder.Key);
+                try
+                {
+                    HashSet<string> files = [];
+                    try
+                    {
+                        files = (await storage.ListAsync(path, ct)).Where(entry => !entry.IsDirectory).Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
+                    }
+                    catch (Exception exception) when (exception is IOException or Integrations.Data.Nas.NasMountException)
+                    {
+                        // A folder that is not there holds nothing; any other failure says nothing about its files.
+                        if (await storage.GetAsync(path, ct) is not null)
+                        {
+                            continue;
+                        }
+                    }
+
+                    gone.UnionWith(folder.Where(file => !files.Contains(StoragePath.Name(file))));
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Integrations.Data.Nas.NasMountException)
+                {
+                }
+            }
+
+            return gone;
         }
 
         private async Task CountPagesAsync(long libraryRootId, StorageFiles storage, string directory)
