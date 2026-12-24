@@ -125,7 +125,7 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
     internal static string LimitKey(bool emergencyAccess, string ip) => (emergencyAccess ? "emergency:" : "setup:") + ip;
 
     /// <summary>A person who began the setup (or the emergency access) and did not finish: active, no authenticator confirmed, not of the hub. The one kind of row a new try replaces.</summary>
-    private static bool IsUnfinishedTry(UserRow row) => row.State == PersonState.Active && !row.TotpConfirmed && !row.Outside && !row.Imported && !row.NoTotp;
+    private static bool IsUnfinishedTry(UserRow row) => row.State == PersonState.Active && !row.TotpConfirmed && !row.Outside && !row.HubLinked && !row.Imported && !row.NoTotp;
 
     // ---- Sign-in ----
 
@@ -145,6 +145,10 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         finally { limiter.End(busy); }
     }
 
+    // the old hash of an imported person is read only for that person, only with its prefix, and only by the framework's own check (decision 757); every other hash is read as before
+    private Task<(bool Ok, bool NeedsRehash)> CheckPasswordAsync(UserRow? user, string password, string stored) =>
+        user is { Imported: true } && LegacyHashes.Is(stored) ? hasher.VerifyLegacyAsync(password, stored) : hasher.VerifyAsync(password, stored);
+
     private async Task<Result<SignInBegun>> BeginCoreAsync(string? userName, string? password, string ip, string? deviceToken, string? userAgent, CancellationToken ct)
     {
         var name = PasswordPolicy.NormalizeUserName(userName);
@@ -161,8 +165,7 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         // an unknown name is checked against a dummy hash: the answer takes as long as for a known one
         // a person who has no password (a passkey alone) is checked against the dummy too: the answer takes as long as for any other name (AUTH-08)
         var stored = user is { PasswordHash.Length: > 0 } ? user.PasswordHash : await hasher.DummyHashAsync();
-        // the old hash of an imported person is read only for that person, only with its prefix, and only by the framework's own check (decision 757); every other hash is read as before
-        var (passwordOk, needsRehash) = user is { SetupPending: true } && LegacyHashes.Is(stored) ? await hasher.VerifyLegacyAsync(password, stored) : await hasher.VerifyAsync(password, stored);
+        var (passwordOk, needsRehash) = await CheckPasswordAsync(user, password, stored);
 
         // a person without a confirmed authenticator has no way in (AUTH-06): it is a failure like any other, never a different answer. The one exception is an app whose second factor is optional (BaseAppOptions.SecondFactor, decisions 769 and 789):
         // there a person who set no authenticator up is let in by the right password, and only there; a person who has one is still asked for its code.
@@ -421,7 +424,7 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         {
             var user = await users.FindByIdAsync(who.UserId, ct);
             if (user is null) return Error.Unauthorized();
-            var (ok, _) = await hasher.VerifyAsync(current, user.PasswordHash);
+            var (ok, _) = await CheckPasswordAsync(user, current, user.PasswordHash);
             if (!ok)
             {
                 foreach (var k in keys) limiter.Fail(k);

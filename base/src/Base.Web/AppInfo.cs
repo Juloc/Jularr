@@ -62,6 +62,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public Func<IReadOnlyList<string>, CancellationToken, Task>? BeforeMigrations { get; init; }
 
     /// <summary>
+    /// A step of the app that runs at every start right after the migrations, before the base looks whether anybody can sign in: an app brings its people in here, so the first setup code is logged only when there is still nobody.
+    /// An exception stops the start. Null (the default): no step.
+    /// </summary>
+    public Func<Task>? AfterMigrations { get; init; }
+
+    /// <summary>
     /// An own schema for everything the base and the app's migrations create: the history table, the accounts, the settings and the app's own scripts. Null (the default) leaves things as they were: the schema of the connection (<c>public</c>).
     /// Only an app whose database already holds tables of its own sets this, so the base's tables stay out of their way. A plain lower-case identifier (not <c>public</c>, not <c>pg_*</c>), checked at the start.
     /// It becomes the Search Path of every connection the base opens, and the base creates it before the migrations when it is missing; a connection string that names another Search Path stops the start.
@@ -148,6 +154,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// <c>report</c> (asked for with the connect, no tick). On by default; off, or without a link, nothing is caught, kept or sent.
     /// </summary>
     public bool ErrorReports { get; init; } = true;
+
+    /// <summary>
+    /// A person of the hub whom this app does not know is asked first whether they have an account here, so that no empty twin of an older account is made (<see cref="IHubJoinProof"/> and docs/SIGN-IN-WITH-HUB.md). For an app whose accounts are not all joined yet. Off by default: then such a person is made at once, unless the
+    /// browser already proves an account that can be joined (then the app asks that one question).
+    /// </summary>
+    public bool HubAsksFirst { get; init; }
 
     /// <summary>The app's own settings (the base brings language, light or dark and the trusted proxies).</summary>
     public IReadOnlyList<SettingRule> Settings { get; init; } = [];
@@ -294,6 +306,13 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// frames one). An iPhone does not know it. Off by default: every other app stays as it is.
     /// </summary>
     public bool KeyboardResizes { get; init; }
+
+    /// <summary>
+    /// On a phone the app behaves like an installed app (decision 996): the page cannot be zoomed (viewport, <c>touch-action</c> and, for an iPhone, the gesture events), a field has at least 16 px where the pointer is coarse (so an iPhone does not zoom into it),
+    /// and the surface (bars, titles, tiles, keys, menus) cannot be selected while content and fields can. A part that zooms by itself is marked <c>data-zoom</c>; text of the app that must stay selectable gets the class <c>selectable</c>.
+    /// It takes a person's zoom away on purpose, so it is off by default and only an app that chooses it has it.
+    /// </summary>
+    public bool AppTouch { get; init; }
 
     /// <summary>
     /// Extra origins the browser may connect to (<c>fetch</c>, WebSocket) beside the app itself, e.g. the owner's own password server that a vault in the browser talks to directly (SEC-02, decision 450). Asked for EVERY request, so the app returns a value it
