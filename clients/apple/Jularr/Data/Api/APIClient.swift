@@ -81,9 +81,10 @@ struct APIClient: Sendable {
     /// The body of a successful answer. A request refused because the token was renewed meanwhile is tried once more; the
     /// server checks the token before it does anything, so nothing happens twice.
     func send(_ reference: String, method: String = "GET", body: Data? = nil,
-              accept: String = "application/json") async throws -> (data: Data, response: HTTPURLResponse) {
+              accept: String = "application/json", timeout: TimeInterval? = nil) async throws -> (data: Data, response: HTTPURLResponse) {
         for attempt in 1... {
-            let urlRequest = try request(reference, method: method, body: body, accept: accept)
+            var urlRequest = try request(reference, method: method, body: body, accept: accept)
+            if let timeout { urlRequest.timeoutInterval = timeout }
             let sent = urlRequest.value(forHTTPHeaderField: "Authorization")
             let data: Data
             let response: URLResponse

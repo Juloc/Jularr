@@ -12,7 +12,10 @@ struct ConnectRootView: View {
         // A container that stays, so the alerts survive the change from one branch to the other.
         ZStack { content }
         .environment(model)
-        .onChange(of: scenePhase) { model.isForeground = scenePhase != .background }
+        .onChange(of: scenePhase) {
+            model.isForeground = scenePhase != .background
+            model.sceneChanged(active: scenePhase == .active)
+        }
         .task { model.resume() }
         .alert(model.texts.signOutQuestion(device: model.deviceName), isPresented: asksToSignOut, presenting: model.askSignOut) { account in
             Button(model.texts.signOut, role: .destructive) { model.signOut(account) }
@@ -64,6 +67,7 @@ struct LiveConnectView: View {
     @State private var model = ConnectModel(
         store: AccountStore(secrets: KeychainStore(), defaults: .standard, onRemove: { AccountCache.remove($0) }),
         gateway: LiveGateway(),
+        search: LiveServerSearch(),
         defaults: .standard,
         deviceName: UIDevice.current.model)
 
