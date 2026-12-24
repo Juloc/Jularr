@@ -81,9 +81,28 @@ public static class JularrHost
     public static async Task<DatabaseUpgradeFailure?> PrepareDatabaseAsync(WebApplication app, Action<DatabaseUpgradeProgress>? progress, CancellationToken ct)
     {
         var failure = await DatabaseUpgrade.RunAsync(app.Services, ct, progress);
-        return failure is null && app.Services.GetRequiredService<NewPages>().IsOn
-            ? await app.Services.GetRequiredService<NewPagesStart>().RunAsync(app, progress, ct)
-            : failure;
+        if (failure is not null) return failure;
+        if (app.Services.GetRequiredService<NewPages>().IsOn) return await app.Services.GetRequiredService<NewPagesStart>().RunAsync(app, progress, ct);
+        await WarnOfPasswordsReplacedOnBaseAsync(app, ct);
+        return null;
+    }
+
+    // With the new pages off again the passwords of before the switch count: say once per start for whom that is another one than on the new pages.
+    private static async Task WarnOfPasswordsReplacedOnBaseAsync(WebApplication app, CancellationToken ct)
+    {
+        try
+        {
+            var ids = await app.Services.GetRequiredService<PersonChangeAccounts>().ReadAccountsWithPasswordReplacedOnBaseAsync(ct);
+            if (ids.Count > 0)
+            {
+                app.Logger.LogWarning("{Setting} is off: the account(s) {Accounts} replaced their password on the new pages and sign in here with the one from before.",
+                    NewPages.Setting, string.Join(", ", ids));
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            app.Logger.LogDebug(exception, "Passwords replaced on the new pages could not be looked up.");
+        }
     }
 
     public static void UsePipeline(WebApplication app)

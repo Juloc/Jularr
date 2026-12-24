@@ -34,6 +34,10 @@ namespace Jularr.Backend.Service.Core
         /// <summary>The base sessions that are still live although their row here is revoked.</summary>
         public Task<IReadOnlyList<BaseSessionRefData>> ReadRevokedLiveBaseSessionsAsync(CancellationToken ct) => RunAsync((ctx, token) => ctx.ReadRevokedLiveBaseSessionsAsync(token), ct);
 
+        /// <summary>The accounts whose person replaced the password on base since it was last set here; empty where base never ran.</summary>
+        public Task<IReadOnlyList<long>> ReadAccountsWithPasswordReplacedOnBaseAsync(CancellationToken ct) =>
+            RunAsync((ctx, token) => ctx.ReadAccountsWithPasswordReplacedOnBaseAsync(token), ct);
+
         /// <summary>Whether this is the only enabled Owner account.</summary>
         public Task<bool> IsLastOwnerAsync(long accountId, CancellationToken ct) => RunAsync((ctx, token) => ctx.IsLastOwnerAsync(accountId, token), ct);
 

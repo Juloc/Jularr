@@ -207,4 +207,21 @@ public sealed class OneProgramReturnTests
 
         Assert.Equal("active,member", await PersonAsync(install, install.Member));
     }
+
+    [Fact]
+    public async Task SwitchedOffAgainTheStartSaysWhoseReplacedPasswordCountsNoLonger()
+    {
+        await using var install = await Install.ExistingAsync();
+        await using (var program = await install.StartAsync("all")) { }
+        await install.Db.ExecAsync($"""
+            insert into base.account_audit (at, user_name, event, user_id)
+            select now() + interval '1 second', u.name, 'password.changed', u.id from base.users u where u.id = '{await install.PersonAsync(install.Member)}'
+            """);
+        var logs = new Logged();
+
+        await using var off = await install.StartAsync(null, logs: logs);
+
+        Assert.Null(off.Failure);
+        Assert.Contains($"the account(s) {install.Member} replaced their password", logs.All, StringComparison.Ordinal);
+    }
 }
