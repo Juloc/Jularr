@@ -12,7 +12,7 @@ import { programBar } from './ProgramBar.js';
 import { FrameSessions } from './FrameSessions.js';
 import { frameName } from './PhoneBack.js';
 import { dragGesture } from './Drag.js';
-import { frontOf, groupEntries, strokes, resolve, closeTarget, startPlace, keyState, keyMenu, mergeOrder, dropIndex } from './DeskModel.js';
+import { frontOf, groupEntries, strokes, resolve, closeTarget, startPlace, keyState, keyMenu, mergeOrder, dropIndex, menuTab, longestPlace } from './DeskModel.js';
 import { DeskGroupsView } from './DeskGroupsView.js';
 import { sortRow } from './DeskSort.js';
 import { ZONES, zoneAt, snapStep } from './DeskLayouts.js';
@@ -1037,7 +1037,7 @@ class BDesk extends HTMLElement {
     const have = this.#all.find((w) => w.dataset.app === this.#places && absolute(w.dataset.href ?? '') === absolute(path));
     if (have) { if (title) this.#retitle(have, title); this.#focus(have); return have; }
     const name = this.dataset.placesName ?? '';
-    const win = this.#make(this.#places, name, path, symbol ?? this.querySelector('template#d-ptpl')?.content.querySelector('.ico'));
+    const win = this.#make(this.#places, name, path, symbol ?? this.#placeSymbol(path) ?? this.querySelector('template#d-ptpl')?.content.querySelector('.ico'));
     if (win && title) this.#retitle(win, title);
     return win;
   }
@@ -1053,6 +1053,13 @@ class BDesk extends HTMLElement {
     shell.setAttribute('aria-hidden', 'true');
     shell.append(svg.cloneNode(true));
     return shell;
+  }
+
+  // a place no link opened (a deep link, an address an app asks for): the picture of the desk's own link to it (its tile, its pin, its line in the start menu), the longest path that holds it; null: the places' own symbol
+  #placeSymbol(path) {
+    const links = [...document.querySelectorAll('b-desk a[href], .d-start a[href]')].filter((a) => !a.hasAttribute('data-frame') && !a.closest('.d-win') && a.querySelector('.ico, svg.icon'));
+    const i = longestPlace(path, links.map((a) => this.#placeAt(a.getAttribute('href') ?? '')));
+    return i < 0 ? null : this.#symbolOf(links[i]);
   }
 
   // ?open= of a deep link (decision 503): the place opens as a window; on a phone it fills the screen between the shell's bars (the class sw-app is Switch.js's mode)
@@ -1443,7 +1450,8 @@ class BDesk extends HTMLElement {
     if (!win.classList.contains('focus')) this.#focus(win);
     const handle = e.target.closest('.d-rs');
     if (handle) { if (e.pointerType !== 'touch') e.preventDefault(); this.#start(e, win, 'resize', handle.dataset.edge); return; }
-    if (e.target.closest('.d-wbar') && !e.target.closest('button, a, summary, .menu')) {
+    // the title bar moves the window, also where a program's tools stand (a press that does not move stays a press on the tool)
+    if (e.target.closest('.d-wbar') && !e.target.closest('button:not(.d-wtool), a, summary, .menu')) {
       // a mouse: no text selection and no ghost picture from the first press; a finger: a long press drags, and the long press is not the menu host's (the helper opens the menu when the finger lets go without moving)
       if (e.pointerType === 'touch') e.stopPropagation(); else e.preventDefault();
       this.#start(e, win, 'move', '');
@@ -1463,8 +1471,14 @@ class BDesk extends HTMLElement {
 
   #key = (e) => {
     if (this.#switching) return;
-    // Tab goes round inside the active window: from its last stop to its first, Shift+Tab the other way
+    // Tab goes round inside an open list or menu of the taskbar (past its end the keyboard stood on the page with the menu still open and Escape did nothing), else inside the active window: from its last stop to its first, Shift+Tab the other way
     if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (this.#pop && !this.#pop.hidden && this.#pop.contains(e.target)) {
+        const rows = [...this.#pop.querySelectorAll('button')].filter((b) => !b.disabled && b.checkVisibility({ visibilityProperty: true }));
+        const to = menuTab(rows.length, rows.indexOf(e.target), e.shiftKey);
+        if (to >= 0) { e.preventDefault(); rows[to].focus(); }
+        return;
+      }
       const inside = e.target.closest?.('.d-work > .d-win.focus');
       if (inside) {
         const stops = this.#stops(inside);
