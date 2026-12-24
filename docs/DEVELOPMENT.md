@@ -104,6 +104,7 @@ The owner's local preview (`scripts/run-main-preview.ps1`) runs only `origin/mai
 - Store timestamps as UTC and render them with `LocalTime`.
 - Server-rendered HTML from the C# components; every route works without JavaScript.
 - Every visible text is a UI resource key declared in English in `src/Jularr.Frontend/Localization/UiResources.cs`; no hard-coded language.
+  The iPhone and iPad app's keys are listed in `Localization/apple-keys.txt` (its own are `apple.*`); every one has a text in English, German and Indonesian (`UiLocalizationTests`; a further language also joins the list there).
   The TV app's texts are keys `tv.*` there too: it loads them at start (`/api/v1/localization/texts/current?prefix=tv.`) and uses `tvString`,
   never `stringResource`; its `strings.xml` keeps the same English as the fallback (`Tools/tv-texts.test.mjs` checks both).
   The TV home's rows and their order come from `/api/v1/tv/home` (`ReadTvHomeV1.DiscoverRows`); the app draws the kinds it knows and skips the rest.
