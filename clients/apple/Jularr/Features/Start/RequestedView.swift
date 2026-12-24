@@ -18,7 +18,8 @@ struct RequestedView: View {
     }
 
     private func row(_ title: Title) -> some View {
-        RequestRow(posterURL: title.posterURL, name: title.name, detail: title.shortStateText ?? Texts.ready) {
+        RequestRow(posterURL: title.posterURL, name: title.name,
+                   detail: title.state == .available ? Texts.ready : title.progressText ?? title.yearAndKind) {
             switch title.state {
             case .searching, .downloading:
                 if let ring = RingState(title.state) { DownloadRing(state: ring, size: 24) }

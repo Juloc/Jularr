@@ -15,6 +15,30 @@ struct TapRulesTests {
     }
 }
 
+struct CardWordsTests {
+    private func title(_ kind: TitleKind, _ state: TitleState, year: Int? = 2024) -> Title {
+        Title(id: "1", name: "A", year: year, kind: kind, isMovie: kind == .movie, state: state)
+    }
+
+    @Test(arguments: [TitleState.available, .missing]) func onlyWhatIsUnderWayIsSaid(state: TitleState) {
+        #expect(title(.movie, state).progressText == nil)
+    }
+
+    @Test func whatIsUnderWayKeepsItsWords() {
+        #expect(title(.movie, .requested).progressText == Texts.awaiting)
+        #expect(title(.movie, .searching).progressText == Texts.searching)
+        #expect(title(.movie, .downloading(percent: 42)).progressText == "42 %")
+        #expect(title(.movie, .nowhere).progressText == Texts.nowhere)
+        #expect(title(.movie, .notInLanguage(language: "de", offered: ["en"])).progressText == Texts.notIn("de"))
+    }
+
+    @Test func yearAndKind() {
+        #expect(title(.movie, .missing).yearAndKind == "2024 · \(Texts.oneMovie)")
+        #expect(title(.series, .missing).yearAndKind == "2024 · \(Texts.oneSeries)")
+        #expect(title(.anime, .available, year: nil).yearAndKind == Texts.anime)
+    }
+}
+
 struct RingStateTests {
     @Test func turnsWhileThereIsNothingToFillWith() {
         #expect(RingState(.searching) == .turning)
