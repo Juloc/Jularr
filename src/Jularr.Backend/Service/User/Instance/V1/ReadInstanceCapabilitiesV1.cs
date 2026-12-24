@@ -3,6 +3,7 @@ using Jularr.Backend.Data.Logic.Instance;
 using Jularr.Backend.Data.User.Instance.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.User.Download.V1;
 
 namespace Jularr.Backend.Service.User.Instance.V1
 {
@@ -29,6 +30,7 @@ namespace Jularr.Backend.Service.User.Instance.V1
 
             var usable = modules.Where(module => module.IsEnabled).Select(module => module.Key);
             var permissions = ServiceGate.GetPermissions(Auth.AccountId, Auth.ProfileId, Auth.ProfileOwnerAccountId, Auth.AccountRoleTypeId, Auth.IsDevice);
+            permissions = await DownloadRight.WithDownloadsAsync(Context, Auth.AccountId, permissions, CancellationToken);
             return new InstanceCapabilitiesDetailsV1([.. permissions], [.. usable]);
         }
     }

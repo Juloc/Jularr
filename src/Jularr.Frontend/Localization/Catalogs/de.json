@@ -13272,6 +13272,14 @@
    "When the server is full, this account's conversion stops the newest one of an account without priority.",
    "Ist der Server voll, beendet die Umwandlung dieses Kontos die neueste eines Kontos ohne Vorrang."
   ],
+  "admin.accounts.mayDownload": [
+   "May download to devices",
+   "Darf aufs Gerät herunterladen"
+  ],
+  "hint.AccountFields.MayDownload.info": [
+   "Films and episodes can be kept on a phone and watched without a network.",
+   "Filme und Folgen können auf dem Handy bleiben und ohne Netz laufen."
+  ],
   "operation.type.TranscodeBenchmark": [
    "Transcoding benchmark",
    "Transcoding-Benchmark"
