@@ -94,8 +94,7 @@ struct LanguageSettingsPage: View {
         return Picker(Texts.language, selection: Binding(get: { chosen }, set: { choose($0) })) {
             Text(verbatim: none).tag(String?.none)
             ForEach(codes, id: \.self) { code in
-                Text(verbatim: [Flags.text([Language.code(code)]), Texts.languageName(code)]
-                    .filter { !$0.isEmpty }.joined(separator: " "))
+                Text(verbatim: Flags.named(code, Texts.languageName(code)))
                     .tag(String?.some(code))
             }
         }

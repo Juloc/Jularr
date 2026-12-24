@@ -465,13 +465,35 @@ final class AppModel {
     }
 
     func chooseLanguage(_ code: String, for title: Title) async {
-        guard let request = title.requestID ?? details[title.id]?.request?.id else { return await load(title) }
-        await ask(for: title, state: .searching) { try await self.source.changeLanguage(request: request, to: code) }
+        await changeRequest(of: title) { try await self.source.changeLanguage(request: $0, to: code) }
     }
 
     func notify(_ title: Title) async {
-        guard let request = title.requestID ?? details[title.id]?.request?.id else { return await load(title) }
-        await ask(for: title, state: .searching) { try await self.source.keepSearching(request: request) }
+        await changeRequest(of: title) { try await self.source.keepSearching(request: $0) }
+    }
+
+    /// Changes the viewer's request. "Not found" comes from a server's request, which has a number; only the demo's has
+    /// none. Should one be missing all the same, it is read or made first: plain loading would lose the choice.
+    private func changeRequest(of title: Title, _ change: (Int64) async throws -> Void) async {
+        let known = title.requestID ?? details[title.id]?.request?.id
+        await ask(for: title, state: .searching) {
+            do {
+                if let known { return try await change(known) }
+                try await change(try await self.openRequest(title.id))
+            } catch is CancellationError {
+                // The demo has no request to read.
+            }
+        }
+    }
+
+    /// The number of the running request, made if there is none.
+    private func openRequest(_ id: String) async throws -> Int64 {
+        if let found = try await source.requestState(id), found.kind != .done, found.kind != .rejected, let number = found.id {
+            return number
+        }
+        try await source.request(id)
+        guard let number = try await source.requestState(id)?.id else { throw APIError.invalidResponse }
+        return number
     }
 
     /// Shows the new state at once and goes back when the server refuses.

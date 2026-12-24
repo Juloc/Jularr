@@ -66,8 +66,8 @@ struct ServerMapping: Sendable {
         var title = base(id: card.id, name: card.title, type: card.mediaTypeId, subtype: card.mediaSubtypeId, year: card.releaseYear,
                           rating: card.rating, state: Self.state(availability: card.availabilityStateId, units: card.availableUnits))
         title.posterURL = url(card.posterUrl)
-        title.languages = (card.audioLanguages ?? []).map(Language.code)
-        title.subtitleLanguages = card.subtitleLanguages?.map(Language.code)
+        title.languages = Language.tags(card.audioLanguages ?? [])
+        title.subtitleLanguages = card.subtitleLanguages.map(Language.tags)
         title.watchlisted = card.isWatchlisted
         if !title.isMovie {
             title.episodes = Self.episodes(availability: card.availabilityStateId, available: card.availableUnits,
