@@ -191,9 +191,9 @@ public sealed class CalendarBoard
         ReleaseDate[] dates = [.. Enumerable.Range(0, days).Select(i => Date(from.AddDays(i)))];
         return Query.View switch
         {
-            CalendarView.Month => new ReleaseMonthBoard(dates, Today, Chosen) { Now = Clock },
+            CalendarView.Month => new ReleaseMonthBoard(dates, Today, Chosen),
             CalendarView.Day => new ReleaseDay(dates[Chosen.DayNumber - from.DayNumber], Today) { Now = Clock, Week = dates },
-            _ => new ReleaseHours(dates, Today, Chosen) { Now = Clock },
+            _ => new ReleaseHours(dates, Today, Chosen),
         };
     }
 }
