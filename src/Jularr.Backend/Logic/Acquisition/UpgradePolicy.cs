@@ -105,8 +105,12 @@ namespace Jularr.Backend.Logic.Acquisition
         public static string[] FirstLanguages(QualityProfile profile) =>
             [.. profile.LanguageOrder.Take(Math.Min(profile.FirstLanguages ?? profile.LanguageOrder.Length, profile.LanguageOrder.Length))];
 
-        public static int FirstsCovered(QualityProfile profile, IReadOnlyList<string> languages) =>
-            FirstLanguages(profile).Count(first => languages.Any(language => Same(first, language)));
+        public static string[] FirstsIn(QualityProfile profile, IReadOnlyList<string> languages) =>
+            [.. FirstLanguages(profile).Where(first => Carries(languages, first))];
+
+        public static int FirstsCovered(QualityProfile profile, IReadOnlyList<string> languages) => FirstsIn(profile, languages).Length;
+
+        public static bool Carries(IReadOnlyList<string> languages, string wanted) => languages.Any(language => Same(wanted, language));
 
         // A video file whose audio is known but lacks a first language of the chains (one of several first languages too): a release that has it may replace the file.
         public static bool FirstLanguageOpen(QualityProfile profile, IReadOnlyList<string> languages) =>

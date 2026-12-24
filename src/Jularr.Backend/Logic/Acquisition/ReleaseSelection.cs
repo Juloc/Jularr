@@ -147,15 +147,15 @@ namespace Jularr.Backend.Logic.Acquisition
             // A release the library already holds is only taken by hand, as another version.
             if (candidate.IsInstalledRelease)
             {
-                reasons.Add(new SelectionReason(SelectionReasonKind.Quality, "AlreadyInLibrary", candidate.InstalledQuality));
+                reasons.Add(new SelectionReason(SelectionReasonKind.Quality, "AlreadyInLibrary", candidate.Rivals.FirstOrDefault()?.Quality));
                 return new CandidateEvaluation(candidate, SelectionDecision.ManualReview, score, reliability, reasons);
             }
 
             // What is no upgrade of the present quality is only taken by hand, as another version.
-            if (candidate.InstalledQuality is { } installed && !(candidate.InstalledNeedsReplacement && profile.UpgradeAllowed) && !UpgradePolicy.IsUpgrade(profile, installed, score.QualityKey, false,
-                candidate.InstalledFormatScore, score.FormatScore, candidate.InstalledLanguages, candidate.Languages))
+            if (candidate.Rivals.FirstOrDefault(rival => !(rival.NeedsReplacement && profile.UpgradeAllowed) && !UpgradePolicy.IsUpgrade(profile, rival.Quality, score.QualityKey, false,
+                rival.FormatScore, score.FormatScore, rival.Languages, candidate.Languages)) is { } kept)
             {
-                reasons.Add(new SelectionReason(SelectionReasonKind.Quality, "NotAnUpgrade", installed));
+                reasons.Add(new SelectionReason(SelectionReasonKind.Quality, "NotAnUpgrade", kept.Quality));
                 return new CandidateEvaluation(candidate, SelectionDecision.ManualReview, score, reliability, reasons);
             }
 

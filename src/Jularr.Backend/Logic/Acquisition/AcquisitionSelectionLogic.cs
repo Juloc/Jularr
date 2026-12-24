@@ -112,16 +112,44 @@ namespace Jularr.Backend.Logic.Acquisition
 
         private static (string Quality, int FormatScore, IReadOnlyList<string> Languages, bool NeedsReplacement)? Installed(QualityProfile profile, IEnumerable<InstalledFile> files)
         {
-            var best = files
+            var best = Versions(profile, files)
+                .OrderBy(file => file.NeedsReplacement).ThenBy(file => UpgradePolicy.RankOf(profile, file.Quality)).ThenByDescending(file => file.FormatScore)
+                .ThenBy(file => UpgradePolicy.LanguageRank(profile, file.Languages!)).Take(1).ToArray();
+            return best.Length == 0 ? null : (best[0].Quality, best[0].FormatScore, best[0].Languages!, best[0].NeedsReplacement);
+        }
+
+        // Every present file as the current rules see it.
+        private static InstalledVersion[] Versions(QualityProfile profile, IEnumerable<InstalledFile> files) =>
+        [
+            .. files
                 .Select(file => (file.Quality, file.RuntimeMinutes, file.Facts, Candidate: StoredFileFormatLogic.Candidate(file.Facts)))
-                .Select(file => (file.Quality, file.Facts, Score: file.Candidate is { } release ? ReleaseScorer.Score(profile,
+                .Select(file => (file.Quality, Score: file.Candidate is { } release ? ReleaseScorer.Score(profile,
                     new ReleaseCandidate(release.Release, release.SizeBytes) { IndexerFlags = release.IndexerFlags, Languages = release.Languages, RuntimeMinutes = file.RuntimeMinutes is > 0 ? file.RuntimeMinutes : null }) : null,
                     Languages: StoredFileFormatLogic.AudioLanguages(file.Facts, file.Candidate)))
-                .Select(file => (file.Quality, Score: file.Score?.FormatScore ?? 0, file.Languages,
-                    NeedsReplacement: profile.UpgradeAllowed && file.Score is { Accepted: false, QualityKey: not null and not "Unknown" }))
-                .OrderBy(file => file.NeedsReplacement).ThenBy(file => UpgradePolicy.RankOf(profile, file.Quality)).ThenByDescending(file => file.Score)
-                .ThenBy(file => UpgradePolicy.LanguageRank(profile, file.Languages)).Take(1).ToArray();
-            return best.Length == 0 ? null : (best[0].Quality, best[0].Score, best[0].Languages, best[0].NeedsReplacement);
+                .Select(file => new InstalledVersion(file.Quality, file.Score?.FormatScore ?? 0, file.Languages,
+                    profile.UpgradeAllowed && file.Score is { Accepted: false, QualityKey: not null and not "Unknown" }))
+        ];
+
+        // A video's versions live side by side by language: a release competes only with the files that have every first language it brings (a file with unknown audio has all).
+        // None has them: it is a second version and competes with nothing, unless upgrades are off.
+        private static InstalledVersion? Rival(QualityProfile profile, InstalledVersion[] files, IReadOnlyList<string> languages)
+        {
+            var brought = UpgradePolicy.FirstsIn(profile, languages);
+            var rivals = files.Where(file => file.Languages!.Count == 0 || brought.All(first => UpgradePolicy.Carries(file.Languages, first))).ToArray();
+            if (rivals.Length == 0)
+            {
+                if (profile.UpgradeAllowed) return null;
+                rivals = files;
+            }
+
+            // The best language comes first only for a release without a first language; rivals of the others serve it equally.
+            var best = rivals
+                .OrderBy(file => file.NeedsReplacement)
+                .ThenByDescending(file => brought.Length == 0 ? UpgradePolicy.LanguageValue(profile, file.Languages!).Covered : 0)
+                .ThenBy(file => brought.Length == 0 ? UpgradePolicy.LanguageValue(profile, file.Languages!).Step : 0)
+                .ThenBy(file => UpgradePolicy.RankOf(profile, file.Quality)).ThenByDescending(file => file.FormatScore)
+                .FirstOrDefault();
+            return best is null || brought.Length == 0 ? best : best with { Languages = null };
         }
 
         private sealed record InstalledFile(string Quality, long? WorkUnitId, StoredReleaseEvidence Facts, decimal? RuntimeMinutes = null);
@@ -242,6 +270,14 @@ namespace Jularr.Backend.Logic.Acquisition
             var heldNames = installed is null && target.ImportedReleaseIdentities.Length > 0
                 ? ReadInstalledEvidence(target).Values.SelectMany(files => files).Select(file => file.Facts.ReleaseName).ToHashSet(StringComparer.Ordinal) : [];
 
+            // What a release is measured against: a video with chain languages per language (see Rival), everything else against the best present file.
+            var byLanguage = profile.IsVideo && UpgradePolicy.FirstLanguages(profile).Length > 0;
+            var versions = byLanguage && installed is not null ? Versions(profile, present) : [];
+            IReadOnlyList<InstalledVersion> Rivals(IReadOnlyList<string> languages) =>
+                installed is not { } best ? []
+                : !byLanguage ? [new InstalledVersion(best.Quality, best.FormatScore, best.Languages, best.NeedsReplacement)]
+                : Rival(profile, versions, languages) is { } rival ? [rival] : [];
+
             // An album with songs missing takes another release of at least its quality, which brings them; that is no upgrade.
             var lacksSongs = kind == AcquisitionKind.Music && scope is null && installed is not null && ReadInstalledEvidence(target).Keys.Count(unit => unit != 0) is > 0 and var songs && songs < target.TrackCount;
             return ReleaseSelectionEngine.Select(profile, [.. offers.Select(offer => kind switch
@@ -277,15 +313,12 @@ namespace Jularr.Backend.Logic.Acquisition
                     LanguagesAssumedOriginal = judgement.LanguagesAssumedOriginal,
                     SubtitleLanguages = judgement.SubtitleLanguages,
                     SubtitlesInChain = judgement.SubtitleLanguages.Any(language => language == "*" || profile.LanguageOrder.Contains(language, StringComparer.OrdinalIgnoreCase)),
-                    InstalledQuality = lacksSongs && judgement.Parsed is { } fill && UpgradePolicy.RankOf(profile, ReleaseQuality.GetKey(fill)) <= UpgradePolicy.RankOf(profile, installed!.Value.Quality)
-                        ? null : installed?.Quality,
-                    InstalledNeedsReplacement = installed?.NeedsReplacement ?? false,
+                    Rivals = lacksSongs && judgement.Parsed is { } fill && UpgradePolicy.RankOf(profile, ReleaseQuality.GetKey(fill)) <= UpgradePolicy.RankOf(profile, installed!.Value.Quality)
+                        ? [] : Rivals(judgement.Languages ?? judgement.Parsed?.AudioLanguages ?? []),
                     IsInstalledRelease = installed is not null && (presentNames.Contains(TextLimit.Cut(offer.Title, 500)!) || target.ImportedReleaseIdentities.Contains(offer.Identity, StringComparer.Ordinal))
                         || heldNames.Contains(TextLimit.Cut(offer.Title, 500)!) && target.ImportedReleaseIdentities.Contains(offer.Identity, StringComparer.Ordinal),
                     RuntimeMinutes = judgement.Parsed?.IsSeasonPack == true && scope is { Units.All.Count: > 0 } && profile.RuntimeMinutes is { } minutes
-                        ? (decimal)minutes * scope.Units.All.Count : null,
-                    InstalledFormatScore = installed?.FormatScore,
-                    InstalledLanguages = installed?.Languages
+                        ? (decimal)minutes * scope.Units.All.Count : null
                 };
             }
         }

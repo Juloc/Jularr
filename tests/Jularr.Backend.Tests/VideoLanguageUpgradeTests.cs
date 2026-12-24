@@ -117,15 +117,83 @@ namespace Jularr.Backend.Tests
             var result = Select(target, multi, "Example.Movie.2020.Indonesian.1080p.WEB-DL.H264-EEE");
 
             Assert.AreEqual(multi, result.Winner!.Candidate.Parsed!.RawTitle);
-            // The file with one first language is open for the other; a single-language release of the other is no replacement of it.
+            // The file with one first language is open for the other; a release of the other alone is taken as a second version beside it.
             Assert.IsTrue(AcquisitionSelectionLogic.NeedsUpgrade(AcquisitionSelectionLogic.ReadProfile(target), ("WEBDL-1080p", 0, ["de"], false)));
-            Assert.IsNull(Select(target, "Example.Movie.2020.Indonesian.1080p.WEB-DL.H264-EEE").Winner);
+            Assert.IsNotNull(Select(target, "Example.Movie.2020.Indonesian.1080p.WEB-DL.H264-EEE").Winner);
 
             // In a search without a file, the Multi release also ranks before either single language.
             var fresh = Select(Target(null!, "de||1", "id||1"), German, multi, "Example.Movie.2020.Indonesian.1080p.WEB-DL.H264-EEE");
             Assert.AreEqual(multi, fresh.Winner!.Candidate.Parsed!.RawTitle);
             Assert.AreEqual("PreferredLanguage", fresh.WinnerReason!.Code);
         }
+
+        private const string Indonesian = "Example.Movie.2020.Indonesian.1080p.WEB-DL.H264-EEE";
+        private const string Multi = "Example.Movie.2020.German.Indonesian.1080p.WEB-DL.H264-DDD";
+        private const string German720 = "Example.Movie.2020.German.720p.WEB-DL.H264-GGG";
+
+        private const string Definition720 = """{"AllowedQualities":["Bluray-1080p","WEBDL-1080p","WEBDL-720p"],"QualityOrder":["Bluray-1080p","WEBDL-1080p","WEBDL-720p"],"UpgradeAllowed":true,"UpgradeCutoffQuality":"Bluray-1080p"}""";
+
+        // One present file per (quality, release name), for the chains de and id.
+        private static string Files(params (string Quality, string Name)[] files) =>
+            "[" + string.Join(",", files.Select(file => File(file.Name)[1..^1].Replace("WEBDL-1080p", file.Quality, StringComparison.Ordinal))) + "]";
+
+        private static WantedTargetData Household(string installed, string definition = Definition) =>
+            new(1, 1, MediaType.Movie, null, "Example Movie", 2020, [], 1, "Movies", definition, [], false, true, false, 0, [], [], null, null, null, installed, originalLanguage: "ja",
+                languageChains: ["de||1", "id||1"]);
+
+        private static void Taken(WantedTargetData target, string title) => Assert.AreEqual(title, Select(target, title).Winner?.Candidate.Parsed!.RawTitle);
+
+        private static void Kept(WantedTargetData target, string title)
+        {
+            var result = Select(target, title);
+            Assert.IsNull(result.Winner);
+            Assert.AreEqual("NotAnUpgrade", Row(result, title).Reasons[^1].Code);
+        }
+
+        [TestMethod]
+        public void SecondVersion_IndonesianOnlyBesideGerman_IsTaken() => Taken(Household(File(German)), Indonesian);
+
+        [TestMethod]
+        public void SecondVersion_OnceThere_IsNotTakenAgain() =>
+            Kept(Household(Files(("WEBDL-1080p", German), ("WEBDL-1080p", Indonesian))), "Example.Movie.2020.Indonesian.1080p.WEB-DL.H264-FFF");
+
+        [TestMethod]
+        public void SecondVersion_SameGermanQualityBesideGermanAndIndonesian_IsNotTaken() =>
+            Kept(Household(Files(("WEBDL-1080p", German), ("WEBDL-1080p", Indonesian))), "Example.Movie.2020.German.1080p.WEB-DL.H264-HHH");
+
+        [TestMethod]
+        public void SecondVersion_BetterGermanBesideGermanAndIndonesianInOneFile_IsAnUpgrade() =>
+            Taken(Household(File(Multi)), "Example.Movie.2020.German.1080p.BluRay.H264-HHH");
+
+        [TestMethod]
+        public void SecondVersion_BothLanguagesBesideGerman_IsTaken() => Taken(Household(File(German)), Multi);
+
+        [TestMethod]
+        public void SecondVersion_BothLanguagesBesideOneFilePerLanguage_IsTaken() =>
+            Taken(Household(Files(("WEBDL-1080p", German), ("WEBDL-1080p", Indonesian))), Multi);
+
+        [TestMethod]
+        public void SecondVersion_TheOriginalLanguageBesideGerman_IsNeverTaken() => Kept(Household(File(German)), "Example.Movie.2020.1080p.BluRay.H264-AAA");
+
+        [TestMethod]
+        public void SecondVersion_TheSameGermanBesideABetterOriginal_IsNotTaken() =>
+            Kept(Household(Files(("Bluray-1080p", "Example.Movie.2020.1080p.BluRay.H264-AAA"), ("WEBDL-720p", German720)), Definition720), "Example.Movie.2020.German.720p.WEB-DL.H264-III");
+
+        [TestMethod]
+        public void SecondVersion_OnlyIndonesianSubtitles_IsNotTaken()
+        {
+            const string subbed = "Example.Movie.2020.1080p.BluRay.Indonesian.Subbed.H264-SSS";
+
+            var result = Select(Household(File(German)), subbed);
+
+            Assert.IsNull(result.Winner);
+            CollectionAssert.Contains(Row(result, subbed).Candidate.SubtitleLanguages.Select(language => language.ToUpperInvariant()).ToArray(), "ID");
+            Assert.IsFalse(UpgradePolicy.Carries(Row(result, subbed).Candidate.Languages, "id"));
+        }
+
+        [TestMethod]
+        public void SecondVersion_WithUpgradesOff_IsNotTaken() =>
+            Kept(Household(File(German), Definition.Replace("\"UpgradeAllowed\":true", "\"UpgradeAllowed\":false", StringComparison.Ordinal)), Indonesian);
 
         [TestMethod]
         public void FileWithoutRecordedAudio_CoversEveryLanguage()

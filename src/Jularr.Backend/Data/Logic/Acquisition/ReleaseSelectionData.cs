@@ -67,6 +67,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
                 : Math.Clamp((int)Math.Round(((double)Successes / Samples - 0.5) * 2 * MaximumPoints), -MaximumPoints, MaximumPoints);
     }
 
+    // A present file a release is measured against. Languages null: the release's audio is no reason for or against it.
+    internal sealed record InstalledVersion(string Quality, int FormatScore, IReadOnlyList<string>? Languages, bool NeedsReplacement);
+
     // One normalized release as selection sees it.
     internal sealed class SelectionCandidate
     {
@@ -117,9 +120,8 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public bool SubtitlesInChain { get; init; }
         public IReadOnlyList<string> SubtitleLanguages { get; init; } = [];
 
-        // The quality already present; only an upgrade of it can be taken.
-        public string? InstalledQuality { get; init; }
-        public bool InstalledNeedsReplacement { get; init; }
+        // The present files the release competes with, one per unit it would bring; only an upgrade of every one can be taken.
+        public IReadOnlyList<InstalledVersion> Rivals { get; init; } = [];
 
         // The present file is this very release (its name on the file, or an import of it): never an upgrade of itself, whatever the file's own evidence says.
         public bool IsInstalledRelease { get; init; }
@@ -128,10 +130,6 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         // The indexer entry the release came from, for release profiles bound to one.
         public long? IndexerId { get; init; }
         public IReadOnlyList<string> IndexerFlags { get; init; } = [];
-
-        // The format score of the installed release, for upgrades by format.
-        public int? InstalledFormatScore { get; init; }
-        public IReadOnlyList<string>? InstalledLanguages { get; init; }
     }
 
     internal sealed class SelectionReason
