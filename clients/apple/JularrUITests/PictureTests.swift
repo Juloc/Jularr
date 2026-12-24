@@ -333,7 +333,7 @@ final class PictureTests: XCTestCase {
         inSight("player-episodes")
         press("player-episodes")
         Thread.sleep(forTimeInterval: 2)
-        XCTAssertTrue(element("episode-2-4").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("episode-2-6").waitForExistence(timeout: 10))
         shot("folgen")
         if landscape { inSight("player-episodes") }
         press("panel-close")
