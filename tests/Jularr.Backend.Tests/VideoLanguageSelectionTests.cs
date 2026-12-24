@@ -75,6 +75,57 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(0, VideoReleaseJudge.SubtitleLanguages(Parse("Example.Movie.2020.German.DL.1080p.WEB-DL.H264-GRP")).Count);
         }
 
+        private static void AssertAudioAndSubtitles(string title, string audio, string subtitles)
+        {
+            var parsed = Parse(title);
+            var languages = VideoReleaseJudge.Languages(parsed, "ja").Languages;
+            Assert.AreEqual(audio, string.Join('+', languages.Order(StringComparer.Ordinal)), $"audio of {title}");
+            Assert.AreEqual(subtitles, string.Join('+', VideoReleaseJudge.SubtitleLanguages(parsed).Order(StringComparer.Ordinal)), $"subtitles of {title}");
+        }
+
+        [TestMethod]
+        [DataRow("Example.Movie.2020.Indonesian.Subbed.1080p.WEB-DL.H264-GRP", "JA", "ID")]
+        [DataRow("Example.Movie.2020.Indo.Sub.1080p.WEB-DL.H264-GRP", "JA", "ID")]
+        [DataRow("Example.Movie.2020.1080p.Sub.Indo.WEB-DL.H264-GRP", "JA", "ID")]
+        [DataRow("Example.Show.S01E02.INDSUB.1080p.WEB-DL.H264-GRP", "JA", "ID")]
+        [DataRow("Example.Movie.2020.Turkish.Subbed.1080p.WEB-DL.H264-GRP", "JA", "TR")]
+        [DataRow("Example.Movie.2020.KOREAN.SUB.INDO.1080p.WEB-DL.H264-GRP", "KO", "ID")]
+        public void Indonesian_AndOtherSubtitleTagsAreNoAudio(string title, string audio, string subtitles) => AssertAudioAndSubtitles(title, audio, subtitles);
+
+        [TestMethod]
+        [DataRow("Example.Movie.2020.Indonesian.1080p.WEB-DL.H264-GRP", "ID", "")]
+        [DataRow("Example.Movie.2020.INDO.1080p.WEB-DL.H264-GRP", "ID", "")]
+        [DataRow("Example.Show.S01E02.IND.1080p.WEB-DL.H264-GRP", "ID", "")]
+        [DataRow("Example.Movie.2020.POR.1080p.WEB-DL.H264-GRP", "PT", "")]
+        [DataRow("Example.Movie.2020.PT-BR.1080p.WEB-DL.H264-GRP", "PT", "")]
+        [DataRow("Example.Movie.2020.BRAZILIAN.1080p.WEB-DL.H264-GRP", "PT", "")]
+        [DataRow("Example.Movie.2020.PT-BR.Subbed.1080p.WEB-DL.H264-GRP", "JA", "PT")]
+        public void IndonesianAndPortuguese_AudioAndSubtitlesBehindTheTitle(string title, string audio, string subtitles) => AssertAudioAndSubtitles(title, audio, subtitles);
+
+        [TestMethod]
+        [DataRow("Example.Movie.2020.FRENCH.1080p.WEB-DL.H264-GRP", "FR", "")]
+        [DataRow("Example.Movie.2020.TRUEFRENCH.1080p.WEB-DL.H264-GRP", "FR", "")]
+        [DataRow("Example.Movie.2020.VFF.1080p.WEB-DL.H264-GRP", "FR", "")]
+        [DataRow("Example.Movie.2020.VF.1080p.WEB-DL.H264-GRP", "FR", "")]
+        [DataRow("Example.Movie.2020.VOSTFR.1080p.WEB-DL.H264-GRP", "JA", "FR")]
+        [DataRow("Example.Movie.2020.SUBFRENCH.1080p.WEB-DL.H264-GRP", "JA", "FR")]
+        public void French_AudioAndSubtitlesOnly(string title, string audio, string subtitles) => AssertAudioAndSubtitles(title, audio, subtitles);
+
+        [TestMethod]
+        [DataRow("Indo.Por.Example.2020.1080p.WEB-DL.H264-GRP")]
+        [DataRow("Example.Por.Ind.Vf.2020.1080p.WEB-DL.H264-GRP")]
+        [DataRow("Example.Show.S01E02.Por.Favor.1080p.WEB-DL.H264-GRP")]
+        [DataRow("Example.Show.S01E02.Indo.Trip.1080p.WEB-DL.H264-GRP")]
+        public void ShortCodes_AreNoLanguageAsTitleWords(string title) => AssertAudioAndSubtitles(title, "JA", "");
+
+        [TestMethod]
+        public void German_IsReadAsBefore()
+        {
+            AssertAudioAndSubtitles("Example.Movie.2020.German.DL.1080p.WEB-DL.H264-GRP", "DE+JA", "");
+            AssertAudioAndSubtitles("Example.Movie.2020.German.Subbed.1080p.WEB-DL.H264-GRP", "JA", "DE");
+            AssertAudioAndSubtitles("Example.Movie.2020.GerSub.1080p.WEB-DL.H264-GRP", "JA", "DE");
+        }
+
         [TestMethod]
         public void Chain_FirstBeforeSecondBeforeOriginal_WhateverTheIndexerPriorityAndOrder()
         {
