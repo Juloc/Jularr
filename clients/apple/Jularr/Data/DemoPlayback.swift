@@ -1,10 +1,10 @@
-import Foundation
+import UIKit
 
 /// Apple's public example stream with made-up chapters and tracks, for the demo screens.
 struct DemoPlayback: PlaybackSource {
-    enum Scene: Sendable { case film, nextEpisode, failed, waitingForDisk, subtitles, twoSubtitles }
+    enum Scene: Sendable { case episode, nextEpisode, failed, waitingForDisk, preparing, subtitles, twoSubtitles }
 
-    var scene = Scene.film
+    var scene = Scene.episode
 
     static let stream = URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8")!
 
@@ -13,15 +13,42 @@ struct DemoPlayback: PlaybackSource {
 
     func asset(for title: Title) async throws -> Int64 { 1 }
 
+    /// The demo series' episodes; its file 1 is the one that plays and file 2 follows it.
+    func seasons(of title: Title) async throws -> [Season] {
+        let catalog = try DemoSource().catalog()
+        let pictures = ["frieren", "titan", "arcane", "breakingbad", "dragon", "peaky", "tedlasso", "onepiece"]
+            .compactMap { id in catalog.titles.first { $0.id == id }?.backdropURL }
+        let episodes = (catalog.extras["devil"]?.episodes ?? []).enumerated().map { index, known in
+            var episode = known
+            episode.assetID = Int64(100 + index)
+            if known.season == 2, known.number == 4 { episode.assetID = 1 }
+            if known.season == 2, known.number == 5 { episode.assetID = 2 }
+            episode.imageURL = pictures.isEmpty ? nil : pictures[index % pictures.count]
+            return episode
+        }
+        return Set(episodes.map(\.season)).sorted().map { number in
+            Season(number: number, episodes: episodes.filter { $0.season == number })
+        }
+    }
+
     func item(_ asset: Int64) async throws -> PlaybackItem {
-        // An episode, so the settings show every row.
-        if scene == .twoSubtitles { return PlaybackItem(assetID: asset, season: 2, episode: 4, unitTitle: "Die Spur") }
-        if asset == 1 { return PlaybackItem(assetID: 1, next: scene == .nextEpisode ? 2 : nil) }
-        return PlaybackItem(assetID: asset, season: 2, episode: 5, unitTitle: "Die Falle")
+        let catalog = try DemoSource().catalog()
+        let series = catalog.titles.first { $0.id == "devil" }
+        var episodes: [Episode] = []
+        if let series { episodes = try await seasons(of: series).flatMap(\.episodes) }
+        guard let place = episodes.firstIndex(where: { $0.assetID == asset }) else { return PlaybackItem(assetID: asset) }
+        let episode = episodes[place]
+        let next = place + 1 < episodes.count ? episodes[place + 1].assetID : nil
+        return PlaybackItem(assetID: asset, season: Decimal(episode.season), episode: episode.number,
+                            unitTitle: episode.name, next: next)
     }
 
     func start(_ asset: Int64, _ request: StartRequest) async throws -> PlaybackPlan {
         switch scene {
+        // Never answers, so the picture tests see the wait.
+        case .preparing:
+            try await Task.sleep(for: .seconds(3600))
+            throw CancellationError()
         case .failed: throw APIError.server(status: 503, code: "storage_unavailable")
         case .waitingForDisk: throw APIError.server(status: 503, code: "storage_waking")
         default: return PlaybackPlan(sessionID: "demo", isDirect: false, resumeMs: 252_000)
@@ -33,8 +60,8 @@ struct DemoPlayback: PlaybackSource {
 
     func tracks(_ asset: Int64) async throws -> PlaybackTracks {
         PlaybackTracks(
-            audio: [PlaybackTrack(key: "s1", language: "de", isSelected: true), PlaybackTrack(key: "s2", language: "ja"),
-                    PlaybackTrack(key: "s3", language: "en")],
+            audio: [PlaybackTrack(key: "s1", language: "de", isSelected: true, channels: 6),
+                    PlaybackTrack(key: "s2", language: "ja", channels: 2), PlaybackTrack(key: "s3", language: "en", channels: 2)],
             subtitles: [PlaybackTrack(key: "s4", language: "de", isSelected: scene == .subtitles || scene == .twoSubtitles),
                         PlaybackTrack(key: "s5", language: "en", isSecond: scene == .twoSubtitles)])
     }
@@ -48,13 +75,53 @@ struct DemoPlayback: PlaybackSource {
         }
     }
 
+    private static let chapterList = [("Vorspann", 0), ("Ankunft", 90), ("Im Restaurant", 210), ("Der Angriff", 360),
+                                      ("Abspann", 540)]
+
     func chapters(_ asset: Int64) async throws -> [PlaybackChapter] {
-        [("Vorspann", 0), ("Ankunft", 90), ("Im Restaurant", 210), ("Der Angriff", 360), ("Abspann", 540)]
+        Self.chapterList
             .map { PlaybackChapter(startMs: Int64($0.1) * 1000, name: $0.0) }
     }
 
-    func preview(_ asset: Int64) async -> PlaybackPreview { .titlePicture }
-    func sheet(_ asset: Int64, _ number: Int) async throws -> Data { throw APIError.notFound }
+    /// One sheet with a small picture for every five seconds.
+    private static let trickplay = Trickplay(intervalSeconds: 5, frames: 120, columns: 10, rows: 12,
+                                             tileWidth: 160, tileHeight: 90)
+
+    func preview(_ asset: Int64) async -> PlaybackPreview { .sheets(Self.trickplay) }
+
+    /// Made from other titles' pictures, another one for each chapter.
+    func sheet(_ asset: Int64, _ number: Int) async throws -> Data {
+        let titles = try DemoSource().catalog().titles
+        var pictures: [UIImage] = []
+        for id in ["devil", "breakingbad", "titan", "arcane", "frieren"] {
+            if let url = titles.first(where: { $0.id == id })?.backdropURL,
+               let image = await ImageStore.shared.load(url, size: CGSize(width: 320, height: 180)) {
+                pictures.append(image)
+            }
+        }
+        guard !pictures.isEmpty else { throw APIError.notFound }
+        let info = Self.trickplay
+        let width = CGFloat(info.tileWidth)
+        let height = CGFloat(info.tileHeight)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let size = CGSize(width: width * CGFloat(info.columns), height: height * CGFloat(info.rows))
+        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.8) { context in
+            for frame in 0..<info.frames {
+                let chapter = Self.chapterList.lastIndex { $0.1 <= frame * info.intervalSeconds } ?? 0
+                let picture = pictures[chapter % pictures.count]
+                let tile = CGRect(x: CGFloat(frame % info.columns) * width, y: CGFloat(frame / info.columns) * height,
+                                  width: width, height: height)
+                let scale = max(width / picture.size.width, height / picture.size.height)
+                let drawn = CGSize(width: picture.size.width * scale, height: picture.size.height * scale)
+                context.cgContext.saveGState()
+                context.cgContext.clip(to: tile)
+                picture.draw(in: CGRect(x: tile.midX - drawn.width / 2, y: tile.midY - drawn.height / 2,
+                                        width: drawn.width, height: drawn.height))
+                context.cgContext.restoreGState()
+            }
+        }
+    }
 
     func subtitle(_ asset: Int64, key: String, atMs position: Int64) async throws -> SubtitleText {
         let lines = key == "s5" ? "I booked the table by the window."

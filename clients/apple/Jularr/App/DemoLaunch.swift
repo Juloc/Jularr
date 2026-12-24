@@ -18,6 +18,7 @@ enum DemoScreen: String, Sendable {
     case settingsStatisticsError = "settings-statistics-error", settingsInfo = "settings-info"
     case player, playerScrub = "player-scrub", playerNext = "player-next", playerFailed = "player-failed"
     case playerDisk = "player-disk", playerSubtitles = "player-subtitles", playerTwoSubtitles = "player-two-subtitles"
+    case playerPreparing = "player-preparing", playerReloading = "player-reloading"
 }
 
 extension DemoScreen {

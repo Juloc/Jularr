@@ -135,8 +135,10 @@ private struct DemoRootView: View {
 
     @ViewBuilder private var content: some View {
         switch screen {
-        case .player: player(.film)
-        case .playerScrub: player(.film, scrubbing: true)
+        case .player: player(.episode)
+        case .playerScrub: player(.episode, scrubbing: true)
+        case .playerPreparing: player(.preparing)
+        case .playerReloading: player(.episode, rebuffering: true)
         case .playerNext: player(.nextEpisode)
         case .playerFailed: player(.failed)
         case .playerDisk: player(.waitingForDisk)
@@ -146,9 +148,10 @@ private struct DemoRootView: View {
         }
     }
 
-    @ViewBuilder private func player(_ scene: DemoPlayback.Scene, scrubbing: Bool = false) -> some View {
+    @ViewBuilder private func player(_ scene: DemoPlayback.Scene, scrubbing: Bool = false,
+                                     rebuffering: Bool = false) -> some View {
         if let title = model.title("devil") {
-            PlayerView(title: title, playback: DemoPlayback(scene: scene), scrubbing: scrubbing)
+            PlayerView(title: title, playback: DemoPlayback(scene: scene), scrubbing: scrubbing, rebuffering: rebuffering)
         }
     }
 }

@@ -74,6 +74,30 @@ extension Texts {
     static var subtitleTiming: String { text("Untertitel verschieben", "Subtitle timing") }
     static var secondSubtitle: String { text("Zweiter Untertitel", "Second subtitle") }
 
+    static var adjustAudio: String { text("Anpassen", "Adjust") }
+    static var look: String { text("Aussehen", "Appearance") }
+    static var twoPlaces: String { text("An zwei Stellen angleichen", "Match at two points", key: "tv.player_sync_two") }
+    static var twoStep1: String {
+        text("Verschiebe, bis der Ton passt, und merke dann diese Stelle.", "Shift until the sound fits, then mark this place.")
+    }
+    static var twoStep2: String {
+        text("Spring mindestens eine Minute weiter, verschiebe, bis es passt, und übernimm.",
+             "Go at least a minute further, shift until it fits, then apply.")
+    }
+    static var twoMark: String { text("Diese Stelle merken", "Mark this place") }
+    static var twoApply: String { text("Übernehmen", "Apply") }
+    static var twoRestart: String { text("Neu beginnen", "Start over") }
+    static var twoTooClose: String {
+        text("Die beiden Stellen liegen zu nah beieinander.", "The two places are too close together.")
+    }
+    static var twoNoFit: String { text("Die beiden Stellen passen nicht zusammen.", "These two places do not fit together.") }
+    static var rememberSync: String { text("Für diese Datei merken", "Remember for this file", key: "tv.player_sync_remember") }
+
+    static var episodes: String { text("Folgen", "Episodes") }
+    static var playingNow: String { text("Läuft gerade", "Playing now") }
+    static var preparingVideo: String { text("Video wird vorbereitet …", "Preparing the video …") }
+    static var loadingMore: String { text("Es wird nachgeladen …", "Loading more …") }
+
     static var introAndCredits: String { text("Intro und Abspann", "Intro and credits", key: "tv.player_skip_settings") }
     static var intro: String { text("Intro", "Intro", key: "tv.player_intro") }
     static var credits: String { text("Abspann", "Credits", key: "tv.player_credits") }
@@ -122,7 +146,7 @@ extension Texts {
         return known.isEmpty ? nil : known.joined(separator: " · ")
     }
 
-    private static func channels(_ count: Int) -> String {
+    static func channels(_ count: Int) -> String {
         switch count {
         case 1: "1.0"
         case 2: "2.0"
