@@ -19,9 +19,18 @@ namespace Jularr.E2E.Tests
             }
 
             var video = await Steps.WriteVideoAsync(ffmpeg, Path.Combine(folders.Fixtures, "video.webm"), "eng");
+
+            // The better release is a different file: an import never stores a video the library already holds byte for byte.
+            var sharper = Path.Combine(folders.Fixtures, "sharper.webm");
+            File.Copy(video, sharper);
+            await using (var end = new FileStream(sharper, FileMode.Append))
+            {
+                await end.WriteAsync(new byte[1024]);
+            }
+
             var lower = new FakeRelease("Big.Buck.Bunny.2008.720p.WEB-DL.H264-JLR", "bunny720", 2040, video);
             var fanCut = new FakeRelease("Big.Buck.Bunny.Fan.Cut.2008.1080p.WEB-DL.H264-JLR", "fancut", 2040, video);
-            var better = new FakeRelease("Big.Buck.Bunny.2008.1080p.WEB-DL.H264-JLR", "bunny", 2040, video);
+            var better = new FakeRelease("Big.Buck.Bunny.2008.1080p.WEB-DL.H264-JLR", "bunny", 2040, sharper);
             await using var fakes = await FakeServices.StartAsync(folders.Downloads);
             await using var jularr = await JularrInstance.StartAsync(new Dictionary<string, string>
             {
