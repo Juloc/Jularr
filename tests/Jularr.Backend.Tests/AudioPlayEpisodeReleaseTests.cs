@@ -43,6 +43,24 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("AudioPlay", judged.Flag?.Code);
         }
 
+        // Wished (empty, reading or play), release, mark.
+        [TestMethod]
+        [DataRow(false, "Example Book (Hörspiel) MP3", "AudioPlay")]
+        [DataRow(false, "Example Book (Ungekürzte Lesung) MP3", null)]
+        [DataRow(false, "Example Book MP3", null)]
+        [DataRow(true, "Example Book (Hörspiel) MP3", null)]
+        [DataRow(true, "Example Book Hoerspiel MP3", null)]
+        [DataRow(true, "Example Book Audio Drama MP3", null)]
+        [DataRow(true, "Example Book (Ungekürzte Lesung) MP3", "OtherEdition")]
+        [DataRow(true, "Example Book MP3", "OtherEdition")]
+        public void Wish_ForAReadingOrAPlay_TakesOnlyItsOwnByItself(bool play, string release, string? mark)
+        {
+            var judged = BookReleaseJudge.Judge(["Example Book"], null,
+                new ReleaseOffer(release, 1, "Indexer", 10, release, new Uri("https://indexer.example.test/a"), null, 1, null, []) { IsAudiobook = true },
+                null, new BookSearch(false, new Dictionary<string, QualitySize>(), true) { WantsAudiobook = true, WantsAudioPlay = play });
+            Assert.AreEqual((BookIdentityMatch.Matches, mark), (judged.Match, judged.Flag?.Code), release);
+        }
+
         private static ReleaseJudgement<BookIdentityMatch> Judge(string title, string release) => Judge(title, release, new AudioPlayEpisode("Die drei ???", 242));
 
         private static ReleaseJudgement<BookIdentityMatch> Judge(string title, string release, AudioPlayEpisode? episode) =>

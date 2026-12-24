@@ -25,14 +25,16 @@ namespace Jularr.Backend.Service.User.Media.V1
 
         protected override async Task<IServiceOutput> OnRead()
         {
-            // The platforms a game can be requested for.
+            // The platforms a game can be requested for, each with whether it is here and whether the person waits for it.
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 SELECT
                     platform."Id",
                     platform."Name",
-                    platform."Abbreviation"
+                    platform."Abbreviation",
+                    {{GamePlatformLogic.PlatformIsAvailable}} AS "IsAvailable",
+                    {{GamePlatformLogic.PlatformIsRequested}} AS "IsRequested"
                 FROM
                     "ProfileWorks" AS visible
                     JOIN "WorkPlatforms" AS listed ON listed."WorkId" = visible."WorkId"
@@ -129,7 +131,17 @@ namespace Jularr.Backend.Service.User.Media.V1
                     ) AS "Platforms",
                     franchise."Id" AS "FranchiseId",
                     franchise."Name" AS "FranchiseName",
-                    NOT EXISTS (
+                    -- A game with listed platforms: one of them is neither here nor already requested. Everything else: nothing here and no running request.
+                    CASE WHEN work."MediaTypeId" = 7 AND EXISTS (SELECT 1 FROM "WorkPlatforms" AS listed WHERE listed."WorkId" = work."Id") THEN EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "WorkPlatforms" AS listed
+                        WHERE
+                            listed."WorkId" = work."Id"
+                            AND NOT {{GamePlatformLogic.PlatformIsAvailable}}
+                            AND NOT {{GamePlatformLogic.PlatformIsRequested}}
+                    ) ELSE NOT EXISTS (
                         SELECT
                             1
                         FROM
@@ -157,7 +169,7 @@ namespace Jularr.Backend.Service.User.Media.V1
                         WHERE
                             plex."WorkId" = work."Id"
                             AND plex."Namespace" = 'plex'
-                    ))) AS "IsRequestable",
+                    ))) END AS "IsRequestable",
                     latest."Id" AS "RequestId",
                     latest."AcquisitionRequestStatusTypeId" AS "RequestStatusTypeId",
                     work."RuntimeMinutes"::integer AS "RuntimeMinutes",

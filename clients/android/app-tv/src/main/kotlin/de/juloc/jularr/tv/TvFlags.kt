@@ -30,6 +30,23 @@ internal object TvFlags {
         "uk" -> R.drawable.tv_flag_ua
         "hi" -> R.drawable.tv_flag_in
         "ar" -> R.drawable.tv_flag_sa
+        "sk" -> R.drawable.tv_flag_sk
+        "hu" -> R.drawable.tv_flag_hu
+        "ro" -> R.drawable.tv_flag_ro
+        "bg" -> R.drawable.tv_flag_bg
+        "el" -> R.drawable.tv_flag_gr
+        "he" -> R.drawable.tv_flag_il
+        "th" -> R.drawable.tv_flag_th
+        "vi" -> R.drawable.tv_flag_vn
+        "id" -> R.drawable.tv_flag_id
+        "ms" -> R.drawable.tv_flag_my
+        "hr" -> R.drawable.tv_flag_hr
+        "sr" -> R.drawable.tv_flag_rs
+        "sl" -> R.drawable.tv_flag_si
+        "et" -> R.drawable.tv_flag_ee
+        "lv" -> R.drawable.tv_flag_lv
+        "lt" -> R.drawable.tv_flag_lt
+        "is" -> R.drawable.tv_flag_is
         else -> null
     }
 }

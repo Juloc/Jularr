@@ -84,8 +84,8 @@ namespace Jularr.Backend.Logic.Playback
                         WHERE
                             candidate."MediaAssetId" = asset."Id"
                         ORDER BY
-                            candidate."MissingSince" IS NOT NULL,
-                            candidate."Id"
+            """ + " " + GameFileSetLogic.ServedOrder("candidate") + "\n" +
+            """
                         LIMIT 1
                     ) AS file ON TRUE
             """ + "\n" + DumpOfFile +
@@ -140,8 +140,8 @@ namespace Jularr.Backend.Logic.Playback
                         WHERE
                             candidate."MediaAssetId" = asset."Id"
                         ORDER BY
-                            candidate."MissingSince" IS NOT NULL,
-                            candidate."Id"
+            """ + " " + GameFileSetLogic.ServedOrder("candidate") + "\n" +
+            """
                         LIMIT 1
                     ) AS file ON TRUE
             """ + "\n" + PlatformOfFile +

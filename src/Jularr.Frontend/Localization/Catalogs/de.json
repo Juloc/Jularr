@@ -21710,6 +21710,362 @@
   "tv.setup_address_path": [
    "Enter the address without a path.",
    "Gib die Adresse ohne Pfad ein."
+  ],
+  "apple.connect_title": [
+   "Connect to Jularr",
+   "Mit Jularr verbinden"
+  ],
+  "apple.connect_connecting": [
+   "Connecting …",
+   "Verbindung wird hergestellt …"
+  ],
+  "apple.pair_title": [
+   "Pair this device",
+   "Gerät koppeln"
+  ],
+  "apple.pair_hint": [
+   "Sign in in the browser. The code is already filled in there.",
+   "Melde dich im Browser an. Der Code ist schon eingetragen."
+  ],
+  "apple.pair_getting_code": [
+   "Getting a code …",
+   "Code wird angefordert …"
+  ],
+  "apple.pair_open_browser": [
+   "Sign in in the browser",
+   "Im Browser anmelden"
+  ],
+  "apple.pair_new_code": [
+   "New code",
+   "Neuer Code"
+  ],
+  "apple.pair_code_expired": [
+   "The code has expired.",
+   "Der Code ist abgelaufen."
+  ],
+  "apple.pair_refused": [
+   "Pairing was refused.",
+   "Die Kopplung wurde abgelehnt."
+  ],
+  "apple.pair_code": [
+   "Code",
+   "Code"
+  ],
+  "apple.pair_valid_one": [
+   "Valid for 1 more minute",
+   "Noch 1 Minute gültig"
+  ],
+  "apple.pair_valid_many": [
+   "Valid for {0} more minutes",
+   "Noch {0} Minuten gültig"
+  ],
+  "apple.account_signed_out": [
+   "Signed out",
+   "Abgemeldet"
+  ],
+  "apple.account_pair": [
+   "Pair",
+   "Koppeln"
+  ],
+  "apple.account_pair_again": [
+   "Please pair this account again.",
+   "Bitte kopple diesen Account neu."
+  ],
+  "apple.account_sign_out_question": [
+   "Sign out on this {0}?",
+   "Auf diesem {0} abmelden?"
+  ],
+  "apple.account_is_signed_out": [
+   "{0} is signed out",
+   "{0} ist abgemeldet"
+  ],
+  "apple.connect_invalid_address": [
+   "This is not a valid address.",
+   "Das ist keine gültige Adresse."
+  ],
+  "apple.connect_insecure_remote": [
+   "Outside the home network only https works.",
+   "Außerhalb deines Heimnetzes ist eine Adresse mit https nötig."
+  ],
+  "apple.connect_no_server": [
+   "No Jularr server answers at this address.",
+   "Unter dieser Adresse antwortet kein Jularr-Server."
+  ],
+  "apple.connect_insecure": [
+   "The secure connection failed. Check the server's certificate.",
+   "Die sichere Verbindung ist fehlgeschlagen. Prüfe das Zertifikat des Servers."
+  ],
+  "apple.connect_busy": [
+   "The server is busy. Try again in a moment.",
+   "Der Server ist gerade ausgelastet. Versuch es gleich noch einmal."
+  ],
+  "apple.connect_too_old": [
+   "This server is too old for the app. Please update Jularr.",
+   "Auf dem Server läuft eine zu alte Version. Bitte aktualisiere Jularr dort."
+  ],
+  "apple.connect_pairing_off": [
+   "Pairing is turned off on this server.",
+   "Das Koppeln ist auf diesem Server ausgeschaltet."
+  ],
+  "apple.connect_not_saved": [
+   "The sign-in could not be saved.",
+   "Die Anmeldung konnte nicht gespeichert werden."
+  ],
+  "apple.connect_server_error": [
+   "The server answered with an error.",
+   "Der Server hat mit einem Fehler geantwortet."
+  ],
+  "apple.title_film": [
+   "Film",
+   "Film"
+  ],
+  "apple.title_one_season": [
+   "1 season",
+   "1 Staffel"
+  ],
+  "apple.title_season": [
+   "Season",
+   "Staffel"
+  ],
+  "apple.title_episodes_available": [
+   "{0} of {1} episodes available",
+   "{0} von {1} Folgen verfügbar"
+  ],
+  "apple.state_loading": [
+   "Loading",
+   "Lädt"
+  ],
+  "apple.state_ready": [
+   "Ready",
+   "Fertig"
+  ],
+  "apple.state_missing": [
+   "Missing",
+   "Fehlt"
+  ],
+  "apple.state_other_language": [
+   "Another language",
+   "Andere Sprache"
+  ],
+  "apple.common_ok": [
+   "OK",
+   "OK"
+  ],
+  "apple.common_done": [
+   "Done",
+   "Fertig"
+  ],
+  "apple.library_sort_by": [
+   "Sort by",
+   "Sortieren nach"
+  ],
+  "apple.library_status": [
+   "Status",
+   "Status"
+  ],
+  "apple.library_all_languages": [
+   "All languages",
+   "Alle Sprachen"
+  ],
+  "apple.library_no_match": [
+   "No matching titles.",
+   "Keine passenden Titel."
+  ],
+  "apple.library_remove_filter": [
+   "Remove filter “{0}”",
+   "Filter „{0}“ entfernen"
+  ],
+  "apple.search_popular": [
+   "Popular right now",
+   "Gerade beliebt"
+  ],
+  "apple.search_recent": [
+   "Recent searches",
+   "Letzte Suchen"
+  ],
+  "apple.search_clear": [
+   "Clear",
+   "Löschen"
+  ],
+  "apple.player_position": [
+   "Position in the video",
+   "Position im Video"
+  ],
+  "apple.player_track": [
+   "Track {0}",
+   "Spur {0}"
+  ],
+  "apple.player_failed": [
+   "This title could not be played.",
+   "Dieser Titel konnte nicht abgespielt werden."
+  ],
+  "apple.player_server_busy": [
+   "The server is busy.",
+   "Der Server ist ausgelastet."
+  ],
+  "apple.player_no_conversion": [
+   "The server cannot convert this video.",
+   "Der Server kann dieses Video nicht umwandeln."
+  ],
+  "apple.player_back_10": [
+   "Back 10 seconds",
+   "10 Sekunden zurück"
+  ],
+  "apple.player_forward_30": [
+   "Forward 30 seconds",
+   "30 Sekunden vor"
+  ],
+  "apple.player_pip": [
+   "Picture in picture",
+   "Bild in Bild"
+  ],
+  "apple.player_subtitle_timing": [
+   "Subtitle timing",
+   "Untertitel verschieben"
+  ],
+  "apple.player_original_file": [
+   "Original file",
+   "Originaldatei"
+  ],
+  "apple.player_adapted": [
+   "Adapted without loss",
+   "Ohne Qualitätsverlust angepasst"
+  ],
+  "apple.player_converted": [
+   "Converted by the server",
+   "Vom Server umgewandelt"
+  ],
+  "apple.player_container": [
+   "Container",
+   "Container"
+  ],
+  "apple.player_bit_rate": [
+   "Bit rate",
+   "Datenrate"
+  ],
+  "apple.player_video": [
+   "Video",
+   "Bild"
+  ],
+  "apple.player_conversion": [
+   "Conversion",
+   "Umwandlung"
+  ],
+  "apple.settings_titles": [
+   "Titles",
+   "Titel"
+  ],
+  "apple.settings_mode": [
+   "Mode",
+   "Erscheinungsbild"
+  ],
+  "apple.settings_accent_neutral": [
+   "Neutral",
+   "Neutral"
+  ],
+  "apple.settings_accent_blue": [
+   "Blue",
+   "Blau"
+  ],
+  "apple.settings_accent_violet": [
+   "Violet",
+   "Violett"
+  ],
+  "apple.settings_accent_teal": [
+   "Teal",
+   "Türkis"
+  ],
+  "apple.settings_accent_pink": [
+   "Pink",
+   "Pink"
+  ],
+  "apple.settings_accent_gold": [
+   "Gold",
+   "Gold"
+  ],
+  "apple.settings_language_device": [
+   "Same as the device",
+   "Wie das Gerät"
+  ],
+  "apple.settings_same_as_app": [
+   "Same as the app",
+   "Wie die App"
+  ],
+  "apple.settings_subtitle_show": [
+   "Show",
+   "Anzeigen"
+  ],
+  "apple.settings_subtitle_style": [
+   "Style",
+   "Aussehen"
+  ],
+  "apple.settings_subtitle_never": [
+   "Never",
+   "Nie"
+  ],
+  "apple.settings_devices": [
+   "Devices",
+   "Geräte"
+  ],
+  "apple.settings_this_device": [
+   "This device",
+   "Dieses Gerät"
+  ],
+  "apple.settings_other_devices": [
+   "Other devices",
+   "Andere Geräte"
+  ],
+  "apple.settings_no_other_devices": [
+   "No other device is signed in.",
+   "Sonst ist kein Gerät angemeldet."
+  ],
+  "apple.settings_devices_unreachable": [
+   "The devices cannot be loaded right now.",
+   "Die Geräte lassen sich gerade nicht laden."
+  ],
+  "apple.settings_signed_in_since": [
+   "Signed in since {0}",
+   "Angemeldet seit {0}"
+  ],
+  "apple.settings_sign_out_device": [
+   "Sign out “{0}”?",
+   "„{0}“ abmelden?"
+  ],
+  "apple.settings_nothing_watched": [
+   "You watched nothing in this time.",
+   "In dieser Zeit hast du nichts geschaut."
+  ],
+  "apple.settings_week": [
+   "Week",
+   "Woche"
+  ],
+  "apple.settings_month": [
+   "Month",
+   "Monat"
+  ],
+  "apple.settings_most_watched": [
+   "Most watched",
+   "Am meisten geschaut"
+  ],
+  "apple.settings_hours_minutes": [
+   "{0} h {1}",
+   "{0} h {1}"
+  ],
+  "apple.settings_server_info": [
+   "Server and info",
+   "Server und Info"
+  ],
+  "apple.settings_app_version": [
+   "App version",
+   "App-Version"
+  ],
+  "apple.person_empty": [
+   "No films or series of this person in the library.",
+   "Keine Filme oder Serien dieser Person in der Bibliothek."
+  ],
+  "apple.system_local_network": [
+   "Jularr connects to your server in your home network.",
+   "Jularr verbindet sich mit deinem Server im Heimnetz."
   ]
  }
 }

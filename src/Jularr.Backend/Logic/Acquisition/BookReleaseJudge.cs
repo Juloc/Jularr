@@ -139,6 +139,7 @@ namespace Jularr.Backend.Logic.Acquisition
 
             var wantsAudiobook = search?.WantsAudiobook == true;
             var episode = wantsAudiobook ? search?.Episode : null;
+            var wantsPlay = wantsAudiobook && episode is null && search?.WantsAudioPlay == true;
             var parsed = Parse(offer.Title, wantsAudiobook);
             var name = parsed.Book!;
             var sizeMark = SizeOf(name, offer.SizeBytes, wantsAudiobook ? null : search);
@@ -174,7 +175,7 @@ namespace Jularr.Backend.Logic.Acquisition
             var surnames = Authors(author).Select(person => person.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault()?.ToLowerInvariant()).OfType<string>().Where(person => person.Length > 1).ToArray();
             var authorWords = ReleaseWords.Tokens(author ?? "").Select(word => word.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
             var authorNamed = surnames.Any(words.Contains);
-            var extra = ReleaseWords.Tokens(name.Title).Select(word => word.ToLowerInvariant())
+            var extra = ReleaseWords.Tokens(wantsPlay ? AudioPlay().Replace(name.Title, " ") : name.Title).Select(word => word.ToLowerInvariant())
                 .Where(word => !Noise.Contains(word) && !wanted.Contains(word) && !authorWords.Contains(word) && !(wantsAudiobook && AudioWords.Contains(word))).Distinct(StringComparer.Ordinal).ToArray();
             if (episode is not null)
             {
@@ -212,8 +213,10 @@ namespace Jularr.Backend.Logic.Acquisition
                 _ when wantsAudiobook => offer.IsAudiobook && !namesEbook ? null : new SelectionReason(SelectionReasonKind.Profile, "EbookNotWanted"),
                 _ => offer.IsAudiobook && !namesEbook ? new SelectionReason(SelectionReasonKind.Profile, "AudiobookNotWanted") : null
             };
+            // A wish for a play needs a release that says so; every other one is a reading. An episode's release need not say.
             var audioFlag = !wantsAudiobook ? null
-                : episode is null && AudioPlay().IsMatch(offer.Title) && !titles.Any(title => AudioPlay().IsMatch(title)) ? new SelectionReason(SelectionReasonKind.Profile, "AudioPlay")
+                : wantsPlay && !AudioPlay().IsMatch(offer.Title) ? new SelectionReason(SelectionReasonKind.Profile, "OtherEdition")
+                : !wantsPlay && episode is null && AudioPlay().IsMatch(offer.Title) && !titles.Any(title => AudioPlay().IsMatch(title)) ? new SelectionReason(SelectionReasonKind.Profile, "AudioPlay")
                 : Abridged().IsMatch(offer.Title) && !titles.Any(title => Abridged().IsMatch(title)) ? new SelectionReason(SelectionReasonKind.Profile, "Abridged")
                 : null;
             var size = sizeMark.Reason is { } outside && rejection is null ? outside : null;

@@ -40,6 +40,29 @@ class CardMarksTest {
     }
 
     @Test
+    fun everyThreeLetterCodeOfAFileBecomesTheTwoLetterCode() {
+        val expected = mapOf(
+            "ind" to "id", "may" to "ms", "msa" to "ms", "gre" to "el", "ell" to "el", "rum" to "ro", "ron" to "ro", "jpn" to "ja",
+            "ger" to "de", "deu" to "de", "heb" to "he", "yid" to "yi", "tha" to "th", "vie" to "vi", "hrv" to "hr", "srp" to "sr",
+            "alb" to "sq", "arm" to "hy", "baq" to "eu", "bur" to "my", "chi" to "zh", "cze" to "cs", "dut" to "nl", "fre" to "fr",
+            "geo" to "ka", "ice" to "is", "mac" to "mk", "mao" to "mi", "per" to "fa", "slo" to "sk", "tib" to "bo", "wel" to "cy",
+        )
+        assertEquals(expected, expected.mapValues { LanguageCode.of(it.key) })
+    }
+
+    @Test
+    fun olderCodesAndRegionsAreReadAndAnUnknownCodeStays() {
+        assertEquals("id", LanguageCode.of("in"))
+        assertEquals("he", LanguageCode.of("iw-IL"))
+        assertEquals("pt", LanguageCode.of("pt-BR"))
+        assertEquals("pt", LanguageCode.of("por-BR"))
+        assertEquals("zz", LanguageCode.of("zz"))
+        assertEquals("qqq", LanguageCode.of("qqq"))
+        assertEquals("commentary", LanguageCode.of("Commentary"))
+        assertEquals("", LanguageCode.of(" "))
+    }
+
+    @Test
     fun theContentFilterTellsMoviesFromSeriesAndAnime() {
         assertTrue(ContentFilter.MOVIES.includes("ANIME_MOVIE"))
         assertFalse(ContentFilter.SERIES.includes("movie"))

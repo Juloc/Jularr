@@ -47,7 +47,7 @@ namespace Jularr.Backend.Data.User.Listening.V1
         public int PageSize { get; }
     }
 
-    // LoadsAtOnce is kept; nothing is requested by itself yet.
+    // LoadsAtOnce: titles proposed from now on are requested as audiobooks at once.
     public sealed class SaveAuthorFollowDataV1 : BaseData
     {
         public SaveAuthorFollowDataV1(bool loadsAtOnce = false)
@@ -81,9 +81,9 @@ namespace Jularr.Backend.Data.User.Listening.V1
         public long Id { get; }
     }
 
-    // A new audiobook or audio play of a followed author. FirstReleaseDate is "yyyy-MM" or "yyyy"; IsInLibrary says an audio file of it is there.
+    // A new audiobook or audio play of a followed author. FirstReleaseDate is "yyyy-MM" or "yyyy"; IsInLibrary says an audio file of it is there, IsRequested that the profile asked for the book's audiobook.
     public sealed class NewAudiobookV1(long id, string authorId, string authorName, string title, EditionFormat kind, string[] narrators, string? firstReleaseDate, string[] isbns,
-        DateTime proposedAt, bool isInLibrary) : BaseResponse
+        DateTime proposedAt, bool isInLibrary, bool isRequested) : BaseResponse
     {
         public long Id { get; } = id;
         public string AuthorId { get; } = authorId;
@@ -95,5 +95,6 @@ namespace Jularr.Backend.Data.User.Listening.V1
         public string[] Isbns { get; } = isbns;
         public DateTime ProposedAt { get; } = proposedAt;
         public bool IsInLibrary { get; } = isInLibrary;
+        public bool IsRequested { get; } = isRequested;
     }
 }

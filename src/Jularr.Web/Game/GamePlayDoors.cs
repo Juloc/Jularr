@@ -11,6 +11,7 @@ using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.User.Game.V1;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Net.Http.Headers;
 
 namespace Jularr.Web.Game;
 
@@ -44,7 +45,10 @@ public static class GamePlayDoors
             {
                 var source = await game.ExecuteAsync<GameV1>(new GameParametersV1(mediaAssetId), ct);
                 var rom = await file.ExecuteAsync<GameFileV1>(new GameFileParametersV1(mediaAssetId, source.FileName), ct);
-                return Results.Stream(rom.Content, "application/octet-stream");
+                if (rom.Mark is null) return Results.Stream(rom.Content, "application/octet-stream");
+                // only this answer may stay: in the browser's own cache, and asked again with every start, after the checks above
+                http.Response.Headers.CacheControl = "private, no-cache";
+                return Results.Stream(rom.Content, "application/octet-stream", entityTag: new EntityTagHeaderValue(rom.Mark));
             }));
 
         doors.MapGet("/memory", (long mediaAssetId, HttpContext http, [FromServices] BaseSessionBridge bridge, [FromServices] ReadGameV1 game, [FromServices] ReadGameSaveV1 save) =>

@@ -167,9 +167,11 @@ namespace Jularr.Backend.Logic.Acquisition
 
             // An episode is also asked for by its series and number; release names write "???" as "Fragezeichen" as well.
             string[] episodeNames = Episode(target) is { Series: { } series, Number: { } number } ? [$"{series} {number}", $"{series.Replace("???", "Fragezeichen")} {number}"] : [];
+            // An audio play is also asked for by the word release names carry.
+            string[] playNames = kind == AcquisitionKind.Audiobook && target.AudioEditionFormatId == EditionFormat.AudioPlay && !target.IsAudioPlayEpisode ? [$"{target.CanonicalTitle} Hörspiel"] : [];
             return new SearchIntent(kind, target.CanonicalTitle)
             {
-                Aliases = [.. episodeNames, .. target.Titles, .. target.EditionTitles], Year = target.ReleaseYear, Creator = target.Author, ExternalIds = ids, Season = kind == AcquisitionKind.Manga ? null : scope?.ParentNumber,
+                Aliases = [.. playNames, .. episodeNames, .. target.Titles, .. target.EditionTitles], Year = target.ReleaseYear, Creator = target.Author, ExternalIds = ids, Season = kind == AcquisitionKind.Manga ? null : scope?.ParentNumber,
                 Episode = kind == AcquisitionKind.Manga ? null : scope?.UnitNumber, Volume = kind == AcquisitionKind.Manga ? scope?.UnitNumber : null,
                 AbsoluteEpisode = kind == AcquisitionKind.Anime && scope?.UnitNumber is not null ? scope.Unit.Absolute : null,
                 AirDate = kind == AcquisitionKind.Tv && scope is { UnitNumber: not null, ParentNumber: >= 1900 } ? scope.Unit.ReleasedOn : null,
@@ -236,12 +238,17 @@ namespace Jularr.Backend.Logic.Acquisition
                 : ReadInstalledEvidence(target).GetValueOrDefault(scope?.Unit.Id ?? 0) ?? Enumerable.Empty<InstalledFile>();
             var presentNames = present.Select(file => file.Facts.ReleaseName).ToHashSet(StringComparer.Ordinal);
 
+            // An imported release with files present for other units and none for this one does not hold this unit: taking it again would only bring those files a second time.
+            var heldNames = installed is null && target.ImportedReleaseIdentities.Length > 0
+                ? ReadInstalledEvidence(target).Values.SelectMany(files => files).Select(file => file.Facts.ReleaseName).ToHashSet(StringComparer.Ordinal) : [];
+
             // An album with songs missing takes another release of at least its quality, which brings them; that is no upgrade.
             var lacksSongs = kind == AcquisitionKind.Music && scope is null && installed is not null && ReadInstalledEvidence(target).Keys.Count(unit => unit != 0) is > 0 and var songs && songs < target.TrackCount;
             return ReleaseSelectionEngine.Select(profile, [.. offers.Select(offer => kind switch
             {
                 AcquisitionKind.Book or AcquisitionKind.LightNovel or AcquisitionKind.Audiobook => Candidate(offer, BookReleaseJudge.Judge([target.CanonicalTitle, .. target.EditionTitles], target.Author, offer,
-                    target.OriginalLanguage, new BookSearch(kind == AcquisitionKind.LightNovel, profile.Sizes, automatic) { LanguageTitles = ReadLanguageTitles(target), WantsAudiobook = kind == AcquisitionKind.Audiobook, Episode = Episode(target) })),
+                    target.OriginalLanguage, new BookSearch(kind == AcquisitionKind.LightNovel, profile.Sizes, automatic) { LanguageTitles = ReadLanguageTitles(target), WantsAudiobook = kind == AcquisitionKind.Audiobook,
+                        WantsAudioPlay = target.AudioEditionFormatId == EditionFormat.AudioPlay, Episode = Episode(target) })),
                 AcquisitionKind.Manga => Candidate(offer, MangaReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], scope, offer, automatic)),
                 AcquisitionKind.Music => Candidate(offer, MusicReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], target.Author, offer, target.ReleaseYear, target.TrackCount)),
                 AcquisitionKind.Game => Candidate(offer, GameReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], target.PlatformIgdbId, target.PlatformAbbreviation, offer)),
@@ -273,7 +280,8 @@ namespace Jularr.Backend.Logic.Acquisition
                     InstalledQuality = lacksSongs && judgement.Parsed is { } fill && UpgradePolicy.RankOf(profile, ReleaseQuality.GetKey(fill)) <= UpgradePolicy.RankOf(profile, installed!.Value.Quality)
                         ? null : installed?.Quality,
                     InstalledNeedsReplacement = installed?.NeedsReplacement ?? false,
-                    IsInstalledRelease = installed is not null && (presentNames.Contains(TextLimit.Cut(offer.Title, 500)!) || target.ImportedReleaseIdentities.Contains(offer.Identity, StringComparer.Ordinal)),
+                    IsInstalledRelease = installed is not null && (presentNames.Contains(TextLimit.Cut(offer.Title, 500)!) || target.ImportedReleaseIdentities.Contains(offer.Identity, StringComparer.Ordinal))
+                        || heldNames.Contains(TextLimit.Cut(offer.Title, 500)!) && target.ImportedReleaseIdentities.Contains(offer.Identity, StringComparer.Ordinal),
                     RuntimeMinutes = judgement.Parsed?.IsSeasonPack == true && scope is { Units.All.Count: > 0 } && profile.RuntimeMinutes is { } minutes
                         ? (decimal)minutes * scope.Units.All.Count : null,
                     InstalledFormatScore = installed?.FormatScore,

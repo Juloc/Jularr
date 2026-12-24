@@ -156,6 +156,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         // The wish for the audiobook: e-books are refused, and e-book size limits do not count.
         public bool WantsAudiobook { get; init; }
 
+        // The wished audiobook is an audio play, not a reading.
+        public bool WantsAudioPlay { get; init; }
+
         // The wished audiobook is this episode of an audio play series; null for every other book.
         public AudioPlayEpisode? Episode { get; init; }
 

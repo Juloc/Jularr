@@ -721,6 +721,93 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("eng", await LanguagesAsync("Other Movie%", 3));
         }
 
+        // The same bytes for the same film or episode are never stored twice: the import ends successfully with the file the library has.
+        [TestMethod]
+        public async Task Import_OfAFilmTheLibraryHoldsByteForByte_StoresNoSecondFile()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var usenet = new FakeUsenet();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, usenet);
+            var wantedId = await CreateWantedMovieAsync(host);
+            await RunAsync<SearchDueWantedV1>(host);
+            var content = new byte[3 * 1024 * 1024];
+            content[^1] = 1;
+            async Task ImportByHandAsync(byte[] bytes, bool subtitle = false)
+            {
+                var folder = Path.Combine(storage.Path, "1", "Incoming");
+                Directory.CreateDirectory(folder);
+                File.WriteAllBytes(Path.Combine(folder, Feature + ".mkv"), bytes);
+                if (subtitle) File.WriteAllBytes(Path.Combine(folder, Feature + ".en.srt"), new byte[10]);
+                using var imported = await host.SendAsync(HttpMethod.Post, ManualImport + "/import",
+                    new RunManualImportDataV1(1, "Incoming", new BaseDataList<ManualImportChoiceV1>([new ManualImportChoiceV1(Feature + ".mkv", true, null, null, wantedId)])));
+                Assert.AreEqual(HttpStatusCode.OK, imported.StatusCode, await imported.Content.ReadAsStringAsync());
+                var result = (await imported.Content.ReadFromJsonAsync<ManualImportResultV1>())!;
+                Assert.AreEqual((1, (string?)null), (result.Imported, result.Files.Single().FailureKey));
+                Assert.IsFalse(File.Exists(Path.Combine(folder, Feature + ".mkv")), "The source is taken as after any import.");
+            }
+
+            string[] Videos() => Directory.GetFiles(Path.Combine(storage.Path, "1", "Movies"), "*.mkv", SearchOption.AllDirectories);
+
+            await ImportByHandAsync(content);
+
+            // The finished download brings the very file the library now holds.
+            var completed = Path.Combine(downloads.Path, "movies", Feature);
+            Directory.CreateDirectory(completed);
+            File.WriteAllBytes(Path.Combine(completed, Feature + ".mkv"), content);
+            usenet.Queue = FakeUsenet.EmptyQueue;
+            usenet.History = """{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_1","name":"Example","status":"Completed","storage":"/downloads/movies/FEATURE"}]}}""".Replace("FEATURE", Feature, StringComparison.Ordinal);
+            await RunAsync<MonitorDownloadsV1>(host);
+            Assert.AreEqual((short)3, await host.ScalarAsync("SELECT \"OperationStatusTypeId\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"));
+            Assert.AreEqual((short)2, await host.ScalarAsync("SELECT \"AcquisitionReleaseStatusTypeId\" FROM \"AcquisitionReleases\""));
+            Assert.IsFalse(File.Exists(Path.Combine(completed, Feature + ".mkv")));
+
+            // And again by hand, with a subtitle the library lacks.
+            await ImportByHandAsync(content, subtitle: true);
+            var file = Videos().Single();
+            Assert.IsTrue(File.Exists(file[..^".mkv".Length] + ".en.srt"));
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"MediaAssets\""));
+            Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\" WHERE \"MediaAssetId\" IS NOT NULL"));
+
+            // The same size with other bytes is another file.
+            content[0] = 1;
+            await ImportByHandAsync(content);
+            Assert.AreEqual(2, Videos().Length);
+        }
+
+        [TestMethod]
+        public async Task Import_OfTheSameBytesForAnotherEpisode_StoresThem()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, new FakeUsenet());
+            await host.Fixture.RunSqlAsync("UPDATE \"LibraryRoots\" SET \"MediaTypeId\" = 2");
+            using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works", new CreateWorkDataV1(MediaType.Series, "Example Show", 2019));
+            var showId = (await created.Content.ReadFromJsonAsync<WorkDetailsV1>())!.Id;
+            await host.Fixture.RunSqlAsync($"INSERT INTO \"WantedItems\" (\"Id\", \"WorkId\") VALUES (700, {showId});");
+            var folder = Path.Combine(storage.Path, "1", "Incoming");
+            async Task ImportAsync(int episode)
+            {
+                Directory.CreateDirectory(folder);
+                var name = $"Example.Show.S01E0{episode}.1080p.WEB-DL.H264-GRP.mkv";
+                File.WriteAllBytes(Path.Combine(folder, name), new byte[4096]);
+                using var imported = await host.SendAsync(HttpMethod.Post, ManualImport + "/import",
+                    new RunManualImportDataV1(1, "Incoming", new BaseDataList<ManualImportChoiceV1>([new ManualImportChoiceV1(name, true, 1, episode, 700)])));
+                Assert.AreEqual(HttpStatusCode.OK, imported.StatusCode, await imported.Content.ReadAsStringAsync());
+                Assert.AreEqual(1, (await imported.Content.ReadFromJsonAsync<ManualImportResultV1>())!.Imported);
+            }
+
+            int Videos() => Directory.GetFiles(Path.Combine(storage.Path, "1", "Movies"), "*.mkv", SearchOption.AllDirectories).Length;
+
+            await ImportAsync(1);
+            await ImportAsync(2);
+            Assert.AreEqual(2, Videos());
+            await ImportAsync(1);
+            await ImportAsync(2);
+            Assert.AreEqual(2, Videos());
+            Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"MediaAssets\""));
+        }
+
         private static async Task<long> GrabbedOperationAsync(Host host, FakeUsenet usenet)
         {
             await CreateWantedMovieAsync(host);
