@@ -154,7 +154,7 @@ public sealed class EpisodeCard(string label, string title) : IComponent
         new ListRow(new MediaStill(Image, true, Ic.Film), new Text(FullName), Facts is null ? null : new Text(Facts), state)
         {
             Href = PlayHref,
-            Extra = [.. Progress is { } v ? new IComponent[] { new Meter(v, 100) { Bare = true, LabelKey = "media.progress" } } : [], new PlayWords(PlayHref is not null, ResumeAt)],
+            Extra = [.. Progress is { } v ? new IComponent[] { new Meter(v, 100) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" } } : [], new PlayWords(PlayHref is not null, ResumeAt)],
         }.Write(ref h);
     }
 
@@ -303,7 +303,7 @@ public sealed class EpisodeCard(string label, string title) : IComponent
     private void Bar(ref Html h)
     {
         if (Progress is not { } p) return;
-        h.Open(Tag.Div); h.Class("episode-bar"u8); new Meter(p, 100) { Bare = true, LabelKey = "media.progress" }.Write(ref h); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("episode-bar"u8); new Meter(p, 100) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" }.Write(ref h); h.Close(Tag.Div);
     }
 }
 
@@ -387,7 +387,7 @@ public sealed class SeasonTabs(string labelKey, params SeasonTab[] items) : ICom
             else if (begun)
             {
                 h.Open(Tag.Span); if (many) h.Class("sr-only"u8); h.Number(x.Done); h.Text(" / "); h.Number(x.Of); h.Close(Tag.Span);
-                new Meter(x.Done, x.Of) { Bare = true, LabelKey = "media.progress" }.Write(ref h);
+                new Meter(x.Done, x.Of) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" }.Write(ref h);
             }
             else { h.Open(Tag.Span); if (many) h.Class("sr-only"u8); if (x.Note is not null) h.Text(x.Note); else h.T("media.episode.new"); h.Close(Tag.Span); }
             h.Close(Tag.Span);
@@ -470,7 +470,7 @@ public sealed class ContinueReading(string title, string href) : IComponent
         IComponent[] end = MenuItems is { } items ? [new Menu("media.menu", items)] : [];
         new ListRow(new MediaStill(Image, false, KindIcon), new Text(title), Unit is null ? null : new Text(Unit), end)
         {
-            Extra = [.. Progress is { } v ? new IComponent[] { new Meter(v, 100) { Bare = true, LabelKey = "media.progress" } } : [], go],
+            Extra = [.. Progress is { } v ? new IComponent[] { new Meter(v, 100) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" } } : [], go],
         }.Write(ref h);
     }
 }

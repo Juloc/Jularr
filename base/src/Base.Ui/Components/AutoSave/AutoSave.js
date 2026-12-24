@@ -1,6 +1,8 @@
 // <form data-autosave="names that need the page again">: a setting saves at once, without a save button (decision 877). Each change posts the form to its own address with the header X-Base-Autosave; the server checks it like any other post
 // of the form (same page, permission and form token) and answers a saved one with an empty 204 and X-Base-Saved. Anything else is a failure: the form says so and the old values come back. Light and dark is applied at once. Without
 // this script the form posts by its own save button (PAGE-01). Nothing is changed at load.
+// A form that also swaps parts of the page (it stands in a <b-swap>, decision 731) is sent by an ordinary submit at each change instead: Swap.js posts it, swaps the parts and keeps the scroll place, so a change that
+// changes the page needs no reload, and an answer's toast says what happened.
 import { onPage } from './dom.js';
 
 const LIMIT_MS = 15000;
@@ -43,7 +45,14 @@ function scheme(value) {
 }
 const shown = (form) => form.querySelector('input[name=scheme]:checked')?.value ?? null;
 
-async function save(form, name) {
+// a dialog over the page hears that something is being saved (DialogHost.js): it waits for it before it loads the page again
+function save(form, name) {
+  const going = store(form, name);
+  form.dispatchEvent(new CustomEvent('base:saving', { bubbles: true, detail: going }));
+  return going;
+}
+
+async function store(form, name) {
   const s = of(form);
   if (s.busy) { s.again = s.again && s.again !== name ? '*' : name; return; }
   s.busy = true;
@@ -67,7 +76,7 @@ async function save(form, name) {
     if (said) said.textContent = said.dataset.autosaveSaid;
     const again = s.again;
     s.again = null;
-    if (again) { await save(form, again); return; }
+    if (again) { await store(form, again); return; }
     const reload = (form.dataset.autosave || '').split(' ').filter(Boolean);
     if (reload.includes(name) || (name === '*' && reload.length)) location.reload();
     return;
@@ -84,15 +93,18 @@ async function save(form, name) {
 
 function start() {
   onPage(() => { for (const form of document.querySelectorAll('form[data-autosave]')) of(form); });      // also the forms a soft page change brings (decision 880)
+  // a form that came later (a card in a dialog): what it holds before the first change is what a failed save puts back
+  document.addEventListener('focusin', (e) => { const form = e.target?.form; if (form?.hasAttribute('data-autosave')) of(form); });
   document.addEventListener('change', (e) => {
     const form = e.target?.form;
     if (restoring || !form?.hasAttribute('data-autosave') || !e.target.name) return;
+    if (form.closest('b-swap')) { form.requestSubmit(); return; }
     if (e.target.name === 'scheme') scheme(e.target.value);
     save(form, e.target.name);
   });
   // Enter in a text field: saved in place instead of posting the page
   document.addEventListener('submit', (e) => {
-    if (!e.target.hasAttribute?.('data-autosave') || e.defaultPrevented) return;
+    if (!e.target.hasAttribute?.('data-autosave') || e.defaultPrevented || e.target.closest('b-swap')) return;
     e.preventDefault();
     save(e.target, '');
   });

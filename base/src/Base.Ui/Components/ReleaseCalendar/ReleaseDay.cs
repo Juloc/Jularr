@@ -18,8 +18,8 @@ public sealed class ReleaseDay(ReleaseDate date, DateOnly today) : IComponent
     public void Write(ref Html h)
     {
         ReleaseParts.Use(ref h);
-        h.Open(Tag.Div); h.Class("rc"u8); h.Class("rc-single"u8);
-        if (Week is { } week) { h.Open(Tag.Div); h.Class("rc-phone"u8); new ReleaseStrip(week, date.Day, today).Write(ref h); h.Close(Tag.Div); }
+        h.Open(Tag.Div); h.Class("rk"u8); h.Class("rk-single"u8);
+        if (Week is { } week) { h.Open(Tag.Div); h.Class("rk-phone"u8); new ReleaseStrip(week, date.Day, today).Write(ref h); h.Close(Tag.Div); }
         Body(ref h, date, today, Now);
         h.Close(Tag.Div);
     }
@@ -27,29 +27,29 @@ public sealed class ReleaseDay(ReleaseDate date, DateOnly today) : IComponent
     // its name shows on a phone only, a wide page has it in its bar
     private static void Body(ref Html h, ReleaseDate date, DateOnly today, TimeOnly? now)
     {
-        h.Open(Tag.Div); h.Class("rc-tag"u8); h.Class("rc-big"u8); if (date.Releases.Count <= Few) h.Class("rc-few"u8);
+        h.Open(Tag.Div); h.Class("rk-tag"u8); h.Class("rk-big"u8); if (date.Releases.Count <= Few) h.Class("rk-few"u8);
         h.Open(Tag.H2); ReleaseParts.DayName(ref h, date.Day, today); h.Close(Tag.H2);
         var all = date.Ordered();
         var first = all.FindIndex(r => r.Time is not null);
         var untimed = first < 0 ? all.Count : first;
         if (untimed > 0)
         {
-            h.Open(Tag.Section); h.Class("rc-oben"u8);
+            h.Open(Tag.Section); h.Class("rk-oben"u8);
             h.Open(Tag.P); h.T("releases.during"); h.Close(Tag.P);
             for (var i = 0; i < untimed; i++) all[i].Write(ref h, time: false);
             h.Close(Tag.Section);
         }
         if (untimed < all.Count)
         {
-            h.Open(Tag.Section); h.Class("rc-lauf"u8);
+            h.Open(Tag.Section); h.Class("rk-lauf"u8);
             var line = date.Day == today ? now : null;
             for (var i = untimed; i < all.Count;)
             {
                 var at = all[i].Time!.Value;
                 if (line is { } before && at > before) { NowLine(ref h, before); line = null; }
-                h.Open(Tag.Div); h.Class("rc-slot"u8);
+                h.Open(Tag.Div); h.Class("rk-slot"u8);
                 h.Open(Tag.Time); h.Text(ReleaseParts.Clock(at)); h.Close(Tag.Time);
-                h.Open(Tag.Div); h.Class("rc-rei"u8);
+                h.Open(Tag.Div); h.Class("rk-rei"u8);
                 for (; i < all.Count && all[i].Time == at; i++) all[i].Write(ref h, time: false);
                 h.Close(Tag.Div);
                 h.Close(Tag.Div);
@@ -63,6 +63,6 @@ public sealed class ReleaseDay(ReleaseDate date, DateOnly today) : IComponent
 
     private static void NowLine(ref Html h, TimeOnly now)
     {
-        h.Open(Tag.Div); h.Class("rc-now"u8); h.T("releases.now", "time", ReleaseParts.Clock(now)); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("rk-now"u8); h.T("releases.now", "time", ReleaseParts.Clock(now)); h.Close(Tag.Div);
     }
 }
