@@ -26,7 +26,7 @@ public sealed partial class TitlePage
         IComponent[] second = album is { } music ? [music.Shuffle] : trailer is not null && !started ? [new LinkButton(trailer, "title.trailer", ButtonKind.Neutral) { IconName = Ic.Film, NewTab = true }] : [];
 
         // a book whose recording was begun goes on with listening; reading is the second key
-        if (_body!.IsBook && _body.Audiobooks.FirstOrDefault(x => x.PositionMs is > 0 && !x.IsCompleted) is { } listening)
+        if (_body!.IsBook && _body.Listening is { } listening)
         {
             main = new LinkButton(TitleAudiobook.Href(listening.MediaAssetId), "title.listen_on_plain", true) { IconName = Ic.Headphones };
             if (_body.Files.FirstOrDefault(x => x.IsAvailable && x.MediaAssetTypeId == MediaAssetType.Ebook) is { } text)

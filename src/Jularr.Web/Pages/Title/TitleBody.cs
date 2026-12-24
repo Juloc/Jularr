@@ -81,6 +81,9 @@ internal sealed class TitleBody
     /// <summary>A book that is only here to listen to: its cover is the recording's square one.</summary>
     public bool OnlyListens => IsBook && Audiobooks.Count > 0 && Files.Where(x => x.IsAvailable).All(x => x.MediaAssetTypeId == MediaAssetType.Audio);
 
+    /// <summary>The recording to go on with: of those begun the one heard last (the list comes in that order).</summary>
+    public AudiobookV1? Listening => Audiobooks.FirstOrDefault(x => x.PositionMs is > 0 && !x.IsCompleted);
+
     private static bool IsVolumeWork(WorkDetailsV1 work, IReadOnlyList<WorkUnitItemV1> units) => work.MediaTypeId == MediaType.Book && (work.MediaSubtypeId is MediaSubtype.Manga or MediaSubtype.LightNovel || units.Any(x => x.WorkUnitTypeId == WorkUnitType.Volume));
 
     /// <summary>DRAFT: the parts of this title one can choose a look of.</summary>
@@ -200,7 +203,7 @@ internal sealed class TitleBody
                 if (IsBook) await Try(async () =>
                 {
                     var chosen = Files.FirstOrDefault(x => x.WorkEditionId == ChosenEdition)?.Id;
-                    if ((Audiobooks.FirstOrDefault(x => x.MediaAssetId == chosen) ?? Audiobooks.FirstOrDefault()) is { } recording) Recording = await Of<ReadAudiobookV1>().ExecuteAsync<AudiobookDetailV1>(new MediaAssetParametersV1(recording.MediaAssetId), c.Ct);
+                    if ((Audiobooks.FirstOrDefault(x => x.MediaAssetId == chosen) ?? Listening ?? Audiobooks.FirstOrDefault()) is { } recording) Recording = await Of<ReadAudiobookV1>().ExecuteAsync<AudiobookDetailV1>(new MediaAssetParametersV1(recording.MediaAssetId), c.Ct);
                 });
                 if (Tab == Over && Work.MediaTypeId == MediaType.Music) await Try(async () => Songs = await Of<ReadAlbumSongsV1>().ExecuteAsync<BaseDataList<SongV1>>(new MusicAlbumParametersV1(Work.Id), c.Ct));
                 if (IsBook && Tab == Over) await ReadSeries();

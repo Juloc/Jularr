@@ -340,6 +340,23 @@ public sealed class TitlePageTests
             var begun = await Page(tab);
             Assert.True(begun.IndexOf("href=\"/Player/85\"", StringComparison.Ordinal) is >= 0 and var listen && listen < begun.IndexOf("href=\"/Read/86\"", StringComparison.Ordinal), tab);
         }
+
+        // two recordings begun: the one heard last leads in the head, among the cards and with its chapters
+        await db.ExecAsync("""
+            INSERT INTO "WorkEditions" ("Id", "WorkId", "LanguageCode", "EditionFormatId", "Name") VALUES (16, 604, 'de', 3, 'Another Reading');
+            INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (16, 604, 16);
+            INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") VALUES (87, 604, 16, 2);
+            INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt", "DurationMs") VALUES (987, 1, 'other.m4b', 4, now(), 87, now(), 3600000);
+            INSERT INTO "MediaChapters" ("StoredFileId", "ChapterIndex", "StartMs", "EndMs", "Title") VALUES (987, 0, 0, 1800000, 'Another Beginning'), (987, 1, 1800000, 3600000, 'Another End');
+            INSERT INTO "ListeningProgress" ("ProfileId", "WorkId", "WorkEditionId", "PositionMs", "UpdatedAt") SELECT "Id", 604, 16, 60000, now() + interval '1 minute' FROM "Profiles";
+            """);
+        var last = await Page("/title/604");
+        Assert.Contains("href=\"/Player/87\"", Head(last));
+        Assert.DoesNotContain("href=\"/Player/85\"", Head(last));
+        var cards = last[Head(last).Length..];
+        Assert.True(cards.IndexOf("href=\"/Player/87\"", StringComparison.Ordinal) < cards.IndexOf("href=\"/Player/85\"", StringComparison.Ordinal));
+        Assert.Contains("Another End", last);
+        Assert.DoesNotContain("The Second Half", last);
         await app.StopAsync();
     }
 
