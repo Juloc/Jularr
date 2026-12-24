@@ -6507,6 +6507,1070 @@
   "arr.applyCondition": [
    "Apply condition type",
    "Terapkan jenis kondisi"
+  ],
+  "media.favorites.add": [
+   "Add to favorites",
+   "Tambahkan ke Favorit"
+  ],
+  "media.favorites.remove": [
+   "Remove from favorites",
+   "Hapus dari Favorit"
+  ],
+  "media.favorites.empty": [
+   "Your favorites are empty.",
+   "Anda belum punya favorit."
+  ],
+  "tv.setup_label_server": [
+   "Server address",
+   "Alamat server"
+  ],
+  "tv.setup_button_continue": [
+   "Continue",
+   "Lanjutkan"
+  ],
+  "tv.sidebar_home": [
+   "Home",
+   "Beranda"
+  ],
+  "tv.home_filter_all": [
+   "All",
+   "Semua"
+  ],
+  "tv.home_filter_anime": [
+   "Anime",
+   "Anime"
+  ],
+  "tv.home_filter_series": [
+   "Series",
+   "Serial"
+  ],
+  "tv.home_filter_movies": [
+   "Movies",
+   "Film"
+  ],
+  "tv.home_button_filter": [
+   "Filter",
+   "Filter"
+  ],
+  "tv.home_row_continue_watching": [
+   "Continue Watching",
+   "Lanjutkan Menonton"
+  ],
+  "tv.home_row_requested": [
+   "Requested",
+   "Diminta"
+  ],
+  "tv.home_hero_details": [
+   "Details",
+   "Detail"
+  ],
+  "tv.home_row_series": [
+   "Series & Anime",
+   "Serial & Anime"
+  ],
+  "tv.home_row_movies": [
+   "Films",
+   "Film"
+  ],
+  "tv.home_row_recent": [
+   "Recently added",
+   "Baru Ditambahkan"
+  ],
+  "tv.home_feed_trending_anime": [
+   "Trending anime",
+   "Anime Sedang Tren"
+  ],
+  "tv.home_feed_trending_movies": [
+   "Trending films",
+   "Film Sedang Tren"
+  ],
+  "tv.home_feed_trending_series": [
+   "Trending series",
+   "Serial Sedang Tren"
+  ],
+  "tv.home_feed_popular_anime": [
+   "Most popular anime",
+   "Anime Terpopuler"
+  ],
+  "tv.home_feed_popular_movies": [
+   "Most popular films",
+   "Film Terpopuler"
+  ],
+  "tv.home_feed_popular_series": [
+   "Most popular series",
+   "Serial Terpopuler"
+  ],
+  "tv.home_feed_new_anime": [
+   "New anime",
+   "Anime Baru"
+  ],
+  "tv.home_feed_new_movies": [
+   "New films",
+   "Film Baru"
+  ],
+  "tv.home_feed_new_series": [
+   "New series",
+   "Serial Baru"
+  ],
+  "tv.home_feed_upcoming_anime": [
+   "Upcoming anime",
+   "Anime Segera Hadir"
+  ],
+  "tv.home_feed_upcoming_movies": [
+   "Upcoming films",
+   "Film Segera Hadir"
+  ],
+  "tv.home_feed_upcoming_series": [
+   "Upcoming series",
+   "Serial Segera Hadir"
+  ],
+  "tv.home_fact_minutes_left": [
+   "{0} min left",
+   "Sisa {0} mnt"
+  ],
+  "tv.home_row_top_ten": [
+   "Top 10 today",
+   "Top 10 Hari Ini"
+  ],
+  "tv.home_row_for_you": [
+   "For you",
+   "Untuk Anda"
+  ],
+  "tv.home_hero_play": [
+   "Play",
+   "Putar"
+  ],
+  "tv.home_hero_remembered": [
+   "Favorite",
+   "Favorit"
+  ],
+  "tv.home_menu_remove": [
+   "Remove from this row",
+   "Hapus dari “Lanjutkan Menonton”"
+  ],
+  "tv.mark_download": [
+   "Not in your library yet",
+   "Belum ada di pustaka Anda"
+  ],
+  "tv.home_error_unreachable_stale": [
+   "Server not reachable. Showing the last known state.",
+   "Server tidak dapat dijangkau. Menampilkan data terakhir."
+  ],
+  "tv.home_error_unreachable": [
+   "Server not reachable.",
+   "Server tidak dapat dijangkau."
+  ],
+  "tv.home_retry": [
+   "Try again",
+   "Coba Lagi"
+  ],
+  "tv.home_resume_place": [
+   "S{0} E{1}",
+   "M{0} E{1}"
+  ],
+  "tv.home_format_series": [
+   "Series",
+   "Serial"
+  ],
+  "tv.home_error_not_allowed": [
+   "The library is not enabled for this account.",
+   "Pustaka tidak diaktifkan untuk akun ini."
+  ],
+  "tv.details_requested": [
+   "Requested",
+   "Diminta"
+  ],
+  "tv.details_load": [
+   "Load",
+   "Unduh"
+  ],
+  "tv.details_searching": [
+   "Searching …",
+   "Mencari…"
+  ],
+  "tv.details_downloading": [
+   "Loading · {0} %",
+   "Mengunduh · {0}%"
+  ],
+  "tv.details_load_language": [
+   "Load {0}",
+   "Unduh dalam bahasa {0}"
+  ],
+  "tv.details_notify": [
+   "Notify me",
+   "Beri Tahu Saya"
+  ],
+  "tv.details_cancel": [
+   "Cancel",
+   "Batal"
+  ],
+  "tv.details_not_in_language": [
+   "Not in {0}",
+   "Tidak tersedia dalam bahasa {0}"
+  ],
+  "tv.details_nowhere": [
+   "Found nowhere",
+   "Tidak ditemukan"
+  ],
+  "tv.details_request_failed": [
+   "That did not work. Please try again.",
+   "Gagal. Silakan coba lagi."
+  ],
+  "tv.details_related": [
+   "Related titles",
+   "Judul Serupa"
+  ],
+  "tv.details_minutes": [
+   "{0} min",
+   "{0} mnt"
+  ],
+  "tv.details_episode": [
+   "Episode {0}",
+   "Episode {0}"
+  ],
+  "tv.details_error": [
+   "This title could not be loaded.",
+   "Judul ini tidak dapat dimuat."
+  ],
+  "tv.player_skip_intro": [
+   "Skip intro",
+   "Lewati Intro"
+  ],
+  "tv.player_skip_recap": [
+   "Skip recap",
+   "Lewati Ringkasan"
+  ],
+  "tv.player_skip_credits": [
+   "Skip credits",
+   "Lewati Kredit"
+  ],
+  "tv.player_skip_preview": [
+   "Skip preview",
+   "Lewati Cuplikan"
+  ],
+  "tv.player_season": [
+   "Season {0}",
+   "Musim {0}"
+  ],
+  "tv.player_chapter": [
+   "Chapter {0}",
+   "Bab {0}"
+  ],
+  "tv.player_chapters": [
+   "Chapters",
+   "Bab"
+  ],
+  "tv.player_next": [
+   "Next episode",
+   "Episode Berikutnya"
+  ],
+  "tv.player_pause": [
+   "Pause",
+   "Jeda"
+  ],
+  "tv.player_sync": [
+   "Audio sync",
+   "Sinkronisasi audio"
+  ],
+  "tv.player_sync_offset": [
+   "Shift",
+   "Pergeseran"
+  ],
+  "tv.player_sync_tempo": [
+   "Match tempo",
+   "Sesuaikan kecepatan"
+  ],
+  "tv.player_sync_reset": [
+   "Reset",
+   "Atur Ulang"
+  ],
+  "tv.player_tempo_25_23": [
+   "25 → 23.976 frames",
+   "25 → 23,976 frame/dtk"
+  ],
+  "tv.player_tempo_23_25": [
+   "23.976 → 25 frames",
+   "23,976 → 25 frame/dtk"
+  ],
+  "tv.player_tempo_24_25": [
+   "24 → 25 frames",
+   "24 → 25 frame/dtk"
+  ],
+  "tv.player_tempo_25_24": [
+   "25 → 24 frames",
+   "25 → 24 frame/dtk"
+  ],
+  "tv.player_subtitle_forced": [
+   "Foreign speech only",
+   "Hanya dialog berbahasa asing"
+  ],
+  "tv.player_quality": [
+   "Picture quality",
+   "Kualitas gambar"
+  ],
+  "tv.player_quality_original": [
+   "Original",
+   "Asli"
+  ],
+  "tv.player_quality_high": [
+   "High (1080p)",
+   "Tinggi (1080p)"
+  ],
+  "tv.player_quality_saver": [
+   "Data saver (480p)",
+   "Hemat data (480p)"
+  ],
+  "tv.player_style": [
+   "Subtitle style",
+   "Gaya subtitle"
+  ],
+  "tv.player_style_size": [
+   "Size",
+   "Ukuran"
+  ],
+  "tv.player_style_color": [
+   "Colour",
+   "Warna"
+  ],
+  "tv.player_size_small": [
+   "Small",
+   "Kecil"
+  ],
+  "tv.player_size_medium": [
+   "Medium",
+   "Sedang"
+  ],
+  "tv.player_size_large": [
+   "Large",
+   "Besar"
+  ],
+  "tv.player_color_white": [
+   "White",
+   "Putih"
+  ],
+  "tv.player_color_yellow": [
+   "Yellow",
+   "Kuning"
+  ],
+  "tv.player_skip_settings": [
+   "Intro and credits",
+   "Intro dan kredit"
+  ],
+  "tv.player_intro": [
+   "Intro",
+   "Intro"
+  ],
+  "tv.player_credits": [
+   "Credits",
+   "Kredit"
+  ],
+  "tv.player_skip_button": [
+   "Show button",
+   "Tampilkan tombol"
+  ],
+  "tv.player_automatic": [
+   "Automatic",
+   "Otomatis"
+  ],
+  "tv.player_format": [
+   "Picture format",
+   "Format gambar"
+  ],
+  "tv.player_format_fit": [
+   "Fit",
+   "Pas layar"
+  ],
+  "tv.player_format_zoom": [
+   "Zoom",
+   "Penuhi layar"
+  ],
+  "tv.player_format_stretch": [
+   "Stretch",
+   "Regangkan"
+  ],
+  "tv.player_next_in": [
+   "Next episode in {0} s",
+   "Episode berikutnya dalam {0} dtk"
+  ],
+  "tv.player_settings": [
+   "Settings",
+   "Pengaturan"
+  ],
+  "tv.player_speed": [
+   "Speed",
+   "Kecepatan"
+  ],
+  "tv.player_subtitles": [
+   "Subtitles",
+   "Subtitle"
+  ],
+  "tv.player_audio": [
+   "Audio",
+   "Audio"
+  ],
+  "tv.player_off": [
+   "Off",
+   "Nonaktif"
+  ],
+  "tv.player_close": [
+   "Close",
+   "Tutup"
+  ],
+  "tv.player_subtitle_second": [
+   "Second subtitle",
+   "Subtitle kedua"
+  ],
+  "tv.player_style_background": [
+   "Background",
+   "Latar belakang"
+  ],
+  "tv.settings_appearance": [
+   "Appearance",
+   "Tampilan"
+  ],
+  "tv.settings_languages": [
+   "Languages and subtitles",
+   "Bahasa dan subtitle"
+  ],
+  "tv.settings_account": [
+   "Account",
+   "Akun"
+  ],
+  "tv.settings_mode_dark": [
+   "Dark",
+   "Gelap"
+  ],
+  "tv.settings_mode_light": [
+   "Light",
+   "Terang"
+  ],
+  "tv.settings_accent": [
+   "Accent colour",
+   "Warna aksen"
+  ],
+  "tv.settings_autoplay_next": [
+   "Play next episode automatically",
+   "Putar episode berikutnya secara otomatis"
+  ],
+  "tv.settings_playback_speed": [
+   "Speed",
+   "Kecepatan"
+  ],
+  "tv.settings_language": [
+   "Language",
+   "Bahasa"
+  ],
+  "tv.settings_original_audio": [
+   "Original audio",
+   "Audio asli"
+  ],
+  "tv.settings_subtitle_foreign": [
+   "Only for foreign audio",
+   "Hanya jika audio berbahasa asing"
+  ],
+  "tv.settings_subtitle_always": [
+   "Always",
+   "Selalu"
+  ],
+  "tv.settings_switch_account": [
+   "Switch account",
+   "Ganti Akun"
+  ],
+  "tv.settings_sessions_browser": [
+   "Browser",
+   "Browser"
+  ],
+  "tv.settings_statistics": [
+   "Statistics",
+   "Statistik"
+  ],
+  "tv.settings_statistics_failed": [
+   "The statistics could not be loaded.",
+   "Statistik tidak dapat dimuat."
+  ],
+  "tv.settings_stats_hours": [
+   "{0} h",
+   "{0} jam"
+  ],
+  "tv.settings_stats_watched": [
+   "watched",
+   "ditonton"
+  ],
+  "tv.settings_stats_episodes": [
+   "episodes finished",
+   "episode selesai"
+  ],
+  "tv.settings_stats_films": [
+   "films finished",
+   "film selesai"
+  ],
+  "tv.settings_server": [
+   "Server",
+   "Server"
+  ],
+  "tv.settings_unreachable": [
+   "Settings could not be loaded.",
+   "Pengaturan tidak dapat dimuat."
+  ],
+  "tv.settings_save_failed": [
+   "The setting could not be saved.",
+   "Pengaturan tidak dapat disimpan."
+  ],
+  "tv.search_placeholder": [
+   "Search titles",
+   "Cari judul"
+  ],
+  "tv.profile_sign_out": [
+   "Sign out",
+   "Keluar"
+  ],
+  "tv.episode_resume": [
+   "Resume",
+   "Lanjutkan"
+  ],
+  "tv.sidebar_search": [
+   "Search",
+   "Cari"
+  ],
+  "tv.settings_playback": [
+   "Playback",
+   "Pemutaran"
+  ],
+  "tv.library_title": [
+   "Library",
+   "Pustaka"
+  ],
+  "tv.library_genre": [
+   "Genre",
+   "Genre"
+  ],
+  "tv.library_any_genre": [
+   "All genres",
+   "Semua genre"
+  ],
+  "tv.library_sort_added": [
+   "Recently added",
+   "Baru Ditambahkan"
+  ],
+  "tv.library_sort_title": [
+   "Title",
+   "Judul"
+  ],
+  "tv.library_sort_year": [
+   "Year",
+   "Tahun"
+  ],
+  "tv.library_seen_all": [
+   "All",
+   "Semua"
+  ],
+  "tv.library_seen_unwatched": [
+   "Unwatched",
+   "Belum Ditonton"
+  ],
+  "tv.library_seen_watched": [
+   "Watched",
+   "Sudah Ditonton"
+  ],
+  "tv.library_empty": [
+   "Nothing here yet.",
+   "Belum ada apa-apa di sini."
+  ],
+  "tv.library_unreachable": [
+   "The library is not reachable right now.",
+   "Pustaka sedang tidak dapat diakses."
+  ],
+  "tv.favorites_available": [
+   "Available",
+   "Tersedia"
+  ],
+  "tv.favorites_missing": [
+   "Still missing",
+   "Belum ada"
+  ],
+  "tv.favorites_filter_empty": [
+   "Nothing in this view.",
+   "Tidak ada judul yang cocok."
+  ],
+  "tv.favorites_requested_empty": [
+   "Nothing requested.",
+   "Tidak ada permintaan aktif."
+  ],
+  "tv.favorites_unreachable": [
+   "Favorites are not reachable right now.",
+   "Favorit sedang tidak dapat diakses."
+  ],
+  "tv.favorites_remove": [
+   "Remove",
+   "Hapus"
+  ],
+  "tv.favorites_title": [
+   "Favorites",
+   "Favorit"
+  ],
+  "tv.account_who": [
+   "Who is watching?",
+   "Siapa yang menonton?"
+  ],
+  "tv.account_add": [
+   "Add account",
+   "Tambah Akun"
+  ],
+  "tv.person_in_library": [
+   "In your library",
+   "Di pustaka Anda"
+  ],
+  "tv.person_titles_unreachable": [
+   "The titles cannot be loaded right now.",
+   "Judul tidak dapat dimuat saat ini."
+  ],
+  "tv.person_role_actor": [
+   "Actor",
+   "Pemeran"
+  ],
+  "tv.person_role_guest": [
+   "Guest star",
+   "Bintang tamu"
+  ],
+  "tv.person_role_director": [
+   "Director",
+   "Sutradara"
+  ],
+  "tv.person_role_writer": [
+   "Writer",
+   "Penulis skenario"
+  ],
+  "tv.person_role_music": [
+   "Music",
+   "Musik"
+  ],
+  "tv.person_role_idea": [
+   "Creator",
+   "Kreator"
+  ],
+  "tv.person_role_author": [
+   "Author",
+   "Penulis"
+  ],
+  "tv.person_role_illustrator": [
+   "Illustrator",
+   "Ilustrator"
+  ],
+  "tv.person_role_art": [
+   "Art",
+   "Seni"
+  ],
+  "tv.person_role_developer": [
+   "Developer",
+   "Pengembang"
+  ],
+  "tv.person_role_voice": [
+   "Voice",
+   "Pengisi suara"
+  ],
+  "tv.person_role_translator": [
+   "Translator",
+   "Penerjemah"
+  ],
+  "tv.search_nothing": [
+   "Nothing found.",
+   "Tidak ada hasil."
+  ],
+  "tv.search_reset": [
+   "Reset filters",
+   "Atur Ulang Filter"
+  ],
+  "tv.search_only_own": [
+   "The online catalog is not reachable. These are only your own titles.",
+   "Katalog online tidak dapat dijangkau. Hanya menampilkan judul dari pustaka Anda."
+  ],
+  "tv.playback_not_allowed": [
+   "Playback is not enabled for this account.",
+   "Pemutaran tidak diaktifkan untuk akun ini."
+  ],
+  "tv.playback_missing_text": [
+   "There is no file for this title yet.",
+   "Belum ada file untuk judul ini."
+  ],
+  "tv.search_unreachable": [
+   "Search is not reachable right now.",
+   "Pencarian sedang tidak tersedia."
+  ],
+  "tv.anime_seasons_count": [
+   "{0} seasons",
+   "{0} musim"
+  ],
+  "tv.credits_title": [
+   "Cast & crew",
+   "Pemeran & kru"
+  ],
+  "tv.playback_waking": [
+   "Waking the media storage, try {0} of {1}…",
+   "Menyalakan disk… ({0} dari {1})"
+  ],
+  "tv.playback_storage_waking": [
+   "The server is still waking the media storage. Try again in a moment.",
+   "Disk masih dinyalakan. Coba lagi sebentar lagi."
+  ],
+  "tv.playback_storage_unavailable": [
+   "The media storage is not reachable. Check it and try again.",
+   "Disk server tidak dapat diakses."
+  ],
+  "apple.connect_title": [
+   "Connect to Jularr",
+   "Hubungkan ke Jularr"
+  ],
+  "apple.connect_connecting": [
+   "Connecting …",
+   "Menghubungkan…"
+  ],
+  "apple.pair_title": [
+   "Pair this device",
+   "Pasangkan perangkat ini"
+  ],
+  "apple.pair_hint": [
+   "Sign in in the browser. The code is already filled in there.",
+   "Masuk di browser. Kodenya sudah terisi di sana."
+  ],
+  "apple.pair_getting_code": [
+   "Getting a code …",
+   "Meminta kode…"
+  ],
+  "apple.pair_open_browser": [
+   "Sign in in the browser",
+   "Masuk di Browser"
+  ],
+  "apple.pair_new_code": [
+   "New code",
+   "Kode Baru"
+  ],
+  "apple.pair_code_expired": [
+   "The code has expired.",
+   "Kode sudah kedaluwarsa."
+  ],
+  "apple.pair_refused": [
+   "Pairing was refused.",
+   "Pemasangan ditolak."
+  ],
+  "apple.pair_code": [
+   "Code",
+   "Kode"
+  ],
+  "apple.pair_valid_one": [
+   "Valid for 1 more minute",
+   "Berlaku 1 menit lagi"
+  ],
+  "apple.pair_valid_many": [
+   "Valid for {0} more minutes",
+   "Berlaku {0} menit lagi"
+  ],
+  "apple.account_signed_out": [
+   "Signed out",
+   "Sudah keluar"
+  ],
+  "apple.account_pair": [
+   "Pair",
+   "Pasangkan"
+  ],
+  "apple.account_pair_again": [
+   "Please pair this account again.",
+   "Silakan pasangkan akun ini lagi."
+  ],
+  "apple.account_sign_out_question": [
+   "Sign out on this {0}?",
+   "Keluar dari akun di {0} ini?"
+  ],
+  "apple.account_is_signed_out": [
+   "{0} is signed out",
+   "{0} sudah keluar"
+  ],
+  "apple.connect_invalid_address": [
+   "This is not a valid address.",
+   "Alamat ini tidak valid."
+  ],
+  "apple.connect_insecure_remote": [
+   "Outside the home network only https works.",
+   "Di luar jaringan rumah, hanya https yang berfungsi."
+  ],
+  "apple.connect_no_server": [
+   "No Jularr server answers at this address.",
+   "Tidak ada server Jularr yang merespons di alamat ini."
+  ],
+  "apple.connect_insecure": [
+   "The secure connection failed. Check the server's certificate.",
+   "Koneksi aman gagal. Periksa sertifikat server."
+  ],
+  "apple.connect_busy": [
+   "The server is busy. Try again in a moment.",
+   "Server sedang sibuk. Coba lagi sebentar lagi."
+  ],
+  "apple.connect_too_old": [
+   "This server is too old for the app. Please update Jularr.",
+   "Versi server ini terlalu lama untuk aplikasi. Silakan perbarui Jularr."
+  ],
+  "apple.connect_pairing_off": [
+   "Pairing is turned off on this server.",
+   "Pemasangan perangkat dinonaktifkan di server ini."
+  ],
+  "apple.connect_not_saved": [
+   "The sign-in could not be saved.",
+   "Info masuk tidak dapat disimpan."
+  ],
+  "apple.connect_server_error": [
+   "The server answered with an error.",
+   "Server merespons dengan kesalahan."
+  ],
+  "apple.title_film": [
+   "Film",
+   "Film"
+  ],
+  "apple.title_one_season": [
+   "1 season",
+   "1 musim"
+  ],
+  "apple.title_season": [
+   "Season",
+   "Musim"
+  ],
+  "apple.title_episodes_available": [
+   "{0} of {1} episodes available",
+   "{0} dari {1} episode tersedia"
+  ],
+  "apple.state_loading": [
+   "Loading",
+   "Memuat"
+  ],
+  "apple.state_ready": [
+   "Ready",
+   "Siap"
+  ],
+  "apple.state_missing": [
+   "Missing",
+   "Belum ada"
+  ],
+  "apple.state_other_language": [
+   "Another language",
+   "Bahasa lain"
+  ],
+  "apple.common_ok": [
+   "OK",
+   "OK"
+  ],
+  "apple.common_done": [
+   "Done",
+   "Selesai"
+  ],
+  "apple.library_sort_by": [
+   "Sort by",
+   "Urutkan berdasarkan"
+  ],
+  "apple.library_status": [
+   "Status",
+   "Status"
+  ],
+  "apple.library_all_languages": [
+   "All languages",
+   "Semua bahasa"
+  ],
+  "apple.library_no_match": [
+   "No matching titles.",
+   "Tidak ada judul yang cocok."
+  ],
+  "apple.library_remove_filter": [
+   "Remove filter “{0}”",
+   "Hapus filter “{0}”"
+  ],
+  "apple.search_popular": [
+   "Popular right now",
+   "Sedang populer"
+  ],
+  "apple.search_recent": [
+   "Recent searches",
+   "Pencarian terbaru"
+  ],
+  "apple.search_clear": [
+   "Clear",
+   "Hapus"
+  ],
+  "apple.player_position": [
+   "Position in the video",
+   "Posisi dalam video"
+  ],
+  "apple.player_track": [
+   "Track {0}",
+   "Trek {0}"
+  ],
+  "apple.player_failed": [
+   "This title could not be played.",
+   "Judul ini tidak dapat diputar."
+  ],
+  "apple.player_server_busy": [
+   "The server is busy.",
+   "Server sedang sibuk."
+  ],
+  "apple.player_no_conversion": [
+   "The server cannot convert this video.",
+   "Server tidak dapat mengonversi video ini."
+  ],
+  "apple.player_back_10": [
+   "Back 10 seconds",
+   "Mundur 10 detik"
+  ],
+  "apple.player_forward_30": [
+   "Forward 30 seconds",
+   "Maju 30 detik"
+  ],
+  "apple.player_pip": [
+   "Picture in picture",
+   "Gambar dalam gambar"
+  ],
+  "apple.player_subtitle_timing": [
+   "Subtitle timing",
+   "Sinkronisasi subtitle"
+  ],
+  "apple.player_original_file": [
+   "Original file",
+   "File asli"
+  ],
+  "apple.player_adapted": [
+   "Adapted without loss",
+   "Disesuaikan tanpa penurunan kualitas"
+  ],
+  "apple.player_converted": [
+   "Converted by the server",
+   "Dikonversi oleh server"
+  ],
+  "apple.player_container": [
+   "Container",
+   "Kontainer"
+  ],
+  "apple.player_bit_rate": [
+   "Bit rate",
+   "Laju bit"
+  ],
+  "apple.player_video": [
+   "Video",
+   "Video"
+  ],
+  "apple.player_conversion": [
+   "Conversion",
+   "Konversi"
+  ],
+  "apple.settings_titles": [
+   "Titles",
+   "Judul"
+  ],
+  "apple.settings_mode": [
+   "Mode",
+   "Mode"
+  ],
+  "apple.settings_accent_neutral": [
+   "Neutral",
+   "Netral"
+  ],
+  "apple.settings_accent_blue": [
+   "Blue",
+   "Biru"
+  ],
+  "apple.settings_accent_violet": [
+   "Violet",
+   "Ungu"
+  ],
+  "apple.settings_accent_teal": [
+   "Teal",
+   "Hijau toska"
+  ],
+  "apple.settings_accent_pink": [
+   "Pink",
+   "Merah muda"
+  ],
+  "apple.settings_accent_gold": [
+   "Gold",
+   "Emas"
+  ],
+  "apple.settings_language_device": [
+   "Same as the device",
+   "Sama seperti perangkat"
+  ],
+  "apple.settings_same_as_app": [
+   "Same as the app",
+   "Sama seperti aplikasi"
+  ],
+  "apple.settings_subtitle_show": [
+   "Show",
+   "Tampilkan"
+  ],
+  "apple.settings_subtitle_style": [
+   "Style",
+   "Gaya"
+  ],
+  "apple.settings_subtitle_never": [
+   "Never",
+   "Tidak pernah"
+  ],
+  "apple.settings_devices": [
+   "Devices",
+   "Perangkat"
+  ],
+  "apple.settings_this_device": [
+   "This device",
+   "Perangkat ini"
+  ],
+  "apple.settings_other_devices": [
+   "Other devices",
+   "Perangkat lain"
+  ],
+  "apple.settings_no_other_devices": [
+   "No other device is signed in.",
+   "Tidak ada perangkat lain yang masuk."
+  ],
+  "apple.settings_devices_unreachable": [
+   "The devices cannot be loaded right now.",
+   "Perangkat tidak dapat dimuat saat ini."
+  ],
+  "apple.settings_signed_in_since": [
+   "Signed in since {0}",
+   "Masuk sejak {0}"
+  ],
+  "apple.settings_sign_out_device": [
+   "Sign out “{0}”?",
+   "Keluarkan “{0}” dari akun?"
+  ],
+  "apple.settings_nothing_watched": [
+   "You watched nothing in this time.",
+   "Anda tidak menonton apa pun pada periode ini."
+  ],
+  "apple.settings_week": [
+   "Week",
+   "Minggu"
+  ],
+  "apple.settings_month": [
+   "Month",
+   "Bulan"
+  ],
+  "apple.settings_most_watched": [
+   "Most watched",
+   "Paling sering ditonton"
+  ],
+  "apple.settings_hours_minutes": [
+   "{0} h {1}",
+   "{0} jam {1} mnt"
+  ],
+  "apple.settings_server_info": [
+   "Server and info",
+   "Server dan info"
+  ],
+  "apple.settings_app_version": [
+   "App version",
+   "Versi aplikasi"
+  ],
+  "apple.person_empty": [
+   "No films or series of this person in the library.",
+   "Tidak ada film atau serial dari orang ini di pustaka."
+  ],
+  "apple.system_local_network": [
+   "Jularr connects to your server in your home network.",
+   "Jularr terhubung ke server Anda di jaringan rumah."
   ]
  }
 }

@@ -1,3 +1,4 @@
+using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Admin.Media.V1;
 using Jularr.Backend.Data.Common;
@@ -49,8 +50,8 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                             asset."WorkId" = work."Id"
                             AND asset."MediaAssetTypeId" = 5
                         ORDER BY
-                            file."MissingSince" IS NOT NULL,
-                            file."Id"
+                """ + " " + GameFileSetLogic.ServedOrder("file") + "\n" +
+                """
                         LIMIT 1
                     ) AS served ON TRUE
                 WHERE
