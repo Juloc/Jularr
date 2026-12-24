@@ -16,8 +16,7 @@ using static Jularr.Web.Pages.DownloadViews;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// The Downloads overview: one tile for the whole and one per client (speed, how many run, the path as a tag), the speed of the last day and the week as graphs, the free space of the download storages and the VPN tunnels, then a small table of the open downloads
-/// and one of the history, each leading to its tab. A tile filters the small table of downloads to its client (<c>?client=</c>), a second click shows all. The one main action is "pause all" (or "resume all" when everything is paused); the full lists and
+/// The Downloads overview: one tile for the whole and one per client (speed, how many run, the path as a tag), the speed of the last day and the week as graphs, the open downloads as cards, the last finished ones, the VPN tunnels and the free space of the download storages. A tile filters the cards to its client (<c>?client=</c>), a second click shows all. The one main action is "pause all" (or "resume all" when everything is paused); the full lists and
 /// the actions on single downloads are on the tabs (<see cref="DownloadQueuePage"/>, <see cref="DownloadHistoryPage"/>). The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 [Page("/downloads", Permission, MaxBody = 4096)]
@@ -29,10 +28,11 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
 
     public const string OldPage = "/Admin/Downloads";
 
-    private const int QueueRows = 5, HistoryRows = 5;
+    private const int CardRows = 4, RecentRows = 5;
 
     private IReadOnlyList<DownloadClientV1> _clients = [];
-    private Listing _queue = new([], null), _history = new([], null);
+    private Listing _open = new([], null);
+    private IReadOnlyList<ActivityItemV1> _recent = [];
     private DownloadStatisticsV1? _statistics;
     private string? _client;
     private string _here = Overview;
@@ -46,9 +46,10 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
         var chosen = _clients.FirstOrDefault(client => string.Equals(ClientKey(client), c.Query("client"), StringComparison.OrdinalIgnoreCase));
         _client = chosen is null ? null : ClientKey(chosen);
-        var after = long.TryParse(c.Query("after"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var cursor) ? cursor : 0;
-        _queue = await ReadAsync(readActivity, ActivityFilterType.All, chosen, null, "", null, after, next => Address(Overview, _client, null, null, null, next), c.Ct, QueueRows);
-        _history = await ReadAsync(readActivity, ActivityFilterType.History, null, null, "", null, 0, _ => Overview, c.Ct, HistoryRows);
+        _open = await ReadAsync(readActivity, ActivityFilterType.All, chosen, null, "", null, 0, _ => Overview, c.Ct, CardRows, openPhase: 0);
+        // the history also holds what is still being processed (it stands in the cards above), so more is read than is shown
+        var history = await ReadAsync(readActivity, ActivityFilterType.History, null, null, "", null, 0, _ => Overview, c.Ct, PageSize);
+        _recent = [.. history.Items.Where(x => x.OperationStatusTypeId is not (OperationStatusType.Queued or OperationStatusType.Running)).Take(RecentRows)];
         _statistics = await readStatistics.ExecuteAsync<DownloadStatisticsV1>(new ReadDownloadStatisticsParametersV1(), c.Ct);
     }
 
@@ -76,35 +77,42 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         page.Add(new ActionBar(null, null, allPaused ? resume : pause, allPaused ? pause : resume, new LinkButton(OldPage, "downloads.old_page", ButtonKind.Quiet)));
 
         page.Add(new Compose((ref Html h) => Tiles(ref h)));
-        page.Add(new PanelRow((2, new Compose((ref Html h) => SpeedPanel(ref h))), (1, new Compose((ref Html h) => WeekPanel(ref h)))));
-        var clients = _clients;
         var here = _here;
-        // the two short tables are cards like the panels above (the owner, 22 Dec): the title above the card, "show all" at its right, no bar or foot inside the table
-        page.Add(new Card("downloads.tab.queue", new Table<ActivityItemV1>(_queue.Items, OverviewQueueColumns(clients), "downloads.empty")
-        {
-            Key = "downloads-overview", ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => QueueRowActions(ref h, r, here),
-            Empty = new EmptyState(Ic.Inbox, "downloads.empty", "downloads.empty_text"),
-        }) { Flush = true, Action = new MoreLink(Queue, "downloads.overview.all_queue") });
-        var history = new Card("downloads.tab.history", new Table<ActivityItemV1>(_history.Items, HistoryColumns(clients), "downloads.history_empty")
-        {
-            Key = "downloads-overview-history", ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => HistoryRowActions(ref h, r, here),
-            Empty = new EmptyState(Ic.Inbox, "downloads.history_empty", "downloads.history_empty_text"),
-        }) { Flush = true, Action = new MoreLink(History, "downloads.overview.all_history") };
-        // a computer uses its width (the owner, 22 Dec): one side panel stands beside the history, two make a row of their own under it
-        var panels = new List<(int, IComponent)>();
-        if (_statistics is { } stats)
-        {
-            if (stats.Storages.Any(s => s.TotalBytes is > 0)) panels.Add((1, new Compose((ref Html h) => StoragePanel(ref h, stats))));
-            if (stats.Tunnels.Any()) panels.Add((1, new Compose((ref Html h) => TunnelPanel(ref h, stats))));
-        }
-        if (panels.Count == 1) page.Add(new PanelRow((2, history), panels[0]));
-        else
-        {
-            page.Add(history);
-            if (panels.Count > 0) page.Add(new PanelRow([.. panels]));
-        }
+        var clients = _clients;
+        page.Add(new El(Tag.Div, new BlockTitle(new T("downloads.now")), new MoreLink(Queue, "downloads.overview.all_queue")).Class("dl-head"));
+        page.Add(_open.Items.Count == 0 ? new EmptyState(Ic.Inbox, "downloads.empty", "downloads.empty_text") : DownloadCards.List(_open.Items, clients, here));
+        page.Add(new PanelRow((2, new Compose((ref Html h) => SpeedPanel(ref h))), (1, new Compose((ref Html h) => WeekPanel(ref h)))));
+
+        var recent = new Card("downloads.recent", _recent.Count == 0
+            ? new EmptyState(Ic.Inbox, "downloads.history_empty", "downloads.history_empty_text")
+            : new RowList([.. _recent.Select(item => Recent(item, here))])) { Flush = true, Action = new MoreLink(History, "downloads.overview.all_history") };
+        if (_statistics is { } stats && stats.Tunnels.Any()) page.Add(new PanelRow((1, recent), (1, new Compose((ref Html h) => TunnelPanel(ref h, stats)))));
+        else page.Add(recent);
+        if (_statistics is { } space && space.Storages.Any(s => s.TotalBytes is > 0)) page.Add(new Compose((ref Html h) => StoragePanel(ref h, space)));
         // the two forms of pause all and resume all stand last: empty forms in the page's stack would each add a gap under the tabs (the owner, 21 Dec)
         foreach (var form in PauseForms(Overview, _client)) page.Add(form);
+    }
+
+    /// <summary>A finished or failed download: cover, title, what it was and when, its state; a failed one can be tried again.</summary>
+    private static ListRow Recent(ActivityItemV1 item, string here)
+    {
+        var line = new Compose((ref Html h) =>
+        {
+            var parts = new List<string>(3);
+            var what = DownloadCards.What(ref h, item);
+            if (what.Length > 0) parts.Add(what);
+            if (item.QualityKey is { Length: > 0 } quality) parts.Add(quality);
+            if (item.SizeBytes is { } size) parts.Add(Fmt.Bytes(ref h, size));
+            h.Text(string.Join(" · ", parts));
+            if (item.FinishedAt is { } at) { if (parts.Count > 0) h.Text(" · "); h.Ago(new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc))); }
+        });
+        var cover = new Avatar(TitleOf(item)) { Square = true, Image = item.PosterUrl is { } poster && poster.StartsWith("/api/v1/covers/", StringComparison.Ordinal) ? poster : null };
+        return new ListRow(cover, new Text(TitleOf(item)), line, new Compose((ref Html h) => DownloadPhases.Badge(ref h, item)))
+        {
+            Extra = item.CanRetry || item.CanRetryImport
+                ? [new PostButton(History + "?id=" + Number(item.Id), "downloads.retry") { IconName = Ic.Refresh, IconOnly = true, Kind = ButtonKind.Quiet, Fields = [("do", item.CanRetry ? "retry" : "retry_import"), ("next", here)] }]
+                : null,
+        };
     }
 
     // ---- the tiles: the whole, then one per client ----
@@ -153,6 +161,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
                 Spark = Steps(series.TryGetValue(key, out var own) ? own : []),
                 SparkLabel = name,
                 Selected = selected,
+                Cat = ClientColour(client),
             });
         }
         new NumberStrip("downloads.tiles", [.. boxes]) { Many = true, Raised = true }.Write(ref h);
@@ -166,6 +175,14 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         for (var k = 0; k < values.Length; k++) steps[k / 6] += values[k] / 6.0;
         return steps;
     }
+
+    private static int ClientColour(DownloadClientV1 client) => client.DownloadClientKindId switch
+    {
+        DownloadClientKind.Usenet => 0,
+        DownloadClientKind.Torrent => 6,
+        DownloadClientKind.Direct => 4,
+        _ => 1,
+    };
 
     private static string ClientIcon(DownloadClientV1 client) => client.DownloadClientKindId switch
     {
@@ -215,7 +232,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         for (var i = 0; i < speeds.Length; i++)
             series[i] = new ChartSeries(_clients.FirstOrDefault(client => ClientKey(client) == speeds[i].Key) is { } named ? ClientName(ref h, named) : speeds[i].Name, i);
         // the caption stands in the chart's head, at the right of its title
-        new Chart("downloads-speed", series, points) { TitleKey = "downloads.chart.speed", Format = v => RateText(v, spec),
+        new Chart("downloads-speed", series, points) { TitleKey = "downloads.chart.speed", Height = 170, Format = v => RateText(v, spec),
             Actions = new Muted(new Say("downloads.chart.speed_peak", ("peak", RateText(peak, spec)), ("time", Clock(stats.SpeedStart, peakAt, stats.BucketMinutes, zone)))) }.Write(ref h);
     }
 
@@ -243,7 +260,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         var completed = days.Sum(d => d.CompletedCount);
         var failed = days.Sum(d => d.FailedCount);
         var rate = completed + failed == 0 ? 0 : 100.0 * completed / (completed + failed);
-        new Chart("downloads-week", [ChartSeries.Keyed("downloads.chart.loaded", 0)], points) { TitleKey = "downloads.chart.week", Kind = ChartKind.Bars, Format = v => BytesText(v, spec),
+        new Chart("downloads-week", [ChartSeries.Keyed("downloads.chart.loaded", 0)], points) { TitleKey = "downloads.chart.week", Height = 170, Kind = ChartKind.Bars, Format = v => BytesText(v, spec),
             Actions = new Muted(new Say("downloads.chart.week_sum", ("bytes", BytesText(days.Sum(d => d.CompletedBytes), spec)), ("rate", Fmt.Percent(ref h, rate / 100.0)), ("failed", failed.ToString(System.Globalization.CultureInfo.InvariantCulture)))) }.Write(ref h);
     }
 

@@ -97,16 +97,16 @@ public sealed class DownloadsPageTests
         Assert.DoesNotContain("class=\"notice", flat);
         Assert.Contains("Alle pausieren", body);
         Assert.DoesNotContain("<style", body);
-        // the small tables: open downloads (with the way to the tab) and history
+        // the cards of what is in progress (with the way to the tab) and the last finished
         Assert.Contains("A Made-Up Film", body);
         Assert.Contains("href=\"/downloads/queue\"", body);
         Assert.Contains("href=\"/downloads/history\"", body);
         Assert.Contains("Alle Downloads anzeigen", body);
-        // a tile filters the small table of downloads to its client, and the tile is then the chosen one that leads back to all
+        // a tile filters the cards to its client, and the tile is then the chosen one that leads back to all
         var (_, torrent) = await GetAsync(app, "/downloads?client=Torrent", admin);
         Assert.Contains("Another Made-Up Film", torrent);
         Assert.DoesNotContain("A Made-Up Film", torrent);
-        Assert.Matches("<a class=\"has-icon selected\" href=\"/downloads\" aria-current=\"true\"", torrent.ReplaceLineEndings(" "));
+        Assert.Matches("<a class=\"has-icon[^\"]* selected[^\"]*\" href=\"/downloads\" aria-current=\"true\"", torrent.ReplaceLineEndings(" "));
 
         var (memberStatus, memberBody) = await GetAsync(app, "/downloads", member);
         Assert.NotEqual(HttpStatusCode.OK, memberStatus);
@@ -172,12 +172,14 @@ public sealed class DownloadsPageTests
         Assert.Contains("Jularr Torrent", speed);
         Assert.DoesNotContain("Direkte Quellen", speed);
         Assert.Matches("<figcaption[^>]*>.*Spitze.*</figcaption>", speed.Insert(0, "<figcaption>").Replace("<div class=\"ch-legend", "</figcaption><div class=\"ch-legend"));
-        // the small tables start with the name of the download, as the tabs do
-        Assert.Matches("<th class=\"c-title[^\"]*\"[^>]*>(?:<span[^>]*>)?Werk(?:</span>)?</th><th[^>]*>(?:<span[^>]*>)?Weg(?:</span>)?</th>", flat);
+        // what is still being processed stands with the cards in progress, not among the finished ones
+        var recent = flat[flat.IndexOf("Zuletzt fertig", StringComparison.Ordinal)..];
+        Assert.DoesNotContain("An Importing Made-Up Film", recent);
+        Assert.Contains("An Importing Made-Up Film", flat[..flat.IndexOf("Zuletzt fertig", StringComparison.Ordinal)]);
         // one done and one failed today: half succeeded
         Assert.Matches("[^<]{1,20} geladen · 50\\s*% erfolgreich · 1 fehlgeschlagen", body);
         Assert.DoesNotContain("In den letzten 24 Stunden wurde nichts geladen.", body);
-        // the small history table lists them with the same state tags as the history tab
+        // the last finished ones carry the same phase badges as the history tab
         Assert.Contains("A Failed Made-Up Film", body);
         Assert.Contains("A Done Made-Up Film", body);
         Assert.Contains("Fehlgeschlagen", body);
@@ -202,9 +204,19 @@ public sealed class DownloadsPageTests
         // Anna's Archive is the only direct source: all of them on the VPN, and no tunnel exists
         Assert.Matches("<a [^>]*class=\"has-icon[^>]*>(?:(?!</a>).)*kein Tunnel(?:(?!</a>).)*Direkte Quellen", tiles);
         // the row of the download of Anna's Archive says VPN (no tunnel here), the one of the first Usenet server says direct
-        Assert.Matches("A Third Made-Up Film.{0,2000}kein Tunnel", body.ReplaceLineEndings(" "));
-        Assert.Matches("A Made-Up Film.{0,2000}direkt", body.ReplaceLineEndings(" "));
+        Assert.Contains("kein Tunnel", Card(body, 3));
+        Assert.Contains("direkt", Card(body, 1));
         await app.StopAsync();
+    }
+
+    /// <summary>The markup of one download's card: from its id to the next card (or the graphs after the cards).</summary>
+    internal static string Card(string body, int id)
+    {
+        var from = body.IndexOf($"id=\"download-{id}\"", StringComparison.Ordinal);
+        Assert.True(from >= 0, $"no card of download {id}");
+        var card = body[from..];
+        var end = System.Text.RegularExpressions.Regex.Match(card[1..], "id=\"download-\\d+\"|class=\"bulk-actions\"|<figure");
+        return end.Success ? card[..(end.Index + 1)] : card;
     }
 
     internal static async Task<(HttpStatusCode Status, string Body, string? Location)> PostAsync(WebApplication app, string path, string token, params (string Name, string Value)[] fields)
@@ -286,13 +298,12 @@ public sealed class DownloadsPageTests
             """);
         var (_, all) = await GetAsync(app, "/downloads/queue", admin);
         Assert.Contains("An Indexer Made-Up Film", all);
-        var row = all[all.IndexOf("An Indexer Made-Up Film", StringComparison.Ordinal)..];
-        row = row[..row.IndexOf("</tr>", StringComparison.Ordinal)];
-        Assert.DoesNotContain("value=\"pause\"", row);
-        Assert.DoesNotContain("value=\"top\"", row);
-        // a Usenet download offers pause in its row; put first and remove are actions for the chosen rows (base: at most one action in a row)
+        var card = Card(all, 4);
+        Assert.DoesNotContain("value=\"pause\"", card);
+        Assert.Contains("value=\"remove\"", card);
+        // a Usenet download offers pause on its card
         var (_, usenet) = await GetAsync(app, "/downloads/queue?client=Usenet", admin);
-        Assert.Contains("value=\"pause\"", usenet);
+        Assert.Contains("value=\"pause\"", Card(usenet, 1));
         await app.StopAsync();
     }
 

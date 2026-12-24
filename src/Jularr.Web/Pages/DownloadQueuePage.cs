@@ -13,9 +13,9 @@ using static Jularr.Web.Pages.DownloadViews;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// The Downloads tab: every open download in one explorer table, endless (the next rows by a link with the cursor <c>after</c>, LIST-01). One bar above it: the search and the chips of the client and the category; ticked rows turn the top bar into the
-/// selection bar (pause, resume, put first, remove). Per row the icons for pause or resume, put first and remove stand in fixed columns (UI-19). The actions are those of <see cref="DownloadsPage"/>: the same services, called as the account the base
-/// admin maps to (<see cref="BaseSessionBridge"/>); a removal asks first (<see cref="DownloadRemovePage"/>).
+/// The Downloads tab: every open download as a card (<see cref="DownloadCards"/>), also what is being checked, unpacked or sorted in, endless (the next by a link with the cursor <c>after</c>, LIST-01). Chips filter by what the downloads do
+/// (<c>?phase=</c>), the bar by search, client and category. Chosen cards are paused, resumed, put first, retried or removed together. The same services as the old queue, called as the account the base admin maps to
+/// (<see cref="BaseSessionBridge"/>); a removal asks first (<see cref="DownloadRemovePage"/>).
 /// </summary>
 [Page(DownloadViews.Queue, DownloadsPage.Permission, MaxBody = 8192)]
 public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClientsV1 readClients, ReadActivityV1 readActivity, ApplyActivityDownloadsV1 apply,
@@ -29,6 +29,15 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
     private string? _client;
     private MediaType? _category;
     private string _q = "", _here = DownloadViews.Queue;
+    private int _phase;
+
+    private static readonly string[] Phases = ["all", "loading", "processing", "waiting", "attention"];
+
+    private string At(int phase, long after = 0)
+    {
+        var address = Address(DownloadViews.Queue, _client, _category, _q, null, after);
+        return phase == 0 ? address : address + (address.Contains('?', StringComparison.Ordinal) ? "&" : "?") + "phase=" + Phases[phase];
+    }
 
     public override async ValueTask Load(PageContext c)
     {
@@ -36,18 +45,21 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
         if (_q.Length > 100) _q = _q[..100];
         _category = CategoryOf(c.Query("category"));
         _here = c.Here;
+        _phase = Math.Max(0, Array.IndexOf(Phases, c.Query("phase")));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
         var chosen = _clients.FirstOrDefault(x => string.Equals(ClientKey(x), c.Query("client"), StringComparison.OrdinalIgnoreCase));
         _client = chosen is null ? null : ClientKey(chosen);
-        _list = await ReadAsync(readActivity, ActivityFilterType.All, chosen, _category, _q, null, long.TryParse(c.Query("after"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var after) ? after : 0, after => Address(DownloadViews.Queue, _client, _category, _q, null, after), c.Ct);
+        var cursor = long.TryParse(c.Query("after"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var after) ? after : 0;
+        _list = await ReadAsync(readActivity, ActivityFilterType.All, chosen, _category, _q, null, cursor, next => At(_phase, next), c.Ct, openPhase: _phase);
     }
 
     // The row buttons, the selection and the two "all" buttons post here: the field "do" says which (PRG back to the list the person was on).
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var action = form.Get("do");
+        // the bulk form posts to the address of the list, so its filters travel with it
         var back = Back(form.Get("next") is { Length: > 0 } sent ? sent : c.Here, DownloadViews.Queue);
         if (action is not ("pause" or "resume" or "top" or "remove" or "retry_import" or "queue_pause" or "queue_resume")) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
         var ids = Ids(c, form);
@@ -78,27 +90,26 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
         DownloadViews.Head(page, DownloadViews.Queue);
         if (_clients.Count == 0) { page.Add(new EmptyState(Ic.Inbox, "downloads.no_clients", "downloads.no_clients_text")); return; }
 
-        // the rows: static cells need no object per row; the clients are read once for the page
-        var clients = _clients;
-        var here = _here;
-        var selection = new TableSelection<ActivityItemV1>(Address(DownloadViews.Queue, _client, _category, _q), "id", static (ref Html h, ActivityItemV1 r) => h.Set(Attr.Value, Number(r.Id)),
-            new BulkAction("downloads.pause", "pause", Ic.Pause), new BulkAction("downloads.resume", "resume", DownloadViews.PlayIcon), new BulkAction("downloads.top", "top", Ic.Sort), new BulkAction("downloads.retry_import", "retry_import", Ic.Refresh),
-            new BulkAction("downloads.remove", "remove", Ic.Trash, ButtonKind.QuietDanger));
-        var columns = QueueColumns(clients);
-        var table = new Table<ActivityItemV1>(_list.Items, columns, "downloads.empty")
-        {
-            Explorer = true, Key = "downloads-queue", Selection = selection, Head = Bar(DownloadViews.Queue, "downloads.queue.bar", _clients, _client, _category, _q, null), KeepHeadWhenEmpty = true,
-            ShowActionsOnPhone = true, Foot = new Pager(_list.Next),
-            Empty = new EmptyState(Ic.Inbox, "downloads.empty", "downloads.empty_text"),
-            Actions = (ref Html h, ActivityItemV1 r) => QueueRowActions(ref h, r, here),
-        };
+        var chips = Phases.Select((name, index) => new Chip(At(index), "downloads.phase." + name, index == _phase)).ToArray();
+        page.Add(new Chips("downloads.phase.label", chips) { Wrap = true });
+        page.Add(Bar(DownloadViews.Queue, "downloads.queue.bar", _clients, _client, _category, _q, null));
 
         // pause all and resume all: two small forms of the page; the first button is the one main action, the rest stands in the "⋮" (UI-30)
+        BulkAction[] bulk = [new("downloads.pause", "pause", Ic.Pause), new("downloads.resume", "resume", DownloadViews.PlayIcon), new("downloads.top", "top", Ic.Sort), new("downloads.retry_import", "retry_import", Ic.Refresh),
+            new("downloads.remove", "remove", Ic.Trash, ButtonKind.QuietDanger)];
+        IComponent[] Keys() => [.. bulk.Select(a => new Button(a.LabelKey, a.Kind) { IconName = a.Icon, FormId = DownloadCards.SelectionForm, Name = "do", Value = a.Value })];
         page.Add(new ActionBar(null, null, new Button("downloads.pause_all", ButtonKind.Primary) { FormId = "queue-pause", IconName = Ic.Pause },
             new Button("downloads.resume_all", ButtonKind.Quiet) { FormId = "queue-resume", IconName = DownloadViews.PlayIcon },
             new LinkButton(ImportFolderPage, "downloads.import_folder", ButtonKind.Quiet),
-            new LinkButton(DownloadsPage.OldPage, "downloads.old_page", ButtonKind.Quiet)) { Pill = true, SelectionForm = selection.FormId, SelectionActions = selection.PillActions() });
-        page.Add(table);
-        foreach (var form in PauseForms(DownloadViews.Queue, _client)) page.Add(form);   // last: an empty form in the stack would add a gap above the table
+            new LinkButton(DownloadsPage.OldPage, "downloads.old_page", ButtonKind.Quiet)) { Pill = true, SelectionForm = DownloadCards.SelectionForm, SelectionActions = Keys() });
+        if (_list.Items.Count == 0) page.Add(new EmptyState(Ic.Inbox, "downloads.empty", "downloads.empty_text"));
+        else
+        {
+            page.Add(DownloadCards.List(_list.Items, _clients, _here, choose: true));
+            page.Add(new Pager(_list.Next));
+            // without script these buttons act on the chosen cards; with script the bar of the page holds copies of them and the stylesheet hides this row
+            page.Add(new Form(At(_phase), new El(Tag.Div, Keys()).Class("bulk-actions")) { Id = DownloadCards.SelectionForm, Layout = "" });
+        }
+        foreach (var form in PauseForms(DownloadViews.Queue, _client)) page.Add(form);   // last: an empty form in the stack would add a gap above the cards
     }
 }

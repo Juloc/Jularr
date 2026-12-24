@@ -1,0 +1,24 @@
+/* The Downloads pages: only the places of base's parts and the colours of the phases (the owner's draft), in light and dark. */
+.ph-loading { --ph: #2f6fe4; }
+.ph-checking { --ph: #c98a00; }
+.ph-repairing { --ph: #dd6a1f; }
+.ph-unpacking { --ph: #8a4fe0; }
+.ph-sorting { --ph: #0f9a88; }
+.ph-paused { --ph: #6f6c7c; }
+.ph-waiting { --ph: #8f8ba3; }
+.ph-finished { --ph: #1f8a4c; }
+.ph-failed { --ph: #cc3340; }
+.badge.dl-ph { background: color-mix(in oklab, var(--ph) 16%, var(--surface)); color: color-mix(in oklab, var(--ph) 62%, var(--text)); }
+.dl-state .meter-row { --m-c: var(--ph); }
+
+.dl-cards { display: flex; flex-direction: column; gap: var(--s3); }
+.dl-cards .fold-values { flex: 0 1 22rem; max-width: none; white-space: normal; }
+.dl-state { display: flex; flex-direction: column; gap: var(--s1); }
+.dl-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); }
+.dl-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+@media (max-width: 640px) {
+  .dl-cards .fold-values { flex: 1 0 100%; text-align: left; }
+  .dl-line { justify-content: flex-start; }
+  /* the cover leaves the title room beside the check box and the two buttons */
+  .dl-cards .fold-toggle .avatar { width: 2.5rem; height: 2.5rem; }
+}

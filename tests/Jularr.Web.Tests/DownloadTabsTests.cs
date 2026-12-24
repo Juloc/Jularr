@@ -71,7 +71,11 @@ public sealed class DownloadTabsTests
 
         var (_, queue) = await DownloadsPageTests.GetAsync(app, "/downloads/queue", admin);
         foreach (var title in new[] { "A Made-Up Film", "Another Made-Up Film", "A Third Made-Up Film" }) Assert.Contains(title, queue);
-        foreach (var header in new[] { "Werk", "Release", "Client", "Weg", "Status", "Fortschritt", "Tempo", "Rest" }) Assert.Contains(header, queue);
+        foreach (var label in new[] { "Release", "Client", "Weg" }) Assert.Contains($"<dt>{label}</dt>", queue);
+        // each card: exactly what is loaded, the phase with its word, how much of how much, the time left; the chips choose by phase
+        var card = DownloadsPageTests.Card(queue, 1);
+        foreach (var word in new[] { "ph-loading", "Lädt", "noch ", "40 %", "role=\"meter\"" }) Assert.Contains(word, card);
+        foreach (var chip in new[] { "loading", "processing", "waiting", "attention" }) Assert.Contains($"href=\"/downloads/queue?phase={chip}\"", queue);
         Assert.Contains("name=\"q\"", queue);
         // the torrent engine alone
         var (_, torrent) = await DownloadsPageTests.GetAsync(app, "/downloads/queue?client=Torrent", admin);
@@ -218,13 +222,12 @@ public sealed class DownloadTabsTests
 
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/downloads/queue", admin);
         Assert.Equal(HttpStatusCode.OK, status);
-        foreach (var header in new[] { "Werk", "Qualität", "Sprache", "Grund" }) Assert.Contains(header, body);
+        foreach (var label in new[] { "Qualität", "Grund" }) Assert.Contains($"<dt>{label}</dt>", body);
         Assert.True(body.Contains("href=\"/Admin/Works/1\""), body[Math.Max(0, body.IndexOf("A Made-Up Film", StringComparison.Ordinal) - 300)..Math.Min(body.Length, body.IndexOf("A Made-Up Film", StringComparison.Ordinal) + 300)]);
-        Assert.Contains("S01E05", body);
+        Assert.Contains("Staffel 1, Folge 5", body);
         Assert.Contains("WEBDL-1080p", body);
         Assert.Contains("Die Qualität der Dateien erlaubt das Profil nicht", body);
-        // retrying the import is an action for the chosen rows now (base: at most one action in a row); the manual import of a folder is the old page's flow
-        Assert.DoesNotContain("<button class=\"btn sm[^>]*value=\"retry_import\"", body);
+        // retrying the import is in the card's menu and for the chosen cards; the manual import of a folder is the old page's flow
         Assert.Contains("value=\"retry_import\"", body);
         Assert.Contains("href=\"/Admin/Queue?import=true\"", body);
         Assert.Contains("Ordner importieren", body);
@@ -234,6 +237,90 @@ public sealed class DownloadTabsTests
         var (retry, _, location) = await DownloadsPageTests.PostAsync(app, "/downloads/queue?id=1", admin, ("do", "retry_import"), ("next", "/downloads/queue"));
         Assert.Equal(HttpStatusCode.SeeOther, retry);
         Assert.Equal("/downloads/queue", location);
+        await app.StopAsync();
+    }
+
+    // an operation of a type that is not fetched from outside (a job, and a type added later), made to look like a download in every other way
+    private const string OtherTypes = """
+        INSERT INTO "OperationTypes" ("Id", "Key") VALUES (99, 'MadeUpLater');
+        INSERT INTO "Works" ("MediaTypeId", "CanonicalTitle") VALUES (1, 'A Job Made-Up Film'), (1, 'A Later Made-Up Film'), (1, 'A Failed Job Made-Up Film');
+        INSERT INTO "WantedItems" ("WorkId") SELECT "Id" FROM "Works" WHERE "CanonicalTitle" LIKE '%Job Made-Up%' OR "CanonicalTitle" LIKE '%Later Made-Up%';
+        INSERT INTO "AcquisitionReleases" ("WantedItemId", "AcquisitionConnectionId", "ReleaseIdentity", "Title", "AcquisitionReleaseStatusTypeId")
+            SELECT item."Id", NULL, 'o' || item."Id", 'Other.Release.' || item."Id", 1 FROM "WantedItems" AS item JOIN "Works" AS work ON work."Id" = item."WorkId"
+            WHERE work."CanonicalTitle" LIKE '%Job Made-Up%' OR work."CanonicalTitle" LIKE '%Later Made-Up%';
+        INSERT INTO "WorkerJobs" ("Key") VALUES ('downloads') ON CONFLICT ("Key") DO NOTHING;
+        -- the database allows no size and no download state on another type, and a job row only as a failed one
+        INSERT INTO "Operations" ("OperationTypeId", "OperationStatusTypeId", "AcquisitionReleaseId", "AcquisitionConnectionId", "ProgressPercent", "WorkerJobKey", "FinishedAt")
+            SELECT CASE work."CanonicalTitle" WHEN 'A Failed Job Made-Up Film' THEN 4 ELSE 99 END,
+                   CASE work."CanonicalTitle" WHEN 'A Job Made-Up Film' THEN 2 ELSE 4 END, release."Id", 1, 40,
+                   CASE work."CanonicalTitle" WHEN 'A Failed Job Made-Up Film' THEN 'downloads' END,
+                   CASE WHEN work."CanonicalTitle" <> 'A Job Made-Up Film' THEN now() END
+            FROM "AcquisitionReleases" AS release JOIN "WantedItems" AS item ON item."Id" = release."WantedItemId" JOIN "Works" AS work ON work."Id" = item."WorkId" WHERE release."ReleaseIdentity" LIKE 'o%';
+        """;
+
+    [Fact]
+    public async Task OnlyWhatIsFetchedFromOutsideStandsOnDownloadsAndIsPausedByPauseAll()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(DownloadsPageTests.Seed);
+        await db.ExecAsync(OtherTypes);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+
+        foreach (var path in new[] { "/downloads", "/downloads/queue", "/downloads/queue?phase=loading", "/downloads/queue?phase=processing", "/downloads/history", "/downloads/history?status=failed" })
+        {
+            var (status, body) = await DownloadsPageTests.GetAsync(app, path, admin);
+            Assert.Equal(HttpStatusCode.OK, status);
+            foreach (var title in new[] { "A Job Made-Up Film", "A Later Made-Up Film", "A Failed Job Made-Up Film" }) Assert.DoesNotContain(title, body);
+        }
+
+        // the counts are those of the three downloads: the Usenet tile still counts one
+        var (_, overview) = await DownloadsPageTests.GetAsync(app, "/downloads", admin);
+        Assert.Contains("1 aktiv", overview);
+        Assert.DoesNotContain("3 aktiv", overview);
+
+        const string Others = """SELECT concat_ws(',', "OperationStatusTypeId", "DownloadStateTypeId", "QueuePosition", "DownloadPriorityTypeId") FROM "Operations" WHERE "OperationTypeId" <> 2 ORDER BY "Id" """;
+        var before = await db.ColumnAsync(Others);
+        Assert.Equal(3, before.Count);
+        foreach (var path in new[] { "/downloads", "/downloads/queue" })
+        {
+            var (status, _, _) = await DownloadsPageTests.PostAsync(app, path, admin, ("do", "queue_pause"));
+            Assert.Equal(HttpStatusCode.SeeOther, status);
+        }
+
+        Assert.Equal(["3", "3", "3"], await db.ColumnAsync("""SELECT "DownloadStateTypeId"::text FROM "Operations" WHERE "OperationTypeId" = 2 ORDER BY "Id" """));
+        Assert.Equal(before, await db.ColumnAsync(Others));
+        await app.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("/downloads", "queue_pause")]
+    [InlineData("/downloads", "queue_resume")]
+    [InlineData("/downloads/queue", "pause")]
+    [InlineData("/downloads/queue", "resume")]
+    [InlineData("/downloads/queue", "top")]
+    [InlineData("/downloads/queue", "remove")]
+    [InlineData("/downloads/queue", "retry_import")]
+    [InlineData("/downloads/queue", "queue_pause")]
+    [InlineData("/downloads/queue", "queue_resume")]
+    [InlineData("/downloads/history", "retry")]
+    [InlineData("/downloads/history", "retry_import")]
+    [InlineData("/downloads/history", "remove")]
+    public async Task EveryPostActionRefusesACallerWithoutThePermission(string path, string action)
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(DownloadsPageTests.Seed);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
+        const string State = """SELECT concat_ws(',', "OperationStatusTypeId", "DownloadStateTypeId", "QueuePosition", "DownloadPriorityTypeId") FROM "Operations" ORDER BY "Id" """;
+        var before = await db.ColumnAsync(State);
+
+        var (status, _, _) = await DownloadsPageTests.PostAsync(app, path, member, ("do", action), ("id", "1"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, status);
+        Assert.Equal(before, await db.ColumnAsync(State));
         await app.StopAsync();
     }
 }
