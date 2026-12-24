@@ -9,6 +9,7 @@ using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.Listening.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
+using Jularr.Integrations.Logic.Apple;
 using Jularr.Integrations.Logic.Common;
 using Jularr.Integrations.Logic.Dnb;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,7 +17,7 @@ using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 
 namespace Jularr.Backend.Tests
 {
-    // Following a book author: search, follow, what is proposed and told. The DNB is a fake.
+    // Following a book author: search, follow, what is proposed and told. The DNB and Apple are fakes.
     [TestClass]
     public sealed class BookAuthorTests
     {
@@ -333,6 +334,137 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionRequests\""));
         }
 
+        [TestMethod]
+        public async Task Apple_JoinsTheDnbsEntries_AndItsFirstReadBringsNoOldTitle()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var dnb = new FakeDnb();
+            dnb.Add("Die Therapie", "2006");
+            dnb.Add("Noah (Ungekürzte Lesung)", DateTime.UtcNow.Year.ToString());
+            var apple = new FakeApple();
+            // A new edition of an old book, an old title only Apple has, a title of this month in both stores.
+            apple.Add("Die Therapie", Month(0) + "-01");
+            apple.Add("Alt bei Apple", "2015-05-01");
+            apple.Add("Noah", Month(0) + "-01");
+            apple.Add("Noah", Month(0) + "-02", store: "US");
+            await using var host = await CreateHostAsync(storage.Path, dnb, apple);
+            await FollowAsync(host);
+            await MusicArtistTests.RunAsync(host);
+
+            var proposed = (await ReadAsync<PageResult<NewAudiobookV1>>(host, New)).Items.Single();
+            Assert.AreEqual(("Noah", "de", Month(0)), (proposed.Title, proposed.Language, proposed.FirstReleaseDate));
+            const string entries = """
+                SELECT string_agg("Title" || '|' || "Language" || '|' || "FirstReleaseDate" || '|' || "FromDnb"::text || "FromApple"::text || ("SeenAt" IS NULL)::text, ',' ORDER BY "Title")
+                FROM "BookAuthorEntries"
+                """;
+            Assert.AreEqual($"Alt bei Apple|de|2015-05|falsetruetrue,Die Therapie|de|2006|truetruetrue,Noah|de|{Month(0)}|truetruetrue", await host.ScalarAsync(entries));
+
+            // Gone at Apple: what only Apple had goes, what the DNB has stays with its own date. A title that appears later is marked as such.
+            apple.Clear();
+            apple.Add("Später", Month(0) + "-01");
+            await host.Fixture.RunSqlAsync("UPDATE \"BookAuthors\" SET \"AppleTriedAt\" = now() - interval '2 days'");
+            await MusicArtistTests.RunAsync(host);
+            Assert.AreEqual($"Die Therapie|de|2006|truefalsetrue,Noah|de|{DateTime.UtcNow.Year}|truefalsetrue,Später|de|{Month(0)}|falsetruefalse", await host.ScalarAsync(entries));
+        }
+
+        [TestMethod]
+        public async Task ATitleWithItsSubtitle_IsTheSameBook_AndProposedOnce()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var dnb = new FakeDnb();
+            dnb.Add("Zehn Nächte", "2010");
+            var apple = new FakeApple();
+            apple.Add("Zehn Nächte: Kurze Geschichten", Month(0) + "-01");      // the DNB's old book again
+            apple.Add("Der Morgen", Month(0) + "-01");
+            apple.Add("Der Morgen – Wer ist da?", Month(0) + "-01");
+            apple.Add("Der Unfall – Wem traust du?", Month(0) + "-01");
+            apple.Add("Insel", "2015-05-01");
+            apple.Add("Insel: Die Rückkehr", Month(0) + "-01");                 // years later: a book of its own
+            await using var host = await CreateHostAsync(storage.Path, dnb, apple);
+            await FollowAsync(host);
+            await MusicArtistTests.RunAsync(host);
+            string[] expected = ["Der Morgen", "Der Unfall – Wem traust du?", "Insel: Die Rückkehr"];
+            async Task<string[]> TitlesAsync() => [.. (await ReadAsync<PageResult<NewAudiobookV1>>(host, New)).Items.Select(item => item.Title).Order(StringComparer.Ordinal)];
+            CollectionAssert.AreEqual(expected, await TitlesAsync());
+
+            // The DNB lists it later, without the subtitle.
+            dnb.Add("Der Unfall", Month(0)[..4]);
+            await host.Fixture.RunSqlAsync("UPDATE \"BookAuthors\" SET \"TriedAt\" = now() - interval '2 days'");
+            await MusicArtistTests.RunAsync(host);
+            Assert.AreEqual("1", await host.ScalarAsync("""SELECT count(*)::text FROM "BookAuthorEntries" WHERE "Title" = 'Der Unfall' AND "SeenAt" IS NOT NULL"""));
+            CollectionAssert.AreEqual(expected, await TitlesAsync());
+        }
+
+        [TestMethod]
+        public async Task Titles_AreProposedInTheProfilesLanguages_AndRequestedInTheTitlesLanguage()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var dnb = new FakeDnb();
+            dnb.Add("Anderes", "2001", content: "txt");
+            var apple = new FakeApple();
+            apple.Add("Noah", Month(0) + "-01");
+            apple.Add("Noah", Month(0) + "-01", description: FakeApple.English, store: "US");
+            apple.Add("The Gift", Month(0) + "-01", description: FakeApple.English, store: "US");
+            await using var host = await CreateHostAsync(storage.Path, dnb, apple);
+            await FollowAsync(host);
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "Profiles" SET "FirstContentLanguage" = 'en' WHERE "Id" = 101;
+                INSERT INTO "BookAuthorFollows" ("ProfileId", "AuthorId", "AccountId", "IsOwnerSession") SELECT 202, "Id", 42, FALSE FROM "BookAuthors";
+                """);
+            await MusicArtistTests.RunAsync(host);
+            const string proposals = """
+                SELECT string_agg("ProfileId" || '|' || "TitleKey" || '|' || "Language", ',' ORDER BY "ProfileId", "TitleKey", "Language") FROM "BookAuthorProposals"
+                """;
+            Assert.AreEqual("101|gift|en,101|noah|en,202|noah|de", await host.ScalarAsync(proposals));
+
+            // German as the second language: its titles are proposed too.
+            await host.Fixture.RunSqlAsync("""UPDATE "Profiles" SET "SecondContentLanguage" = 'de' WHERE "Id" = 101""");
+            await MusicArtistTests.RunAsync(host);
+            var proposed = (await ReadAsync<PageResult<NewAudiobookV1>>(host, New)).Items;
+            var english = proposed.Single(item => item.Title == "Noah" && item.Language == "en");
+            var german = proposed.Single(item => item.Language == "de");
+
+            await RequestAsync(host, english.Id);
+            Assert.AreEqual("en", await host.ScalarAsync("SELECT \"ContentLanguage\" FROM \"AcquisitionRequests\""));
+            var wantedId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"WantedItems\""))!;
+            await using (var sql = new SqlContext(host.Fixture.Database))
+            {
+                await sql.BeginAsync(SqlAccessMode.ReadOnly);
+                Assert.AreEqual("en", (await new LogicContext(sql).ReadWantedTargetAsync(wantedId, default)).RequestedLocales.Single());
+            }
+
+            var listed = (await ReadAsync<PageResult<NewAudiobookV1>>(host, New)).Items.ToDictionary(item => item.Id, item => item.IsRequested);
+            Assert.AreEqual((true, false), (listed[english.Id], listed[german.Id]));
+            // The same book in German is not answered with the English request.
+            using var beside = await host.SendAsync(HttpMethod.Post, $"{New}/{german.Id}/request");
+            Assert.AreEqual(HttpStatusCode.BadRequest, beside.StatusCode);
+            StringAssert.Contains(await beside.Content.ReadAsStringAsync(), "in_use");
+        }
+
+        [TestMethod]
+        public async Task EachSource_IsReadAlone_WhileTheOtherIsAway()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var dnb = new FakeDnb();
+            dnb.Add("Noah", Month(0));
+            var apple = new FakeApple { Status = HttpStatusCode.TooManyRequests };
+            apple.Add("Splitter", Month(0) + "-01");
+            await using var host = await CreateHostAsync(storage.Path, dnb, apple);
+            await FollowAsync(host);
+            await MusicArtistTests.RunAsync(host);
+            const string read = "SELECT (\"ReadAt\" IS NOT NULL)::text || (\"AppleReadAt\" IS NOT NULL)::text || (\"AppleTriedAt\" IS NOT NULL)::text FROM \"BookAuthors\"";
+            Assert.AreEqual("truefalsefalse", await host.ScalarAsync(read));
+            Assert.AreEqual("Noah", (await ReadAsync<PageResult<NewAudiobookV1>>(host, New)).Items.Single().Title);
+
+            apple.Status = HttpStatusCode.OK;
+            dnb.Status = HttpStatusCode.ServiceUnavailable;
+            await host.Fixture.RunSqlAsync("UPDATE \"BookAuthors\" SET \"TriedAt\" = now() - interval '2 days'");
+            await MusicArtistTests.RunAsync(host);
+            Assert.AreEqual("truetruetrue", await host.ScalarAsync(read));
+            Assert.AreEqual(true, await host.ScalarAsync("SELECT \"TriedAt\" < now() - interval '1 day' FROM \"BookAuthors\""));
+            Assert.AreEqual("Noah,Splitter", string.Join(",", (await ReadAsync<PageResult<NewAudiobookV1>>(host, New)).Items.Select(item => item.Title).Order()));
+        }
+
         private static async Task<NewAudiobookV1[]> ProposeAsync(Host host)
         {
             await FollowAsync(host);
@@ -351,8 +483,11 @@ namespace Jularr.Backend.Tests
         // "yyyy-MM", this month or one ahead.
         private static string Month(int ahead) => DateTime.UtcNow.AddMonths(ahead).ToString("yyyy-MM");
 
-        private static Task<Host> CreateHostAsync(string storage, FakeDnb dnb) => LibraryTests.CreateHostAsync(storage, services: services =>
+        private static Task<Host> CreateHostAsync(string storage, FakeDnb dnb, FakeApple? apple = null) => LibraryTests.CreateHostAsync(storage, services: services =>
         {
+            apple ??= new FakeApple();
+            services.AddSingleton(new RequestPace<AppleBooksClient>(TimeSpan.Zero));
+            services.AddHttpClient<AppleBooksClient>().ConfigurePrimaryHttpMessageHandler(() => apple);
             services.AddSingleton(new RequestPace<DnbClient>(TimeSpan.Zero));
             services.AddHttpClient<DnbClient>().ConfigurePrimaryHttpMessageHandler(() => dnb);
         });

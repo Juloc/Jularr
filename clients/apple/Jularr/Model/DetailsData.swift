@@ -88,9 +88,9 @@ struct DetailsData: Sendable, Equatable {
         if title.episodes == nil { title.episodes = card?.episodes }
         if title.posterURL == nil { title.posterURL = card?.posterURL }
         if title.backdropURL == nil { title.backdropURL = card?.backdropURL ?? title.posterURL }
-        let audio = (editions ?? []).flatMap(\.audio).map(Language.code)
+        let audio = Language.tags((editions ?? []).flatMap(\.audio))
         title.languages = audio.isEmpty ? card?.languages ?? head.title.languages : audio.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        let subtitles = (editions ?? []).flatMap(\.subtitles).map(Language.code)
+        let subtitles = Language.tags((editions ?? []).flatMap(\.subtitles))
         title.subtitleLanguages = subtitles.isEmpty ? card?.subtitleLanguages : StartRows.distinctCodes(subtitles)
         return title
     }
