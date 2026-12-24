@@ -858,7 +858,7 @@ e4d0b25f1043d490c546b408f9cb1a45edad1f6e14a100dfdc63aacfcb9e525d  src/Base.Ui/Pa
 6e620621d9d7b73be2ca4a4f7e35722eeb014510f129829348ec7ed8976ff799  src/Base.Ui/ProblemText.cs
 43c89a8b198601202fd41bbb1aa38b01df1bb230720ba803014a594f68466fc7  src/Base.Ui/Qr.cs
 ac92053b4d3d2275078981efbdb920192c06244b7d1ffdf1dab582f0378553b3  src/Base.Ui/ReallyStep.cs
-97ec00c233b016d0db9c8460f97858ad9390cebd9eb9614b763f765f43167d1a  src/Base.Ui/Shell.cs
+f0c372dfdbe5edab9f40552dfa0d4156b241774e3708b69ceb149c54d0a8d1e4  src/Base.Ui/Shell.cs
 acc54eb099ca05d9e057623febcb2aeac9277cb9d9c9cc39a488e2a105d12858  src/Base.Ui/ShellSetup.cs
 e483ab8d4404ade0623e0a2b3f51a3cc21c98576fec3ce6f87f8adeae4781eff  src/Base.Ui/Styles/elements.css
 c20f3e3903b39e948bd93ccf17051ed620265cd20759ebfa98ab828cffedd2ed  src/Base.Ui/Styles/kit.parts
