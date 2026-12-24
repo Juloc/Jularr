@@ -6,7 +6,7 @@ using Jularr.Backend.Data.Logic.Media;
 namespace Jularr.Backend.Logic.Media
 {
     // ISO 639 codes to their two-letter form, including the bibliographic forms subtitle files and streams use.
-    public static class LanguageCodes
+    internal static class LanguageCodes
     {
         private static readonly FrozenDictionary<string, string> TwoLetter = CultureInfo.GetCultures(CultureTypes.NeutralCultures)
             .Where(culture => culture.TwoLetterISOLanguageName.Length == 2 && culture.TwoLetterISOLanguageName != "iv")

@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 using Base.Ui;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.User.Media.V1;
-using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Core;
 
 namespace Jularr.Web.Pages;
@@ -70,7 +69,7 @@ public static partial class TitleHead
     /// <summary>A language in the words of the person's own ("Japanisch"), else as it calls itself, else its code.</summary>
     public static string Language(TextSet texts, string code)
     {
-        var known = LanguageCodes.ToTwoLetter(code) ?? code.ToLowerInvariant();
+        var known = LanguageLabel.TwoLetter(code) ?? code.ToLowerInvariant();
         return texts.Has("langname." + known) ? MediaCards.Plain(texts, "langname." + known) : LanguageLabel.Name(known) ?? code;
     }
 

@@ -2,7 +2,7 @@ using System.Globalization;
 using Base.Ui;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.User.Media.V1;
-using Jularr.Backend.Logic.Media;
+using Jularr.Backend.Service.Core;
 
 namespace Jularr.Web.Pages;
 
@@ -99,7 +99,7 @@ internal static class TitleOverview
     /// <summary>Languages as their flags and their names; null when nothing says one. Files name a language with three letters ("ger"), catalogs with two: both are one language here.</summary>
     internal static El? Spoken(TextSet texts, params string[] codes)
     {
-        var known = codes.Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => LanguageCodes.ToTwoLetter(code) ?? code).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var known = codes.Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => LanguageLabel.TwoLetter(code) ?? code).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         return known.Length == 0 ? null : new El(Tag.Span, new LanguageFlags([.. known.Take(6).Select(code => new LanguageFlag(code))]), new Text(string.Join(", ", known.Select(code => TitleHead.Language(texts, code)).Distinct())));
     }
 }
