@@ -92,7 +92,7 @@ public sealed class CalendarPageTests
         Assert.Contains("href=\"#day-2026-12-28\"", month); Assert.Contains("id=\"day-2026-12-28\"", month);
 
         // addresses of the calendar before this one still open
-        foreach (var view in new[] { "day", "week", "month" }) Assert.Contains("class=\"rc ", await Page($"/calendar?view={view}&form=list&d_cal=c"));
+        foreach (var view in new[] { "day", "week", "month" }) Assert.Contains("class=\"rk ", await Page($"/calendar?view={view}&form=list&d_cal=c"));
         Assert.Contains("Nichts in dieser Woche", await Page("/calendar?view=week&day=2026-11-02"));
 
         // everything, and one medium
