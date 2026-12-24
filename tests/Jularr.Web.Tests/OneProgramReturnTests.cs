@@ -151,4 +151,16 @@ public sealed class OneProgramReturnTests
 
         Assert.Equal("new_pages_failed", program.Failure?.Code);
     }
+
+    [Fact]
+    public async Task AnAccountWhosePersonIsBlockedOnBaseIsDisabledAtTheStart()
+    {
+        await using var install = await Install.ExistingAsync();
+        await using (var program = await install.StartAsync("all")) { }
+        await install.Db.ExecAsync($"update base.users set state = 'blocked' where id = '{await install.PersonAsync(install.Member)}'");
+
+        await using var again = await install.StartAsync("all");
+
+        Assert.Equal("false", await install.ScalarAsync($"select \"IsEnabled\"::text from \"Accounts\" where \"Id\" = {install.Member}"));
+    }
 }

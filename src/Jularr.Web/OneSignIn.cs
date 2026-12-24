@@ -45,9 +45,9 @@ public sealed class OneSignIn(UserStore users, SessionStore sessions, Remembered
     }
 
     /// <summary>
-    /// At the start: what changed here while the new pages were off reaches base. Only an enabled Owner is raised; everything else takes
-    /// something away. It ends with an enabled Owner who is an active administrator on base, and with nobody who keeps more on base than the account
-    /// allows; otherwise it throws and the program does not start.
+    /// At the start: what changed here while the new pages were off reaches base, and what changed on base while the old pages could not hear it reaches the
+    /// accounts. Only an enabled Owner is raised; everything else takes something away. It ends with an enabled Owner who is an active administrator on base,
+    /// and with nobody who keeps more on base than the account allows; otherwise it throws and the program does not start.
     /// </summary>
     public async Task CatchUpAsync(PersonChangeAccounts accounts, CancellationToken ct)
     {
@@ -66,7 +66,15 @@ public sealed class OneSignIn(UserStore users, SessionStore sessions, Remembered
         foreach (var account in mapped)
         {
             if (await users.FindByIdAsync(account.BaseUserId, ct) is not { } person) continue;
-            var isKept = !account.IsEnabled && person.State == PersonState.Active && !await BlockAsync(person, ct);
+            var isKept = false;
+            if (!account.IsEnabled)
+            {
+                isKept = person.State == PersonState.Active && !await BlockAsync(person, ct);
+            }
+            else if (person.State == PersonState.Blocked && await accounts.FindAccountAsync(person.Id, ct) is { } blocked && !await accounts.IsLastOwnerAsync(blocked, ct))
+            {
+                await accounts.BlockAsync(blocked, ct);
+            }
 
             var role = AccountRoles.ToBase(account.AccountRoleTypeId);
             if (Rank(person.Role) > Rank(role)) isKept |= !await ChangeRoleAsync(person, role, ct);
