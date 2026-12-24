@@ -1,0 +1,29 @@
+/* The calendar page of Jularr over base's release calendar: only what base cuts off or scrolls away. Tokens of base only. */
+
+/* Stopgap for base ReleaseCalendar: a title of a day in a month is cut after one line. It takes two, breaks between words, and every week of the month is as high as the highest one. */
+@container rk (min-width: 900px) {
+  .rk-month .rk-mon { grid-template-rows: auto; grid-auto-rows: minmax(196px, 1fr); }
+  .rk-month .rk-tz { height: auto; min-height: 52px; flex: none; }
+  .rk-month .rk-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: break-word; line-height: 1.22; }
+}
+
+/* Stopgap for base ReleaseCalendar: a card with a time in the week of a board under 1180 px hides what comes out. Sign and time stand in one line, what comes out under them; every card of the board grows by the same. */
+@container rk (min-width: 1066px) and (max-width: 1180px) {
+  .rk-week .rk-ze .rk-card { height: 98px; }
+  .rk-week .rk-ze .rk-under:has(> .rk-time) { flex-wrap: wrap; row-gap: 1px; margin-top: 3px; }
+  .rk-week .rk-ze .rk-time + .rk-line { display: block; flex-basis: 100%; white-space: nowrap; }
+}
+
+/* Stopgap for base ReleaseCalendar/CalendarBar: a phone opens at today and the switch of the views is scrolled away. It is written a second time before the week or month (the one of the bar is left out there),
+   stays under the top bar, and the strip of days or the month stays under it. 44 px to touch. */
+.cal-switch { display: none; }
+@media (max-width: 699px) {
+  .calbar.keys:not(.cal-switch):has(~ .cal-switch) .calbar-segs { display: none; }
+  .calbar.keys.cal-switch { display: flex; position: sticky; top: calc(var(--head-h) + var(--s3) + env(safe-area-inset-top, 0px)); z-index: 6; margin: -12px -12px -12px; padding: 4px 12px; background: var(--page-bg); }
+  .calbar.keys.cal-switch .calbar-segs { margin: 0; }
+  .calbar.keys.cal-switch .capsule { padding-block: 3px; }
+  .calbar.keys.cal-switch .capsule > .capsule-item { min-height: 38px; }
+  .cal-switch ~ .rk .rk-stick { top: calc(var(--head-h) + var(--s3) + env(safe-area-inset-top, 0px) + 52px); }
+  .cal-switch ~ .rk .rk-under-day { scroll-margin-top: 382px; }
+  .cal-switch ~ .rk.rk-week .rk-under-day { scroll-margin-top: 222px; }
+}
