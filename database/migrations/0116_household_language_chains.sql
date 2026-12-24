@@ -1,0 +1,113 @@
+-- The household's first languages hold for requested films and series too: a request's chain comes first, the monitored chains follow it, so another account's language is still wanted.
+-- Books and everything else keep the chains as in 0087; a title's own chain still replaces every other source.
+CREATE OR REPLACE VIEW "WantedItemChains" AS
+WITH sources AS (
+    SELECT own."WantedItemId", own."FirstLanguage", own."SecondLanguage", own."UsesOriginal", 0::bigint AS "Rank", 0 AS "Source"
+    FROM "WantedItemLanguageChains" AS own
+    UNION ALL
+    SELECT target."WantedItemId", coalesce(request."ContentLanguage", lower(split_part(locale."Locale", '-', 1)))::varchar(2),
+        (CASE WHEN requester."FirstContentLanguage" = coalesce(request."ContentLanguage", lower(split_part(locale."Locale", '-', 1))) THEN requester."SecondContentLanguage" END)::varchar(2),
+        coalesce(requester."LanguageUsesOriginal", TRUE), request."Id", 0
+    FROM "RequestTargets" AS target
+        JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId" AND request."AcquisitionRequestStatusTypeId" BETWEEN 2 AND 6
+        JOIN "UiLocales" AS locale ON locale."Id" = request."UiLocaleId"
+        LEFT JOIN "Profiles" AS requester ON requester."Id" = request."RequestedByProfileId"
+    WHERE NOT EXISTS (SELECT 1 FROM "WantedItemLanguageChains" AS own WHERE own."WantedItemId" = target."WantedItemId")
+    UNION ALL
+    SELECT wanted."Id", chain."FirstLanguage", chain."SecondLanguage", chain."UsesOriginal", chain."ProfileId", 1
+    FROM "WantedItems" AS wanted
+        JOIN "Works" AS work ON work."Id" = wanted."WorkId"
+        CROSS JOIN "InstanceSettings" AS settings
+        CROSS JOIN "ProfileLanguages" AS chain
+    WHERE settings."MonitoredLanguageModeId" = 1
+        AND NOT EXISTS (SELECT 1 FROM "WantedItemLanguageChains" AS own WHERE own."WantedItemId" = wanted."Id")
+        AND (work."MediaTypeId" IN (1, 2) OR NOT EXISTS (
+            SELECT 1 FROM "RequestTargets" AS target
+                JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId" AND request."AcquisitionRequestStatusTypeId" BETWEEN 2 AND 6
+            WHERE target."WantedItemId" = wanted."Id"))
+    UNION ALL
+    SELECT wanted."Id", settings."MonitoredFirstLanguage", settings."MonitoredSecondLanguage", settings."MonitoredUsesOriginal", 0, 1
+    FROM "WantedItems" AS wanted
+        JOIN "Works" AS work ON work."Id" = wanted."WorkId"
+        CROSS JOIN "InstanceSettings" AS settings
+    WHERE settings."MonitoredLanguageModeId" = 2 AND settings."MonitoredFirstLanguage" IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM "WantedItemLanguageChains" AS own WHERE own."WantedItemId" = wanted."Id")
+        AND (work."MediaTypeId" IN (1, 2) OR NOT EXISTS (
+            SELECT 1 FROM "RequestTargets" AS target
+                JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId" AND request."AcquisitionRequestStatusTypeId" BETWEEN 2 AND 6
+            WHERE target."WantedItemId" = wanted."Id"))
+), first_of_each AS (
+    SELECT DISTINCT ON (sources."WantedItemId", sources."FirstLanguage") sources.*
+    FROM sources
+    ORDER BY sources."WantedItemId", sources."FirstLanguage", sources."Source", sources."Rank"
+)
+SELECT
+    first_of_each."WantedItemId",
+    first_of_each."FirstLanguage",
+    first_of_each."SecondLanguage",
+    first_of_each."UsesOriginal",
+    row_number() OVER (PARTITION BY first_of_each."WantedItemId" ORDER BY first_of_each."Source", first_of_each."Rank", first_of_each."FirstLanguage")::integer AS "Position"
+FROM first_of_each;
+
+-- The films and episodes whose present files state their audio but lack a first language of the target's chains: a release that has it may come beside them (the feed offers it).
+-- A file that states no audio (a library file without a release name, a work without an original language for an untagged name) covers every language: it is never searched for.
+-- IsFirstMissing: the language of the chain at position 1 is not there (the Wanted list shows these); otherwise only a later one is.
+ALTER VIEW "WantedVideoLanguages" RENAME COLUMN "IsNoneCovered" TO "IsFirstMissing";
+
+CREATE OR REPLACE VIEW "WantedVideoLanguages" AS
+WITH firsts AS MATERIALIZED (
+    SELECT
+        chain."WantedItemId",
+        array_agg(DISTINCT chain."FirstLanguage"::text) AS "Firsts",
+        min(chain."FirstLanguage"::text) FILTER (WHERE chain."Position" = 1) AS "Leading"
+    FROM
+        "WantedItemChains" AS chain
+    GROUP BY
+        chain."WantedItemId"
+), coverage AS MATERIALIZED (
+    -- Once: joined as it is, the view is evaluated again for every file.
+    SELECT
+        covered_unit."MediaAssetId",
+        covered_unit."WorkUnitId"
+    FROM
+        "MediaAssetUnitCoverage" AS covered_unit
+), present AS MATERIALIZED (
+    SELECT
+        wanted."Id" AS "WantedItemId",
+        coverage."WorkUnitId",
+        available."ReleaseLanguages"
+    FROM
+        "WantedItems" AS wanted
+        JOIN "Works" AS work ON work."Id" = wanted."WorkId" AND work."MediaTypeId" IN (1, 2)
+        JOIN "MediaAssets" AS asset ON asset."WorkId" = work."Id"
+        JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL AND cardinality(available."ReleaseLanguages") > 0
+        LEFT JOIN coverage ON coverage."MediaAssetId" = asset."Id"
+        LEFT JOIN "WorkUnits" AS unit ON unit."Id" = coverage."WorkUnitId"
+    WHERE
+        unit."Id" IS NULL OR unit."IsMonitored"
+), covered AS (
+    SELECT
+        present."WantedItemId",
+        present."WorkUnitId",
+        array_agg(DISTINCT language) AS "Languages"
+    FROM
+        present
+        CROSS JOIN LATERAL unnest(present."ReleaseLanguages") AS language
+    GROUP BY
+        present."WantedItemId", present."WorkUnitId"
+)
+SELECT
+    covered."WantedItemId",
+    covered."WorkUnitId",
+    NOT (firsts."Leading" = ANY (covered."Languages"::text[])) AS "IsFirstMissing"
+FROM
+    covered
+    JOIN firsts ON firsts."WantedItemId" = covered."WantedItemId"
+    JOIN "WantedItemProfiles" AS resolved ON resolved."WantedItemId" = covered."WantedItemId"
+    JOIN "AcquisitionProfiles" AS profile ON profile."Id" = resolved."AcquisitionProfileId"
+WHERE
+    (profile."Definition" ->> 'UpgradeAllowed')::boolean
+    AND NOT (firsts."Firsts" <@ covered."Languages"::text[]);
+
+-- The stored states are worked out again with the new chains.
+INSERT INTO "WantedStateRequests" ("RequestedAt") SELECT now() WHERE NOT EXISTS (SELECT 1 FROM "WantedStateRequests");

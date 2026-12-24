@@ -780,9 +780,44 @@ namespace Jularr.Backend.Tests
                     (1, 'e.mkv', 1, now(), 5, now(), '{}', 'Empty.2020.1080p.WEB-DL-GRP');
                 """);
 
-            // Open: 701 lacks both first languages, 702 lacks Indonesian (a Multi release may still replace it); the Wanted list's cutoff holds only the first.
-            Assert.AreEqual("701:t 702:f", (string)(await ScalarAsync(cs, """SELECT string_agg("WantedItemId" || ':' || CASE WHEN "IsNoneCovered" THEN 't' ELSE 'f' END, ' ' ORDER BY "WantedItemId") FROM "WantedVideoLanguages" """))!);
+            // Open: 701 lacks both first languages, 702 lacks Indonesian (a release with it may come beside it); the Wanted list's cutoff holds only the title that lacks the first of the order.
+            Assert.AreEqual("701:t 702:f", (string)(await ScalarAsync(cs, """SELECT string_agg("WantedItemId" || ':' || CASE WHEN "IsFirstMissing" THEN 't' ELSE 'f' END, ' ' ORDER BY "WantedItemId") FROM "WantedVideoLanguages" """))!);
             Assert.AreEqual("701", (string)(await ScalarAsync(cs, """SELECT string_agg("WantedItemId"::text, ' ' ORDER BY "WantedItemId") FROM "WantedBelowCutoff" """))!);
+
+            // Indonesian alone lacks the first of the order (German), so the title shows below the cutoff although a wanted language is there.
+            await ExecuteAsync(cs, """UPDATE "StoredFiles" SET "ReleaseLanguages" = '{id}' WHERE "RelativePath" = 'b.mkv';""");
+            Assert.AreEqual("701 702", (string)(await ScalarAsync(cs, """SELECT string_agg("WantedItemId"::text, ' ' ORDER BY "WantedItemId") FROM "WantedBelowCutoff" """))!);
+        }
+
+        [TestMethod]
+        public async Task HouseholdChains_ARequestedFilmAlsoWantsTheMonitoredLanguages_ABookAndAnOwnChainDoNot()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(HouseholdChains_ARequestedFilmAlsoWantsTheMonitoredLanguages_ABookAndAnOwnChainDoNot));
+            await new DatabaseBaseline(cs).StartAsync(CancellationToken.None);
+
+            // Two profiles (German, Indonesian); the Indonesian one asked for a film (701), a book (702) and a film with its own chain (703).
+            await ExecuteAsync(cs,
+                """
+                INSERT INTO "UiLocales" ("Id", "Locale", "Name") VALUES (91, 'de-DE', 'Deutsch'), (92, 'id', 'Indonesia') ON CONFLICT ("Locale") DO NOTHING;
+                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'house_owner', 'house@example.test', 'Owner', 1), (42, 'second_owner', 'second@example.test', 'Second owner', 1);
+                INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId") VALUES
+                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 42, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (42, 302);
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (901, 1, 'Film'), (902, 3, 'Book'), (903, 1, 'Own');
+                INSERT INTO "WantedItems" ("Id", "WorkId") VALUES (701, 901), (702, 902), (703, 903);
+                INSERT INTO "WantedItemLanguageChains" ("WantedItemId", "FirstLanguage") VALUES (703, 'en');
+                INSERT INTO "AcquisitionRequests" ("Id", "WorkId", "RequestedByProfileId", "RequestedByAccountId", "UiLocaleId", "AcquisitionRequestStatusTypeId", "DecidedByAccountId", "DecidedAt")
+                SELECT 800 + "Id" - 900, "Id", 302, 42, (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'), 2, 41, now() FROM "Works" WHERE "Id" BETWEEN 901 AND 903;
+                INSERT INTO "RequestTargets" ("AcquisitionRequestId", "WantedItemId") VALUES (801, 701), (802, 702), (803, 703);
+                """);
+
+            const string chains = """SELECT string_agg("WantedItemId" || ':' || languages, ' ' ORDER BY "WantedItemId") FROM (SELECT "WantedItemId", string_agg("FirstLanguage", ',' ORDER BY "Position") AS languages FROM "WantedItemChains" GROUP BY "WantedItemId") AS chains""";
+            Assert.AreEqual("701:id,de 702:id 703:en", (string)(await ScalarAsync(cs, chains))!);
+
+            // A fixed chain for monitored titles also follows the request.
+            await ExecuteAsync(cs, """UPDATE "InstanceSettings" SET "MonitoredLanguageModeId" = 2, "MonitoredFirstLanguage" = 'ja';""");
+            Assert.AreEqual("701:id,ja 702:id 703:en", (string)(await ScalarAsync(cs, chains))!);
         }
 
         // What the due search takes in every cycle (every two minutes) of one day, with a batch of `limit`; a target taken is searched, so it waits for its rhythm (a week).
