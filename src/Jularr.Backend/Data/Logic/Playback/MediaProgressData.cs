@@ -2,6 +2,7 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Fields.Account;
 using Jularr.Backend.Data.Fields.Media;
 using Jularr.Backend.Data.Fields.Playback;
+using Jularr.Backend.Data.Fields.Profile;
 
 namespace Jularr.Backend.Data.Logic.Playback
 {
