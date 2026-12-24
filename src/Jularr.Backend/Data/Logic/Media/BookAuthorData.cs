@@ -26,6 +26,19 @@ namespace Jularr.Backend.Data.Logic.Media
         public bool IsTruncated { get; } = isTruncated;
     }
 
+    // One read of an author at Apple, as it is saved.
+    internal sealed class BookAuthorAppleData(string gndId, string entries, bool isTruncated) : BaseData
+    {
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.GndId))]
+        public string GndId { get; } = gndId;
+
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.Entries))]
+        public string Entries { get; } = entries;
+
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.Switch))]
+        public bool IsTruncated { get; } = isTruncated;
+    }
+
     internal sealed class BookAuthorKeyData(string gndId) : BaseData
     {
         [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.GndId))]
@@ -78,12 +91,18 @@ namespace Jularr.Backend.Data.Logic.Media
     // A proposed title to request at once, as the account that switched it on.
     internal sealed record BookAuthorLoadData(long Id, long ProfileId, long AccountId, bool IsOwner);
 
-    // The profile's language, and the book the proposed title stands for, if there is one.
-    internal sealed record BookAuthorTitleData(long UiLocaleId, long? WorkId, EditionFormat AudioEditionFormatId);
+    // The profile's interface language, the title's language, and the book the proposed title stands for, if there is one.
+    internal sealed record BookAuthorTitleData(long UiLocaleId, long? WorkId, EditionFormat AudioEditionFormatId, string Language);
 
-    // A book and the recording asked for: reading or audio play.
-    internal sealed class BookAuthorRecordingData(long workId, EditionFormat audioEditionFormatId) : BaseData
+    // A book, the recording a profile asks for (reading or audio play) and its language.
+    internal sealed class BookAuthorRecordingData(long workId, EditionFormat audioEditionFormatId, long profileId, string language) : BaseData
     {
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long ProfileId { get; } = profileId;
+
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.Language))]
+        public string Language { get; } = language;
+
         [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
         public long WorkId { get; } = workId;
 
@@ -98,4 +117,6 @@ namespace Jularr.Backend.Data.Logic.Media
     }
 
     internal sealed record BookAuthorIdData(string GndId);
+
+    internal sealed record BookAuthorDueData(string GndId, string Name);
 }

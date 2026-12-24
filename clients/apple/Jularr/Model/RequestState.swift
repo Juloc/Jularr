@@ -34,18 +34,3 @@ struct RequestState: Sendable, Equatable {
         }
     }
 }
-
-/// Language codes the way the website reads them: three-letter and regional codes become the two letters of the language.
-enum Language {
-    private static let threeLetter = [
-        "jpn": "ja", "eng": "en", "ger": "de", "deu": "de", "fre": "fr", "fra": "fr", "spa": "es", "ita": "it",
-        "dut": "nl", "nld": "nl", "pol": "pl", "por": "pt", "rus": "ru", "kor": "ko", "chi": "zh", "zho": "zh"
-    ]
-
-    static func code(_ value: String) -> String {
-        let code = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if let short = threeLetter[code] { return short }
-        let parts = code.split(whereSeparator: { $0 == "-" || $0 == "_" })
-        return parts.first.map(String.init) ?? code
-    }
-}

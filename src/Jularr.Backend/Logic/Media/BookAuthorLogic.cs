@@ -11,10 +11,10 @@ using Jularr.Integrations.Logic.Dnb;
 
 namespace Jularr.Backend.Logic.Media
 {
-    // Followed book authors: their audiobooks as the DNB lists them, and the new ones as proposals.
+    // Followed book authors: their audiobooks as the DNB and Apple list them, and the new ones as proposals.
     internal static class BookAuthorLogic
     {
-        // True while the profile's library has an audio file of the title: of one of its ISBNs, or a book of the author with the same title, read or played alike. The three
+        // True while the profile's library has an audio file of the title: of one of its ISBNs, or a book of the author with the same title, read or played alike and in no other language. The three
         // arguments name the profile, the "BookAuthors" row and the "BookAuthorEntries" row. The title is compared as DnbTitles.Key writes it.
         public static string InLibrary(string profile, string author, string entry) =>
             $"""
@@ -43,6 +43,7 @@ namespace Jularr.Backend.Logic.Media
                         OR (
                             {Titled("work", entry)}
                             AND (edition."EditionFormatId" IS NOT DISTINCT FROM 5) = ({entry}."EditionFormatId" = 5)
+                            AND (edition."LanguageCode" IS NULL OR lower(edition."LanguageCode") = {entry}."Language")
                             AND {WrittenBy("work", author)}
                         )
                     )
@@ -51,7 +52,7 @@ namespace Jularr.Backend.Logic.Media
             """;
 
         // True while the profile has a request for this recording of the book the title stands for that still counts: rejected (7) and withdrawn (9) do not. A request that
-        // names no recording counts for both. The arguments are those of InLibrary.
+        // names no recording counts for both; only one in the title's language counts. The arguments are those of InLibrary.
         public static string Requested(string profile, string author, string entry) =>
             $"""
             EXISTS (
@@ -60,8 +61,10 @@ namespace Jularr.Backend.Logic.Media
                 FROM
                     "AcquisitionRequests" AS asked
                     JOIN "Works" AS work ON work."Id" = asked."WorkId"
+                    JOIN "UiLocales" AS asked_in ON asked_in."Id" = asked."UiLocaleId"
                 WHERE
                     asked."RequestedByProfileId" = {profile}
+                    AND coalesce(asked."ContentLanguage", lower(split_part(asked_in."Locale", '-', 1))) = {entry}."Language"
                     AND asked."IsAudiobookWanted"
                     AND (asked."AudioEditionFormatId" IS NULL OR asked."AudioEditionFormatId" = {entry}."EditionFormatId")
                     AND asked."AcquisitionRequestStatusTypeId" NOT IN (7, 9)
@@ -132,7 +135,7 @@ namespace Jularr.Backend.Logic.Media
             """;
 
         // Requests the audiobook of a proposed title of the profile: the book it stands for, made when the library has none, then the request with the profile's rights, limit
-        // and approval, searched in German, for the proposed reading or audio play. All or nothing.
+        // and approval, searched in the title's language, for the proposed reading or audio play. All or nothing.
         public static async Task<(AcquisitionRequestData Request, bool NewlyApproved)> RequestNewAudiobookAsync(this LogicContext ctx, BookAuthorRequestData data,
             CancellationToken ct)
         {
@@ -145,7 +148,7 @@ namespace Jularr.Backend.Logic.Media
                 """
                     "BookAuthorProposals" AS item
                     JOIN "BookAuthors" AS author ON author."Id" = item."AuthorId"
-                    JOIN "BookAuthorEntries" AS entry ON entry."AuthorId" = item."AuthorId" AND entry."EditionFormatId" = item."EditionFormatId" AND entry."TitleKey" = item."TitleKey"
+                    JOIN "BookAuthorEntries" AS entry ON entry."AuthorId" = item."AuthorId" AND entry."EditionFormatId" = item."EditionFormatId" AND entry."Language" = item."Language" AND entry."TitleKey" = item."TitleKey"
                 """;
             sql = new SqlStatement();
             sql.Statement =
@@ -153,6 +156,7 @@ namespace Jularr.Backend.Logic.Media
                 SELECT
                     profile."UiLocaleId",
                     item."EditionFormatId" AS "AudioEditionFormatId",
+                    item."Language",
                     (
                         SELECT
                             work."Id"
@@ -245,16 +249,30 @@ namespace Jularr.Backend.Logic.Media
                             -- A reading goes on beside a request that names no recording, as before.
                             AND asked."AudioEditionFormatId" IS DISTINCT FROM @AudioEditionFormatId
                             AND (@AudioEditionFormatId = 5 OR asked."AudioEditionFormatId" IS NOT NULL)
+                    )
+                    -- Nor in a second language: the profile's running request would be answered for it.
+                    OR EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "AcquisitionRequests" AS asked
+                            JOIN "UiLocales" AS asked_in ON asked_in."Id" = asked."UiLocaleId"
+                        WHERE
+                            asked."WorkId" = @WorkId
+                            AND asked."RequestedByProfileId" = @ProfileId
+                            AND asked."IsAudiobookWanted"
+                            AND asked."AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5)
+                            AND coalesce(asked."ContentLanguage", lower(split_part(asked_in."Locale", '-', 1))) <> @Language
                     );
                 """;
-            sql.Parameters.Add(new BookAuthorRecordingData(workId.Value, title.AudioEditionFormatId));
+            sql.Parameters.Add(new BookAuthorRecordingData(workId.Value, title.AudioEditionFormatId, data.ProfileId, title.Language));
             if (await ctx.ReadSql.ExecuteScalarAsync(sql, ct) is true)
             {
                 throw new DataValidationException(nameof(NewAudiobookParametersV1.Id), "in_use");
             }
 
             return await ctx.CreateAcquisitionRequestAsync(new AcquisitionRequestCreationData(workId.Value, data.ProfileId, data.AccountId, title.UiLocaleId, null, null, data.IsOwner,
-                isEbookWanted: false, isAudiobookWanted: true, contentLanguage: "de",
+                isEbookWanted: false, isAudiobookWanted: true, contentLanguage: title.Language,
                 audioEditionFormatId: title.AudioEditionFormatId), ct);
         }
 
@@ -290,7 +308,7 @@ namespace Jularr.Backend.Logic.Media
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
-        // Stores what a full read found: the author and these titles.
+        // Stores what a full read of the DNB found: the author and these titles, all German.
         public static async Task SaveBookAuthorAsync(this LogicContext ctx, DnbAuthorRecords read, CancellationToken ct)
         {
             var entries = JsonSerializer.Serialize(DnbTitles.Group(read.Records, read.Name).Select(title => new
@@ -314,6 +332,22 @@ namespace Jularr.Backend.Logic.Media
                     "LifeDates" = excluded."LifeDates",
                     "PersonId" = excluded."PersonId";
 
+                UPDATE
+                    "BookAuthorEntries" AS entry
+                SET
+                    "FromDnb" = FALSE,
+                    "DnbDate" = NULL
+                FROM
+                    "BookAuthors" AS author
+                WHERE
+                    entry."AuthorId" = author."Id"
+                    AND author."GndId" = @GndId
+                    AND NOT @IsTruncated
+                    AND entry."FromDnb"
+                    AND (entry."EditionFormatId", entry."Language", entry."TitleKey") NOT IN (
+                        SELECT item."EditionFormatId", 'de', item."TitleKey" FROM jsonb_to_recordset(@Entries::jsonb) AS item ("EditionFormatId" smallint, "TitleKey" text)
+                    );
+
                 DELETE FROM
                     "BookAuthorEntries" AS entry
                 USING
@@ -321,21 +355,21 @@ namespace Jularr.Backend.Logic.Media
                 WHERE
                     entry."AuthorId" = author."Id"
                     AND author."GndId" = @GndId
-                    AND NOT @IsTruncated
-                    AND (entry."EditionFormatId", entry."TitleKey") NOT IN (
-                        SELECT item."EditionFormatId", item."TitleKey" FROM jsonb_to_recordset(@Entries::jsonb) AS item ("EditionFormatId" smallint, "TitleKey" text)
-                    );
+                    AND NOT entry."FromDnb"
+                    AND NOT entry."FromApple";
 
                 INSERT INTO
-                    "BookAuthorEntries" AS entry ("AuthorId", "EditionFormatId", "TitleKey", "Title", "Narrators", "FirstReleaseDate", "Isbns", "SeenAt")
+                    "BookAuthorEntries" AS entry ("AuthorId", "EditionFormatId", "Language", "TitleKey", "Title", "Narrators", "DnbDate", "Isbns", "FromDnb", "SeenAt")
                 SELECT
                     author."Id",
                     item."EditionFormatId",
+                    'de',
                     item."TitleKey",
                     item."Title",
                     item."Narrators",
                     item."FirstReleaseDate",
                     item."Isbns",
+                    TRUE,
                     CASE WHEN author."ReadAt" IS NOT NULL THEN now() END
                 FROM
                     "BookAuthors" AS author
@@ -343,12 +377,13 @@ namespace Jularr.Backend.Logic.Media
                         AS item ("EditionFormatId" smallint, "TitleKey" text, "Title" text, "Narrators" text[], "FirstReleaseDate" text, "Isbns" text[])
                 WHERE
                     author."GndId" = @GndId
-                ON CONFLICT ("AuthorId", "EditionFormatId", "TitleKey") DO UPDATE SET
+                ON CONFLICT ("AuthorId", "EditionFormatId", "Language", "TitleKey") DO UPDATE SET
                     "Title" = excluded."Title",
                     "Narrators" = excluded."Narrators",
                     -- With records left unread an earlier date already known stays.
-                    "FirstReleaseDate" = CASE WHEN @IsTruncated THEN LEAST(entry."FirstReleaseDate", excluded."FirstReleaseDate") ELSE excluded."FirstReleaseDate" END,
-                    "Isbns" = excluded."Isbns";
+                    "DnbDate" = CASE WHEN @IsTruncated THEN LEAST(entry."DnbDate", excluded."DnbDate") ELSE excluded."DnbDate" END,
+                    "Isbns" = excluded."Isbns",
+                    "FromDnb" = TRUE;
 
                 UPDATE "BookAuthors" AS author SET "ReadAt" = now(), "TriedAt" = now() WHERE author."GndId" = @GndId;
                 """;
@@ -356,23 +391,98 @@ namespace Jularr.Backend.Logic.Media
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
-        // Proposes, once per profile: a title of a month from the month of following on, when that month begins; a title of a year alone when the year has begun, is not before the
-        // year of following and the title appeared after following.
+        // Stores what a full read of Apple found for a stored author. The DNB's title, narrators and ISBNs stay where it has the entry too.
+        public static async Task SaveAppleAudiobooksAsync(this LogicContext ctx, string gndId, IReadOnlyList<AppleTitle> titles, bool isTruncated, CancellationToken ct)
+        {
+            var entries = JsonSerializer.Serialize(titles.Select(title => new
+            {
+                EditionFormatId = (int)(title.IsAudioPlay ? EditionFormat.AudioPlay : EditionFormat.Audiobook),
+                title.Language,
+                TitleKey = title.Key,
+                title.Title,
+                FirstReleaseDate = title.FirstDate
+            }));
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "BookAuthorEntries" AS entry
+                SET
+                    "FromApple" = FALSE,
+                    "AppleDate" = NULL
+                FROM
+                    "BookAuthors" AS author
+                WHERE
+                    entry."AuthorId" = author."Id"
+                    AND author."GndId" = @GndId
+                    AND NOT @IsTruncated
+                    AND entry."FromApple"
+                    AND (entry."EditionFormatId", entry."Language", entry."TitleKey") NOT IN (
+                        SELECT item."EditionFormatId", item."Language", item."TitleKey"
+                        FROM jsonb_to_recordset(@Entries::jsonb) AS item ("EditionFormatId" smallint, "Language" text, "TitleKey" text)
+                    );
+
+                DELETE FROM
+                    "BookAuthorEntries" AS entry
+                USING
+                    "BookAuthors" AS author
+                WHERE
+                    entry."AuthorId" = author."Id"
+                    AND author."GndId" = @GndId
+                    AND NOT entry."FromDnb"
+                    AND NOT entry."FromApple";
+
+                INSERT INTO
+                    "BookAuthorEntries" AS entry ("AuthorId", "EditionFormatId", "Language", "TitleKey", "Title", "Narrators", "AppleDate", "Isbns", "FromApple", "SeenAt")
+                SELECT
+                    author."Id",
+                    item."EditionFormatId",
+                    item."Language",
+                    item."TitleKey",
+                    item."Title",
+                    ARRAY[]::text[],
+                    item."FirstReleaseDate",
+                    ARRAY[]::text[],
+                    TRUE,
+                    CASE WHEN author."AppleReadAt" IS NOT NULL THEN now() END
+                FROM
+                    "BookAuthors" AS author
+                    CROSS JOIN jsonb_to_recordset(@Entries::jsonb)
+                        AS item ("EditionFormatId" smallint, "Language" text, "TitleKey" text, "Title" text, "FirstReleaseDate" text)
+                WHERE
+                    author."GndId" = @GndId
+                ON CONFLICT ("AuthorId", "EditionFormatId", "Language", "TitleKey") DO UPDATE SET
+                    "Title" = CASE WHEN entry."FromDnb" THEN entry."Title" ELSE excluded."Title" END,
+                    "AppleDate" = CASE WHEN @IsTruncated THEN LEAST(entry."AppleDate", excluded."AppleDate") ELSE excluded."AppleDate" END,
+                    "FromApple" = TRUE;
+
+                UPDATE "BookAuthors" AS author SET "AppleReadAt" = now(), "AppleTriedAt" = now() WHERE author."GndId" = @GndId;
+                """;
+            sql.Parameters.Add(new BookAuthorAppleData(gndId, entries, isTruncated));
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // Proposes, once per profile and only in one of its content languages (German when it has none): a title of a month from the month of following on, when that month begins; a title
+        // of a year alone when the year has begun, is not before the year of following and the title appeared after following. Apple writes the subtitle into the title, the DNB does not:
+        // "Title: Subtitle" is the book "Title" when that is out in the same year or is the DNB's and the longer one is only Apple's. Of the two only the first one found is proposed.
         public static async Task ProposeNewAudiobooksAsync(this LogicContext ctx, CancellationToken ct)
         {
             var sql = new SqlStatement();
             sql.Statement =
                 """
                 INSERT INTO
-                    "BookAuthorProposals" ("ProfileId", "AuthorId", "EditionFormatId", "TitleKey")
+                    "BookAuthorProposals" ("ProfileId", "AuthorId", "EditionFormatId", "Language", "TitleKey")
                 SELECT
                     follow."ProfileId",
                     follow."AuthorId",
                     entry."EditionFormatId",
+                    entry."Language",
                     entry."TitleKey"
                 FROM
                     "BookAuthorFollows" AS follow
                     JOIN "BookAuthorEntries" AS entry ON entry."AuthorId" = follow."AuthorId"
+                    JOIN "Profiles" AS profile ON profile."Id" = follow."ProfileId"
+                        AND (entry."Language" = coalesce(profile."FirstContentLanguage", 'de') OR entry."Language" = profile."SecondContentLanguage")
                     CROSS JOIN LATERAL (
                         SELECT
                             (entry."FirstReleaseDate" || CASE length(entry."FirstReleaseDate") WHEN 7 THEN '-01' ELSE '-01-01' END)::date AS "Day"
@@ -383,7 +493,41 @@ namespace Jularr.Backend.Logic.Media
                         WHEN 7 THEN out."Day" >= date_trunc('month', follow."FollowedAt")::date
                         ELSE out."Day" >= date_trunc('year', follow."FollowedAt")::date AND entry."SeenAt" > follow."FollowedAt"
                     END
-                ON CONFLICT ("ProfileId", "AuthorId", "EditionFormatId", "TitleKey") DO NOTHING;
+                    AND NOT EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "BookAuthorEntries" AS other
+                        WHERE
+                            other."AuthorId" = entry."AuthorId"
+                            AND other."EditionFormatId" = entry."EditionFormatId"
+                            AND other."Language" = entry."Language"
+                            AND other."TitleKey" <> entry."TitleKey"
+                            AND (
+                                starts_with(lower(entry."Title"), lower(other."Title"))
+                                AND substr(entry."Title", length(other."Title") + 1) ~ '^\s*[:.–—-]\s'
+                                AND (
+                                    left(other."FirstReleaseDate", 4) = left(entry."FirstReleaseDate", 4)
+                                    OR other."FromDnb" AND NOT entry."FromDnb"
+                                )
+                                OR starts_with(lower(other."Title"), lower(entry."Title"))
+                                AND substr(other."Title", length(entry."Title") + 1) ~ '^\s*[:.–—-]\s'
+                                AND left(other."FirstReleaseDate", 4) = left(entry."FirstReleaseDate", 4)
+                                AND EXISTS (
+                                    SELECT
+                                        1
+                                    FROM
+                                        "BookAuthorProposals" AS told
+                                    WHERE
+                                        told."ProfileId" = follow."ProfileId"
+                                        AND told."AuthorId" = other."AuthorId"
+                                        AND told."EditionFormatId" = other."EditionFormatId"
+                                        AND told."Language" = other."Language"
+                                        AND told."TitleKey" = other."TitleKey"
+                                )
+                            )
+                    )
+                ON CONFLICT ("ProfileId", "AuthorId", "EditionFormatId", "Language", "TitleKey") DO NOTHING;
                 """;
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
@@ -405,7 +549,7 @@ namespace Jularr.Backend.Logic.Media
                     JOIN "Accounts" AS account ON account."Id" = follow."AccountId" AND account."IsEnabled"
                     JOIN "AccountProfiles" AS member ON member."AccountId" = follow."AccountId" AND member."ProfileId" = item."ProfileId"
                     JOIN "BookAuthors" AS author ON author."Id" = item."AuthorId"
-                    JOIN "BookAuthorEntries" AS entry ON entry."AuthorId" = item."AuthorId" AND entry."EditionFormatId" = item."EditionFormatId" AND entry."TitleKey" = item."TitleKey"
+                    JOIN "BookAuthorEntries" AS entry ON entry."AuthorId" = item."AuthorId" AND entry."EditionFormatId" = item."EditionFormatId" AND entry."Language" = item."Language" AND entry."TitleKey" = item."TitleKey"
                     JOIN "InstanceModules" AS module ON module."Key" = 'Requests' AND module."IsEnabled"
                 WHERE
                     item."LoadTriedAt" IS NULL
@@ -448,7 +592,7 @@ namespace Jularr.Backend.Logic.Media
                     JOIN "Profiles" AS profile ON profile."Id" = item."ProfileId"
                     JOIN "UiLocales" AS locale ON locale."Id" = profile."UiLocaleId"
                     JOIN "BookAuthors" AS author ON author."Id" = item."AuthorId"
-                    JOIN "BookAuthorEntries" AS entry ON entry."AuthorId" = item."AuthorId" AND entry."EditionFormatId" = item."EditionFormatId" AND entry."TitleKey" = item."TitleKey"
+                    JOIN "BookAuthorEntries" AS entry ON entry."AuthorId" = item."AuthorId" AND entry."EditionFormatId" = item."EditionFormatId" AND entry."Language" = item."Language" AND entry."TitleKey" = item."TitleKey"
                     JOIN "InstanceModules" AS module ON module."Key" = 'Notifications' AND module."IsEnabled"
                 WHERE
                     item."NotifiedAt" IS NULL
