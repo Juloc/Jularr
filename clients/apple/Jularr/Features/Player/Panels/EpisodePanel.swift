@@ -62,7 +62,7 @@ struct EpisodePanel: View {
                     .clipShape(Theme.episodeShape)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: episode.name.map { "\(episode.number). \($0)" } ?? Texts.episode("\(episode.number)"))
-                        .font(.subheadline.weight(isRunning ? .semibold : .regular)).lineLimit(2)
+                        .font(.subheadline.weight(isRunning ? .semibold : .regular)).lineLimit(3)
                     if isRunning {
                         Label(Texts.playingNow, systemImage: "play.fill").font(.footnote)
                     } else if let minutes = episode.minutes {

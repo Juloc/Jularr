@@ -63,7 +63,7 @@ struct PlayerView: View {
                 } action: { screen = $0 }
             TouchLayer(model: model, controls: $controlsShown, settling: $settling, interrupt: { closeOpened() },
                        swipe: { swiped(startY: $0, height: $1, moveX: $2, moveY: $3) })
-            if shown || chaptersShown { shade }
+            if (shown && !sheetUp) || chaptersShown { shade }
             subtitles
             if !chaptersShown {
                 status
@@ -149,6 +149,9 @@ struct PlayerView: View {
 
     private var raised: CGFloat { max(0, sheetHeight - screen.bottom) }
 
+    /// Above a sheet there is only room for the picture and its subtitles, so the controls make way.
+    private var sheetUp: Bool { panel != nil && place == .bottom }
+
     private var isScrubbing: Bool { scrubbing || dragging }
 
     /// Without a running video or beside an open panel the controls stay on screen.
@@ -175,7 +178,7 @@ struct PlayerView: View {
             if first != nil || second != nil {
                 SubtitleOverlay(first: first, second: second, style: model.subtitleStyle)
                     .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, raised + (shown || chaptersShown ? lowerHeight + 16 : 24))
+                    .padding(.bottom, raised + (sheetUp ? 8 : shown || chaptersShown ? lowerHeight + 16 : 24))
                     .padding(.trailing, covered)
             }
         }
@@ -201,7 +204,7 @@ struct PlayerView: View {
             case .failed(let text):
                 PlayerFailure(text: text) { model.retry() }
             case .playing, .paused:
-                if shown && !isScrubbing && !model.cardDue {
+                if shown && !sheetUp && !isScrubbing && !model.cardDue {
                     PlayerTransport(model: model, small: width == .compact && height != .compact,
                                     narrow: covered > 0) { touches += 1 }
                 }
@@ -221,7 +224,7 @@ struct PlayerView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .padding(.trailing, covered)
-        .padding(.bottom, raised)
+        .outOfSight(sheetUp)
         .allowsHitTesting(!settling)
     }
 

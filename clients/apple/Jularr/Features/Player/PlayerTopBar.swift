@@ -12,7 +12,7 @@ struct PlayerTopBar: View {
             round(Texts.close, "xmark", action: close)
             VStack(alignment: .leading) {
                 Text(model.title.name).font(.headline).lineLimit(2)
-                Text(verbatim: model.line).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                Text(verbatim: model.line).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 0)
             RoutePicker()

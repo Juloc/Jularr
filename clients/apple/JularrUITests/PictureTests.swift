@@ -97,7 +97,8 @@ final class PictureTests: XCTestCase {
             // The requested row of the start page, where the ring lies on the cover.
             open("start", appearance: appearance)
             let cover = app.buttons["cover-godzilla"].firstMatch
-            for _ in 0..<4 where !(cover.exists && cover.isHittable) {
+            // Clear of the tab bar, not only somewhere on the page.
+            for _ in 0..<4 where !(cover.exists && cover.isHittable && cover.frame.maxY < app.frame.maxY - 120) {
                 app.swipeUp()
                 waitUntilLoaded()
             }
@@ -292,7 +293,12 @@ final class PictureTests: XCTestCase {
         let button = app.buttons[identifier].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 10), identifier)
         // A narrow phone's row starts at its right end.
-        for _ in 0..<3 where !button.isHittable { app.buttons["player-quality"].firstMatch.swipeRight() }
+        for _ in 0..<3 where !button.isHittable {
+            // By its place on the screen: a button half out of sight cannot be swiped itself.
+            let row = app.buttons["player-quality"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            row.press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: 300, dy: 0)))
+            Thread.sleep(forTimeInterval: 1)
+        }
         button.tap()
         Thread.sleep(forTimeInterval: 1.5)
     }
@@ -361,7 +367,8 @@ final class PictureTests: XCTestCase {
     /// Swipe up in the lower half opens the chapters, a swipe down closes them and only them.
     func testPlayerSwipes() {
         open("player", landscape: true)
-        let screen = app.windows.firstMatch
+        // The app, not its first window: on the iPad that one can have no size.
+        let screen: XCUIElement = app
         func drag(from: Double, to: Double) {
             screen.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: from))
                 .press(forDuration: 0.05, thenDragTo: screen.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: to)))
