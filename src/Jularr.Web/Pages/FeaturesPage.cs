@@ -16,7 +16,7 @@ namespace Jularr.Web.Pages;
 /// A media type is saved after the modules in a step of its own; the modules are the likelier refusal, so they go first.
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 16384), Budget(Trips = 4)]
-public sealed class FeaturesPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadCachingSettingsV1 readCaching, UpdateInstanceModulesV1 updateModules, ReadInstanceMediaV1 readMedia, UpdateInstanceMediaV1 updateMedia) : Page
+public sealed class FeaturesPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadCachingSettingsV1 readCaching, UpdateInstanceModulesV1 updateModules, ReadInstanceMediaV1 readMedia, UpdateInstanceMediaV1 updateMedia, IConfiguration configuration) : Page
 {
     public const string Path = SystemViews.Features;
 
@@ -83,6 +83,7 @@ public sealed class FeaturesPage(BaseSessionBridge bridge, ReadInstanceModulesV1
             catch (DataValidationException)
             {
                 // the modules are saved already: the page opens fresh and says so, and that the media types were not (all) saved
+                await LibraryKind.ReadOnAsync(configuration["BASE_DB"]!, c.Ct);
                 return PageResult.Redirect(Path, "features.hint.media_not_saved");
             }
         }
@@ -91,6 +92,7 @@ public sealed class FeaturesPage(BaseSessionBridge bridge, ReadInstanceModulesV1
             return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The features could not be saved.", TextKey: "features.err." + exception.Code));
         }
 
+        await LibraryKind.ReadOnAsync(configuration["BASE_DB"]!, c.Ct);     // the menu shows the media that are on
         return PageResult.Redirect(Path, "features.hint.saved");
     }
 

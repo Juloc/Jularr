@@ -35,5 +35,6 @@
 }
 
 // Fields that differ from the loaded page; their own save buttons give way to the pill. A page without the pill (the reader) keeps them.
+// The page's start says that it has the pill: the pill itself is the last thing to arrive, and until then the buttons would show and move the page when they go.
 .ui-field--changed .ui-field__control { border-color: var(--accent); }
-@media (scripting: enabled) { :root:has([data-save-pill]) [data-form-save] { display: none; } }
+@media (scripting: enabled) { [data-saves-by-pill="true"] [data-form-save] { display: none; } }

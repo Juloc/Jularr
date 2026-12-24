@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.RegularExpressions;
 
 namespace Jularr.Web.Tests;
@@ -189,9 +189,13 @@ public sealed class DownloadTabsTests
         Assert.Contains("An Importing Made-Up Film", importing);
         Assert.DoesNotContain("A Done Made-Up Film", importing);
 
-        // retry only on the failed row; every row can be removed
+        // retry only on the failed row; every row can be chosen for removing, and removing is only done for the chosen rows. base writes that one key once per place (under the table without script,
+        // in the bar, and as a red key on a wide screen or a line of the "⋮" on a narrow one, decision 1015), so the rows are counted, not the keys
         Assert.Single(Regex.Matches(all, "value=\"retry\""));
-        Assert.Equal(3, Regex.Matches(all, "value=\"remove\"").Count);
+        Assert.Equal(3, Regex.Matches(all, "type=\"checkbox\" name=\"id\" value=\"[0-9]+\" form=\"bulk-id\"").Count);
+        var removing = Regex.Matches(all, "<button[^>]*value=\"remove\"[^>]*>");
+        Assert.NotEmpty(removing);
+        Assert.All(removing, key => Assert.Contains("form=\"bulk-id\"", key.Value));
 
         var doneId = (await db.ColumnAsync("""SELECT "Id"::text FROM "Operations" WHERE "OperationStatusTypeId" = 3 AND "ProgressPercent" = 100""")).Single();
         var (removed, _, location) = await DownloadsPageTests.PostAsync(app, "/downloads/history?id=" + doneId, admin, ("do", "remove"), ("next", "/downloads/history?status=done"));

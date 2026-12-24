@@ -145,6 +145,36 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task LibraryFiles_FilterBySeveralLibrariesAndStates()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await CreateHostAsync(storage.Path);
+            var mountId = await CreateMountAsync(host);
+            Directory.CreateDirectory(Path.Combine(storage.Path, mountId.ToString(), "Movies"));
+            Directory.CreateDirectory(Path.Combine(storage.Path, mountId.ToString(), "Series"));
+            var movies = await CreateRootAsync(host, mountId, "Movies", MediaType.Movie);
+            var series = await CreateRootAsync(host, mountId, "Series", MediaType.Series);
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MissingSince") VALUES
+                    ({movies}, 'present.mkv', 1, now(), now(), NULL), ({movies}, 'gone.mkv', 1, now(), now(), now()), ({series}, 'show.mkv', 1, now(), now(), now());
+                """);
+
+            async Task<string[]> FilesAsync(string query)
+            {
+                using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/library/files?onlyUnmatched=false" + query);
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+                return [.. (await response.Content.ReadFromJsonAsync<PageResult<LibraryFileDetailsV1>>())!.Items.Select(file => file.RelativePath)];
+            }
+
+            CollectionAssert.AreEquivalent(new[] { "present.mkv", "gone.mkv", "show.mkv" }, await FilesAsync("&libraryFileStateTypeIds=Present&libraryFileStateTypeIds=Missing"));
+            CollectionAssert.AreEquivalent(new[] { "present.mkv", "gone.mkv", "show.mkv" }, await FilesAsync("&libraryFileStateTypeIds=WithoutWork"));
+            CollectionAssert.AreEquivalent(new[] { "gone.mkv" }, await FilesAsync("&libraryRootIds=" + movies + "&libraryFileStateTypeIds=Missing"));
+            CollectionAssert.AreEquivalent(new[] { "gone.mkv", "show.mkv" }, await FilesAsync("&libraryRootIds=" + movies + "&libraryRootIds=" + series + "&libraryFileStateTypeIds=Missing"));
+            // the single values of before still work
+            CollectionAssert.AreEquivalent(new[] { "show.mkv" }, await FilesAsync("&libraryRootId=" + series + "&presence=2"));
+        }
+
+        [TestMethod]
         public async Task StoredFiles_SubtitleColumn_MatchesTheFileTypes()
         {
             using var storage = new TemporaryDirectory();

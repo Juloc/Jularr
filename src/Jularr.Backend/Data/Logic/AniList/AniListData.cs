@@ -429,8 +429,10 @@ namespace Jularr.Backend.Data.Logic.AniList
     internal sealed class WorkAniListEntryData : BaseData
     {
         public WorkAniListEntryData(long listEntryId, int mediaId, bool isManga, string status, int progress, int progressVolumes, int? totalCount, int? totalVolumes, string? lastError, bool isPushEnabled, bool isExpired,
-            string? failureCode)
+            string? failureCode, int score = 0, DateTime? syncedAt = null)
         {
+            Score = score;
+            SyncedAt = syncedAt;
             ListEntryId = listEntryId;
             LastError = lastError;
             IsPushEnabled = isPushEnabled;
@@ -447,6 +449,9 @@ namespace Jularr.Backend.Data.Logic.AniList
 
         [DataField(typeof(AniListFields), nameof(AniListFields.ListEntryId))]
         public long ListEntryId { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.Moment))]
+        public DateTime? SyncedAt { get; }
 
         [DataField(typeof(AniListFields), nameof(AniListFields.MediaId))]
         public int MediaId { get; }
@@ -481,6 +486,9 @@ namespace Jularr.Backend.Data.Logic.AniList
 
         [DataField(typeof(AniListFields), nameof(AniListFields.FailureCode))]
         public string? FailureCode { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.Count))]
+        public int Score { get; }
     }
 
     internal sealed class AniListStatusData : BaseData

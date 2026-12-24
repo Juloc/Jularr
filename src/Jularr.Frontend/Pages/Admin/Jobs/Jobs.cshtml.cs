@@ -45,6 +45,7 @@ namespace Jularr.Frontend.Pages.Admin.Jobs
             ["aniListRelations"] = ("link", UiTone.Warning),
             ["animeMappings"] = ("link", UiTone.Warning),
             ["animeDubs"] = ("link", UiTone.Warning),
+            ["releaseTimes"] = ("calendar", UiTone.Info),
             ["aniListSync"] = ("sync", UiTone.Warning),
             ["metadataFill"] = ("layers", UiTone.Accent),
             ["musicArtists"] = ("layers", UiTone.Accent),

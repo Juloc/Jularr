@@ -14,6 +14,7 @@ public sealed class DiscoverPageTests
             (901, 1, 'A Trending Film', 'tmdb_movie', 1, 'https://images.example.com/901.jpg', 'https://images.example.com/901-wide.jpg'),
             (902, 1, 'Another Trending Film', 'tmdb_movie', 2, 'https://images.example.com/902.jpg', 'https://images.example.com/902-wide.jpg'),
             (903, 1, 'A Plain Trending Film', 'tmdb_movie', 3, 'https://images.example.com/903.jpg', NULL);
+        UPDATE "Works" SET "Overview" = 'A film about a trend. (Source: Made Up)' WHERE "Id" = 901;
         INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (901, 'tmdb_movie', '901'), (902, 'tmdb_movie', '902'), (903, 'tmdb_movie', '903');
         """;
 
@@ -44,10 +45,35 @@ public sealed class DiscoverPageTests
         Assert.Contains("/api/v1/covers/external?", body);
         Assert.DoesNotContain("src=\"https://images.example.com", body);
 
+        // the banner tells the story and has the key that fits: these films are not here, so they can be requested
+        var banner = body[body.IndexOf("hero-carousel", StringComparison.Ordinal)..body.IndexOf("Top 10 heute", StringComparison.Ordinal)];
+        Assert.Contains("A film about a trend.", banner);
+        Assert.Contains("Anfragen", banner);
+        Assert.Contains("Details", banner);
+
         var (listStatus, list) = await DownloadsPageTests.GetAsync(app, "/discover?view=liste", member);
         Assert.Equal(HttpStatusCode.OK, listStatus);
         Assert.Contains("class=\"media-items\"", list);
         Assert.DoesNotContain("class=\"media-list\"", list);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task TheFirstBannerIsNamedInTheHeadOfTheAnswerSoTheBrowserFetchesItFirst()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db, Trending);
+        await using var owner = app;
+
+        using var client = app.GetTestClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/discover");
+        request.Headers.Add("Cookie", Base.Service.Cookies.SessionName(new Base.Service.AppId(JularrWebHost.AppIdValue), false) + "=" + member);
+        using var response = await client.SendAsync(request);
+        Assert.Equal(
+            ["</api/v1/covers/external?u=https%3A%2F%2Fimages.example.com%2F901-wide.jpg&w=1280>; rel=preload; as=image; fetchpriority=high"],
+            response.Headers.GetValues("Link"));
+        // the address in the head is the one of the picture on the page: another one would be fetched twice
+        Assert.Contains("901-wide.jpg&amp;w=1280\"", await response.Content.ReadAsStringAsync());
         await app.StopAsync();
     }
 
@@ -121,7 +147,7 @@ public sealed class DiscoverPageTests
         Assert.Contains("A Plain Trending Film", trend);
 
         var (_, top) = await DownloadsPageTests.GetAsync(app, "/discover/musik?list=top", member);
-        Assert.Contains("Keine Titel in dieser Liste", top);
+        Assert.Contains("Diese Liste ist leer", top);
         await app.StopAsync();
     }
 
@@ -145,11 +171,69 @@ public sealed class DiscoverPageTests
         var (_, start) = await DownloadsPageTests.GetAsync(app, "/discover?q=a", member);
         Assert.Contains("hero-carousel", start);
 
-        var (_, list) = await DownloadsPageTests.GetAsync(app, "/discover/filme?list=trend&view=liste&size=5", member);
+        var (_, list) = await DownloadsPageTests.GetAsync(app, "/discover/filme?list=trend&view=liste&zoom=53", member);
         Assert.Contains("class=\"media-items\"", list);
-        Assert.Contains("href=\"/discover/filme?list=trend&amp;size=5\"", list);
+        Assert.Contains("href=\"/discover/filme?list=trend\"", list);      // the size is in the cookie, no address carries it
+        Assert.Contains("sized pt-5 po-3", list);
         Assert.Contains("name=\"list\" value=\"trend\"", list);
         Assert.Contains("name=\"view\" value=\"liste\"", list);
+        await app.StopAsync();
+    }
+
+    // 130 more films kept whole, every one well rated: the first two are comedies with a description
+    private const string Many = """
+        INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle", "CatalogNamespace", "ImageUrl", "Rating", "Votes", "GenreIds", "Overview")
+            SELECT 1000 + n, 1, 'Ranked ' || n, 'tmdb_movie', 'https://images.example.com/' || n || '.jpg', 9.0 - n * 0.01, 1000,
+                CASE WHEN n <= 2 THEN '{3}'::smallint[] ELSE '{1}'::smallint[] END, CASE WHEN n <= 2 THEN 'A made-up description.' END
+            FROM generate_series(1, 130) AS n;
+        INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") SELECT "Id", 'tmdb_movie', "Id"::text FROM "Works" WHERE "Id" > 1000;
+        """;
+
+    [Fact]
+    public async Task AFilterOrderOrListIsOnePagedGridAndTopEndsAtAHundred()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db, Trending, Many);
+        await using var owner = app;
+
+        var (_, comedies) = await DownloadsPageTests.GetAsync(app, "/discover/filme?genre=Comedy&view=liste", member);
+        Assert.Contains("Ranked 1<", comedies);
+        Assert.DoesNotContain("Ranked 3<", comedies);
+        Assert.Contains("A made-up description.", comedies);
+        // shown in the person's language; the address keeps the stored word
+        Assert.Contains("Komödie", comedies);
+        Assert.Contains("genre=Comedy", comedies);
+        Assert.DoesNotContain("hero-carousel", comedies);
+
+        var (_, top) = await DownloadsPageTests.GetAsync(app, "/discover/filme?list=top", member);
+        Assert.Contains("Ranked 50<", top);
+        Assert.DoesNotContain("Ranked 51<", top);
+        Assert.Contains("/discover-rows?kind=filme&amp;list=top&amp;p=2", top);
+
+        // the second page holds the hundredth title and no pager after it
+        var (status, last) = await DownloadsPageTests.GetAsync(app, "/discover-rows?kind=filme&list=top&p=2", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("Ranked 100<", last);
+        Assert.DoesNotContain("Ranked 101<", last);
+        Assert.DoesNotContain("p=3", last);
+
+        var (_, byName) = await DownloadsPageTests.GetAsync(app, "/discover/filme?sort=name", member);
+        Assert.Contains("A Plain Trending Film", byName);
+        Assert.Contains("class=\"media-wrap\"", byName);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task AGenreForAdultsIsNeitherOfferedNorShown()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        // Hentai is the genre with the id 7
+        var (app, member) = await StartAsync(db, Trending, "UPDATE \"Works\" SET \"GenreIds\" = '{7,1}' WHERE \"Id\" = 901");
+        await using var owner = app;
+
+        var (_, list) = await DownloadsPageTests.GetAsync(app, "/discover/filme?list=trend&view=liste&genre=Hentai", member);
+        Assert.Contains("A Trending Film", list);
+        Assert.DoesNotContain("Hentai", list);
         await app.StopAsync();
     }
 
