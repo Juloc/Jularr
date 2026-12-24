@@ -330,6 +330,49 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(German, Winner(File(Original), German));
         }
 
+        // A file whose name has no quality is never replaced, but what it has is not fetched again.
+        [TestMethod]
+        public void FileWithoutAKnownQuality_CountsForItsLanguages()
+        {
+            var installed = Files(("WEBDL-1080p", "Film (2020).German.mkv")).Replace("\"Quality\":\"WEBDL-1080p\"", "\"Quality\":null", StringComparison.Ordinal);
+            var target = Household(installed);
+
+            Kept(target, German);
+            Taken(target, Indonesian);
+            Assert.IsNull(AcquisitionSelectionLogic.Installed(AcquisitionSelectionLogic.ReadProfile(target), target));
+        }
+
+        [TestMethod]
+        public void Replacement_AtImport_GoesByTheTracks_NotByTheName()
+        {
+            var profile = AcquisitionSelectionLogic.ReadProfile(Household(File(German), Definition720));
+            const string named = "Example.Movie.2020.Indonesian.720p.WEB-DL.H264-EEE";
+            string Facts(string name) => "{\"ReleaseName\":\"" + name + "\",\"SizeBytes\":1,\"IndexerFlags\":[],\"Movie\":true,\"OriginalLanguage\":\"ja\",\"Year\":2020,\"MediaTypeId\":1,\"Audio\":[\"ger\"]}";
+            const string german = "[{\"RelativePath\":\"a.mkv\",\"IsSubtitle\":false,\"IsProbed\":true,\"Audio\":[\"ger\"],\"Subtitles\":[]}]";
+            var file = new ReplacedFileData(1, 2, 1, "/films", "a.mkv", "Bluray-1080p", 1, "WEBDL-720p", 1, Facts(German), Facts(named), german, german);
+
+            Assert.IsFalse(ReplacementLogic.Replaces(profile, [("de", null, true), ("id", null, true)], [], file));
+        }
+
+        // An imported pack would bring its other episodes a second time, whichever indexer offers it now.
+        [TestMethod]
+        public void ImportedPack_IsNotTakenAgain_FromAnotherIndexer()
+        {
+            var installed = "[" + File(GermanSeason[0].Item2)[1..^1].Replace("\"WorkUnitId\":null", "\"WorkUnitId\":11", StringComparison.Ordinal) + "]";
+            var units = new[] { new UnitStateData(11, 1, 1, true, true, false, null, null, false), new UnitStateData(12, 1, 2, true, false, false, null, null, false) };
+            SelectionResult Search(string files, string release)
+            {
+                var target = new WantedTargetData(1, 1, MediaType.Series, null, "Example Show", 2020, [], 1, "Series", Definition, [], false, true, false, 0, [], [], null, null, null, files,
+                    importedReleaseIdentities: ["other-indexer-guid"], importedReleaseTitles: [GermanPack]);
+                return AcquisitionSelectionLogic.Select(AcquisitionSelectionLogic.ReadProfile(target), target, AcquisitionKind.Tv, AcquisitionSelectionLogic.ReadUnitScope(units, 1, 2), [Offer(release)], automatic: true);
+            }
+
+            Assert.AreEqual("AlreadyInLibrary", Row(Search(installed, GermanPack), GermanPack).Reasons[^1].Code);
+            Assert.IsNull(Search(installed, GermanPack).Winner);
+            // With no file left it may come again.
+            Assert.IsNotNull(Search("[]", GermanPack).Winner);
+        }
+
         [TestMethod]
         public void Order_GermanIn720p_GoesBeforeIndonesianIn1080p()
         {

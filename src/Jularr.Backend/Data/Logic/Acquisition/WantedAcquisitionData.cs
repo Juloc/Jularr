@@ -47,7 +47,8 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             string[]? editionTitles = null, string[]? isbns = null, string? originalLanguage = null, string? formats = null, string? qualitySizes = null,
             int? runtimeMinutes = null, string? releaseProfiles = null, string[]? monitoredEditionLanguages = null, string[]? unmonitoredEditionLanguages = null,
             string? releaseGroupRatings = null, string[]? languageTitles = null, string[]? wantedLanguages = null, string[]? missingLanguages = null, string[]? languageChains = null, string? languageRules = null,
-            string[]? importedReleaseIdentities = null, string? platformName = null, bool isAudiobook = false, int trackCount = 0, bool isAudioPlayEpisode = false, string? seriesName = null, decimal? seriesPosition = null, EditionFormat? audioEditionFormatId = null)
+            string[]? importedReleaseIdentities = null, string? platformName = null, bool isAudiobook = false, int trackCount = 0, bool isAudioPlayEpisode = false, string? seriesName = null, decimal? seriesPosition = null, EditionFormat? audioEditionFormatId = null,
+            string[]? importedReleaseTitles = null)
         {
             AudioEditionFormatId = audioEditionFormatId;
             IsAudioPlayEpisode = isAudioPlayEpisode;
@@ -57,6 +58,7 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             IsAudiobook = isAudiobook;
             PlatformName = platformName;
             ImportedReleaseIdentities = importedReleaseIdentities ?? [];
+            ImportedReleaseTitles = importedReleaseTitles ?? [];
             LanguageRules = languageRules ?? "[]";
             LanguageChains = languageChains ?? [];
             WantedLanguages = wantedLanguages ?? [];
@@ -157,6 +159,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         // The releases of this target an import (or a person's assignment) already put into the library.
         [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.ImportedReleaseIdentities))]
         public string[] ImportedReleaseIdentities { get; }
+
+        [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.ImportedReleaseTitles))]
+        public string[] ImportedReleaseTitles { get; }
 
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsPaused))]
         public bool IsPaused { get; }
