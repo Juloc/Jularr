@@ -88,10 +88,10 @@ public sealed partial class TitlePage
     {
         if (_body!.AniListState is not { } place || _draft["konto"] == 'b') return null;
         // DRAFT: what the person changed on the AniList tab is kept there, so the head reads it from the same place
-        if (!place.Changed && place.Entry is not { IsOnList: true, SyncStateId: not null }) return null;
+        if (place.Here.Gone || !place.Changed && place.Entry is not { IsOnList: true, SyncStateId: not null }) return null;
         var entry = place.Entry;
-        var ok = place.Changed ? !place.Here.Differs(place.There).Any() : entry is { SyncStateId: AniListSyncStateType.Synchronized, SyncProblemId: null };
-        var hint = ok ? place.MetAt is { } at ? MediaCards.Fill(_texts, "title.sync.last", Stamp(at.UtcDateTime)) : MediaCards.Plain(_texts, "title.anilist.in_step") : MediaCards.Plain(_texts, place.Changed ? "title.anilist.ahead_here" : AniListWord(entry));
+        var ok = place.Changed || entry is { SyncStateId: AniListSyncStateType.Synchronized, SyncProblemId: null };
+        var hint = ok ? place.MetAt is { } at ? MediaCards.Fill(_texts, "title.sync.last", Stamp(at.UtcDateTime)) : MediaCards.Plain(_texts, "title.anilist.in_step") : MediaCards.Plain(_texts, AniListWord(entry));
         return new MediaSync(ok, MediaCards.Plain(_texts, ok ? "title.sync.ok" : "title.sync.off"), hint, Href(AniList));
     }
 
