@@ -30,6 +30,8 @@ final class PlayerModel {
     var tracks = PlaybackTracks()
     var markers: [PlaybackMarker] = []
     var chapters: [PlaybackChapter] = []
+    /// A series' episodes; empty for a film and until they are there.
+    var seasons: [Season] = []
     var preview = PlaybackPreview.none
     var preferences = PlaybackPreferences()
     var audioKey: String?
@@ -47,6 +49,11 @@ final class PlayerModel {
     var syncChoice: AudioSync?
     /// What the running session applies.
     var appliedSync = AudioSync()
+    /// The server keeps the sound's fit for this file.
+    var remembersSync = true
+    /// The first of the two places the sound is fitted at, and why the second did not work.
+    var firstSyncPoint: SyncPoint?
+    var syncProblem: TwoPointSync?
     var sessionID: String?
     var facts: PlaybackFacts?
     /// Held down: twice as fast until let go.
@@ -192,6 +199,13 @@ final class PlayerModel {
     }
 
     func playNext() { Task { await goNext(fromCard: true) } }
+
+    /// Another episode from the list, in the same player.
+    func playEpisode(_ asset: Int64) {
+        guard asset != assetID else { return }
+        let completed = PlaybackRules.isCompleted(ended: ended, nextFromCard: false)
+        Task { await switchTo(asset, completed: completed) }
+    }
 
     func retry() {
         budget = PlaybackRules.RestartBudget()

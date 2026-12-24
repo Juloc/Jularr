@@ -93,7 +93,15 @@ struct NextEpisodeCard: View {
             .minimumScaleFactor(0.8)
         }
         .padding(16)
-        .glassEffect(.regular, in: Theme.cardShape)
+        .glassOverVideo(in: Theme.cardShape)
+    }
+}
+
+extension View {
+    /// Glass for what also stands over the bare video, without the controls' shade: clear glass turns light over a
+    /// bright scene, where the player's white words cannot be read.
+    func glassOverVideo(in shape: some Shape, interactive: Bool = false) -> some View {
+        glassEffect(.regular.tint(.black.opacity(0.5)).interactive(interactive), in: shape)
     }
 }
 

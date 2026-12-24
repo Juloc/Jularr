@@ -15,6 +15,8 @@ struct Pairing: Equatable, Sendable {
 /// What the app asks of a server before and around signing in. The demo screens answer it without a network.
 protocol ServerGateway: Sendable {
     func checkServer(_ origin: ServerOrigin) async throws
+    /// The address the server is reached at from outside, as its administrator set it.
+    func publicURL(_ origin: ServerOrigin) async throws -> String?
     func startPairing(_ origin: ServerOrigin, deviceName: String, replacing: String?) async throws -> Pairing
     /// The device token, once somebody confirmed the code; nil until then.
     func claim(_ origin: ServerOrigin, pairingID: String) async throws -> String?
@@ -29,6 +31,7 @@ struct LiveGateway: ServerGateway {
 
     private struct Locale: Decodable { let id: Int; let locale: String; let name: String }
     private struct Started: Decodable { let pairingId: String; let code: String; let expiresAt: Date }
+    private struct Presentation: Decodable { let publicUrl: String? }
     private struct Start: Encodable { let deviceName: String; let devicePlatform: String; let replacesPairingId: String? }
     private struct Claim: Decodable { let isPaired: Bool }
     private struct Page<Item: Decodable>: Decodable { let items: [Item] }
@@ -52,6 +55,13 @@ struct LiveGateway: ServerGateway {
             default: throw APIError.invalidResponse
             }
         }
+    }
+
+    /// Needs no sign-in, so no token is sent.
+    func publicURL(_ origin: ServerOrigin) async throws -> String? {
+        let client = client(origin)
+        let data = try await client.send("/api/v1/instance/presentation", timeout: 4).data
+        return try client.decode(Presentation.self, from: data).publicUrl
     }
 
     func startPairing(_ origin: ServerOrigin, deviceName: String, replacing: String?) async throws -> Pairing {
@@ -87,9 +97,16 @@ struct LiveGateway: ServerGateway {
         return id
     }
 
-    /// The server's own words, in the language of the profile. They are the TV app's keys.
+    /// The server's own words, in the language of the profile: the TV app's keys, those of the favorites and the phone
+    /// player that say the same here, and this app's own.
     func texts(_ origin: ServerOrigin, token: SessionToken) async throws -> [String: String] {
-        try await client(origin, token).get(Texts.self, "/api/v1/localization/texts/current?prefix=tv.").texts
+        let client = client(origin, token)
+        var texts: [String: String] = [:]
+        for prefix in ["tv.", "media.", "mobile.player_", "apple."] {
+            let part = try await client.get(Texts.self, "/api/v1/localization/texts/current?prefix=\(prefix)").texts
+            texts.merge(part) { _, new in new }
+        }
+        return texts
     }
 
     func signOut(_ origin: ServerOrigin, token: SessionToken) async throws {

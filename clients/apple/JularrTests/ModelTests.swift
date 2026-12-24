@@ -15,6 +15,21 @@ struct TapRulesTests {
     }
 }
 
+struct RingStateTests {
+    @Test func turnsWhileThereIsNothingToFillWith() {
+        #expect(RingState(.searching) == .turning)
+        #expect(RingState(.downloading(percent: nil)) == .turning)
+    }
+
+    @Test func fillsWithThePercent() {
+        #expect(RingState(.downloading(percent: 43)) == .filling(0.43))
+    }
+
+    @Test(arguments: [TitleState.available, .missing, .requested, .nowhere]) func noRingWhereNothingRuns(state: TitleState) {
+        #expect(RingState(state) == nil)
+    }
+}
+
 struct DemoCatalogTests {
     @Test func bundledDemoParses() throws {
         let catalog = try DemoSource().catalog()
