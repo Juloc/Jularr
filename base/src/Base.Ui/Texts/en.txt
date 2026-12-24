@@ -185,6 +185,7 @@ releases.more = +{n} more
 releases.during = In the course of the day
 releases.now = Now {time}
 releases.untimed = no time
+releases.list_today = Today, {weekday}
 releases.day_name = {weekday}, {day} {month}
 releases.day_today = Today, {weekday}, {day} {month}
 releases.day_tomorrow = Tomorrow, {weekday}, {day} {month}

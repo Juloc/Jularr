@@ -1,7 +1,7 @@
 namespace Base.Ui;
 
 /// <summary>
-/// One day with everything that comes out: what has no time in a set-in tray on top ("in the course of the day"), then the hours in their order, the time once at the left of its cards. Today has the line "Now HH:MM" before the first release still to come,
+/// One day with everything that comes out: what has no time in a set-in tray on top ("in the course of the day"), then the times from left to right, each over its cards (on a phone under each other, the time at the left). Today has the line "Now HH:MM" before the first release still to come,
 /// and at the end when none follows. With <see cref="Week"/> the strip of its week stands above it on a phone (<see cref="ReleaseStrip"/>).
 /// </summary>
 public sealed class ReleaseDay(ReleaseDate date, DateOnly today) : IComponent
@@ -21,8 +21,8 @@ public sealed class ReleaseDay(ReleaseDate date, DateOnly today) : IComponent
         h.Close(Tag.Div);
     }
 
-    // the day itself, also under the strip of a week and under a month on a phone; its name shows on a phone only, a wide page has it in its bar
-    internal static void Body(ref Html h, ReleaseDate date, DateOnly today, TimeOnly? now)
+    // its name shows on a phone only, a wide page has it in its bar
+    private static void Body(ref Html h, ReleaseDate date, DateOnly today, TimeOnly? now)
     {
         h.Open(Tag.Div); h.Class("rc-tag"u8); h.Class("rc-big"u8);
         h.Open(Tag.H2); ReleaseParts.DayName(ref h, date.Day, today); h.Close(Tag.H2);
@@ -44,9 +44,11 @@ public sealed class ReleaseDay(ReleaseDate date, DateOnly today) : IComponent
             {
                 var at = all[i].Time!.Value;
                 if (line is { } before && at > before) { NowLine(ref h, before); line = null; }
+                h.Open(Tag.Div); h.Class("rc-slot"u8);
                 h.Open(Tag.Time); h.Text(ReleaseParts.Clock(at)); h.Close(Tag.Time);
                 h.Open(Tag.Div); h.Class("rc-rei"u8);
                 for (; i < all.Count && all[i].Time == at; i++) all[i].Write(ref h, time: false);
+                h.Close(Tag.Div);
                 h.Close(Tag.Div);
             }
             if (line is { } last) NowLine(ref h, last);

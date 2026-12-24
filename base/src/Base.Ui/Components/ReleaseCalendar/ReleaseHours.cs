@@ -4,15 +4,13 @@ namespace Base.Ui;
 
 /// <summary>
 /// A week of releases as a board: a column for each day (today's tinted), the releases without a time in the first row, then one row for every hour in which anything comes out on any day, so the same hour stands at the same height on all days.
-/// A cell shows at most <see cref="Most"/> cards, else one fewer and "+n more", which opens the day. Where the calendar has less than 900 px (a phone, a tablet beside a wide menu) the board gives way to the strip of the seven days and the chosen day (<see cref="ReleaseStrip"/>, <see cref="ReleaseDay"/>).
-/// One page is one week: server markup and style only, no script.
+/// A cell shows at most <see cref="Most"/> cards, else one fewer and "+n more", which opens the day. Where the calendar has less than 900 px (a phone, a tablet beside a wide menu) the board gives way to the seven days under each other, with their strip in view above them (<see cref="ReleaseStrip"/>, <see cref="ReleaseDaysList"/>).
+/// One page is one week, from the server; the script only moves the strip along.
 /// </summary>
 public sealed class ReleaseHours(IReadOnlyList<ReleaseDate> week, DateOnly today, DateOnly chosen) : IComponent
 {
     public const int Most = 3;
 
-    /// <summary>The time now in the person's zone, for today's line on a phone; null: no line.</summary>
-    public TimeOnly? Now { get; init; }
 
     // the head row, the row without a time and its line, the 24 hours and the row that takes what is left: 28 at most
     private static readonly string[] Rows = [.. Enumerable.Range(0, 29).Select(i => "rc-r" + i.ToString(CultureInfo.InvariantCulture))];
@@ -23,10 +21,10 @@ public sealed class ReleaseHours(IReadOnlyList<ReleaseDate> week, DateOnly today
         ReleaseParts.Use(ref h);
         h.Open(Tag.Div); h.Class("rc"u8); h.Class("rc-week"u8);
         Board(ref h);
-        h.Open(Tag.Div); h.Class("rc-phone"u8);
-        new ReleaseStrip(week, chosen, today).Write(ref h);
-        foreach (var d in week) if (d.Day == chosen) ReleaseDay.Body(ref h, d, today, Now);
-        h.Close(Tag.Div);
+        h.Use("c/ReleaseDays.js"); h.Open(Tag.BReleaseDays); h.Class("rc-phone"u8);
+        h.Open(Tag.Div); h.Class("rc-stick"u8); new ReleaseStrip(week, chosen, today) { Jump = true }.Write(ref h); h.Close(Tag.Div);
+        ReleaseDaysList.Write(ref h, week, today, small: true, empty: true);
+        h.Close(Tag.BReleaseDays);
         h.Close(Tag.Div);
     }
 

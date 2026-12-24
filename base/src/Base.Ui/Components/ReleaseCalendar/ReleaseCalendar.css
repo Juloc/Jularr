@@ -124,6 +124,7 @@
   .rc-ze .rc-line { white-space: normal; line-height: 1.15; }
   .rc-ze .rc-time + .rc-line { display: none; }
 }
+@container rc (max-width: 1300px) { .rc-tz .rc-time + .rc-line { display: none; } }
 /* narrower (a 1280 px window): sign and time stand beside the cover, the title has the whole width below; the cover keeps its size */
 @container rc (max-width: 1065px) {
   .rc-head .rc-long { display: none; }
@@ -133,6 +134,7 @@
   .rc-ze .rc-under { grid-column: 2; grid-row: 1; flex-direction: column; align-items: flex-start; align-self: center; margin: 0; }
   .rc-ze .rc-title { grid-column: 1 / -1; grid-row: 2; width: 100%; }
   .rc-ze .rc-time + .rc-line { display: block; }
+  .rc-tz .rc-line { white-space: normal; line-height: 1.05; }
 }
 /* the strip of the days of a week (a phone) */
 .rc-strip { box-sizing: border-box; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 5px; border-radius: 20px; background: var(--set-in-fill); box-shadow: var(--set-in); }
@@ -142,16 +144,33 @@
 .rc-strip a[aria-current] { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); }
 .rc-strip a.today b { color: var(--accent-ink); }
 
-/* a day: the same card, wider */
-.rc-tag { display: grid; gap: 18px; }
+/* a day on a wide page: the tray on top, then the times from left to right with the larger card; the line of now stands between them */
+.rc-tag { display: grid; gap: 26px; --rc-kw: 84px; --rc-kh: 140px; }
 .rc-tag > h2 { display: none; margin: 0; font-size: 20px; letter-spacing: -0.015em; }
-.rc-oben { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); padding: 12px; border-radius: 20px; background: var(--set-in-fill); box-shadow: var(--set-in); }
-.rc-oben > p { grid-column: 1 / -1; margin: 0 4px; font-weight: 650; color: var(--text-2); }
-.rc-lauf { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 0 16px; }
-.rc-lauf > time { padding-top: 14px; text-align: right; font-size: 19px; font-weight: 720; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.rc-rei { display: grid; gap: 10px; align-content: start; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); padding: 0 0 18px 18px; border-left: 3px solid var(--accent-soft); }
-.rc-now { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin: -6px 0 12px; color: var(--accent-ink); font-weight: 700; }
-.rc-now::after { content: ""; flex: 1; height: 3px; border-radius: 2px; background: var(--accent); }
+.rc-tag .rc-card { gap: 14px; padding-right: 14px; border-radius: 18px; }
+.rc-tag .rc-title { font-size: 16px; }
+.rc-tag .rc-under { gap: 8px; margin-top: 9px; font-size: 14px; }
+.rc-tag .rc-sign { width: 26px; height: 26px; }
+.rc-tag .rc-sign .icon { width: 15px; height: 15px; }
+.rc-oben { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); padding: 16px; border-radius: 20px; background: var(--set-in-fill); box-shadow: var(--set-in); }
+.rc-oben > p { grid-column: 1 / -1; margin: 0; font-weight: 650; color: var(--text-2); }
+.rc-lauf { display: flex; flex-wrap: wrap; gap: 24px 16px; align-items: stretch; }
+.rc-slot { display: grid; gap: 12px; align-content: start; flex: 1 1 270px; min-width: 0; max-width: 560px; }
+.rc-slot > time { padding-bottom: 12px; border-bottom: 4px solid var(--accent-soft); font-size: 24px; line-height: 1.2; font-weight: 720; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.rc-rei { display: grid; gap: 12px; align-content: start; }
+.rc-now { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; width: min-content; color: var(--accent-ink); font-weight: 700; line-height: 1.2; text-align: center; overflow-wrap: normal; }
+.rc-now::after { content: ""; flex: 1; width: 3px; border-radius: 2px; background: var(--accent); }
+
+/* the days under each other (a phone): the strip or the month's keys stay in view above them */
+b-releasedays { display: block; }
+.rc-under-day { margin-top: 22px; scroll-margin-top: 330px; }
+.rc-week .rc-under-day { scroll-margin-top: 170px; }
+.rc-under-day > h2 { display: flex; align-items: center; gap: 10px; margin: 0 2px 10px; font-size: 17px; letter-spacing: -0.01em; }
+.rc-one { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+.rc-two { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.rc-two .rc-card { gap: 9px; height: auto; min-height: 86px; padding-right: 8px; }
+.rc-two .rc-under { gap: 5px; }
+.rc-two .rc-time + .rc-line { display: none; }
 
 /* the month: raised days on a set-in board */
 .rc-mon { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; padding: 10px; border-radius: 20px; background: var(--set-in-fill); box-shadow: var(--set-in); }
@@ -162,28 +181,54 @@
 .rc-ta .rc-nr { font-size: 16px; }
 .rc-ta .rc-nr.today { min-width: 28px; height: 26px; font-size: 14px; }
 .rc-ta small { color: var(--accent-ink); font-size: 12.5px; font-weight: 680; }
-.rc-tz { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 7px; align-items: center; width: 100%; height: 44px; padding: 3px 7px 3px 3px; border-radius: 9px; font-size: 12.5px; font-weight: 580; --own: light-dark(color-mix(in oklab, var(--surface-2) 75%, var(--surface)), var(--btn-fill)); background: var(--own); box-shadow: var(--raised-small); }
-.rc-tz > span:not(.rc-pic) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rc-tz .rc-pic { width: 26px; border-radius: 5px; }
-.rc-tz .rc-time { color: var(--text-2); font-size: 11.5px; font-weight: 680; }
+.rc-tz { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; align-items: center; width: 100%; height: 52px; padding: 3px 6px 3px 3px; border-radius: 10px; --own: light-dark(color-mix(in oklab, var(--surface-2) 75%, var(--surface)), var(--btn-fill)); background: var(--own); box-shadow: var(--raised-small); }
+.rc-tz .rc-pic { width: 30px; border-radius: 6px; }
+.rc-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 620; }
+.rc-tz .rc-under { gap: 5px; margin-top: 3px; font-size: 11.5px; }
+.rc-tz .rc-sign { width: 18px; height: 18px; }
+.rc-tz .rc-sign .icon { width: 11px; height: 11px; }
 .rc-pick { display: none; }
 
-/* too narrow for seven columns of cards (a phone, or a tablet beside a wide menu): the week is the strip of its days, the month shows one cover a day, and the chosen day stands below */
+/* too narrow for seven columns of cards (a phone, or a tablet beside a wide menu): the days stand under each other below the strip of the week or the small keys of the month */
 @container rc (max-width: 899px) {
-  .rc-wo, .rc-month > .rc-wide, .rc-k, .rc-tz { display: none; }
-  .rc-phone { display: flex; flex-direction: column; gap: 12px; }
-  .rc-ta { min-height: 74px; padding: 5px; }
-  .rc-ta.chosen { outline: 2.5px solid var(--accent); }
-  .rc-ta small { font-size: 11.5px; }
-  .rc-pick { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 5px; min-height: 26px; }
-  .rc-pick .rc-pic { width: 30px; }
+  .rc-wo, .rc-k, .rc-tz { display: none; }
+  .rc-phone { display: block; }
+  .rc-phone:has(> .rc-under-day:last-child) { padding-bottom: 45vh; }
+  .rc-stick { position: sticky; top: 0; z-index: 5; margin-inline: -12px; padding: 8px 12px 10px; background: var(--page-bg); }
+  .rc-mon { gap: 4px; padding: 6px; }
+  .rc-wd { font-size: 12px; }
+  .rc-ta { min-height: 0; padding: 0; border-radius: 11px; background: none; box-shadow: none; }
+  .rc-pick { display: grid; justify-items: center; align-content: center; height: 38px; border-radius: 11px; line-height: 1.1; }
+  .rc-pick .rc-nr { font-size: 15px; font-weight: 680; }
+  .rc-ta small { font-size: 10.5px; color: inherit; }
+  .rc-q1 { background: color-mix(in oklab, var(--accent) 10%, transparent); }
+  .rc-q2 { background: color-mix(in oklab, var(--accent) 18%, transparent); }
+  .rc-q3 { background: color-mix(in oklab, var(--accent) 30%, transparent); }
+  .rc-q4 { background: color-mix(in oklab, var(--accent) 44%, transparent); }
+  .rc-ta.today .rc-pick { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .rc-pick[aria-current] { --own: var(--accent-fill); background: var(--own); color: var(--chart-white); box-shadow: var(--raised); }
+  .rc-pick[aria-current] .rc-nr { color: inherit; }
+}
+@media (max-width: 899px) { @container rc (max-width: 899px) { .rc-stick { top: calc(var(--head-h) + var(--s3) + env(safe-area-inset-top, 0px)); } } }
+/* a day on a phone: the times at the left, their cards beside them */
+@container rc (max-width: 599px) {
+  .rc-tag { gap: 18px; --rc-kw: 62px; --rc-kh: 109px; }
+  .rc-tag .rc-card { gap: 10px; padding-right: 10px; border-radius: 15px; }
+  .rc-tag .rc-title { font-size: 15px; }
+  .rc-tag .rc-under { gap: 6px; margin-top: 7px; font-size: 13px; }
+  .rc-tag .rc-sign { width: 22px; height: 22px; }
+  .rc-tag .rc-sign .icon { width: 13px; height: 13px; }
+  .rc-oben { gap: 10px; padding: 12px; }
+  .rc-oben > p { margin: 0 4px; }
+  .rc-lauf { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 0 10px; }
+  .rc-slot { display: contents; }
+  .rc-slot > time { padding: 14px 0 0; border: 0; text-align: right; font-size: 15px; letter-spacing: -0.01em; }
+  .rc-rei { gap: 10px; padding: 0 0 18px 10px; border-left: 3px solid var(--accent-soft); }
+  .rc-now { grid-column: 1 / -1; flex-direction: row; gap: 10px; width: auto; margin: -6px 0 12px; white-space: nowrap; }
+  .rc-now::after { width: auto; height: 3px; }
 }
 
 @media (max-width: 699px) {
   .rc { gap: 12px; }
   .rc-tag > h2 { display: block; }
-  .rc-lauf { grid-template-columns: 50px minmax(0, 1fr); gap: 0 10px; }
-  .rc-lauf > time { font-size: 15px; }
-  .rc-rei { padding-left: 10px; }
-  .rc-mon { gap: 5px; padding: 6px; }
 }

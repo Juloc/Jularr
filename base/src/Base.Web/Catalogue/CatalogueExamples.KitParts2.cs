@@ -132,7 +132,7 @@ internal static partial class CatalogueExamples
         ReleaseDate[] week = [
             KitDate(monday, KitRelease("The Lighthouse", "S1 · E5", MediaAvailability.Have, new(17, 30))), KitDate(monday.AddDays(1), KitRelease("Night Train", "Film", MediaAvailability.Searching)),
             KitDate(monday.AddDays(2), KitRelease("Paper Garden", "S2 · E1", MediaAvailability.Requested, new(17, 0))), KitDate(monday.AddDays(3)), KitDate(monday.AddDays(4)), KitDate(monday.AddDays(5)), KitDate(monday.AddDays(6))];
-        return new ReleaseHours(week, monday.AddDays(2), monday.AddDays(2)) { Now = new(16, 0) };
+        return new ReleaseHours(week, monday.AddDays(2), monday.AddDays(2));
         // end
     }
 
