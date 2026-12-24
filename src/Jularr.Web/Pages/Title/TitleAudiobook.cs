@@ -45,10 +45,7 @@ internal static class TitleAudiobook
         })]) { Layout = EpisodeLayout.Rows };
     }
 
-    public static string Far(TitleBody t, AudiobookDetailV1 x)
-    {
-        var place = Place(x.Chapters, x.Audiobook.PositionMs);
-        var length = x.Audiobook.TotalDurationMs is > 0 and { } all ? TitleHead.Length(t.Texts, (int)Math.Max(1, all / 60000)) : null;
-        return string.Join(" \u00b7 ", new[] { MediaCards.Fill(t.Texts, "title.chapter_count", x.Chapters.Count), length, place >= 0 ? MediaCards.LeftText(t.Texts, x.Audiobook.PositionMs, x.Audiobook.TotalDurationMs) : null }.OfType<string>());
-    }
+    /// <summary>What is left of the recording, or how long it is.</summary>
+    public static string? Far(TitleBody t, AudiobookDetailV1 x) => (Place(x.Chapters, x.Audiobook.PositionMs) >= 0 ? MediaCards.LeftText(t.Texts, x.Audiobook.PositionMs, x.Audiobook.TotalDurationMs) : null)
+        ?? (x.Audiobook.TotalDurationMs is > 0 and { } all ? TitleHead.Length(t.Texts, (int)Math.Max(1, all / 60000)) : null);
 }

@@ -128,7 +128,7 @@ internal static class TitleBook
         var text = copy is { Listens: true } ? Copies(t).FirstOrDefault(c => c is { Here: true, Listens: false }) : copy;
         var side = recording is not null && chapters.Length > 0
             ? new Capsule("title.tab.chapters", new NavLink(t.Href(listen: false), "title.read", !listens, Ic.Book), new NavLink(t.Href(listen: true), "title.listen", listens, Ic.Headphones)) : null;
-        return new PanelPart(listens ? "title.chapters_recording" : "title.tab.chapters", new PanelCard(listens ? TitleAudiobook.Rows(t, recording!) : Rows(t, chapters, text))) { Note = listens ? TitleAudiobook.Far(t, recording!) : Read(t, chapters), Side = side };
+        return new PanelPart("title.tab.chapters", new PanelCard(listens ? TitleAudiobook.Rows(t, recording!) : Rows(t, chapters, text))) { Note = listens ? TitleAudiobook.Far(t, recording!) : Read(t, chapters), Side = side };
     }
 
     public static IComponent[] Overview(TitleBody t)

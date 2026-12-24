@@ -35,7 +35,7 @@ internal static class TitleGame
         if (states.Length > 0) parts.Add(new PanelPart("title.tab.saves", new TakeGrid([.. states.Take(3).Select(x => Save(t, x.File, x.Save))])) { MoreHref = t.Href(TitleBody.Saves), MoreKey = "title.saves_all" });
         var facts = TitleOverview.Facts(t);
         // how long the person played it belongs to the game, so every platform says the same
-        if (t.Games.Values.Select(x => x.PlayedMs).DefaultIfEmpty().Max() is >= 60_000 and var played) facts[^1] = facts[^1] with { Lines = [("title.fact.played", new Text(TitleHead.Length(t.Texts, (int)(played / 60000)))), .. facts[^1].Lines] };
+        if (t.Games.Values.Select(x => x.PlayedMs).DefaultIfEmpty().Max() is >= 60_000 and var played) facts[^1] = facts[^1] with { Lines = [.. facts[^1].Lines, ("title.fact.played", new Text(TitleHead.Length(t.Texts, (int)(played / 60000))))] };
         parts.Add(new FactGroups(facts));
         return [.. parts];
     }
