@@ -24,24 +24,23 @@ public sealed class OneSignIn(UserStore users, SessionStore sessions, Remembered
     public override async Task AccountChangedAsync(AccountChange change, CancellationToken ct)
     {
         if (await users.FindByIdAsync(change.BasePersonId, ct) is not { } person) return;
+        if (!change.IsEnabled && !await BlockAsync(person, ct)) throw LastAdministrator();
+
         var role = AccountRoles.ToBase(change.Role);
-        var roleChanged = change.Role != change.OldRole && role != person.Role;
-        if (!change.IsEnabled)
-        {
-            if (!await BlockAsync(person, ct)) throw LastAdministrator();
-        }
-        else if (!change.WasEnabled && person.State == PersonState.Blocked)
+        if (change.Role != change.OldRole && Rank(role) < Rank(person.Role) && !await ChangeRoleAsync(person, role, ct)) throw LastAdministrator();
+    }
+
+    public override async Task AccountCommittedAsync(AccountChange change, CancellationToken ct)
+    {
+        if (await users.FindByIdAsync(change.BasePersonId, ct) is not { } person) return;
+        if (change.IsEnabled && !change.WasEnabled && person.State == PersonState.Blocked)
         {
             await users.SetStateAsync(person.Id, PersonState.Active, ct);
             await audit.AddAsync(person.Name, "person.unblock", null, "from the account", ct);
         }
 
-        if (roleChanged)
-        {
-            if (!await users.TrySetRoleAsync(person.Id, role, ct)) throw LastAdministrator();
-            await EndAllAsync(person.Id, ct);        // as on the old side: another role signs the person out everywhere
-            await audit.AddAsync(person.Name, "person.role", null, $"from the account, {person.Role} to {role}", ct);
-        }
+        var role = AccountRoles.ToBase(change.Role);
+        if (change.Role != change.OldRole && Rank(role) > Rank(person.Role)) await ChangeRoleAsync(person, role, ct);
     }
 
     /// <summary>

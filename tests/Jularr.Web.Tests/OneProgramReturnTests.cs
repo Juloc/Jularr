@@ -187,4 +187,24 @@ public sealed class OneProgramReturnTests
         Assert.DoesNotContain("FIRST SETUP", logs.All, StringComparison.Ordinal);
         Assert.DoesNotContain("TEST-CODE-0000", logs.All, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task ARoleIsRaisedOnBaseOnlyWhenTheAccountIsCommitted()
+    {
+        await using var install = await Install.ExistingAsync();
+        await using var program = await install.StartAsync("all");
+        var owner = await program.SignedInAsync("olivia", Install.OwnerPassword);
+        await install.Db.ExecAsync("""
+            create function refuse_commit() returns trigger language plpgsql as $$ begin raise exception 'made-up failure'; end $$;
+            create constraint trigger refuse_commit after update on "Accounts" deferrable initially deferred for each row execute function refuse_commit();
+            """);
+
+        using (var raise = await owner.ApiAsync(HttpMethod.Put, Admins + install.Member,
+            new { displayName = "ulrich", accountRoleTypeId = (int)AccountRoleType.Owner, isEnabled = true, mayConfirmSources = (bool?)null, transcodingPriority = (bool?)null }))
+        {
+            Assert.False(raise.IsSuccessStatusCode);
+        }
+
+        Assert.Equal("active,member", await PersonAsync(install, install.Member));
+    }
 }
