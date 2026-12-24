@@ -1,8 +1,14 @@
 import SwiftUI
+import UIKit
 
 struct SearchView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+
+    /// On an iPad held upright the system shrinks the field in the bar to a lone magnifier, so there it stands under
+    /// the page's name.
+    private static let fieldPlace: SearchFieldPlacement =
+        UIDevice.current.userInterfaceIdiom == .pad ? .navigationBarDrawer(displayMode: .always) : .automatic
 
     var body: some View {
         let search = model.search
@@ -27,7 +33,8 @@ struct SearchView: View {
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle(Texts.search)
         .accountMenu()
-        .searchable(text: Binding(get: { search.query }, set: { search.type($0) }), prompt: Text(Texts.searchPrompt))
+        .searchable(text: Binding(get: { search.query }, set: { search.type($0) }), placement: Self.fieldPlace,
+                    prompt: Text(Texts.searchPrompt))
         .onSubmit(of: .search) { search.submit() }
         .onChange(of: model.paths[.search]?.count ?? 0) { old, new in
             if new > old { search.record() }
