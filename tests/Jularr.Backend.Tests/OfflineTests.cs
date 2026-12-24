@@ -2,8 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.Instance.V1;
+using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.User.Offline.V1;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.TestHost;
@@ -35,6 +37,30 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("3192f0200afc272bf234494004343e428a932e979a8b840cd14da25465b442a7", await OfAsync(65_536));
             Assert.AreEqual("4b98f853b9f172c19cda9b3a5fe65f22533ae3aa2d143acb66fee8d28ef27fe8", await OfAsync(8));
         }
+
+        [TestMethod]
+        public void ExecutingOnAGet_IsRefusedWithoutTheMark()
+        {
+            var get = new ServiceEndpointAttribute("GET", "/api/v1/test");
+            var post = new ServiceEndpointAttribute("POST", "/api/v1/test");
+            Assert.ThrowsExactly<InvalidOperationException>(() => ServiceApi.CheckedMethod(typeof(Unmarked), get, ServiceOperationType.Execute));
+            Assert.AreEqual("POST", ServiceApi.CheckedMethod(typeof(Unmarked), post, ServiceOperationType.Execute));
+            Assert.AreEqual("GET", ServiceApi.CheckedMethod(typeof(Marked), get, ServiceOperationType.Execute));
+            Assert.ThrowsExactly<InvalidOperationException>(() => ServiceApi.CheckedMethod(typeof(Marked), post, ServiceOperationType.Execute));
+            Assert.ThrowsExactly<InvalidOperationException>(() => ServiceApi.CheckedMethod(typeof(Marked), get, ServiceOperationType.Read));
+        }
+
+        [TestMethod]
+        public void ExecutingOnAGet_IsAllowedForTheTwoOfflineRoutesOnly()
+        {
+            var marked = typeof(ServiceApi).Assembly.GetTypes().Where(type => type.IsDefined(typeof(ExecutesOnGetAttribute), false));
+            CollectionAssert.AreEquivalent(new[] { typeof(ReadOfflineManifestV1), typeof(ReadOfflineContentV1) }, marked.ToArray());
+        }
+
+        private sealed class Unmarked;
+
+        [ExecutesOnGet]
+        private sealed class Marked;
 
         [TestMethod]
         public async Task Right_IsOnByDefault_AndSwitchedOffClosesBothRoutesAndTheirPermission()

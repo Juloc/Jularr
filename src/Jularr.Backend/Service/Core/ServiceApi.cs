@@ -680,17 +680,8 @@ namespace Jularr.Backend.Service.Core
                     continue;
                 }
 
-                // A GET that hands out a file may have to queue a scan for a gone one, so it works in short batches as an Execute service without a body.
-                var method = definition.OperationType switch
-                {
-                    ServiceOperationType.Execute when endpoint.Method == "GET" && type.BaseType is { } shared && TakesNoData(shared) => "GET",
-                    ServiceOperationType.Read => "GET",
-                    ServiceOperationType.Create or ServiceOperationType.Execute => "POST",
-                    ServiceOperationType.Update => "PUT",
-                    ServiceOperationType.Delete => "DELETE",
-                    _ => throw new InvalidOperationException("Unknown service operation.")
-                };
-                if (definition.ServiceArea == ServiceArea.System || endpoint.Method != method
+                var method = CheckedMethod(type, endpoint, definition.OperationType);
+                if (definition.ServiceArea == ServiceArea.System
                     || !endpoint.Route.StartsWith("/api/", StringComparison.Ordinal)
                     || !routes.Add((method, endpoint.Route.ToUpperInvariant())))
                 {
@@ -712,7 +703,7 @@ namespace Jularr.Backend.Service.Core
                     throw new InvalidOperationException("API parameters, data and results must use BaseData contracts.");
                 }
 
-                if (definition.OperationType == ServiceOperationType.Read && !noData)
+                if (method == "GET" && !noData)
                 {
                     throw new InvalidOperationException("A read endpoint cannot require a request body.");
                 }
@@ -763,14 +754,22 @@ namespace Jularr.Backend.Service.Core
             return endpoints;
         }
 
-        private static bool TakesNoData(Type? contract)
+        // The method the operation asks for, which the declaration must name. Only a service marked for it executes on a GET.
+        internal static string CheckedMethod(Type type, ServiceEndpointAttribute endpoint, ServiceOperationType operation)
         {
-            while (contract is not null && (!contract.IsGenericType || contract.GetGenericTypeDefinition() != typeof(Service<,>)))
+            var isMarked = type.IsDefined(typeof(ExecutesOnGetAttribute), false);
+            var method = operation switch
             {
-                contract = contract.BaseType;
-            }
-
-            return contract?.GetGenericArguments()[1] == typeof(NoData);
+                ServiceOperationType.Read => "GET",
+                ServiceOperationType.Execute when isMarked => "GET",
+                ServiceOperationType.Create or ServiceOperationType.Execute => "POST",
+                ServiceOperationType.Update => "PUT",
+                ServiceOperationType.Delete => "DELETE",
+                _ => throw new InvalidOperationException("Unknown service operation.")
+            };
+            return endpoint.Method == method && (!isMarked || operation == ServiceOperationType.Execute)
+                ? method
+                : throw new InvalidOperationException("Invalid or duplicate service endpoint declaration.");
         }
 
         // A whole file or long list may take this long, as long as data keeps coming.
@@ -811,8 +810,8 @@ namespace Jularr.Backend.Service.Core
             async ([AsParameters] TParameters parameters, [FromServices] TService service, HttpContext http,
                 [FromServices] IAntiforgery antiforgery, CancellationToken cancellationToken) =>
             {
-                // A GET only reads or prepares, so a downloader fetches it without a token (the offline routes work in short batches to wake a disk).
-                if (service.OperationType != ServiceOperationType.Read && !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method) && !IsAppRequest(http))
+                // Only a service marked to execute on a GET goes without a token, like a read.
+                if (service.OperationType != ServiceOperationType.Read && !typeof(TService).IsDefined(typeof(ExecutesOnGetAttribute), false) && !IsAppRequest(http))
                 {
                     await antiforgery.ValidateRequestAsync(http);
                 }

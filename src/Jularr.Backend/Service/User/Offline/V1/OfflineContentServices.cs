@@ -11,6 +11,7 @@ namespace Jularr.Backend.Service.User.Offline.V1
     // The bytes of the file the manifest describes, without a playback session. A transfer resumed with the entity tag of an older file gets the
     // whole new one.
     [SentByItself]
+    [ExecutesOnGet]
     [ServiceEndpoint("GET", "/api/v1/offline/media/{mediaAssetId:long}/content")]
     public sealed class ReadOfflineContentV1 : OfflineService
     {

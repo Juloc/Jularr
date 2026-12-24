@@ -19,6 +19,7 @@ namespace Jularr.Backend.Service.User.Offline.V1
 {
     // What a device needs to keep this film or episode. It only reads: nothing is converted, extracted or started.
     [SentByItself]
+    [ExecutesOnGet]
     [ServiceEndpoint("GET", "/api/v1/offline/media/{mediaAssetId:long}/manifest")]
     public sealed class ReadOfflineManifestV1 : OfflineService
     {
