@@ -195,6 +195,23 @@ namespace Jularr.Backend.Tests
         public void SecondVersion_WithUpgradesOff_IsNotTaken() =>
             Kept(Household(File(German), Definition.Replace("\"UpgradeAllowed\":true", "\"UpgradeAllowed\":false", StringComparison.Ordinal)), Indonesian);
 
+        private static bool Open(WantedTargetData target)
+        {
+            var profile = AcquisitionSelectionLogic.ReadProfile(target);
+            return AcquisitionSelectionLogic.NeedsUpgrade(profile, AcquisitionSelectionLogic.Installed(profile, target)!.Value);
+        }
+
+        [TestMethod]
+        public void Openness_OneFilePerFirstLanguage_LeavesNothingOpen()
+        {
+            Assert.IsTrue(Open(Household(Files(("Bluray-1080p", German)))));
+            Assert.IsFalse(Open(Household(Files(("Bluray-1080p", German), ("WEBDL-1080p", Indonesian)))));
+        }
+
+        [TestMethod]
+        public void Openness_AFileWithUnknownAudio_LeavesNothingOpenForLanguage() =>
+            Assert.IsFalse(Open(Household(Files(("Bluray-1080p", German), ("WEBDL-1080p", "Example Movie")).Replace("\"OriginalLanguage\":\"ja\"", "\"OriginalLanguage\":null", StringComparison.Ordinal))));
+
         [TestMethod]
         public void FileWithoutRecordedAudio_CoversEveryLanguage()
         {

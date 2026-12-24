@@ -112,10 +112,17 @@ namespace Jularr.Backend.Logic.Acquisition
 
         private static (string Quality, int FormatScore, IReadOnlyList<string> Languages, bool NeedsReplacement)? Installed(QualityProfile profile, IEnumerable<InstalledFile> files)
         {
-            var best = Versions(profile, files)
+            var versions = Versions(profile, files);
+            var best = versions
                 .OrderBy(file => file.NeedsReplacement).ThenBy(file => UpgradePolicy.RankOf(profile, file.Quality)).ThenByDescending(file => file.FormatScore)
                 .ThenBy(file => UpgradePolicy.LanguageRank(profile, file.Languages!)).Take(1).ToArray();
-            return best.Length == 0 ? null : (best[0].Quality, best[0].FormatScore, best[0].Languages!, best[0].NeedsReplacement);
+            if (best.Length == 0) return null;
+
+            // What a video's language chains still lack is judged on all its files together; one with unknown audio leaves nothing open.
+            var languages = profile.IsVideo && UpgradePolicy.FirstLanguages(profile).Length > 0
+                ? versions.Any(file => file.Languages!.Count == 0) ? [] : [.. versions.SelectMany(file => file.Languages!).Distinct(StringComparer.OrdinalIgnoreCase)]
+                : best[0].Languages!;
+            return (best[0].Quality, best[0].FormatScore, languages, best[0].NeedsReplacement);
         }
 
         // Every present file as the current rules see it.
