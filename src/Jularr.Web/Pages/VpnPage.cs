@@ -124,7 +124,12 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadInstanceModulesV1 read
         [
             new("vpn.col.name", static (ref Html h, VpnProfileV1 p) => h.Text(p.Name)),
             new("vpn.col.state", static (ref Html h, VpnProfileV1 p) => PhaseTag(ref h, p.Tunnel.Phase)) { State = true },
-            new("vpn.col.exit", static (ref Html h, VpnProfileV1 p) => h.Text(p.Tunnel is { Phase: VpnTunnelPhase.Connected, ExitCountryCode: { Length: > 0 } country } ? country.ToUpperInvariant() : "–")) { Width = ColumnWidth.Narrow, From = ColumnFrom.M },
+            new("vpn.col.exit", static (ref Html h, VpnProfileV1 p) =>
+            {
+                if (p.Tunnel is not { Phase: VpnTunnelPhase.Connected, ExitCountryCode: { Length: > 0 } country }) { h.Text("–"); return; }
+                new Flag(country) { Width = 20 }.Write(ref h);
+                h.Text(" " + country.ToUpperInvariant());
+            }) { Width = ColumnWidth.Narrow, From = ColumnFrom.M },
             new("vpn.col.since", static (ref Html h, VpnProfileV1 p) =>
             {
                 if (p.Tunnel is { Phase: VpnTunnelPhase.Connected, StartedAt: { } at }) h.Ago(new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc))); else h.Text("–");
