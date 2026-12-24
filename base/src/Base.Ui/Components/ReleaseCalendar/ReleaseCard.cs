@@ -27,10 +27,10 @@ public sealed record ReleaseCard(string Title, string Href) : IComponent
     }
 
     // the view of a day says the time beside its cards, so they leave it out
-    internal void Write(ref Html h, bool time)
+    internal void Write(ref Html h, bool time, bool lazy = false)
     {
         h.Open(Tag.A); h.Class("rc-card"u8); h.Set(Attr.Href, Href);
-        ReleaseParts.Picture(ref h, Image, KindIcon, lazy: false);
+        ReleaseParts.Picture(ref h, Image, KindIcon, lazy);
         h.Open(Tag.Span); h.Class("rc-words"u8);
         h.Open(Tag.B); h.Class("rc-title"u8); h.Text(Title); h.Close(Tag.B);
         Under(ref h, time);
