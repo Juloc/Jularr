@@ -20,6 +20,22 @@ namespace Jularr.Backend.Data.Logic.Media
         public int Limit { get; }
     }
 
+    // A provider's image Discover shows first, in the width its pages ask for.
+    internal sealed class DiscoverImageData : BaseData
+    {
+        public DiscoverImageData(string url, int width)
+        {
+            Url = url;
+            Width = width;
+        }
+
+        [DataField(typeof(CoverCacheFields), nameof(CoverCacheFields.ImageUrl))]
+        public string Url { get; }
+
+        [DataField(typeof(CoverCacheFields), nameof(CoverCacheFields.Width))]
+        public int Width { get; }
+    }
+
     // An image a provider names that is not stored yet.
     internal sealed class WorkCoverTargetData : BaseData
     {

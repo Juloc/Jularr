@@ -16,6 +16,7 @@ namespace Jularr.Backend.Infrastructure.Sql
         private IsolationLevel? _pendingReadIsolation;
         private bool _finished;
         private bool _jitDisabled;
+        private bool _plansKept;
         private TimeSpan? _statementTimeout;
         private int _shortBatchActive;
         private int _shortBatchVersion;
@@ -102,6 +103,7 @@ namespace Jularr.Backend.Infrastructure.Sql
                     _transaction = transaction;
                     _mode = mode;
                     _jitDisabled = false;
+                    _plansKept = false;
                     _statementTimeout = null;
                 }
                 catch
@@ -341,11 +343,18 @@ namespace Jularr.Backend.Infrastructure.Sql
             }
 
             // Short interactive reads avoid compilation; the setting ends with this transaction.
-            if (sql.DisableJit && !_jitDisabled)
+            if (sql.DisableJit && !_jitDisabled && _lane?.IsJitOff != true)
             {
                 await using var configure = new NpgsqlCommand("SET LOCAL jit = off", _connection!, _transaction);
                 await configure.ExecuteNonQueryAsync(cancellationToken);
                 _jitDisabled = true;
+            }
+
+            if (sql.KeepsPlan && !_plansKept)
+            {
+                await using var configure = new NpgsqlCommand("SET LOCAL plan_cache_mode = force_generic_plan", _connection!, _transaction);
+                await configure.ExecuteNonQueryAsync(cancellationToken);
+                _plansKept = true;
             }
 
             // A statement's own limit holds for this statement; Npgsql waits a little longer than the server.

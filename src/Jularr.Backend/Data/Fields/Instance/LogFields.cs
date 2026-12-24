@@ -9,6 +9,8 @@ namespace Jularr.Backend.Data.Fields.Instance
         public static readonly EnumField Source = new(typeof(LogSourceType));
         public static readonly EnumField LevelFilter = new(typeof(LogLevelType)) { Required = false };
         public static readonly EnumField SourceFilter = new(typeof(LogSourceType)) { Required = false };
+        public static readonly EnumArrayField LevelsFilter = new(typeof(LogLevelType)) { MaximumLength = 3, IsSet = true };
+        public static readonly EnumArrayField SourcesFilter = new(typeof(LogSourceType)) { MaximumLength = 3, IsSet = true };
         public static readonly StringField Origin = new() { MaximumLength = 500 };
         public static readonly StringField Message = new() { MaximumLength = 4000 };
         public static readonly StringField Detail = new() { MaximumLength = 300, Required = false };

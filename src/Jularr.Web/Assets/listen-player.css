@@ -1,0 +1,195 @@
+/* The player: the small bar in the frame's plate, the big player and its sheets. Parts and tokens of the base; only the layout is its own. */
+.listen { min-width: 0; }
+.listen [hidden] { display: none !important; }
+.listen .rng { margin: 0; min-width: 0; width: 100%; }
+.listen .btn.icon-only { width: 40px; flex: none; }
+.listen .btn.on { --btn-ink: var(--accent-ink); }
+
+/* ---- the small bar ---- */
+.listen-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); }
+.listen-what { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+.listen-open { display: grid; grid-template-columns: 50px minmax(0, 1fr); align-items: center; gap: var(--s3); min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; border-radius: var(--r-l); }
+.listen-open:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.listen-ring { box-sizing: border-box; width: 50px; height: 50px; padding: 3px; border-radius: 50%; background: radial-gradient(closest-side, var(--surface-2) calc(100% - 3px), transparent calc(100% - 2px)), conic-gradient(var(--accent-fill) var(--p, 0%), var(--track) 0); }
+/* the picture lies over the headphones; a book without one leaves them to be seen */
+.listen-ring, .listen-picture { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
+.listen-ring > *, .listen-picture > * { grid-area: 1 / 1; }
+.listen-ring > .icon { width: 22px; height: 22px; color: var(--text-2); }
+.listen-picture > .icon { width: 30%; height: 30%; color: var(--text-2); }
+.listen-ring > img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.listen-names { display: grid; min-width: 0; line-height: 1.3; }
+.listen-names > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listen-names > b { font-weight: 600; font-size: 14px; }
+.listen-names > span { color: var(--text-2); font-size: 12px; }
+.listen-keys { display: flex; align-items: center; justify-content: center; gap: var(--s2); }
+.listen-bar .listen-keys .wide-only, .listen-line, .listen-more { display: none; }
+
+.listen-play .icon { --icon-area: currentColor; }
+.listen-play .icon + .icon { display: none; }
+.listen[data-playing] .listen-play .icon { display: none; }
+.listen[data-playing] .listen-play .icon + .icon { display: inline-block; }
+.listen[data-loading] .listen-play { opacity: .7; }
+.listen-bar .listen-play { --own: transparent; --btn-ink: var(--text); --btn-edge: none; }
+
+.listen-error { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s1) var(--s2) 0; color: var(--danger); font-size: 13px; }
+.listen-error > span { min-width: 0; overflow-wrap: anywhere; }
+
+@media (min-width: 900px) {
+  .listen-bar { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr); column-gap: var(--s5); min-height: 64px; }
+  .listen-open { grid-template-columns: 56px minmax(0, 1fr); }
+  .listen-ring { width: 56px; height: 56px; padding: 0; border-radius: var(--r-l); background: var(--surface-2); }
+  .listen-ring > img { border-radius: var(--r-l); }
+  .listen-middle { display: grid; gap: 3px; min-width: 0; }
+  .listen-bar .listen-keys .wide-only { display: inline-grid; }
+  .listen-bar .listen-play { --own: var(--accent); --btn-ink: var(--on-accent); }
+  .listen-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s3); color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .listen-more { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; }
+  .listen-volume { display: flex; align-items: center; gap: var(--s2); margin-inline-start: var(--s2); }
+  .listen-volume .rng { width: 80px; }
+}
+
+/* stopgap, base feat/player-parts: the picture's own inks, which this branch's base does not have yet: the big player over its cover is dark in both themes */
+.listen-big { --picture-ink: oklch(1 0 0); --picture-ink-2: oklch(1 0 0 / .86); --picture-key: oklch(1 0 0 / .16); --picture-scrim: oklch(.15 .02 285 / .72); --picture-scrim-2: oklch(.15 .02 285 / .45); }
+.listen-book > i { display: contents; }
+
+/* ---- the big player: the whole screen on a phone; a wide screen has the blurred cover under it and the chapters beside ---- */
+.listen-big { position: fixed; inset: 0; box-sizing: border-box; width: 100%; max-width: none; height: 100%; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: var(--surface); color: var(--text); overflow: auto; overscroll-behavior: contain; }
+.listen-big[open] { display: flex; flex-direction: column; isolation: isolate; }
+.listen-big > .cover-backdrop { display: none; }
+.listen-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--s3); padding: calc(var(--s3) + env(safe-area-inset-top)) var(--s4) var(--s3); }
+.listen-top > :first-child { justify-self: start; }
+.listen-label { color: var(--text-2); font-size: 13px; font-weight: 600; }
+.listen-book { justify-self: end; }
+.listen-book > span { display: none; }
+.listen-stage { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.listen-now { display: flex; flex-direction: column; box-sizing: border-box; width: 100%; max-width: 430px; padding: 0 var(--s5) calc(var(--s4) + env(safe-area-inset-bottom)); }
+.listen-picture { flex: none; width: 100%; max-width: min(100%, 46dvh); align-self: center; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-xl); box-shadow: var(--plate-float); background: var(--surface-2); }
+.listen-picture > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.listen-head { display: flex; align-items: center; gap: var(--s3); margin: var(--s5) 0 var(--s4); }
+.listen-head-names { flex: 1; min-width: 0; }
+.listen-chapter { margin: 0; font: 700 22px/1.25 var(--font-head); overflow-wrap: anywhere; }
+.listen-of { margin: 2px 0 0; color: var(--text-2); }
+.listen-times { display: flex; justify-content: space-between; gap: var(--s2); margin: var(--s2) 0 0; color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.listen-now > .listen-keys { justify-content: space-between; margin: auto 0; padding: var(--s4) 0; }
+.listen-now .listen-keys .btn.icon-only { width: 56px; height: 56px; }
+.listen-now .listen-keys .btn.icon-only .icon { width: 30px; height: 30px; }
+.listen-now .listen-keys .listen-play { width: 74px; height: 74px; border-radius: 50%; }
+.listen-now .listen-keys .listen-play .icon { width: 32px; height: 32px; }
+.listen-pill { display: flex; align-items: center; justify-content: space-around; gap: var(--s2); padding: var(--s1); border-radius: var(--r-btn); background: var(--set-in-fill); box-shadow: var(--set-in); }
+.listen-side { display: none; }
+
+@media (min-width: 900px) {
+  .listen-big { background: var(--screen-bg); color: var(--picture-ink); --text: var(--picture-ink); --text-2: var(--picture-ink-2); --text-3: var(--picture-ink-2); --accent-soft: var(--picture-key); --accent-ink: var(--picture-ink); --surface-1: var(--picture-key); }
+  .listen-big > .cover-backdrop { display: block; position: fixed; z-index: -1; }
+  .listen-big .btn.bare { --btn-ink: var(--picture-ink); }
+  .listen-top > .btn:first-child, .listen-book { --own: var(--picture-key); }
+  .listen-label { visibility: hidden; }
+  .listen-book > span { display: inline; }
+  /* cover, seek bar and keys share one width: the picture's, which a low window makes narrower */
+  .listen-stage { grid-template-columns: minmax(0, min(430px, 46dvh)) minmax(0, 520px); justify-content: center; align-content: start; justify-items: stretch; column-gap: 72px; padding: var(--s4) var(--s6); min-height: 0; }
+  .listen-now { padding: 0; }
+  .listen-picture { max-width: 100%; background: var(--picture-key); }
+  .listen-picture > .icon { color: var(--picture-ink); }
+  .listen-side .track.heard { opacity: .6; }
+  .listen-now > .listen-keys { margin: 0; }
+  .listen-now .listen-keys .listen-play { --own: var(--picture-ink); --btn-ink: var(--screen-bg); width: 60px; height: 60px; }
+  .listen-pill { display: none; }
+  .listen-now .rng { --accent: var(--picture-ink); --accent-fill: var(--picture-ink); --set-in-fill-deep: oklch(1 0 0 / .3); --slider-knob: var(--picture-ink); }
+  .listen-side { display: flex; flex-direction: column; gap: var(--s3); min-height: 0; }
+  .listen-side-head { display: flex; align-items: center; gap: var(--s2); }
+  .listen-side-head > h2 { flex: 1; margin: 0; font-size: 16px; }
+  .listen-side-head > .btn { --own: var(--picture-key); }
+}
+
+/* what only one kind has; a part is music's once the bar says so */
+.listen:not([data-kind="music"]) [data-only="music"], .listen[data-kind="music"] [data-only="audiobook"] { display: none !important; }
+.listen[data-kind="music"] .listen-bar .listen-keys [data-act="next"] { display: inline-grid; }
+.listen .btn[data-act="shuffle"][aria-pressed="true"], .listen .btn[data-act="repeat"][aria-pressed="true"] { --btn-ink: var(--accent-ink); }
+.listen-repeat .icon + .icon, .listen-repeat[data-repeat="3"] .icon { display: none; }
+.listen-repeat[data-repeat="3"] .icon + .icon { display: inline-block; }
+.listen-side-body { overflow: hidden auto; max-height: calc(100dvh - 160px); }
+/* the base lets a row reach out into its plate; here nothing is around it to reach into */
+.listen-side-body .queue .sort-row > .row,
+#listen-queue .queue .sort-row > .row { margin-inline: 0; }
+
+/* a heart: filled once the song is liked */
+.like-key .icon + .icon, .like-key[aria-pressed="true"] .icon { display: none; }
+.like-key[aria-pressed="true"] .icon + .icon { display: inline-block; }
+.listen .btn.like-key[aria-pressed="true"] { --btn-ink: var(--like); }
+@media (max-width: 899px) { .listen-bar .listen-like.wide-only { display: none; } }
+.listen-lists { display: grid; gap: var(--s2); }
+.listen-lists > .btn { justify-content: flex-start; }
+.listen-new { display: flex; gap: var(--s2); margin-top: var(--s3); }
+.listen-new > .input { flex: 1; min-width: 0; }
+#listen-queue .sheet-body > [data-act="add-queue"] { display: flex; width: max-content; margin-inline-start: auto; }
+
+/* ---- the sheets ---- */
+.listen-sheet .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding-inline: var(--s5); }
+.listen-sheet .sheet-head .sheet-title { margin: 0; flex: 1 0 auto; }
+.listen-titles { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--s3); }
+.listen-titles > .muted { margin: 0; }
+.listen-sheet .sheet-body { max-height: 65dvh; overflow: auto; margin-top: var(--s3); padding-bottom: var(--s5); }
+.listen-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
+.listen-grid > .btn { min-width: 0; white-space: normal; }
+.listen-grid > .wide { grid-column: span 2; }
+.listen-grid > .btn[aria-pressed="true"] { --own: var(--accent); --btn-ink: var(--on-accent); }
+
+@media (forced-colors: active) { .listen-ring { border: 1px solid CanvasText; } .listen-big > .cover-backdrop { display: none; } }
+
+/* stopgap, base feat/player-parts */
+/* TrackList: flat lines of number, name, time. Tokens only. */
+.listen-tracks { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.listen-tracks > li { min-width: 0; }
+.track { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 14px; width: 100%; min-height: 50px; padding: 6px 12px; border: 0; border-radius: var(--r-l); background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.track:disabled { cursor: default; color: var(--text); }
+.track:not(:disabled):hover { background: var(--surface-1); }
+.track:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.track-number { display: grid; place-items: center; color: var(--text-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+.track-number > .icon { display: none; width: 16px; height: 16px; }
+.track-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-time { color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.track.heard, .track.heard:disabled, .track.heard .track-time { color: var(--text-3); }
+.track.current, .track.current:disabled, .track.current:not(:disabled):hover { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.track.current .track-number, .track.current .track-time { color: inherit; }
+.track.current .track-index { display: none; }
+.track.current .track-number > .icon { display: block; }
+@media (forced-colors: active) { .track.current { outline: 2px solid Highlight; } }
+/* QueueList: the songs of a queue in a sheet or beside a player. Tokens only; the grip and the drag come from SortableList. */
+.sortable.queue { list-style: none; margin: 0; padding: 0; }
+.queue .sort-row > .row { gap: var(--s1); min-height: 62px; border-radius: var(--r-l); padding: 0 var(--s1) 0 var(--s2); }
+.queue-song { display: flex; flex: 1 1 auto; align-items: center; gap: var(--s3); min-width: 0; padding: var(--s1) 0; border: 0; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; border-radius: var(--r-row); }
+.queue-song:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.queue-art { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; flex: none; width: 48px; height: 48px; overflow: hidden; border-radius: var(--r-row); background: var(--surface-3); }
+.queue-art > * { grid-area: 1 / 1; }
+.queue-art > .icon { width: 22px; height: 22px; color: var(--text-2); }
+.queue-art > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.queue-art > img[hidden] { display: none; }
+.queue-names { display: grid; min-width: 0; line-height: 1.3; }
+.queue-names > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-names > b { font-weight: 600; }
+.queue-names > span { color: var(--text-2); font-size: var(--text-s); }
+.queue-now { display: none; flex: none; color: var(--accent-ink); }
+.queue .current > .row { background: var(--accent-soft); }
+.queue .current .queue-names > b { color: var(--accent-ink); }
+.queue .current .queue-now { display: inline-flex; }
+.queue .dragging > .row { background: var(--surface-3); }
+.queue-remove { flex: none; }
+.cover-backdrop { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; background: var(--screen-bg); pointer-events: none; }
+.cover-backdrop > img { position: absolute; inset: -60px; width: calc(100% + 120px); height: calc(100% + 120px); object-fit: cover; filter: blur(34px) saturate(1.25); }
+.cover-backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--picture-scrim), var(--picture-scrim-2)); }
+
+/* ---- the page's rows of songs and chapters while the player has them: one row is marked, the playing one, with moving bars (the pause sign under the pointer) ---- */
+.listening .episode-row .episode-here, .listening .episode-row:not(.playing) > .episode-bar { display: none; }
+.listen-bars { display: none; }
+.episode-row.playing > .episode-no > * { opacity: 0 !important; }
+.episode-row.playing > .episode-no > .listen-bars { display: flex; align-items: flex-end; justify-content: center; gap: 2px; width: 1rem; height: .875rem; opacity: 1 !important; }
+.listen-bars > i { width: 3px; height: 100%; border-radius: 2px; background: currentColor; transform-origin: bottom; animation: listen-bar .9s ease-in-out infinite alternate; }
+.listen-bars > i:nth-child(2) { animation-delay: -.6s; }
+.listen-bars > i:nth-child(3) { animation-delay: -.3s; }
+.episode-row > .episode-no > .listen-pause { opacity: 0; }
+@media (hover: hover) {
+  .episode-row.playing:hover > .episode-no > .listen-bars { opacity: 0 !important; }
+  .episode-row.playing:hover > .episode-no > .listen-pause { opacity: 1 !important; }
+}
+@keyframes listen-bar { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .listen-bars > i { animation: none; } .listen-bars > i:first-child { transform: scaleY(.6); } .listen-bars > i:last-child { transform: scaleY(.8); } }

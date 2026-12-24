@@ -98,7 +98,7 @@ namespace Jularr.Frontend.Pages.User.Favorites
                 if (Request.Headers["X-Jularr-Infinite"] != "1")
                 {
                     _newest = (await read.ExecuteAsync<PageResult<LibraryItemV1>>(new ReadWatchlistParametersV1(1, 4), token)).Items;
-                    _total = (await readCount.ExecuteAsync<WatchlistCountV1>(new ReadWatchlistCountParametersV1(), token)).Total;
+                    _total = (await readCount.ExecuteAsync<WatchlistCountV1>(new ReadWatchlistParametersV1(), token)).Total;
                 }
             }
 

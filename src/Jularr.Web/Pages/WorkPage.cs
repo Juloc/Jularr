@@ -50,7 +50,7 @@ public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read
         if (_work is not { } work) { page.Title("work.title"); return; }
         var id = work.Id.ToString(CultureInfo.InvariantCulture);
         page.TitleOf(work.CanonicalTitle);
-        page.Action(new LinkButton("/Details/" + id, "work.view", ButtonKind.Primary) { IconName = Ic.Eye });
+        page.Action(new LinkButton(TitlePage.Path + id, "work.view", ButtonKind.Primary) { IconName = Ic.Eye });
         HeadActions(page, work);
         page.Add(Head(work));
         page.Add(new Tabs("work.tabs",
@@ -155,41 +155,43 @@ public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read
         new FoldCard(plainKey, table) { TitleText = name, Values = values, Open = open, Actions = season is null ? [] : SeasonActions(season, number, files) }.Write(ref h);
     });
 
-    // the actions of a season, in the fold card's head as one ⋮ (ENTSCHEIDUNGEN 21.12.): monitor or stop, automatic search, manual search (old host), delete its files (asks first)
+    // the actions of a season, in the fold card's head: the two searches as icon buttons, then the ⋮ with monitor or stop and delete its files (asks first)
     private IComponent[] SeasonActions(WorkManagementUnitV1 season, decimal? number, WorkManagementFileV1[] files)
     {
         if (_wantedId is not { } wanted) return [];
         var id = WorkActions.Id(season.Id);
-        var items = new List<MenuItem>
+        var actions = new List<IComponent>(3);
+        if (WorkActions.Whole(season.Number) is { } seasonNumber)
+        {
+            actions.Add(new PostButton(WorkActions.SearchStart(_work!.Id) + id, "work.search") { IconName = Ic.Search, IconOnly = true });
+            actions.Add(new LinkButton(WorkActions.OldSearch(wanted, seasonNumber), "work.search_manual", ButtonKind.Quiet) { IconName = Ic.User, IconOnly = true, Mini = true });
+        }
+
+        var items = new List<MenuItem>(2)
         {
             MenuItem.Post(season.IsMonitored ? "work.monitor_stop" : "work.monitor_start", WorkActions.MonitorStart(_work!.Id) + id, season.IsMonitored ? Ic.Pause : Ic.Right, false, ("active", season.IsMonitored ? "0" : "1")),
         };
-        if (WorkActions.Whole(season.Number) is { } seasonNumber)
-        {
-            items.Add(MenuItem.Post("work.search", WorkActions.SearchStart(_work.Id) + id, Ic.Search));
-            items.Add(MenuItem.Link("work.search_manual", WorkActions.OldSearch(wanted, seasonNumber), Ic.User));
-        }
-
         var ids = _work.Units.Where(unit => unit.ParentWorkUnitId == season.Id).Select(unit => unit.Id).ToHashSet();
         if (_work.Files.Any(file => !file.IsMissing && file.WorkUnitIds.Any(ids.Contains)))
             items.Add(MenuItem.Link("work.delete", WorkActions.DeleteStart(_work.Id) + id + "?open=" + id, Ic.Trash, danger: true));
-        return [new Menu("table.row_menu", [.. items])];
+        actions.Add(new Menu("table.row_menu", [.. items]));
+        return [.. actions];
     }
 
-    // the actions of a row in one ⋮: automatic search and manual search of an episode, and the delete of its file (no entry for what a row lacks; the cell is empty when none)
+    // the actions of a row, always in the same places (a gap where a row lacks one): automatic and manual search of an episode as icon buttons, then the ⋮ with the delete of its file.
+    // The buttons are not the table's quiet row buttons, which a phone hides
     private void RowActions(ref Html h, Row row, decimal? seasonNumber, string here)
     {
         var unit = row.Unit;
         var id = WorkActions.Id(unit.Id);
-        var items = new List<MenuItem>(3);
         if (_wantedId is { } wanted && unit.WorkUnitTypeId == WorkUnitType.Episode && seasonNumber is { } season && WorkActions.Whole(season) is { } s && WorkActions.Whole(unit.Number) is { } e)
         {
-            items.Add(MenuItem.Post("work.search", WorkActions.SearchStart(_work!.Id) + id, Ic.Search, false, ("do", "search"), ("next", here)));
-            items.Add(MenuItem.Link("work.search_manual", WorkActions.OldSearch(wanted, s) + "&unitNumber=" + WorkActions.Id(e), Ic.User));
+            new PostButton(WorkActions.SearchStart(_work!.Id) + id, "work.search") { IconName = Ic.Search, IconOnly = true, Fields = [("do", "search"), ("next", here)] }.Write(ref h);
+            new LinkButton(WorkActions.OldSearch(wanted, s) + "&unitNumber=" + WorkActions.Id(e), "work.search_manual", ButtonKind.Quiet) { IconName = Ic.User, IconOnly = true, Mini = true }.Write(ref h);
         }
+        else { RowAction.Gap(ref h); RowAction.Gap(ref h); }
         if (row.File is not null && unit.WorkUnitTypeId is WorkUnitType.Episode or WorkUnitType.Volume)
-            items.Add(MenuItem.Link("work.delete", WorkActions.DeleteStart(_work!.Id) + id + "?open=" + WorkActions.Id(WorkActions.OpenOf(_work, unit.Id)), Ic.Trash, danger: true));
-        if (items.Count > 0) new Menu("table.row_menu", [.. items]).Write(ref h);
+            new Menu("table.row_menu", MenuItem.Link("work.delete", WorkActions.DeleteStart(_work!.Id) + id + "?open=" + WorkActions.Id(WorkActions.OpenOf(_work, unit.Id)), Ic.Trash, danger: true)).Write(ref h);
         else RowAction.Gap(ref h);
     }
 

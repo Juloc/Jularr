@@ -37,6 +37,45 @@ namespace Jularr.Backend.Logic.Session
             }
         }
 
+        // The account's row for a session of the base host when there is nothing to write: the row exists, needs no renewal and the account has no row whose base session is gone.
+        // Else null, and EnsureBaseSessionAsync decides. One read, because every page and every picture asks it.
+        public static Task<BaseSessionData?> ReadSettledBaseSessionAsync(this LogicContext ctx, BaseSessionParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    session."AccountId",
+                    session."PublicId",
+                    session."RotationRevision"
+                FROM
+                    "AccountSessions" AS session
+                INNER JOIN
+                    "AccountBaseUsers" AS person ON person."AccountId" = session."AccountId"
+                INNER JOIN
+                    "Accounts" AS account ON account."Id" = session."AccountId"
+                WHERE
+                    session."BaseSessionId" = @BaseSessionId
+                    AND person."BaseUserId" = @BaseUserId
+                    AND session."RevokedAt" IS NULL
+                    AND account."IsEnabled" = TRUE
+                    AND session."CredentialRevision" = account."CredentialRevision"
+                    AND session."ExpiresAt" - statement_timestamp() >= (@ExpiresAt - statement_timestamp()) / 2
+                    AND NOT EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "AccountSessions" AS other
+                        WHERE
+                            other."AccountId" = session."AccountId"
+                            AND other."BaseSessionId" IS NOT NULL
+                            AND other."RevokedAt" IS NULL
+                            AND NOT EXISTS (SELECT 1 FROM base.sessions AS alive WHERE alive.id = other."BaseSessionId"));
+                """;
+            sql.Parameters.Add(parameters);
+            return ctx.ReadSql.ReadOptionalAsync<BaseSessionData>(sql, ct);
+        }
+
         // The account's row for a session the base host verified on this request, made when it is new (the account's main profile, no device, no token: the base session id is its proof)
         // and kept alive with the base session. An unmapped person, a disabled account and a revoked row give null: no ticket, and never another account.
         public static async Task<BaseSessionData?> EnsureBaseSessionAsync(this LogicContext ctx, BaseSessionParameters parameters, CancellationToken ct)
