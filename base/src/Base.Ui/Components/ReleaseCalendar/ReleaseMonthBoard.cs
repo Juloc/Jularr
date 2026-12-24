@@ -1,7 +1,7 @@
 namespace Base.Ui;
 
 /// <summary>
-/// A month of releases: raised days on a set-in board. Wide, a day shows its number (to the view of that day) and up to <see cref="Most"/> small tiles with cover, title and time, each a link to the title; "+n more" in its head counts the rest. Where the calendar has less than 900 px (a phone, a tablet beside a wide menu) a day shows its first
+/// A month of releases: raised days on a set-in board. Wide, a day shows its number (to the view of that day) and up to <see cref="Most"/> small tiles with cover, title, the sign of the state, the time and what comes out, each a link to the title; "+n more" in its head counts the rest. Where the calendar has less than 900 px (a phone, a tablet beside a wide menu) a day shows its first
 /// cover and "+n", a press chooses it (<see cref="ReleaseDate.PickHref"/>), and the chosen day stands below (<see cref="ReleaseDay"/>). <paramref name="month"/> holds every day of the month, also an empty one.
 /// </summary>
 public sealed class ReleaseMonthBoard(IReadOnlyList<ReleaseDate> month, DateOnly today, DateOnly chosen) : IComponent
@@ -42,8 +42,10 @@ public sealed class ReleaseMonthBoard(IReadOnlyList<ReleaseDate> month, DateOnly
         {
             h.Open(Tag.A); h.Class("rc-tz"u8); h.Set(Attr.Href, c.Href); h.Set(Attr.Title, c.Title);
             ReleaseParts.Picture(ref h, c.Image, c.KindIcon, lazy: true);
-            h.Open(Tag.Span); h.Text(c.Title); h.Close(Tag.Span);
-            if (c.Time is { } at) ReleaseParts.Time(ref h, at);
+            h.Open(Tag.Span); h.Class("rc-words"u8);
+            h.Open(Tag.B); h.Class("rc-name"u8); h.Text(c.Title); h.Close(Tag.B);
+            c.Under(ref h, time: true);
+            h.Close(Tag.Span);
             h.Close(Tag.A);
         }
 

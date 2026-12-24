@@ -124,6 +124,7 @@
   .rc-ze .rc-line { white-space: normal; line-height: 1.15; }
   .rc-ze .rc-time + .rc-line { display: none; }
 }
+@container rc (max-width: 1300px) { .rc-tz .rc-time + .rc-line { display: none; } }
 /* narrower (a 1280 px window): sign and time stand beside the cover, the title has the whole width below; the cover keeps its size */
 @container rc (max-width: 1065px) {
   .rc-head .rc-long { display: none; }
@@ -162,10 +163,12 @@
 .rc-ta .rc-nr { font-size: 16px; }
 .rc-ta .rc-nr.today { min-width: 28px; height: 26px; font-size: 14px; }
 .rc-ta small { color: var(--accent-ink); font-size: 12.5px; font-weight: 680; }
-.rc-tz { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 7px; align-items: center; width: 100%; height: 44px; padding: 3px 7px 3px 3px; border-radius: 9px; font-size: 12.5px; font-weight: 580; --own: light-dark(color-mix(in oklab, var(--surface-2) 75%, var(--surface)), var(--btn-fill)); background: var(--own); box-shadow: var(--raised-small); }
-.rc-tz > span:not(.rc-pic) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rc-tz .rc-pic { width: 26px; border-radius: 5px; }
-.rc-tz .rc-time { color: var(--text-2); font-size: 11.5px; font-weight: 680; }
+.rc-tz { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; align-items: center; width: 100%; height: 52px; padding: 3px 6px 3px 3px; border-radius: 10px; --own: light-dark(color-mix(in oklab, var(--surface-2) 75%, var(--surface)), var(--btn-fill)); background: var(--own); box-shadow: var(--raised-small); }
+.rc-tz .rc-pic { width: 30px; border-radius: 6px; }
+.rc-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 620; }
+.rc-tz .rc-under { gap: 5px; margin-top: 3px; font-size: 11.5px; }
+.rc-tz .rc-sign { width: 18px; height: 18px; }
+.rc-tz .rc-sign .icon { width: 11px; height: 11px; }
 .rc-pick { display: none; }
 
 /* too narrow for seven columns of cards (a phone, or a tablet beside a wide menu): the week is the strip of its days, the month shows one cover a day, and the chosen day stands below */

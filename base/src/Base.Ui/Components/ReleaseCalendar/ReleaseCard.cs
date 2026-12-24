@@ -33,6 +33,14 @@ public sealed record ReleaseCard(string Title, string Href) : IComponent
         ReleaseParts.Picture(ref h, Image, KindIcon, lazy: false);
         h.Open(Tag.Span); h.Class("rc-words"u8);
         h.Open(Tag.B); h.Class("rc-title"u8); h.Text(Title); h.Close(Tag.B);
+        Under(ref h, time);
+        h.Close(Tag.Span);
+        h.Close(Tag.A);
+    }
+
+    // the sign of the state, the time and what comes out: the second line of the card and of the month's tile
+    internal void Under(ref Html h, bool time)
+    {
         h.Open(Tag.Span); h.Class("rc-under"u8);
         if (State != MediaAvailability.None)
         {
@@ -44,8 +52,6 @@ public sealed record ReleaseCard(string Title, string Href) : IComponent
         if (time && Time is { } at) ReleaseParts.Time(ref h, at);
         if (Line is not null) { h.Open(Tag.Span); h.Class("rc-line"u8); h.Text(Line); h.Close(Tag.Span); }
         h.Close(Tag.Span);
-        h.Close(Tag.Span);
-        h.Close(Tag.A);
     }
 }
 
