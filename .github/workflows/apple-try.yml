@@ -43,10 +43,13 @@ jobs:
         run: |
           ls -d /Applications/Xcode*.app; xcodebuild -version
           xcrun simctl list runtimes
-          runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"] and x["version"].startswith("27")]; print(max(r,key=lambda x:[int(n) for n in x["version"].split(".")])["identifier"])')
-          echo "RUNTIME $runtime"
-          type=$(xcrun simctl list devicetypes | grep -E "iPad Air 11-inch" | tail -1 | grep -oE "com\.apple[^)]*")
-          udid=$(xcrun simctl create try "$type" "$runtime")
+          for os in 27-2 27-1 27-0; do
+            for device in "iPad Air 11-inch (M4)" "iPad Air 11-inch (M3)" "iPad Pro 11-inch (M5)"; do
+              udid=$(xcrun simctl create try "$device" "com.apple.CoreSimulator.SimRuntime.iOS-$os") && break 2 || true
+            done
+          done
+          echo "RUNS ON $device $os $udid"
+          [ -n "$udid" ]
           echo "UDID=$udid" >> "$GITHUB_ENV"
           xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b
           xcrun simctl spawn "$udid" defaults write -g AppleKeyboards -array 'de_DE@sw=QWERTZ-German;hw=Automatic'
