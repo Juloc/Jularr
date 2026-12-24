@@ -73,10 +73,9 @@ struct DemoSearch: ServerSearch {
             // Stays open, so the page goes on searching under the camera.
             case .searching: return
             case .found:
-                for (name, host) in [("Wohnzimmer", "192.0.2.10"), ("Jularr", "192.0.2.20")] {
-                    let origin = ServerOrigin(scheme: "http", host: host, port: 8097)
-                    continuation.yield(.found(FoundServer(origin: origin, name: name)))
-                }
+                let home = ServerOrigin(scheme: "http", host: "192.0.2.10", port: 8097)
+                let outside = ServerOrigin(scheme: "https", host: "jularr.example.com")
+                continuation.yield(.found(FoundServer(origin: home, name: "Jularr", publicAddress: outside)))
             case .denied: continuation.yield(.denied)
             default: break
             }

@@ -53,7 +53,13 @@ struct ServerAddressView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: server.name).foregroundStyle(Color.primary)
-                            Text(verbatim: server.origin.string).font(.footnote).foregroundStyle(Color.secondary)
+                            Text(verbatim: (server.publicAddress ?? server.origin).display)
+                                .font(.footnote)
+                                .foregroundStyle(Color.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .contentTransition(.opacity)
+                                .animation(.default, value: server.publicAddress)
                         }
                         Spacer()
                         Image(systemName: "chevron.forward")

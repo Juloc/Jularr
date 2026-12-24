@@ -86,6 +86,17 @@ struct DiscoveryReplyTests {
     }
 }
 
+struct ServerDisplayTests {
+    @Test(arguments: [
+        (ServerOrigin(scheme: "https", host: "jularr.example.com", port: 443), "jularr.example.com"),
+        (ServerOrigin(scheme: "http", host: "192.0.2.10", port: 8097), "192.0.2.10:8097"),
+        (ServerOrigin(scheme: "https", host: "fd00::1", port: 8443), "[fd00::1]:8443")
+    ])
+    func leavesOutTheSchemeAndItsPort(origin: ServerOrigin, shown: String) {
+        #expect(origin.display == shown)
+    }
+}
+
 struct PublicAddressTests {
     private let home = ServerOrigin(scheme: "http", host: "10.0.0.5", port: 8097)
     private let homeText = "http://10.0.0.5:8097"

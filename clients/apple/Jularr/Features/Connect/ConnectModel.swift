@@ -132,26 +132,41 @@ final class ConnectModel {
     func searchAgain() {
         searchTask?.cancel()
         nearby = .searching
+        let search = search
         searchTask = Task {
-            var servers: [FoundServer] = []
-            var isDenied = false
-            for await event in search.events() {
-                if Task.isCancelled { return }
-                switch event {
-                case .found(let server):
-                    if !servers.contains(where: { $0.origin == server.origin }) { servers.append(server) }
-                    nearby = .found(servers)
-                case .denied:
-                    isDenied = true
-                    // While not active the system's question may still be open; the return decides.
-                    if isActive { nearby = .denied }
-                case .allowed:
-                    isDenied = false
-                    nearby = .searching
+            // The lookups of the public addresses run beside the search and are cancelled with it.
+            await withDiscardingTaskGroup { lookups in
+                var isDenied = false
+                for await event in search.events() {
+                    if Task.isCancelled { return }
+                    switch event {
+                    case .found(let server):
+                        var servers: [FoundServer] = if case .found(let known) = nearby { known } else { [] }
+                        if servers.contains(where: { $0.origin == server.origin }) { break }
+                        servers.append(server)
+                        nearby = .found(servers)
+                        lookups.addTask { await self.lookUpPublicAddress(of: server.origin) }
+                    case .denied:
+                        isDenied = true
+                        // While not active the system's question may still be open; the return decides.
+                        if isActive { nearby = .denied }
+                    case .allowed:
+                        isDenied = false
+                        nearby = .searching
+                    }
                 }
+                if !Task.isCancelled && nearby == .searching && !isDenied { nearby = .nothing }
             }
-            if !Task.isCancelled && servers.isEmpty && !isDenied { nearby = .nothing }
         }
+    }
+
+    private func lookUpPublicAddress(of home: ServerOrigin) async {
+        let gateway = gateway
+        let address = await PublicAddress.of(home) { try await gateway.publicURL($0) }
+        guard let address, !Task.isCancelled, case .found(var servers) = nearby,
+              let index = servers.firstIndex(where: { $0.origin == home }) else { return }
+        servers[index].publicAddress = address
+        nearby = .found(servers)
     }
 
     func connect() {
@@ -165,19 +180,30 @@ final class ConnectModel {
 
     func connect(to found: FoundServer) {
         guard address != .connecting else { return }
-        connect([found.origin])
+        connect([found.origin], confirmed: found.publicAddress)
     }
 
-    private func connect(_ candidates: [ServerOrigin]) {
+    /// `confirmed` is a public address the list already looked up: it goes first and is not asked for again.
+    private func connect(_ candidates: [ServerOrigin], confirmed: ServerOrigin? = nil) {
         address = .connecting
         let gateway = gateway
         connectTask = Task {
+            if let confirmed {
+                let answers = (try? await gateway.checkServer(confirmed)) != nil
+                if Task.isCancelled { return }
+                if answers {
+                    address = .editing
+                    pair(with: confirmed)
+                    return
+                }
+            }
             var problem = ConnectProblem.noServer
             for origin in candidates {
                 do {
                     try await gateway.checkServer(origin)
                     if Task.isCancelled { return }
-                    let outside = await PublicAddress.of(origin) { try await gateway.publicURL($0) }
+                    // A confirmed address that did not answer is not looked up again.
+                    let outside = confirmed == nil ? await PublicAddress.of(origin) { try await gateway.publicURL($0) } : nil
                     if Task.isCancelled { return }
                     address = .editing
                     pair(with: outside ?? origin)

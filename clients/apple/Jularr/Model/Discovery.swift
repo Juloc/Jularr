@@ -4,6 +4,8 @@ import Foundation
 struct FoundServer: Hashable, Identifiable, Sendable {
     let origin: ServerOrigin
     let name: String
+    /// Set once the server there has named the same address itself.
+    var publicAddress: ServerOrigin?
 
     var id: ServerOrigin { origin }
 }
