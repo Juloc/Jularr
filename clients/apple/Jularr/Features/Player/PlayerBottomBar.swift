@@ -11,6 +11,14 @@ struct PlayerBottomBar: View {
     let touched: () -> Void
     let choose: (PlayerButton) -> Void
     @Environment(\.verticalSizeClass) private var height
+    /// The row's width, which a side panel makes smaller.
+    @State private var rowWidth: CGFloat = 0
+
+    /// What the row has to bring into sight again when it changes.
+    private struct Reveal: Hashable {
+        let open: PlayerPanel?
+        let width: CGFloat
+    }
 
     private var isScrubbing: Bool { scrubbing || dragging }
 
@@ -85,27 +93,39 @@ struct PlayerBottomBar: View {
         }
     }
 
-    /// Only what the title has. A narrow phone scrolls the row, which starts at its right end.
+    /// Only what the title has. The row stands at the right; where it does not fit it scrolls, starting at its left
+    /// end, and the button of an open panel is moved into sight.
     private var row: some View {
         let buttons = PlayerButton.shown(
             episodes: !model.seasons.isEmpty, chapters: !model.chapters.isEmpty, audio: !model.tracks.audio.isEmpty,
             subtitles: !model.tracks.subtitles.isEmpty, next: model.item?.next != nil)
-        return ScrollView(.horizontal) {
-            GlassEffectContainer(spacing: 4) {
-                HStack(spacing: 8) {
-                    ForEach(buttons, id: \.self) { button in
-                        capsule(button)
-                            // The next episode stands apart from the choices.
-                            .padding(.leading, button == .next ? 14 : 0)
+        return ScrollViewReader { scroller in
+            ScrollView(.horizontal) {
+                GlassEffectContainer(spacing: 4) {
+                    HStack(spacing: 8) {
+                        ForEach(buttons, id: \.self) { button in
+                            capsule(button)
+                                .id(button)
+                                // The next episode stands apart from the choices.
+                                .padding(.leading, button == .next ? 14 : 0)
+                        }
                     }
                 }
+                .padding(.vertical, 4)
             }
-            .padding(.vertical, 4)
+            .defaultScrollAnchor(.leading, for: .initialOffset)
+            .defaultScrollAnchor(.trailing, for: .alignment)
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .simultaneousGesture(TapGesture().onEnded { touched() })
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+            .task(id: Reveal(open: open, width: rowWidth)) {
+                // Without an anchor the row moves only as far as needed.
+                if let button = buttons.first(where: { isOpen($0) }) {
+                    withAnimation(.snappy) { scroller.scrollTo(button) }
+                }
+            }
         }
-        .defaultScrollAnchor(.trailing)
-        .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        .simultaneousGesture(TapGesture().onEnded { touched() })
     }
 
     @ViewBuilder private func capsule(_ button: PlayerButton) -> some View {

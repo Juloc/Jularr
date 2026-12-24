@@ -26,6 +26,8 @@ struct PlayerView: View {
     @State private var screen = Screen()
     /// The height of what stands at the lower edge; the subtitles lie above it.
     @State private var lowerHeight: CGFloat = 130
+    /// The top bar's height; a phone held sideways shows the subtitles under it.
+    @State private var upperHeight: CGFloat = 50
     /// The app was in the background, so the small window may be open.
     @State private var wasAway = false
     @Environment(\.imageStore) private var pictures
@@ -174,11 +176,14 @@ struct PlayerView: View {
         let first = model.subtitles.text(atMs: model.positionMs)
         // On a phone held sideways two lines do not fit between the buttons and the slider.
         let second = height == .compact && shown ? nil : model.secondSubtitles.text(atMs: model.positionMs)
+        // There the play buttons take the middle, so with the controls up the lines move above them.
+        let underTop = height == .compact && shown && !chaptersShown
         return Group {
             if first != nil || second != nil {
                 SubtitleOverlay(first: first, second: second, style: model.subtitleStyle)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, raised + (sheetUp ? 8 : shown || chaptersShown ? lowerHeight + 16 : 24))
+                    .frame(maxHeight: .infinity, alignment: underTop ? .top : .bottom)
+                    .padding(.top, underTop ? upperHeight + 16 : 0)
+                    .padding(.bottom, underTop ? 0 : raised + (sheetUp ? 8 : shown || chaptersShown ? lowerHeight + 16 : 24))
                     .padding(.trailing, covered)
             }
         }
@@ -215,6 +220,7 @@ struct PlayerView: View {
     private var controls: some View {
         VStack(spacing: 0) {
             PlayerTopBar(model: model, pictureInPicture: pictureInPicture, close: { dismiss() }) { open(.settings) }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { upperHeight = $0 }
                 .outOfSight(!shown)
             Spacer()
             PlayerBottomBar(model: model, open: panel, shown: shown, scrubbing: scrubbing, dragged: $dragged,
@@ -236,7 +242,7 @@ struct PlayerView: View {
             .background(Color.black.opacity(0.001))
             .clipShape(shape)
             // Darker than plain glass, so white words read over a bright picture.
-            .glassEffect(.regular.tint(.black.opacity(0.35)), in: shape)
+            .glassEffect(.regular.tint(.black.opacity(0.15)), in: shape)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
             .padding([.vertical, .trailing], Self.panelMargin)
             .transition(.move(edge: .trailing).combined(with: .opacity))

@@ -225,7 +225,7 @@ final class PictureTests: XCTestCase {
 
     func testPlayer() {
         open("player", landscape: true)
-        picture("player")
+        picture("player-laeuft")
         open("player-scrub", landscape: true)
         picture("player-spulen")
         open("player-next", landscape: true)
@@ -292,11 +292,13 @@ final class PictureTests: XCTestCase {
     private func press(_ identifier: String) {
         let button = app.buttons[identifier].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 10), identifier)
-        // A narrow phone's row starts at its right end.
         for _ in 0..<3 where !button.isHittable {
-            // By its place on the screen: a button half out of sight cannot be swiped itself.
-            let row = app.buttons["player-quality"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            row.press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: 300, dy: 0)))
+            // By places on the screen: a button out of sight cannot be swiped itself. A narrow row starts at its
+            // left end and follows an open panel, so the button may be off either side.
+            let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+                .withOffset(CGVector(dx: 0, dy: button.frame.midY))
+            let way: CGFloat = button.frame.midX > app.frame.midX ? -250 : 250
+            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: way, dy: 0)))
             Thread.sleep(forTimeInterval: 1)
         }
         button.tap()
