@@ -26,6 +26,8 @@ namespace Jularr.Backend.Service.Core
         /// <summary>Every base person that has an account, with that account's role and state.</summary>
         public Task<IReadOnlyList<MappedPersonData>> ReadMappedPeopleAsync(CancellationToken ct) => RunAsync((ctx, token) => ctx.ReadMappedPeopleAsync(token), ct);
 
+        public Task<bool> HasAccountsAsync(CancellationToken ct) => RunAsync((ctx, token) => ctx.HasAccountsAsync(token), ct);
+
         /// <summary>The password this host holds for every mapped base person that has one.</summary>
         public Task<IReadOnlyList<MappedPasswordData>> ReadMappedPasswordsAsync(CancellationToken ct) => RunAsync((ctx, token) => ctx.ReadMappedPasswordsAsync(token), ct);
 

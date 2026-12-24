@@ -46,7 +46,8 @@ public sealed class OneSignIn(UserStore users, SessionStore sessions, Remembered
 
     /// <summary>
     /// At the start: what changed here while the new pages were off reaches base. Only an enabled Owner is raised; everything else takes
-    /// something away. Nobody may keep more on base than the account allows; otherwise it throws and the program does not start.
+    /// something away. It ends with an enabled Owner who is an active administrator on base, and with nobody who keeps more on base than the account
+    /// allows; otherwise it throws and the program does not start.
     /// </summary>
     public async Task CatchUpAsync(PersonChangeAccounts accounts, CancellationToken ct)
     {
@@ -74,6 +75,18 @@ public sealed class OneSignIn(UserStore users, SessionStore sessions, Remembered
 
         if (left.Count > 0)
             throw new InvalidOperationException($"Base keeps more than the account allows for the person(s) {string.Join(", ", left)}: no other administrator can sign in.");
+        if (await accounts.HasAccountsAsync(ct) && !await HasOwnerAsync(accounts, ct))
+            throw new InvalidOperationException("No enabled Owner account belongs to an active administrator of base: nobody could administer the server.");
+    }
+
+    private async Task<bool> HasOwnerAsync(PersonChangeAccounts accounts, CancellationToken ct)
+    {
+        foreach (var owner in (await accounts.ReadMappedPeopleAsync(ct)).Where(m => m.IsEnabled && m.AccountRoleTypeId == AccountRoleType.Owner))
+        {
+            if (await users.FindByIdAsync(owner.BaseUserId, ct) is { State: PersonState.Active, Role: Roles.Admin }) return true;
+        }
+
+        return false;
     }
 
     // A password changed here since base last took it over replaces the person's password on base, as the import brought it over.

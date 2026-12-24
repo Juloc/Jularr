@@ -106,4 +106,49 @@ public sealed class OneProgramReturnTests
         Assert.Equal(sessions, await SessionsAsync(install, install.Member));
         Assert.True(await SignsInAsync(later, "ulrich", NewPassword));
     }
+
+    [Fact]
+    public async Task AfterARestoreFromBeforeTheSwitchThePeopleOfTheImportAreTheirAccountsAgain()
+    {
+        await using var install = await Install.ExistingAsync();
+        await using (var program = await install.StartAsync("all"))
+        {
+            await program.SignedInAsync("ulrich", Install.MemberPassword);     // the person's hash is base's own now
+        }
+
+        var member = await install.PersonAsync(install.Member);
+        await install.Db.ExecAsync("delete from \"AccountBaseUsers\"");
+
+        await using var again = await install.StartAsync("all");
+
+        Assert.Null(again.Failure);
+        Assert.Equal(member, await install.PersonAsync(install.Member));
+        Assert.Equal("2", await install.ScalarAsync("select count(*)::text from base.users"));
+    }
+
+    [Fact]
+    public async Task APersonAndTheMappingAreStoredTogether()
+    {
+        await using var install = await Install.ExistingAsync();
+        await install.Db.ExecAsync("""
+            create function refuse_mapping() returns trigger language plpgsql as $$ begin raise exception 'made-up failure'; end $$;
+            create trigger refuse_mapping before insert on "AccountBaseUsers" for each row execute function refuse_mapping();
+            """);
+
+        await using var program = await install.StartAsync("all");
+
+        Assert.NotNull(program.Failure);
+        Assert.Equal("0", await install.ScalarAsync("select count(*)::text from base.users"));
+    }
+
+    [Fact]
+    public async Task WithoutAnOwnerWhoCanAdministerBaseTheProgramDoesNotStart()
+    {
+        await using var install = await Install.ExistingAsync();
+        await install.Db.ExecAsync($"delete from \"AccountPasswords\" where \"AccountId\" = {install.Owner}");     // no password: not imported
+
+        await using var program = await install.StartAsync("all");
+
+        Assert.Equal("new_pages_failed", program.Failure?.Code);
+    }
 }

@@ -146,6 +146,17 @@ namespace Jularr.Backend.Logic.Account
             return await ctx.ReadSql.ReadListAsync<MappedPersonData>(sql, ct);
         }
 
+        public static async Task<bool> HasAccountsAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    EXISTS (SELECT 1 FROM "Accounts");
+                """;
+            return await ctx.ReadSql.ExecuteScalarAsync(sql, ct) is true;
+        }
+
         public static async Task<IReadOnlyList<MappedPasswordData>> ReadMappedPasswordsAsync(this LogicContext ctx, CancellationToken ct)
         {
             var sql = new SqlStatement();
