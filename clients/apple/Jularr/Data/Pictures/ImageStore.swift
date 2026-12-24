@@ -4,7 +4,7 @@ import UIKit
 
 /// Loads, downsamples and keeps pictures, off the main thread. With a client the server's own pictures carry the token.
 final class ImageStore: Sendable {
-    /// The demo's pictures, which need no token.
+    /// The demo's pictures, which are drawn and need no token.
     static let shared = ImageStore()
 
     /// NSCache may be used from any thread.
@@ -25,6 +25,11 @@ final class ImageStore: Sendable {
     /// A picture big enough to fill `size` pixels, and no bigger.
     func load(_ url: URL, size: CGSize) async -> UIImage? {
         if let image = cached(url, size: size) { return image }
+        if url.scheme == DemoArt.scheme {
+            guard let image = DemoArt.draw(url, filling: size) else { return nil }
+            keep(image, entry(url, "\(size.width)x\(size.height)"))
+            return image
+        }
         guard let data = await bytes(url), !Task.isCancelled, let image = Self.decode(data, filling: size) else { return nil }
         keep(image, entry(url, "\(size.width)x\(size.height)"))
         return image

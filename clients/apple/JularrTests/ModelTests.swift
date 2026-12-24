@@ -15,6 +15,30 @@ struct TapRulesTests {
     }
 }
 
+struct CardWordsTests {
+    private func title(_ kind: TitleKind, _ state: TitleState, year: Int? = 2024) -> Title {
+        Title(id: "1", name: "A", year: year, kind: kind, isMovie: kind == .movie, state: state)
+    }
+
+    @Test(arguments: [TitleState.available, .missing]) func onlyWhatIsUnderWayIsSaid(state: TitleState) {
+        #expect(title(.movie, state).progressText == nil)
+    }
+
+    @Test func whatIsUnderWayKeepsItsWords() {
+        #expect(title(.movie, .requested).progressText == Texts.awaiting)
+        #expect(title(.movie, .searching).progressText == Texts.searching)
+        #expect(title(.movie, .downloading(percent: 42)).progressText == "42 %")
+        #expect(title(.movie, .nowhere).progressText == Texts.nowhere)
+        #expect(title(.movie, .notInLanguage(language: "de", offered: ["en"])).progressText == Texts.notIn("de"))
+    }
+
+    @Test func yearAndKind() {
+        #expect(title(.movie, .missing).yearAndKind == "2024 · \(Texts.oneMovie)")
+        #expect(title(.series, .missing).yearAndKind == "2024 · \(Texts.oneSeries)")
+        #expect(title(.anime, .available, year: nil).yearAndKind == Texts.anime)
+    }
+}
+
 struct RingStateTests {
     @Test func turnsWhileThereIsNothingToFillWith() {
         #expect(RingState(.searching) == .turning)
@@ -37,11 +61,22 @@ struct DemoCatalogTests {
         #expect(catalog.titles.first { $0.id == "kupferwald" }?.state == .downloading(percent: 64))
     }
 
+    /// Drawn by the app itself: no address of a picture elsewhere, and one drawing for every title.
+    @Test func everyDemoPictureIsDrawnHere() throws {
+        for title in try DemoSource().catalog().titles {
+            for url in [try #require(title.posterURL), try #require(title.backdropURL)] {
+                #expect(url.scheme == DemoArt.scheme)
+                let image = try #require(DemoArt.draw(url, filling: CGSize(width: 64, height: 64)))
+                #expect(image.size.width >= 64 && image.size.height >= 64)
+            }
+        }
+    }
+
     @Test func unknownStateIsRefused() {
         let json = """
         {"hero":"a","continueWatching":[],"requested":[],"topTen":[],"recentlyAdded":[],"related":[],
          "titles":[{"id":"a","title":"A","year":2000,"rating":1,"kind":"movie","state":"lost",
-         "poster":"/a","backdrop":"/a","languages":[],"overview":""}]}
+         "motif":"sea","hue":200,"languages":[],"overview":""}]}
         """
         #expect(throws: CatalogError.unknownState("lost")) { try Catalog.parse(Data(json.utf8)) }
     }
