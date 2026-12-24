@@ -269,6 +269,9 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         : AudiobookPlaceLogic.Timeline(parts).Resume(parts[0].PositionMs, parts[0].IsCompleted).Index;
                 }
 
+                var playedFileId = await PlaybackAccess.FindPlayedFileAsync(ctx, lookup.MediaAssetId, lookup.ProfileId, partIndex < 0 ? null : parts[partIndex].StoredFileId, ct)
+                    ?? throw new KeyNotFoundException("No playable file is available.");
+
                 var sql = new SqlStatement();
                 sql.Statement =
                     """
@@ -306,18 +309,11 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         LEFT JOIN "PlaybackAudioSync" AS sync ON sync."ProfileId" = @ProfileId AND sync."StoredFileId" = file."Id"
                     WHERE
                         asset."Id" = @MediaAssetId
-                        AND EXISTS (SELECT 1 FROM "ProfileWorks" AS visible WHERE visible."WorkId" = asset."WorkId" AND visible."ProfileId" = @ProfileId)
-                        AND file."MissingSince" IS NULL
-                        AND NOT file."IsSubtitle"
-                        AND (@StoredFileId::bigint IS NULL OR file."Id" = @StoredFileId)
-                    ORDER BY
-                        file."PartNumber" NULLS LAST,
-                        file."Id"
-                    LIMIT 1;
+                        AND file."Id" = @StoredFileId;
                     """;
                 sql.Parameters.Add(lookup);
                 sql.Parameters.Add(new PlaybackStartPlaceData(Data.PositionMs));
-                sql.Parameters.Add(new PlaybackFileChoiceData(partIndex < 0 ? null : parts[partIndex].StoredFileId));
+                sql.Parameters.Add(new PlaybackFileChoiceData(playedFileId));
                 var source = await ctx.ReadSql.ReadOptionalAsync<PlaybackSourceData>(sql, ct) ?? throw new KeyNotFoundException("No playable file is available.");
                 if (Data.PartNumber is not null && partIndex < 0)
                 {

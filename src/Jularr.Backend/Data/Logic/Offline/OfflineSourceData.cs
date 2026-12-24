@@ -4,12 +4,12 @@ using Jularr.Backend.Data.Fields.Library;
 using Jularr.Backend.Data.Fields.Media;
 using Jularr.Backend.Data.Fields.Storage;
 
-namespace Jularr.Backend.Data.Logic.Download
+namespace Jularr.Backend.Data.Logic.Offline
 {
     // The played video file of an asset a profile may open, with what the manifest says about its title.
-    internal sealed class DownloadSourceData : BaseData
+    internal sealed class OfflineSourceData : BaseData
     {
-        public DownloadSourceData(long mediaAssetId, long workId, MediaType mediaTypeId, string title, decimal? seasonNumber, decimal? episodeNumber, string? unitTitle, long storedFileId,
+        public OfflineSourceData(long mediaAssetId, long workId, MediaType mediaTypeId, string title, decimal? seasonNumber, decimal? episodeNumber, string? unitTitle, long storedFileId,
             string relativePath, string rootRelativePath, long libraryRootId, long storageMountId, bool wakeOnDemand, string? wakeMacAddress, string? wakeBroadcastAddress, long? durationMs,
             int? width, int? height, string? dynamicRange, string? posterUrl)
         {

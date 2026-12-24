@@ -13124,7 +13124,7 @@
    "Playback ended because the server needed the capacity. Try again at a lower quality.",
    "Die Wiedergabe wurde beendet, weil der Server die Kapazität brauchte. Versuche es mit niedrigerer Qualität."
   ],
-  "errors.downloads_not_allowed": [
+  "errors.offline_not_allowed": [
    "Downloading to devices is switched off for this account.",
    "Das Herunterladen aufs Gerät ist für dieses Konto ausgeschaltet."
   ],

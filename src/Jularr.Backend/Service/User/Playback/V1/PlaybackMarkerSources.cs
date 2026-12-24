@@ -5,7 +5,7 @@ using Jularr.Backend.Logic.Playback;
 
 namespace Jularr.Backend.Service.User.Playback.V1
 {
-    // The markers and chapters of the played file, shared by the player's routes and the download manifest.
+    // The markers and chapters of the played file, shared by the player's routes and the offline manifest.
     internal static class PlaybackMarkerSources
     {
         public static async Task<IReadOnlyList<PlaybackMarkerV1>> ReadMarkersAsync(LogicContext context, long mediaAssetId, long profileId, CancellationToken ct)

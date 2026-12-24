@@ -1,12 +1,12 @@
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Fields.Account;
 
-namespace Jularr.Backend.Data.Logic.Download
+namespace Jularr.Backend.Data.Logic.Offline
 {
     // The account's switch for keeping films and episodes on a device.
-    internal sealed class DownloadRightData : BaseData
+    internal sealed class OfflineRightData : BaseData
     {
-        public DownloadRightData(bool mayDownload)
+        public OfflineRightData(bool mayDownload)
         {
             MayDownload = mayDownload;
         }
@@ -15,9 +15,9 @@ namespace Jularr.Backend.Data.Logic.Download
         public bool MayDownload { get; }
     }
 
-    internal sealed class DownloadAccountData : BaseData
+    internal sealed class OfflineAccountData : BaseData
     {
-        public DownloadAccountData(long id)
+        public OfflineAccountData(long id)
         {
             Id = id;
         }

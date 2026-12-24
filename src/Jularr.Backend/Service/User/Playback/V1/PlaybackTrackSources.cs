@@ -7,7 +7,7 @@ using Jularr.Backend.Logic.Playback;
 
 namespace Jularr.Backend.Service.User.Playback.V1
 {
-    // The audio and subtitle tracks of the played file, shared by the player's track list and the download manifest.
+    // The audio and subtitle tracks of the played file, shared by the player's track list and the offline manifest.
     internal static class PlaybackTrackSources
     {
         public static Task<IReadOnlyList<PlaybackTrackRowData>> ReadRowsAsync(LogicContext context, long mediaAssetId, long profileId, CancellationToken ct)

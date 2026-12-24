@@ -2,9 +2,9 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Enums.Sql;
-using Jularr.Backend.Data.Logic.Download;
+using Jularr.Backend.Data.Logic.Offline;
 using Jularr.Backend.Data.Logic.Playback;
-using Jularr.Backend.Data.User.Download.V1;
+using Jularr.Backend.Data.User.Offline.V1;
 using Jularr.Backend.Data.User.Playback.V1;
 using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
@@ -15,23 +15,23 @@ using Jularr.Backend.Service.User.Playback.V1;
 using Jularr.Integrations.Logic.Media;
 using Jularr.Integrations.Logic.Nas;
 
-namespace Jularr.Backend.Service.User.Download.V1
+namespace Jularr.Backend.Service.User.Offline.V1
 {
     // What a device needs to keep this film or episode. It only reads: nothing is converted, extracted or started.
     [SentByItself]
-    [ServiceEndpoint("GET", "/api/v1/downloads/media/{mediaAssetId:long}/manifest")]
-    public sealed class ReadDownloadManifestV1 : DownloadService
+    [ServiceEndpoint("GET", "/api/v1/offline/media/{mediaAssetId:long}/manifest")]
+    public sealed class ReadOfflineManifestV1 : OfflineService
     {
         private const int MaximumTracks = 64;
         private const int MaximumChapters = 1000;
         private readonly PlaybackSubtitles _subtitles;
 
-        internal ReadDownloadManifestV1(StorageAccess storage, WakeOnLanClient wake, WorkSignals signals, PlaybackSubtitles subtitles) : base(storage, wake, signals)
+        internal ReadOfflineManifestV1(StorageAccess storage, WakeOnLanClient wake, WorkSignals signals, PlaybackSubtitles subtitles) : base(storage, wake, signals)
         {
             _subtitles = subtitles;
         }
 
-        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<DownloadManifestV1>()];
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<OfflineManifestV1>()];
 
         protected override async Task<IServiceOutput> OnExecute()
         {
@@ -39,7 +39,7 @@ namespace Jularr.Backend.Service.User.Download.V1
             var profileId = Auth.ProfileId!.Value;
             var (source, rows, markers, chapters) = await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
-                var source = await DownloadSources.FindAsync(ctx, assetId, profileId, ct);
+                var source = await OfflineSources.FindAsync(ctx, assetId, profileId, ct);
                 var rows = await PlaybackTrackSources.ReadRowsAsync(ctx, assetId, profileId, ct);
                 var markers = await PlaybackMarkerSources.ReadMarkersAsync(ctx, assetId, profileId, ct);
                 var chapters = await PlaybackMarkerSources.ReadChaptersAsync(ctx, assetId, profileId, ct);
@@ -47,24 +47,24 @@ namespace Jularr.Backend.Service.User.Download.V1
             }, CancellationToken, SqlAccessMode.ReadOnly);
 
             // The file itself is only looked at with no transaction open.
-            var (_, _, content, etag) = await OpenAsync(DownloadSources.Place(source));
+            var (_, _, content, etag) = await OpenAsync(OfflineSources.Place(source));
             await using var opened = content;
-            var fingerprint = await DownloadFingerprint.ComputeAsync(content, CancellationToken);
+            var fingerprint = await OfflineFingerprint.ComputeAsync(content, CancellationToken);
 
             var asset = "/api/v1/playback/assets/" + assetId.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
             var (container, contentType) = LibraryFileTypes.GetStream(source.RelativePath);
             var subtitles = Subtitles(rows, asset);
-            var file = new DownloadFileV1("/api/v1/downloads/media/" + assetId.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + "/content", content.Length, container, contentType,
-                source.Width, source.Height, source.DurationMs, source.DynamicRange, etag, DownloadFingerprint.Algorithm, fingerprint);
+            var file = new OfflineFileV1("/api/v1/offline/media/" + assetId.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + "/content", content.Length, container, contentType,
+                source.Width, source.Height, source.DurationMs, source.DynamicRange, etag, OfflineFingerprint.Algorithm, fingerprint);
             var audio = rows.Where(row => row.MediaTrackTypeId == MediaTrackType.Audio).Take(MaximumTracks)
-                .Select(row => new DownloadAudioV1(row.StreamIndex!.Value, row.Language, LanguageCodes.ToTwoLetter(row.Language), row.Title, row.Channels, row.Codec, row.IsDefault)).ToList();
-            return new DownloadManifestV1(source.MediaAssetId, source.WorkId, source.MediaTypeId == MediaType.Movie ? "film" : "episode", source.Title, source.UnitTitle,
-                source.SeasonNumber, source.EpisodeNumber, [new DownloadVersionV1("original", "ready", content.Length)], file, audio, subtitles,
+                .Select(row => new OfflineAudioV1(row.StreamIndex!.Value, row.Language, LanguageCodes.ToTwoLetter(row.Language), row.Title, row.Channels, row.Codec, row.IsDefault)).ToList();
+            return new OfflineManifestV1(source.MediaAssetId, source.WorkId, source.MediaTypeId == MediaType.Movie ? "film" : "episode", source.Title, source.UnitTitle,
+                source.SeasonNumber, source.EpisodeNumber, [new OfflineVersionV1("original", "ready", content.Length)], file, audio, subtitles,
                 subtitles.Any(track => track.Format == "ass") ? asset + "/fonts" : null, markers, [.. chapters.Take(MaximumChapters)], Poster(source));
         }
 
         // The subtitles the player could show, each with the route that gives the whole track.
-        private List<DownloadSubtitleV1> Subtitles(IReadOnlyList<PlaybackTrackRowData> rows, string asset) =>
+        private List<OfflineSubtitleV1> Subtitles(IReadOnlyList<PlaybackTrackRowData> rows, string asset) =>
             [.. rows.Where(row => row.MediaTrackTypeId == MediaTrackType.Subtitle)
                 .Select(row => (Row: row, Track: PlaybackTrackSources.Describe(row, _subtitles.CanConvert)))
                 .Where(item => item.Track.IsSupported || item.Track.IsPicture && _subtitles.CanConvert)
@@ -73,10 +73,10 @@ namespace Jularr.Backend.Service.User.Download.V1
                 {
                     var format = item.Track.IsPicture ? "pictures" : item.Track.IsStyled ? "ass" : "vtt";
                     var route = asset + "/subtitles/" + item.Track.Key + (format == "pictures" ? "/pictures" : format == "ass" ? "?styled=true" : "");
-                    return new DownloadSubtitleV1(item.Track.Key, item.Track.Language, item.Track.LanguageCode, item.Track.Title, item.Track.IsForced, item.Row.IsDefault, format, route);
+                    return new OfflineSubtitleV1(item.Track.Key, item.Track.Language, item.Track.LanguageCode, item.Track.Title, item.Track.IsForced, item.Row.IsDefault, format, route);
                 })];
 
-        private static string? Poster(DownloadSourceData source) =>
+        private static string? Poster(OfflineSourceData source) =>
             source.PosterUrl is not { } url ? null
             : CoverPaths.IsLocal(url) ? url
             : Integrations.Logic.Media.CoverClient.IsProviderAddress(url) ? CoverPaths.External(url, CoverPaths.ExternalWidths[^2])

@@ -2,11 +2,11 @@ using System.Text.Json.Serialization;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.User.Playback.V1;
 
-namespace Jularr.Backend.Data.User.Download.V1
+namespace Jularr.Backend.Data.User.Offline.V1
 {
     // Everything a device needs to keep one film or episode: the file, its tracks, subtitles and marks, each with the route that serves it.
-    public sealed class DownloadManifestV1(long mediaAssetId, long workId, string kind, string title, string? unitTitle, decimal? seasonNumber, decimal? episodeNumber,
-        IReadOnlyList<DownloadVersionV1> versions, DownloadFileV1 file, IReadOnlyList<DownloadAudioV1> audio, IReadOnlyList<DownloadSubtitleV1> subtitles, string? fonts,
+    public sealed class OfflineManifestV1(long mediaAssetId, long workId, string kind, string title, string? unitTitle, decimal? seasonNumber, decimal? episodeNumber,
+        IReadOnlyList<OfflineVersionV1> versions, OfflineFileV1 file, IReadOnlyList<OfflineAudioV1> audio, IReadOnlyList<OfflineSubtitleV1> subtitles, string? fonts,
         IReadOnlyList<PlaybackMarkerV1> markers, IReadOnlyList<PlaybackChapterV1> chapters, string? posterRoute) : BaseResponse
     {
         public long MediaAssetId { get; } = mediaAssetId;
@@ -18,10 +18,10 @@ namespace Jularr.Backend.Data.User.Download.V1
         public string? UnitTitle { get; } = unitTitle;
         public decimal? SeasonNumber { get; } = seasonNumber;
         public decimal? EpisodeNumber { get; } = episodeNumber;
-        public IReadOnlyList<DownloadVersionV1> Versions { get; } = versions;
-        public DownloadFileV1 File { get; } = file;
-        public IReadOnlyList<DownloadAudioV1> Audio { get; } = audio;
-        public IReadOnlyList<DownloadSubtitleV1> Subtitles { get; } = subtitles;
+        public IReadOnlyList<OfflineVersionV1> Versions { get; } = versions;
+        public OfflineFileV1 File { get; } = file;
+        public IReadOnlyList<OfflineAudioV1> Audio { get; } = audio;
+        public IReadOnlyList<OfflineSubtitleV1> Subtitles { get; } = subtitles;
 
         // The list of the file's own fonts when a styled subtitle needs them: read it first, then each font by its key.
         public string? Fonts { get; } = fonts;
@@ -31,14 +31,14 @@ namespace Jularr.Backend.Data.User.Download.V1
     }
 
     // A copy on offer. Only the original yet; a smaller one will follow with a state of its own and an estimated size.
-    public sealed class DownloadVersionV1(string name, string state, long sizeBytes) : BaseResponse
+    public sealed class OfflineVersionV1(string name, string state, long sizeBytes) : BaseResponse
     {
         public string Name { get; } = name;
         public string State { get; } = state;
         public long SizeBytes { get; } = sizeBytes;
     }
 
-    public sealed class DownloadFileV1(string route, long sizeBytes, string container, string mime, int? width, int? height, long? durationMs, string? dynamicRange, string etag,
+    public sealed class OfflineFileV1(string route, long sizeBytes, string container, string mime, int? width, int? height, long? durationMs, string? dynamicRange, string etag,
         string fingerprintAlgorithm, string fingerprint) : BaseResponse
     {
         public string Route { get; } = route;
@@ -54,7 +54,7 @@ namespace Jularr.Backend.Data.User.Download.V1
         public string Fingerprint { get; } = fingerprint;
     }
 
-    public sealed class DownloadAudioV1(int streamIndex, string? language, string? languageCode, string? title, int? channels, string? codec, bool isDefault) : BaseResponse
+    public sealed class OfflineAudioV1(int streamIndex, string? language, string? languageCode, string? title, int? channels, string? codec, bool isDefault) : BaseResponse
     {
         public int StreamIndex { get; } = streamIndex;
         public string? Language { get; } = language;
@@ -65,7 +65,7 @@ namespace Jularr.Backend.Data.User.Download.V1
         public bool IsDefault { get; } = isDefault;
     }
 
-    public sealed class DownloadSubtitleV1(string key, string? language, string? languageCode, string? title, bool isForced, bool isDefault, string format, string route) : BaseResponse
+    public sealed class OfflineSubtitleV1(string key, string? language, string? languageCode, string? title, bool isForced, bool isDefault, string format, string route) : BaseResponse
     {
         public string Key { get; } = key;
         public string? Language { get; } = language;
@@ -80,7 +80,7 @@ namespace Jularr.Backend.Data.User.Download.V1
     }
 
     // The file's bytes: the response honours Range and If-Range against the entity tag.
-    public sealed class DownloadContentV1(Stream content, string contentType, string etag) : BaseResponse, ITaggedFileOutput
+    public sealed class OfflineContentV1(Stream content, string contentType, string etag) : BaseResponse, ITaggedFileOutput
     {
         [JsonIgnore]
         public Stream Content { get; } = content;

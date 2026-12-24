@@ -1,18 +1,20 @@
 using System.Globalization;
-using Jularr.Backend.Data.Logic.Download;
+using Jularr.Backend.Data.Logic.Offline;
 using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Service.User.Playback.V1;
 
-namespace Jularr.Backend.Service.User.Download.V1
+namespace Jularr.Backend.Service.User.Offline.V1
 {
-    internal sealed record DownloadSourcePlace(long StoredFileId, PlayedFilePlace Place);
+    internal sealed record OfflineSourcePlace(long StoredFileId, PlayedFilePlace Place);
 
-    internal static class DownloadSources
+    internal static class OfflineSources
     {
-        // The film or episode file the player would play, only of a title the profile may open; anything else is not found.
-        public static async Task<DownloadSourceData> FindAsync(LogicContext context, long mediaAssetId, long profileId, CancellationToken ct)
+        // The film or episode file the player would play; anything else is not found.
+        public static async Task<OfflineSourceData> FindAsync(LogicContext context, long mediaAssetId, long profileId, CancellationToken ct)
         {
+            // Which file, and whether this profile may have it at all, is playback's answer.
+            var fileId = await PlaybackAccess.FindPlayedFileAsync(context, mediaAssetId, profileId, null, ct) ?? throw new KeyNotFoundException("The video was not found.");
             var sql = new SqlStatement();
             sql.Statement =
                 """
@@ -74,18 +76,14 @@ namespace Jularr.Backend.Service.User.Download.V1
                 WHERE
                     asset."Id" = @MediaAssetId
                     AND asset."MediaAssetTypeId" = 1
-                    AND file."MissingSince" IS NULL
-                    AND NOT file."IsSubtitle"
-                ORDER BY
-                    file."PartNumber" NULLS LAST,
-                    file."Id"
-                LIMIT 1;
+                    AND file."Id" = @StoredFileId;
                 """;
             sql.Parameters.Add(new PlaybackSourceParameters(mediaAssetId, profileId));
-            return await context.ReadSql.ReadOptionalAsync<DownloadSourceData>(sql, ct) ?? throw new KeyNotFoundException("The video was not found.");
+            sql.Parameters.Add(new PlaybackFileChoiceData(fileId));
+            return await context.ReadSql.ReadOptionalAsync<OfflineSourceData>(sql, ct) ?? throw new KeyNotFoundException("The video was not found.");
         }
 
-        public static DownloadSourcePlace Place(DownloadSourceData source) => new(source.StoredFileId,
+        public static OfflineSourcePlace Place(OfflineSourceData source) => new(source.StoredFileId,
             new(source.StorageMountId, source.RootRelativePath, source.RelativePath, source.LibraryRootId, source.WakeOnDemand, source.WakeMacAddress, source.WakeBroadcastAddress));
 
         // Strong: another stored file, size or time of change is another tag.

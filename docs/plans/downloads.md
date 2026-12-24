@@ -9,13 +9,13 @@ switches it off; 20 GB by default, 1 GB always stays free, Wi-Fi only unless cha
 
 ## 1. Server: contract and right
 
-- `GET /api/v1/downloads/media/{mediaAssetId}/manifest`: only reads, never starts work. The file (size, container, picture size, duration,
+- `GET /api/v1/offline/media/{mediaAssetId}/manifest`: only reads, never starts work. The file (size, container, picture size, duration,
   ETag, check value), its audio tracks, its subtitles and fonts, markers and poster, each with the route that serves it, and the versions on offer.
 - `GET .../content`: the file with `Range` and `If-Range`. The strong ETag is stored file, size and time of change; another file answers a
   resumed download with the whole new file, never with mixed bytes. The check value is SHA-256 over length, first and last 64 KiB: cheap for
   a file on a NAS, and it finds a cut or mixed copy.
 - Right: `Accounts.MayDownload`, on by default, a switch beside the account's others. The client reads it as the permission
-  `profile.downloads`; without it both routes answer 403.
+  `profile.offline`; without it both routes answer 403.
 - Progress watched without a network: one more playback service that takes the place, "completed" and the time it was watched. The newer one
   wins, sending it twice changes nothing. No second store of progress.
 - A phone's download is not use of Jularr and does not hold background jobs up.

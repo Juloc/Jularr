@@ -6,7 +6,7 @@ using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Logic.Account;
 using Jularr.Backend.Logic.Session;
 using Jularr.Backend.Service.Core;
-using Jularr.Backend.Service.User.Download.V1;
+using Jularr.Backend.Service.User.Offline.V1;
 using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Http;
 using Jularr.Backend.Infrastructure.Sql;
@@ -45,7 +45,7 @@ namespace Jularr.Backend.Service.Public.Authentication.V1
                 profileId = session.ProfileId;
                 uiLocaleId = session.UiLocaleId;
                 permissions = ServiceGate.GetPermissions(session.AccountId, session.ProfileId, session.ProfileOwnerAccountId, session.AccountRoleTypeId, session.IsDevice);
-                permissions = await DownloadRight.WithDownloadsAsync(Context, accountId, permissions, CancellationToken);
+                permissions = await OfflineRight.WithOfflineAsync(Context, accountId, permissions, CancellationToken);
             }
 
             // Expose available login methods.

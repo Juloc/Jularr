@@ -1,11 +1,11 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 
-namespace Jularr.Backend.Service.User.Download.V1
+namespace Jularr.Backend.Service.User.Offline.V1
 {
     // The check value of a copy, the same as the phone's OfflineMediaVerifier: SHA-256 over the little-endian length, the first 64 KiB and,
     // for a longer file, the last 64 KiB (never overlapping the first). Cheap for a file on a NAS; it finds a cut or mixed copy.
-    internal static class DownloadFingerprint
+    internal static class OfflineFingerprint
     {
         public const string Algorithm = "sha256-length-head-tail-64k";
         private const int ChunkBytes = 64 * 1024;
