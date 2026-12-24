@@ -279,11 +279,15 @@ namespace Jularr.Backend.Logic.Acquisition
 
             // What a release is measured against: a video with chain languages per language (see Rival), everything else against the best present file.
             var byLanguage = profile.IsVideo && UpgradePolicy.FirstLanguages(profile).Length > 0;
-            var versions = byLanguage && installed is not null ? Versions(profile, present) : [];
+            // A season pack brings every wanted episode at once: with all of them present it competes with the files of each; with one missing it is simply needed.
+            InstalledVersion[][] versions = !byLanguage ? []
+                : installed is not null ? [Versions(profile, present)]
+                : scope is { UnitNumber: null } && scope.Units.Wanted.All(unit => unit.HasFile)
+                    ? [.. scope.Units.Wanted.Select(unit => Versions(profile, ReadInstalledEvidence(target).GetValueOrDefault(unit.Id) ?? [])).Where(files => files.Length > 0)]
+                    : [];
             IReadOnlyList<InstalledVersion> Rivals(IReadOnlyList<string> languages) =>
-                installed is not { } best ? []
-                : !byLanguage ? [new InstalledVersion(best.Quality, best.FormatScore, best.Languages, best.NeedsReplacement)]
-                : Rival(profile, versions, languages) is { } rival ? [rival] : [];
+                byLanguage ? [.. versions.Select(files => Rival(profile, files, languages)).OfType<InstalledVersion>()]
+                : installed is { } best ? [new InstalledVersion(best.Quality, best.FormatScore, best.Languages, best.NeedsReplacement)] : [];
 
             // An album with songs missing takes another release of at least its quality, which brings them; that is no upgrade.
             var lacksSongs = kind == AcquisitionKind.Music && scope is null && installed is not null && ReadInstalledEvidence(target).Keys.Count(unit => unit != 0) is > 0 and var songs && songs < target.TrackCount;

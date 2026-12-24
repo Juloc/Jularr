@@ -212,6 +212,41 @@ namespace Jularr.Backend.Tests
         public void Openness_AFileWithUnknownAudio_LeavesNothingOpenForLanguage() =>
             Assert.IsFalse(Open(Household(Files(("Bluray-1080p", German), ("WEBDL-1080p", "Example Movie")).Replace("\"OriginalLanguage\":\"ja\"", "\"OriginalLanguage\":null", StringComparison.Ordinal))));
 
+        // A feed's season pack for a season of two episodes; each given file belongs to its episode.
+        private static SelectionResult Pack(string pack, params (int Episode, string Name)[] files)
+        {
+            var installed = "[" + string.Join(",", files.Select(file => File(file.Name)[1..^1].Replace("\"WorkUnitId\":null", "\"WorkUnitId\":" + (10 + file.Episode), StringComparison.Ordinal))) + "]";
+            var target = new WantedTargetData(1, 1, MediaType.Series, null, "Example Show", 2020, [], 1, "Series", Definition, [], false, true, false, 0, [], [], null, null, null, installed,
+                originalLanguage: "ja", languageChains: ["de||1", "id||1"]);
+            var profile = AcquisitionSelectionLogic.ReadProfile(target);
+            var units = AcquisitionSelectionLogic.ReassessUnits(profile, target, [.. Enumerable.Range(1, 2).Select(number =>
+                new UnitStateData(10 + number, 1, number, true, files.Any(file => file.Episode == number), false, null, null, false))]);
+            return AcquisitionSelectionLogic.Select(profile, target, AcquisitionKind.Tv, AcquisitionSelectionLogic.ReadUnitScope(units, 1, null), [Offer(pack)], automatic: true);
+        }
+
+        private static readonly (int, string)[] GermanSeason = [(1, "Example.Show.S01E01.German.1080p.WEB-DL.H264-BBB"), (2, "Example.Show.S01E02.German.1080p.WEB-DL.H264-BBB")];
+        private const string GermanPack = "Example.Show.S01.German.1080p.WEB-DL.H264-PPP";
+
+        [TestMethod]
+        public void SeasonPack_GermanBesideAGermanSeason_IsNotTaken()
+        {
+            var result = Pack(GermanPack, GermanSeason);
+
+            Assert.IsNull(result.Winner);
+            Assert.AreEqual("NotAnUpgrade", Row(result, GermanPack).Reasons[^1].Code);
+        }
+
+        [TestMethod]
+        public void SeasonPack_BothLanguagesBesideAGermanSeason_IsTaken() =>
+            Assert.IsNotNull(Pack("Example.Show.S01.German.Indonesian.1080p.WEB-DL.H264-PPP", GermanSeason).Winner);
+
+        [TestMethod]
+        public void SeasonPack_IndonesianBesideAGermanSeason_IsTaken() =>
+            Assert.IsNotNull(Pack("Example.Show.S01.Indonesian.1080p.WEB-DL.H264-PPP", GermanSeason).Winner);
+
+        [TestMethod]
+        public void SeasonPack_BesideASeasonWithAMissingEpisode_IsTaken() => Assert.IsNotNull(Pack(GermanPack, GermanSeason[0]).Winner);
+
         [TestMethod]
         public void FileWithoutRecordedAudio_CoversEveryLanguage()
         {
