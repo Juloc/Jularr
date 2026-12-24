@@ -74,10 +74,15 @@ struct PlayerBottomBar: View {
 
     @ViewBuilder private var skipButton: some View {
         if !model.cardDue, let marker = model.shownMarker {
-            Button(Texts.skip(marker.kind)) { model.skip(marker) }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
-                .controlSize(skipsInRow ? .regular : .large)
+            Button { model.skip(marker) } label: {
+                Text(Texts.skip(marker.kind))
+                    .lineLimit(1)
+                    .padding(.horizontal, skipsInRow ? 12 : 20)
+                    .frame(height: skipsInRow ? 34 : 50)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .glassOverVideo(in: Capsule(), interactive: true)
         }
     }
 

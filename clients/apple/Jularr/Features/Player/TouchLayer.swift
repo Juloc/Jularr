@@ -49,7 +49,7 @@ struct TouchLayer: View {
             .font(.headline.monospacedDigit())
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .glassEffect(.regular, in: Capsule())
+            .glassOverVideo(in: Capsule())
     }
 
     /// The first tap was half of a double tap: controls it brought go again.
