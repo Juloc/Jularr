@@ -63,7 +63,9 @@ final class SearchTests: XCTestCase {
         }
     }
 
-    /// The whole way against a server of the test: connect, pair, then search; the question has to arrive there.
+    /// The whole way against a server of the test: connect, pair, then search; the question has to arrive there. Then
+    /// once more as every day: the app was closed and knows its account. This time the catalogs outside are slower than
+    /// the app's patience, and the library's hits must not wait for them.
     func testSearchReachesTheServer() throws {
         let server = try FakeServer()
         XCTAssertGreaterThan(server.port, 0)
@@ -73,14 +75,28 @@ final class SearchTests: XCTestCase {
         XCTAssertTrue(address.waitForExistence(timeout: 60), app.debugDescription)
         address.tap()
         address.typeText("http://127.0.0.1:\(server.port)\n")
+        typeAndFind(on: server, timeout: 20)
 
+        app.terminate()
+        server.delayOnline(by: 20)
+        app.launch()
+        typeAndFind(on: server, timeout: 10)
+        XCTAssertTrue(app.descendants(matching: .any)["search-online"].firstMatch.exists, app.debugDescription)
+        picture("online-sucht")
+        XCTAssertTrue(app.descendants(matching: .any)["search-only-own"].firstMatch.waitForExistence(timeout: 40), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Silo"].firstMatch.exists)
+        picture("online-schweigt")
+    }
+
+    /// This server suggests nothing, so the search follows by itself. Return at once would skip the suggestions.
+    private func typeAndFind(on server: FakeServer, timeout: TimeInterval) {
         let field = openSearch()
+        let before = server.requests.count
         field.tap()
         field.typeText("sil")
-        // This server suggests nothing, so the search follows by itself. Return at once would skip the suggestions.
-        XCTAssertTrue(app.staticTexts["Silo"].firstMatch.waitForExistence(timeout: 20), "\(server.requests)")
+        XCTAssertTrue(app.staticTexts["Silo"].firstMatch.waitForExistence(timeout: timeout), "\(server.requests)")
         for path in ["/discover/suggestions", "/discover/search"] {
-            XCTAssertTrue(server.requests.contains { $0.contains(path) && $0.contains("sil") }, "\(server.requests)")
+            XCTAssertTrue(server.requests.dropFirst(before).contains { $0.contains(path) && $0.contains("sil") }, "\(server.requests)")
         }
     }
 }

@@ -6,6 +6,8 @@ import OSLog
 @MainActor @Observable
 final class SearchModel {
     static let pause = Duration.milliseconds(400)
+    /// Suggestions that take longer are not waited for; the search goes ahead.
+    static let patience = Duration.seconds(2)
     /// The server suggests nothing for less.
     static let minimumLength = 2
 
@@ -27,14 +29,17 @@ final class SearchModel {
     private static let log = Logger(subsystem: "de.juloc.jularr", category: "search")
     private let source: any TitleSource
     private let debounce: Duration
+    private let patience: Duration
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored var onUnauthorized: () -> Void = {}
 
-    init(source: any TitleSource, recents: RecentSearches = RecentSearches(), debounce: Duration = SearchModel.pause) {
+    init(source: any TitleSource, recents: RecentSearches = RecentSearches(), debounce: Duration = SearchModel.pause,
+         patience: Duration = SearchModel.patience) {
         self.source = source
         self.recents = recents
         self.debounce = debounce
+        self.patience = patience
     }
 
     private var text: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -119,6 +124,20 @@ final class SearchModel {
         for text in texts.reversed() { recents.add(text) }
     }
 
+    /// None when they take longer than the viewer should wait.
+    private nonisolated static func suggestions(_ text: String, kind: TitleKind?, from source: any TitleSource,
+                                                within patience: Duration) async throws -> [Title] {
+        try await withThrowingTaskGroup(of: [Title].self) { group in
+            group.addTask { try await source.suggestions(text, kind: kind) }
+            group.addTask {
+                try await Task.sleep(for: patience)
+                return []
+            }
+            defer { group.cancelAll() }
+            return try await group.next() ?? []
+        }
+    }
+
     private func ask(after wait: Duration, suggesting: Bool) {
         generation += 1
         task?.cancel()
@@ -138,7 +157,7 @@ final class SearchModel {
                 if suggesting {
                     var found: [Title] = []
                     do {
-                        found = try await source.suggestions(text, kind: kind)
+                        found = try await Self.suggestions(text, kind: kind, from: source, within: patience)
                     } catch {
                         // The search itself comes next and shows what is wrong.
                         Self.log.error("suggestions \(asked): \(String(describing: error), privacy: .public)")
@@ -151,10 +170,11 @@ final class SearchModel {
                     }
                     phase = .searching
                 }
-                let found = try await source.search(text, kind: kind)
-                guard asked == generation else { return }
-                Self.log.notice("search \(asked): \(found.all.count) titles")
-                (results, phase) = (found, found.isEmpty ? .nothing : .results)
+                for try await found in source.search(text, kind: kind) {
+                    guard asked == generation else { return }
+                    Self.log.notice("search \(asked): \(found.all.count) titles, online \(String(describing: found.online), privacy: .public)")
+                    (results, phase) = (found, found.isEmpty ? .nothing : .results)
+                }
             } catch is CancellationError {
             } catch {
                 guard asked == generation else { return }

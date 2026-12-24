@@ -106,12 +106,6 @@ struct SearchView: View {
 
     @ViewBuilder private var results: some View {
         let found = model.search.results
-        if found.onlyOwn {
-            Label(Texts.onlyOwn, systemImage: "wifi.slash")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 20)
-        }
         if !found.here.isEmpty {
             heading(Texts.inLibrary)
             TitleGrid(titles: found.here, place: .search)
@@ -122,6 +116,19 @@ struct SearchView: View {
         }
         if found.next != nil {
             GridEnd(failed: model.search.moreFailed, turn: model.search.turn) { await model.search.loadMore() }
+        }
+        switch found.online {
+        case .asking:
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("search-online")
+        case .silent:
+            Label(Texts.onlyOwn, systemImage: "wifi.slash")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 20)
+                .accessibilityIdentifier("search-only-own")
+        case .answered: EmptyView()
         }
     }
 
