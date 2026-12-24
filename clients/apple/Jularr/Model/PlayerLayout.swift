@@ -80,3 +80,28 @@ enum RunningEpisode {
         return episodes.first { Decimal($0.season) == season && $0.number == number }
     }
 }
+
+/// The row of choices under the slider, where it is wider than its room.
+enum RowMath {
+    /// The offset that puts a button's middle into the middle of what is seen, as far as the row can go.
+    static func offset(centring button: ClosedRange<Double>, viewport: Double, content: Double) -> Double {
+        let wanted = (button.lowerBound + button.upperBound) / 2 - viewport / 2
+        return min(max(wanted, 0), max(0, content - viewport))
+    }
+
+    /// Whether buttons are out of sight before and after what is seen.
+    static func hidden(offset: Double, viewport: Double, content: Double) -> (before: Bool, after: Bool) {
+        (offset > 1, content - viewport - offset > 1)
+    }
+}
+
+/// Where the subtitles stand.
+enum SubtitlePlace: Equatable, Sendable {
+    case top, bottom
+
+    /// At the bottom, except on a phone held sideways while the controls are on screen: there the play buttons take
+    /// the middle. With the chapters open the controls are gone.
+    static func of(compactHeight: Bool, controlsShown: Bool, chaptersShown: Bool) -> SubtitlePlace {
+        compactHeight && controlsShown && !chaptersShown ? .top : .bottom
+    }
+}

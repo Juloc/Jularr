@@ -2,14 +2,15 @@ import UIKit
 
 /// Apple's public example stream with made-up chapters and tracks, for the demo screens.
 struct DemoPlayback: PlaybackSource {
-    enum Scene: Sendable { case episode, nextEpisode, failed, waitingForDisk, preparing, subtitles, twoSubtitles }
+    enum Scene: Sendable { case episode, nextEpisode, failed, waitingForDisk, preparing, subtitles, twoSubtitles, hiding }
 
     var scene = Scene.episode
 
     static let stream = URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8")!
 
     var memoryKey: String { "demo" }
-    var autoHidesControls: Bool { false }
+    /// Only the scene that shows it lets the controls go by themselves.
+    var autoHidesControls: Bool { scene == .hiding }
 
     func asset(for title: Title) async throws -> Int64 { 1 }
 
@@ -62,7 +63,7 @@ struct DemoPlayback: PlaybackSource {
         PlaybackTracks(
             audio: [PlaybackTrack(key: "s1", language: "de", isSelected: true, channels: 6),
                     PlaybackTrack(key: "s2", language: "ja", channels: 2), PlaybackTrack(key: "s3", language: "en", channels: 2)],
-            subtitles: [PlaybackTrack(key: "s4", language: "de", isSelected: scene == .subtitles || scene == .twoSubtitles),
+            subtitles: [PlaybackTrack(key: "s4", language: "de", isSelected: [.subtitles, .twoSubtitles, .hiding].contains(scene)),
                         PlaybackTrack(key: "s5", language: "en", isSecond: scene == .twoSubtitles)])
     }
 

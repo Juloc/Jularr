@@ -21931,6 +21931,34 @@
    "Conversion",
    "Umwandlung"
   ],
+  "apple.player_adjust": [
+   "Adjust",
+   "Anpassen"
+  ],
+  "apple.player_preparing": [
+   "Preparing the video …",
+   "Video wird vorbereitet …"
+  ],
+  "apple.player_loading_more": [
+   "Loading more …",
+   "Es wird nachgeladen …"
+  ],
+  "apple.player_speed": [
+   "Speed",
+   "Tempo"
+  ],
+  "apple.player_quality_saver": [
+   "Data saver (480p)",
+   "Datensparen (480p)"
+  ],
+  "apple.player_shift": [
+   "Shift",
+   "Verschiebung"
+  ],
+  "apple.player_not_allowed": [
+   "Playback is not enabled for this account.",
+   "Abspielen ist für diesen Account nicht freigegeben."
+  ],
   "apple.settings_titles": [
    "Titles",
    "Titel"

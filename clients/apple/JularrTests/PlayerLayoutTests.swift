@@ -106,3 +106,51 @@ struct TwoPointSyncTests {
         #expect(TwoPointSync.of(point(60_000, -9_000), point(130_000, 9_000)) == .doesNotFit)
     }
 }
+
+struct RowMathTests {
+    private func offset(_ button: ClosedRange<Double>, viewport: Double = 300, content: Double = 900) -> Double {
+        RowMath.offset(centring: button, viewport: viewport, content: content)
+    }
+
+    @Test func theFirstButtonStaysAtTheLeftEnd() {
+        #expect(offset(0...100) == 0)
+    }
+
+    @Test func aMiddleButtonComesIntoTheMiddle() {
+        #expect(offset(400...500) == 300)
+    }
+
+    @Test func theLastButtonStopsAtTheRightEnd() {
+        #expect(offset(800...900) == 600)
+    }
+
+    @Test func aRowThatFitsNeverMoves() {
+        #expect(offset(200...280, viewport: 700, content: 500) == 0)
+    }
+
+    private func marked(_ offset: Double, viewport: Double = 300, content: Double = 900) -> [Bool] {
+        let hidden = RowMath.hidden(offset: offset, viewport: viewport, content: content)
+        return [hidden.before, hidden.after]
+    }
+
+    @Test func onlyTheSideWithMoreBehindItIsMarked() {
+        #expect(marked(0) == [false, true])
+        #expect(marked(300) == [true, true])
+        #expect(marked(600) == [true, false])
+        #expect(marked(0, viewport: 700, content: 500) == [false, false])
+    }
+}
+
+struct SubtitlePlaceTests {
+    @Test(arguments: [false, true], [false, true])
+    func anUprightScreenHasThemAtTheBottom(controls: Bool, chapters: Bool) {
+        #expect(SubtitlePlace.of(compactHeight: false, controlsShown: controls, chaptersShown: chapters) == .bottom)
+    }
+
+    @Test func aPhoneHeldSidewaysHasThemAtTheTopOnlyWhileTheControlsShow() {
+        #expect(SubtitlePlace.of(compactHeight: true, controlsShown: true, chaptersShown: false) == .top)
+        #expect(SubtitlePlace.of(compactHeight: true, controlsShown: false, chaptersShown: false) == .bottom)
+        #expect(SubtitlePlace.of(compactHeight: true, controlsShown: true, chaptersShown: true) == .bottom)
+        #expect(SubtitlePlace.of(compactHeight: true, controlsShown: false, chaptersShown: true) == .bottom)
+    }
+}

@@ -64,10 +64,8 @@ tv.player_chapters
 tv.player_next
 tv.player_pause
 tv.player_sync
-tv.player_sync_offset
 tv.player_sync_tempo
 tv.player_sync_reset
-tv.player_sync_two
 tv.player_sync_remember
 tv.player_tempo_25_23
 tv.player_tempo_23_25
@@ -77,7 +75,6 @@ tv.player_subtitle_forced
 tv.player_quality
 tv.player_quality_original
 tv.player_quality_high
-tv.player_quality_saver
 tv.player_style
 tv.player_style_size
 tv.player_style_color
@@ -97,7 +94,6 @@ tv.player_format_zoom
 tv.player_format_stretch
 tv.player_next_in
 tv.player_settings
-tv.player_speed
 tv.player_subtitles
 tv.player_audio
 tv.player_off
@@ -237,6 +233,13 @@ apple.player_container
 apple.player_bit_rate
 apple.player_video
 apple.player_conversion
+apple.player_adjust
+apple.player_preparing
+apple.player_loading_more
+apple.player_speed
+apple.player_quality_saver
+apple.player_shift
+apple.player_not_allowed
 apple.settings_titles
 apple.settings_mode
 apple.settings_accent_neutral
@@ -266,3 +269,14 @@ apple.settings_server_info
 apple.settings_app_version
 apple.person_empty
 apple.system_local_network
+mobile.player_episodes
+mobile.player_look
+mobile.player_playing
+mobile.player_two_apply
+mobile.player_two_mark
+mobile.player_two_no_fit
+mobile.player_two_points
+mobile.player_two_restart
+mobile.player_two_step1
+mobile.player_two_step2
+mobile.player_two_too_close

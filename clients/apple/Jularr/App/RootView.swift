@@ -144,6 +144,7 @@ private struct DemoRootView: View {
         case .playerDisk: player(.waitingForDisk)
         case .playerSubtitles: player(.subtitles)
         case .playerTwoSubtitles: player(.twoSubtitles)
+        case .playerHiding: player(.hiding)
         default: MainTabs()
         }
     }

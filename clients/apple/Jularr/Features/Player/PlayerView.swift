@@ -176,8 +176,8 @@ struct PlayerView: View {
         let first = model.subtitles.text(atMs: model.positionMs)
         // On a phone held sideways two lines do not fit between the buttons and the slider.
         let second = height == .compact && shown ? nil : model.secondSubtitles.text(atMs: model.positionMs)
-        // There the play buttons take the middle, so with the controls up the lines move above them.
-        let underTop = height == .compact && shown && !chaptersShown
+        let underTop = SubtitlePlace.of(compactHeight: height == .compact, controlsShown: shown,
+                                        chaptersShown: chaptersShown) == .top
         return Group {
             if first != nil || second != nil {
                 SubtitleOverlay(first: first, second: second, style: model.subtitleStyle)

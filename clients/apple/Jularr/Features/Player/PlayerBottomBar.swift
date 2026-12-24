@@ -11,14 +11,28 @@ struct PlayerBottomBar: View {
     let touched: () -> Void
     let choose: (PlayerButton) -> Void
     @Environment(\.verticalSizeClass) private var height
-    /// The row's width, which a side panel makes smaller.
-    @State private var rowWidth: CGFloat = 0
+    @State private var position = ScrollPosition()
+    /// What of the row is seen.
+    @State private var span = Span()
+    /// Where each button lies in the row.
+    @State private var places: [PlayerButton: ClosedRange<Double>] = [:]
+
+    private struct Span: Equatable, Sendable {
+        var offset: Double = 0
+        var viewport: Double = 0
+        var content: Double = 0
+    }
 
     /// What the row has to bring into sight again when it changes.
     private struct Reveal: Hashable {
-        let open: PlayerPanel?
-        let width: CGFloat
+        let button: PlayerButton?
+        let place: ClosedRange<Double>?
+        let viewport: Double
+        let content: Double
     }
+
+    nonisolated private static let rowSpace = "player-row-content"
+    private static let fade: CGFloat = 24
 
     private var isScrubbing: Bool { scrubbing || dragging }
 
@@ -94,39 +108,62 @@ struct PlayerBottomBar: View {
     }
 
     /// Only what the title has. The row stands at the right; where it does not fit it scrolls, starting at its left
-    /// end, and the button of an open panel is moved into sight.
+    /// end, fading out where more follows, and the button of an open panel is moved into sight.
     private var row: some View {
         let buttons = PlayerButton.shown(
             episodes: !model.seasons.isEmpty, chapters: !model.chapters.isEmpty, audio: !model.tracks.audio.isEmpty,
             subtitles: !model.tracks.subtitles.isEmpty, next: model.item?.next != nil)
-        return ScrollViewReader { scroller in
-            ScrollView(.horizontal) {
-                GlassEffectContainer(spacing: 4) {
-                    HStack(spacing: 8) {
-                        ForEach(buttons, id: \.self) { button in
-                            capsule(button)
-                                .id(button)
-                                // The next episode stands apart from the choices.
-                                .padding(.leading, button == .next ? 14 : 0)
-                        }
+        let pressed = buttons.first { isOpen($0) }
+        let reveal = Reveal(button: pressed, place: pressed.flatMap { places[$0] }, viewport: span.viewport,
+                            content: span.content)
+        return ScrollView(.horizontal) {
+            GlassEffectContainer(spacing: 4) {
+                HStack(spacing: 8) {
+                    ForEach(buttons, id: \.self) { button in
+                        capsule(button)
+                            .onGeometryChange(for: ClosedRange<Double>.self) { space in
+                                let frame = space.frame(in: .named(Self.rowSpace))
+                                return Double(frame.minX)...Double(max(frame.minX, frame.maxX))
+                            } action: { places[button] = $0 }
+                            // The next episode stands apart from the choices.
+                            .padding(.leading, button == .next ? 14 : 0)
                     }
                 }
-                .padding(.vertical, 4)
+                .coordinateSpace(.named(Self.rowSpace))
             }
-            .defaultScrollAnchor(.leading, for: .initialOffset)
-            .defaultScrollAnchor(.trailing, for: .alignment)
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            // The buttons arrive as the file's facts load: a new row starts at its left end again.
-            .id(buttons)
-            .simultaneousGesture(TapGesture().onEnded { touched() })
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
-            .task(id: Reveal(open: open, width: rowWidth)) {
-                guard let button = buttons.first(where: { isOpen($0) }) else { return }
-                // After the panel has slid in, the row has its final room.
-                do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
-                withAnimation(.snappy) { scroller.scrollTo(button, anchor: .center) }
-            }
+            .padding(.vertical, 4)
+        }
+        .scrollPosition($position)
+        .defaultScrollAnchor(.leading, for: .initialOffset)
+        .defaultScrollAnchor(.trailing, for: .alignment)
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .onScrollGeometryChange(for: Span.self) { seen in
+            Span(offset: seen.contentOffset.x + seen.contentInsets.leading, viewport: seen.containerSize.width,
+                 content: seen.contentSize.width)
+        } action: { _, new in span = new }
+        // The buttons arrive as the file's facts load: a new row starts at its left end again.
+        .id(buttons)
+        .mask { edges }
+        .simultaneousGesture(TapGesture().onEnded { touched() })
+        .task(id: reveal) {
+            guard let place = reveal.place, reveal.viewport > 0 else { return }
+            let target = RowMath.offset(centring: place, viewport: reveal.viewport, content: reveal.content)
+            withAnimation(.snappy) { position.scrollTo(x: target) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("player-row")
+    }
+
+    /// Lets the row fade out at an edge behind which buttons wait; where all fits it changes nothing.
+    private var edges: some View {
+        let hidden = RowMath.hidden(offset: span.offset, viewport: span.viewport, content: span.content)
+        return HStack(spacing: 0) {
+            LinearGradient(colors: [.black.opacity(hidden.before ? 0 : 1), .black], startPoint: .leading, endPoint: .trailing)
+                .frame(width: Self.fade)
+            Rectangle()
+            LinearGradient(colors: [.black, .black.opacity(hidden.after ? 0 : 1)], startPoint: .leading, endPoint: .trailing)
+                .frame(width: Self.fade)
         }
     }
 

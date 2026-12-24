@@ -305,6 +305,14 @@ final class PictureTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5)
     }
 
+    /// The button of the open panel lies wholly inside what is seen of the row.
+    private func inSight(_ identifier: String) {
+        let row = element("player-row").frame
+        let button = app.buttons[identifier].firstMatch.frame
+        XCTAssertGreaterThanOrEqual(button.minX, row.minX - 1, "\(identifier) is cut at the left")
+        XCTAssertLessThanOrEqual(button.maxX, row.maxX + 1, "\(identifier) is cut at the right")
+    }
+
     private func turn(landscape: Bool) {
         XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
         Thread.sleep(forTimeInterval: 2)
@@ -325,16 +333,19 @@ final class PictureTests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         XCTAssertTrue(element("episode-2-4").waitForExistence(timeout: 10))
         shot("folgen")
+        if landscape { inSight("player-episodes") }
         press("panel-close")
         press("player-audio")
         XCTAssertTrue(element("audio-s2").waitForExistence(timeout: 10))
         shot("ton")
+        if landscape { inSight("player-audio") }
         press("panel-adjust")
         shot("anpassen")
         start()
         press("player-subtitles")
         XCTAssertTrue(element("subtitle-s4").waitForExistence(timeout: 10))
         shot("untertitel")
+        if landscape { inSight("player-subtitles") }
         let look = app.buttons["panel-style"].firstMatch
         for _ in 0..<3 where !(look.exists && look.isHittable) { element("subtitle-off").swipeUp() }
         look.tap()
@@ -343,9 +354,11 @@ final class PictureTests: XCTestCase {
         start()
         press("player-speed")
         shot("tempo")
+        if landscape { inSight("player-speed") }
         press("panel-close")
         press("player-quality")
         shot("qualitaet")
+        if landscape { inSight("player-quality") }
         press("panel-close")
         press("player-settings")
         shot("zahnrad")
@@ -381,6 +394,30 @@ final class PictureTests: XCTestCase {
         drag(from: 0.2, to: 0.6)
         XCTAssertFalse(element("chapter-0").exists, "swipe down did not close the chapters")
         XCTAssertTrue(app.sliders.firstMatch.exists, "swipe down closed the player too")
+    }
+
+    /// A phone held sideways: the subtitles stand above the play buttons only while the controls are up.
+    func testPlayerSubtitlePlace() throws {
+        try XCTSkipIf(isPad, "only a phone held sideways moves them")
+        open("player-subtitles", landscape: true)
+        let line = element("subtitles")
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        let middle = app.frame.midY
+        func tapBeside() {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.45)).tap()
+            Thread.sleep(forTimeInterval: 1.5)
+        }
+        XCTAssertLessThan(line.frame.midY, middle, "with the controls up")
+        tapBeside()
+        XCTAssertGreaterThan(line.frame.midY, middle, "with the controls hidden")
+        picture("player-quer-untertitel-unten")
+        tapBeside()
+        XCTAssertLessThan(line.frame.midY, middle, "with the controls up again")
+        // Untouched, the controls go after three seconds and the subtitles come down with them.
+        open("player-hiding", landscape: true)
+        let end = Date().addingTimeInterval(20)
+        while Date() < end && !(line.exists && line.frame.midY > middle) { Thread.sleep(forTimeInterval: 0.5) }
+        XCTAssertGreaterThan(line.frame.midY, middle, "after the controls went by themselves")
     }
 
     /// The sentence that comes after a few seconds of waiting.
