@@ -88,7 +88,8 @@ public sealed class CalendarPageTests
         Assert.Contains("Dezember 2026", month); Assert.Contains("rc-mon", month);
         Assert.Equal(4, Regex.Count(month, "class=\"rc-tz\""));
         Assert.Contains("href=\"/calendar?view=day&amp;list=mine&amp;day=2026-12-28\"", month);
-        Assert.Contains("href=\"/calendar?view=month&amp;list=mine&amp;day=2026-12-28\"", month);
+        // on a phone a press on a day goes to it in the list below the month's keys
+        Assert.Contains("href=\"#day-2026-12-28\"", month); Assert.Contains("id=\"day-2026-12-28\"", month);
 
         // addresses of the calendar before this one still open
         foreach (var view in new[] { "day", "week", "month" }) Assert.Contains("class=\"rc ", await Page($"/calendar?view={view}&form=list&d_cal=c"));
