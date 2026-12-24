@@ -31,7 +31,8 @@ a.row:active, button.row:active, .row.link:active { background: var(--accent-sof
 a.row:focus-visible, button.row:focus-visible, .row.link:focus-visible { outline: none; box-shadow: var(--focus-soft); }
 .dot:not(.nav-badge):where(:not(.btn)) { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 0; border-radius: var(--r-m); --own: var(--tile); background: var(--own); color: var(--cat-0); box-shadow: var(--raised); }
 .dot:not(.nav-badge) .icon { width: 16px; height: 16px; }
-.dot.cat-soft:not(.nav-badge) { --own: color-mix(in oklab, var(--cat, var(--text-2)) 18%, var(--surface)); background: var(--own); color: color-mix(in oklab, var(--cat, var(--text-2)) 48%, var(--text)); }
+.dot.cat-soft:not(.nav-badge) { --own: color-mix(in oklab, var(--cat, var(--text-2)) 17%, var(--surface)); background: var(--own); color: color-mix(in oklab, var(--cat, var(--text-2)) 82%, var(--text)); box-shadow: var(--raised-small); }
+.avatar.cat-soft:has(> .icon) { --own: color-mix(in oklab, var(--cat, var(--text-2)) 17%, var(--surface)); background: var(--own); color: color-mix(in oklab, var(--cat, var(--text-2)) 82%, var(--text)); box-shadow: var(--raised-small); }     /* a symbol carries the colour itself (decision 1029); a letter stays dark, it is text */
 .dot.f { color: var(--cat-6); background: color-mix(in oklab, var(--cat-6) 14%, var(--surface)); }
 .dot.c { color: var(--ok); background: color-mix(in oklab, var(--ok) 14%, var(--surface)); }
 .dot.d { color: var(--danger); background: var(--tile-danger); }

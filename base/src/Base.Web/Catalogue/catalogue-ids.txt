@@ -197,6 +197,7 @@ notifications-tray
 number-boxes
 number-boxes-in-a-category-colour
 number-trio-with-a-tone
+one-press-chooses
 only-wide-and-only-phone
 open-pages-as-tabs
 optional-day-and-time
