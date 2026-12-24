@@ -144,6 +144,94 @@ namespace Jularr.Backend.Logic.Session
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
+        // The base person mapped to the account of a browser's password session, when that session and account are still good. Read only. A paired device is
+        // not a proof: it is a lesser sign-in than the password of the account.
+        public static async Task<Guid?> FindPersonOfSessionAsync(this LogicContext ctx, SessionParameters proof, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    person."BaseUserId"
+                FROM
+                    "AccountSessions" AS session
+                INNER JOIN
+                    "Accounts" AS account ON account."Id" = session."AccountId"
+                INNER JOIN
+                    "AccountBaseUsers" AS person ON person."AccountId" = account."Id"
+                WHERE
+                    session."PublicId" = @SessionPublicId
+                    AND session."RotationRevision" = @SessionRevision
+                    AND session."TokenHash" = @SessionTokenHash
+                    AND session."DevicePlatform" IS NULL
+                    AND session."RevokedAt" IS NULL
+                    AND session."ExpiresAt" > statement_timestamp()
+                    AND session."CredentialRevision" = account."CredentialRevision"
+                    AND account."IsEnabled" = TRUE;
+                """;
+            sql.Parameters.Add(proof);
+            return await ctx.ReadSql.ExecuteScalarAsync(sql, ct) is Guid person ? person : null;
+        }
+
+        public static async Task<BaseSessionRefData?> ReadBaseSessionOfRowAsync(this LogicContext ctx, SessionRevocationData row, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    person."BaseUserId",
+                    session."BaseSessionId"
+                FROM
+                    "AccountSessions" AS session
+                INNER JOIN
+                    "AccountBaseUsers" AS person ON person."AccountId" = session."AccountId"
+                WHERE
+                    session."PublicId" = @SessionPublicId
+                    AND session."AccountId" = @AccountId
+                    AND session."BaseSessionId" IS NOT NULL;
+                """;
+            sql.Parameters.Add(row);
+            return await ctx.ReadOptionalAsync<BaseSessionRefData>(sql, ct);
+        }
+
+        // Every account's rows whose base session base no longer holds (ended on one of base's pages). Base's table lives in the schema "base" of the same database.
+        public static async Task RevokeEndedBaseSessionsAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "AccountSessions" AS session
+                SET
+                    "RevokedAt" = statement_timestamp()
+                WHERE
+                    session."BaseSessionId" IS NOT NULL
+                    AND session."RevokedAt" IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM base.sessions AS alive WHERE alive.id = session."BaseSessionId");
+                """;
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // Ends the password session the browser proved by its cookie.
+        public static async Task RevokeProvenSessionAsync(this LogicContext ctx, SessionParameters proof, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "AccountSessions" AS session
+                SET
+                    "RevokedAt" = statement_timestamp()
+                WHERE
+                    session."PublicId" = @SessionPublicId
+                    AND session."RotationRevision" = @SessionRevision
+                    AND session."TokenHash" = @SessionTokenHash
+                    AND session."RevokedAt" IS NULL;
+                """;
+            sql.Parameters.Add(proof);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         public static async Task RevokeOutdatedAccountSessionsAsync(this LogicContext ctx, AccountParameters parameters, CancellationToken ct)
         {
             // Revoke obsolete credential proofs.
@@ -168,15 +256,17 @@ namespace Jularr.Backend.Logic.Session
         }
 
         // Ends every session row of the account (browser rows, old cookie rows, device rows). With a bump the revision rises only when something was live, so a repeated run changes nothing;
-        // without it (a blocked account was bumped when it was disabled) the rows are just ended.
+        // without it (a blocked account was bumped when it was disabled) the rows are just ended. With the bump a row whose base session base still holds stays:
+        // base ends the other sessions itself before it says so, and keeps the one the person did it in.
         public static async Task EndAccountSessionsAsync(this LogicContext ctx, AccountParameters parameters, bool bumpRevision, CancellationToken ct)
         {
             var sql = new SqlStatement();
             sql.Statement = bumpRevision
                 ? """
                     WITH ended AS (
-                        UPDATE "AccountSessions" SET "RevokedAt" = statement_timestamp()
-                        WHERE "AccountId" = @AccountId AND "RevokedAt" IS NULL
+                        UPDATE "AccountSessions" AS session SET "RevokedAt" = statement_timestamp()
+                        WHERE session."AccountId" = @AccountId AND session."RevokedAt" IS NULL
+                            AND (session."BaseSessionId" IS NULL OR NOT EXISTS (SELECT 1 FROM base.sessions AS alive WHERE alive.id = session."BaseSessionId"))
                         RETURNING 1)
                     UPDATE "Accounts" SET "CredentialRevision" = "CredentialRevision" + 1, "UpdatedAt" = clock_timestamp()
                     WHERE "Id" = @AccountId AND EXISTS (SELECT 1 FROM ended);

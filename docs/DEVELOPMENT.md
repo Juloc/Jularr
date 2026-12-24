@@ -12,6 +12,7 @@
 - `src/Jularr.Workers`: background timers and queues. `src/Jularr.Integrations`: external providers.
 - `database`: frozen baseline and `migrations/`. `tests`: Backend tests and Playwright browser tests.
 - `clients/android`: phone and TV apps. `clients/apple`: iPhone and iPad app (SwiftUI, no packages). `scripts`, `.github/workflows`: tooling and CI.
+- `JULARR_NEW_PAGES` (off by default) adds the pages of `src/Jularr.Web` to the program, beside the old ones and with base's sign-in as the one sign-in: a comma list of `admin`, `calendar`, `discover`, `library`, `favorites`, `requests`, `statistics`, `title`, or `all`. The way back is to set it to `off` and restart: the old passwords, sessions and data are as they were (base's tables stay in the schema `base`, unused).
 - `src/Jularr.Web`: the pages on base. A host starts them in three steps of `JularrWebHost`: `Add(builder, hostHasJularrServices)`,
   `Map(app)` (base's middleware covers every request that passes it), `PrepareAsync(app)`, then its own start. Base's data folder is
   `BASE_DATA`, else `base` under `DataPath`.

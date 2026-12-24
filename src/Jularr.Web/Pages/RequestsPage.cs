@@ -17,7 +17,7 @@ namespace Jularr.Web.Pages;
 // the account, and one read per filter (Open is two: waiting for approval, and being fetched)
 [Budget(Calls = 3, Trips = 8)]
 [Page(Path, Permissions.Session)]
-public sealed class RequestsPage(BaseSessionBridge bridge, ReadRequestsV1 read) : Page
+public sealed class RequestsPage(BaseSessionBridge bridge, ReadRequestsV1 read, HostedPages hosted) : Page
 {
     public const string Path = "/requests";
     public const int PageSize = 25;
@@ -86,7 +86,7 @@ public sealed class RequestsPage(BaseSessionBridge bridge, ReadRequestsV1 read) 
         });
         return new ListRow(cover, new Text(request.CanonicalTitle), line, Status(request.AcquisitionRequestStatusTypeId))
         {
-            Href = _canOpen ? WorkPage.Path + request.WorkId.ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
+            Href = _canOpen ? hosted.WorkAddress(request.WorkId) : null,
         };
     }
 

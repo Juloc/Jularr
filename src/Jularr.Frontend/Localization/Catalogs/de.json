@@ -16631,6 +16631,10 @@
    "Administration",
    "Verwaltung"
   ],
+  "nav.newAdministration": [
+   "New administration",
+   "Neue Verwaltung"
+  ],
   "nav.menu": [
    "Open the menu",
    "Menü öffnen"
@@ -17043,6 +17047,14 @@
    "Fix the reason named in the log, then restart Jularr. If a backup was made, it is in the backup folder.",
    "Behebe den Grund aus dem Log und starte Jularr dann neu. Wurde eine Sicherung gemacht, liegt sie im Sicherungsordner."
   ],
+  "maintenance.databaseUpdate.text.newPages": [
+   "The new pages could not be prepared, so Jularr did not start. Your data is as it was.",
+   "Die neuen Seiten konnten nicht vorbereitet werden, deshalb ist Jularr nicht gestartet. Deine Daten sind unverändert."
+  ],
+  "maintenance.databaseUpdate.todo.newPages": [
+   "Set JULARR_NEW_PAGES to off and restart Jularr to go on as before. The reason is named in the log.",
+   "Setze JULARR_NEW_PAGES auf off und starte Jularr neu, um wie bisher weiterzumachen. Der Grund steht im Log."
+  ],
   "maintenance.databaseUpdate.hint.backup_version_mismatch": [
    "The backup programs do not match the version of the database server.",
    "Die Sicherungsprogramme passen nicht zur Version des Datenbankservers."
@@ -17090,6 +17102,10 @@
   "maintenance.startup.text.starting": [
    "Almost done: Jularr is starting now.",
    "Fast geschafft: Jularr startet jetzt."
+  ],
+  "maintenance.startup.text.newPages": [
+   "The new pages are being prepared.",
+   "Die neuen Seiten werden vorbereitet."
   ],
   "maintenance.startup.step.backup": [
    "Backup",
@@ -17562,6 +17578,10 @@
   "errors.validation.password_incorrect": [
    "The current password is not correct.",
    "Das aktuelle Passwort ist nicht korrekt."
+  ],
+  "errors.validation.sign_in_elsewhere": [
+   "Signing in and passwords are on the account page.",
+   "Anmelden und Passwörter gibt es auf der Kontoseite."
   ],
   "account.password.current": [
    "Current password",

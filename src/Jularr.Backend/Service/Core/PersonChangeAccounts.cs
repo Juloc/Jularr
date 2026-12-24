@@ -22,6 +22,19 @@ namespace Jularr.Backend.Service.Core
         public Task<long?> FindAccountAsync(Guid baseUserId, CancellationToken ct) =>
             RunAsync((ctx, token) => ctx.FindAccountOfPersonAsync(new PersonParameters(baseUserId), token), ct);
 
+        /// <summary>Every base person that has an account, with that account's role and state.</summary>
+        public Task<IReadOnlyList<MappedPersonData>> ReadMappedPeopleAsync(CancellationToken ct) => RunAsync((ctx, token) => ctx.ReadMappedPeopleAsync(token), ct);
+
+        /// <summary>Whether this is the only enabled Owner account.</summary>
+        public Task<bool> IsLastOwnerAsync(long accountId, CancellationToken ct) => RunAsync((ctx, token) => ctx.IsLastOwnerAsync(accountId, token), ct);
+
+        /// <summary>Revokes the rows whose base session base no longer holds.</summary>
+        public Task RevokeEndedBaseSessionsAsync(CancellationToken ct) => RunAsync(async (ctx, token) =>
+        {
+            await ctx.RevokeEndedBaseSessionsAsync(token);
+            return 0;
+        }, ct);
+
         /// <summary>
         /// A person who joined through base gets an account, its profile and the mapping INSIDE base's transaction (the transaction base's hook hands over, read through <c>SqlTx.Borrowed</c> here):
         /// the person and the account commit or roll back together. Null while Jularr has no first owner (nothing is written; the hook refuses the join).

@@ -24,6 +24,15 @@ namespace Jularr.Backend.Service.Core
         SessionAuthentication authentication, SqlDatabase database, IOptions<AuthenticationOptions> authenticationOptions, TimeProvider time, SessionReader? reader = null)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
     {
+        // Takes base's session cookies from the browser (the session itself ended with its row).
+        public static void DeleteCookies(HttpContext http)
+        {
+            var app = new AppId(BaseHostIdentity.AppId);
+            var https = http.Request.IsHttps;
+            http.Response.Cookies.Delete(Cookies.SessionName(app, https), Cookies.Options(http.Request, TimeSpan.Zero));
+            http.Response.Cookies.Delete(Cookies.FramedName(app, https), Cookies.FramedOptions(http.Request, TimeSpan.Zero));
+        }
+
         // Whether the request carries the base host's session cookie (the name follows the app id and http or https).
         public static bool HasCookie(HttpRequest request) => Cookies.ReadSession(new AppId(BaseHostIdentity.AppId), request).Value is not null;
 

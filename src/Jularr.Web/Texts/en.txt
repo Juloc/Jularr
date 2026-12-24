@@ -2518,3 +2518,4 @@ explore.nohit = No matches
 explore.nohit_text = No stored title matches this search.
 explore.reset = Reset filters
 mylibrary.reset = Reset filters
+people.delete.last_owner = This person is the only owner of Jularr. Make another account an owner first.

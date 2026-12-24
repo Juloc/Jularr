@@ -55,6 +55,13 @@ namespace Jularr.Backend.Service.User.Session.V1
     [ServiceEndpoint("DELETE", "/api/v1/auth/session")]
     public sealed class LogoutV1 : UserService<SessionParametersV1, NoData>
     {
+        private readonly HostSignIn _signIn;
+
+        internal LogoutV1(HostSignIn signIn)
+        {
+            _signIn = signIn;
+        }
+
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Delete;
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<LogoutResultV1>()];
         protected override ModuleRequirement GetInstanceModules(SessionParametersV1 parameters) => ModuleRequirement.None;
@@ -63,7 +70,9 @@ namespace Jularr.Backend.Service.User.Session.V1
         protected override async Task<IServiceOutput> OnDelete()
         {
             // Revoke the verified account session.
-            await Context.RevokeSessionAsync(new SessionRevocationData(Auth.SessionPublicId!.Value, Auth.AccountId!.Value), CancellationToken);
+            var row = new SessionRevocationData(Auth.SessionPublicId!.Value, Auth.AccountId!.Value);
+            await Context.RevokeSessionAsync(row, CancellationToken);
+            await _signIn.RowRevokedAsync(Context, row, CancellationToken);
             return new LogoutResultV1();
         }
     }
@@ -71,6 +80,13 @@ namespace Jularr.Backend.Service.User.Session.V1
     [ServiceEndpoint("DELETE", "/api/v1/sessions/{sessionPublicId:guid}")]
     public sealed class RevokeSessionV1 : UserService<RevokeSessionParametersV1, NoData>
     {
+        private readonly HostSignIn _signIn;
+
+        internal RevokeSessionV1(HostSignIn signIn)
+        {
+            _signIn = signIn;
+        }
+
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Delete;
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<RevokeSessionResultV1>()];
         protected override ModuleRequirement GetInstanceModules(RevokeSessionParametersV1 parameters) => ModuleRequirement.None;
@@ -78,7 +94,9 @@ namespace Jularr.Backend.Service.User.Session.V1
 
         protected override async Task<IServiceOutput> OnDelete()
         {
-            await Context.RevokeSessionAsync(new SessionRevocationData(Parameters.SessionPublicId, Auth.AccountId!.Value), CancellationToken);
+            var row = new SessionRevocationData(Parameters.SessionPublicId, Auth.AccountId!.Value);
+            await Context.RevokeSessionAsync(row, CancellationToken);
+            await _signIn.RowRevokedAsync(Context, row, CancellationToken);
             return new RevokeSessionResultV1(Parameters.SessionPublicId == Auth.SessionPublicId);
         }
     }

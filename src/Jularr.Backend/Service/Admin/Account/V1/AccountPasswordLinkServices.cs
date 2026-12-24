@@ -10,6 +10,13 @@ namespace Jularr.Backend.Service.Admin.Account.V1
     [ServiceEndpoint("POST", "/api/v1/admin/accounts/{accountId:long}/password-link")]
     public sealed class CreateAccountPasswordLinkV1 : AdminService<AccountParametersV1, NoData>
     {
+        private readonly HostSignIn _signIn;
+
+        internal CreateAccountPasswordLinkV1(HostSignIn signIn)
+        {
+            _signIn = signIn;
+        }
+
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Create;
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<AccountPasswordLinkResultV1>()];
         protected override ModuleRequirement GetInstanceModules(AccountParametersV1 parameters) => ModuleRequirement.None;
@@ -17,6 +24,7 @@ namespace Jularr.Backend.Service.Admin.Account.V1
 
         protected override async Task<IServiceOutput> OnCreate()
         {
+            _signIn.RequireOwnSignIn();
             var (token, expiresAt) = await Context.CreatePasswordResetAsync(Parameters.AccountId, CancellationToken);
             return new AccountPasswordLinkResultV1(token, expiresAt);
         }
