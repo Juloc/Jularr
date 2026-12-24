@@ -25,6 +25,15 @@ public sealed partial class TitlePage
         // one strong key; the trailer beside it only while nothing is begun (the owner, 23 Dec)
         IComponent[] second = album is { } music ? [music.Shuffle] : trailer is not null && !started ? [new LinkButton(trailer, "title.trailer", ButtonKind.Neutral) { IconName = Ic.Film, NewTab = true }] : [];
 
+        // a book whose recording was begun goes on with listening; reading is the second key
+        if (_body!.IsBook && _body.Audiobooks.FirstOrDefault(x => x.PositionMs is > 0 && !x.IsCompleted) is { } listening)
+        {
+            main = new LinkButton(TitleAudiobook.Href(listening.MediaAssetId), "title.listen_on_plain", true) { IconName = Ic.Headphones };
+            if (_body.Files.FirstOrDefault(x => x.IsAvailable && x.MediaAssetTypeId == MediaAssetType.Ebook) is { } text)
+                second = [new LinkButton("/Read/" + text.Id.ToString(CultureInfo.InvariantCulture), "title.read", ButtonKind.Neutral) { IconName = Ic.Book }];
+        }
+        else if (_body.OnlyListens) main = new LinkButton(TitleAudiobook.Href(_body.Audiobooks[0].MediaAssetId), "title.listen", true) { IconName = Ic.Headphones };
+
         // everything else is a line of "More"
         var more = new List<MenuItem>(6);
         // the place in the one file that is open now, not the progress of the whole title
@@ -51,7 +60,7 @@ public sealed partial class TitlePage
         {
             Look = _draft["hero"] switch { 'b' => MediaHeroLook.Cover, 'c' => MediaHeroLook.Panel, _ => MediaHeroLook.Wide },
             Image = MediaCards.Image(work.BackdropUrl ?? _body!.ArtistPicture), Sources = MediaCards.Sources(work.BackdropUrl, MediaCards.BannerWidth), Poster = MediaCards.Image(work.PosterUrl, MediaCards.PosterWidth), PosterSources = MediaCards.Sources(work.PosterUrl, MediaCards.PosterWidth), Back = _back,
-            Byline = TitleHead.Byline(work, _credits, _texts), SquarePoster = work.MediaTypeId == MediaType.Music, Heart = FavoriteHearts.Of(work.Id, work.IsWatchlisted, here),
+            Byline = TitleHead.Byline(work, _credits, _texts), SquarePoster = work.MediaTypeId == MediaType.Music || _body!.OnlyListens, Heart = FavoriteHearts.Of(work.Id, work.IsWatchlisted, here),
             Tags = [.. TitleHead.Tags(work, Count, _texts)], Availability = state, AvailabilityPercent = percent, AvailabilityCount = count, Sync = Sync(),
             Progress = TitleHead.Progress(work, _seasons, _next, _texts),
             Primary = album is null ? main : null, PrimaryPost = album?.Play, Actions = second, Ask = Ask(work, state, main is null && album is null, here), MenuItems = [.. more], SwapParts = [TitleUnits.HeadPart, TitleUnits.ListPart],
