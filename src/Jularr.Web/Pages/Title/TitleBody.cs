@@ -78,6 +78,9 @@ internal sealed class TitleBody
     public bool IsVolumes => IsVolumeWork(Work, Known.Units);
     public bool IsBook => Work.MediaTypeId == MediaType.Book && !IsVolumes;
 
+    /// <summary>A book that is only here to listen to: its cover is the recording's square one.</summary>
+    public bool OnlyListens => IsBook && Audiobooks.Count > 0 && Files.Where(x => x.IsAvailable).All(x => x.MediaAssetTypeId == MediaAssetType.Audio);
+
     private static bool IsVolumeWork(WorkDetailsV1 work, IReadOnlyList<WorkUnitItemV1> units) => work.MediaTypeId == MediaType.Book && (work.MediaSubtypeId is MediaSubtype.Manga or MediaSubtype.LightNovel || units.Any(x => x.WorkUnitTypeId == WorkUnitType.Volume));
 
     /// <summary>DRAFT: the parts of this title one can choose a look of.</summary>
@@ -183,14 +186,19 @@ internal sealed class TitleBody
                 });
             (GameSaves, Games) = (saves, games);
         }
+        // the head goes on with a recording whichever tab is open
+        if (IsBook)
+        {
+            await ReadFiles();
+            await Try(async () => Audiobooks = await Of<ReadWorkAudiobooksV1>().ExecuteAsync<BaseDataList<AudiobookV1>>(title, c.Ct));
+        }
         switch (Tab)
         {
             case Over or Chapters or Editions:
                 if (Tab == Over) Languages = await Of<ReadWorkLanguagesV1>().ExecuteAsync<WorkLanguagesV1>(title, c.Ct);
-                if (IsBook || Work.MediaTypeId is MediaType.Movie or MediaType.Game) { BookEditions = await Of<ReadWorkEditionsV1>().ExecuteAsync<BaseDataList<WorkEditionV1>>(title, c.Ct); await ReadFiles(); }
+                if (IsBook || Work.MediaTypeId is MediaType.Movie or MediaType.Game) { BookEditions = await Of<ReadWorkEditionsV1>().ExecuteAsync<BaseDataList<WorkEditionV1>>(title, c.Ct); if (!IsBook) await ReadFiles(); }
                 if (IsBook) await Try(async () =>
                 {
-                    Audiobooks = await Of<ReadWorkAudiobooksV1>().ExecuteAsync<BaseDataList<AudiobookV1>>(title, c.Ct);
                     var chosen = Files.FirstOrDefault(x => x.WorkEditionId == ChosenEdition)?.Id;
                     if ((Audiobooks.FirstOrDefault(x => x.MediaAssetId == chosen) ?? Audiobooks.FirstOrDefault()) is { } recording) Recording = await Of<ReadAudiobookV1>().ExecuteAsync<AudiobookDetailV1>(new MediaAssetParametersV1(recording.MediaAssetId), c.Ct);
                 });

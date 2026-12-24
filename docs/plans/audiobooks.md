@@ -115,6 +115,8 @@ Slice 5 as built, where it differs:
 - A book's file list puts the e-book before the audiobook, so the page opens reading first; the pages themselves are unchanged.
 - Requests already completed because of an audio file stay completed.
 
+Slices 8 and 9 as built in the new front end: the book page is the shared `/title/{id}`. Each recording is a card beside the e-book with its own square cover, narrator, length and progress; its chapters stand below, unless it is in one piece. A recording that was begun is the head's main key on every tab, with reading second; a book that is only here to listen to starts with listening and shows the square cover. The bar and the big player (`ListenPlayer`) show chapters, speed and the sleep timer. The row "Continue listening" and the menu entry are still open.
+
 Slice 12, first part as built (the wish, search and judging; data and API, no page):
 
 - A plain book (no manga, no light novel) is wished for as e-book, audiobook or both (`bookWantTypeId` 1, 2, 3 on a request and on "monitor"; without it the e-book). Both make two wishes, `WantedItems.IsAudiobook`; each counts only its own kind of file, and the request completes when both are there.

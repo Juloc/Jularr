@@ -306,6 +306,44 @@ public sealed class TitlePageTests
     }
 
     [Fact]
+    public async Task ABookThatIsOnlyHeardStartsWithListeningAndABegunRecordingGoesOnFromEveryTab()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed + """
+            UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'Playback';
+            INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (603, 3, 'A Made-Up Play'), (604, 3, 'A Made-Up Book');
+            INSERT INTO "WorkEditions" ("Id", "WorkId", "LanguageCode", "EditionFormatId") VALUES (13, 603, 'de', 5), (14, 604, 'de', 3), (15, 604, 'de', 2);
+            INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (13, 603, 13), (14, 604, 14), (15, 604, 15);
+            INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") VALUES (84, 603, 13, 2), (85, 604, 14, 2), (86, 604, 15, 3);
+            INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt", "DurationMs")
+            VALUES (984, 1, 'play.m4b', 4, now(), 84, now(), 3600000), (985, 1, 'heard.m4b', 4, now(), 85, now(), 3600000), (986, 1, 'read.epub', 4, now(), 86, now(), NULL);
+            INSERT INTO "MediaChapters" ("StoredFileId", "ChapterIndex", "StartMs", "EndMs", "Title")
+            VALUES (984, 0, 0, 3600000, 'The Only One'), (985, 0, 0, 1800000, 'The First Half'), (985, 1, 1800000, 3600000, 'The Second Half');
+            """);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
+        await JularrSchema.ProfilesAsync(db);
+        async Task<string> Page(string path) => WebUtility.HtmlDecode((await DownloadsPageTests.GetAsync(app, path, member)).Body);
+        static string Head(string page) => page[..page.IndexOf("<section class=\"take", StringComparison.Ordinal)];
+
+        var play = await Page("/title/603");
+        Assert.Contains("href=\"/Player/84\"", Head(play));
+        Assert.DoesNotContain("The Only One", play);           // in one piece: nothing to choose
+        var book = await Page("/title/604");
+        Assert.Contains("href=\"/Read/86\"", Head(book));      // nothing begun: the text first, as before
+        Assert.Contains("The Second Half", book);
+
+        await db.ExecAsync("""INSERT INTO "ListeningProgress" ("ProfileId", "WorkId", "WorkEditionId", "PositionMs", "UpdatedAt") SELECT "Id", 604, 14, 1900000, now() FROM "Profiles" """);
+        foreach (var tab in new[] { "/title/604", "/title/604?tab=like" })
+        {
+            var begun = await Page(tab);
+            Assert.True(begun.IndexOf("href=\"/Player/85\"", StringComparison.Ordinal) is >= 0 and var listen && listen < begun.IndexOf("href=\"/Read/86\"", StringComparison.Ordinal), tab);
+        }
+        await app.StopAsync();
+    }
+
+    [Fact]
     public async Task ABookWithEditionsLetsThePersonChooseAndThePlayerAndReaderHaveAFriendlyPlace()
     {
         await using var db = await TestDatabase.CreateAsync();

@@ -51,7 +51,9 @@ internal static class TitleBook
     private static IComponent? Language(TitleBody t, Copy x)
     {
         var spoken = x.Edition.LanguageCode is { } code ? TitleOverview.Spoken(t.Texts, code) : null;
-        return string.IsNullOrWhiteSpace(x.Edition.Name) ? spoken : spoken is null ? new Text(x.Edition.Name) : new El(Tag.Span, spoken, new Text(" \u00b7 " + x.Edition.Name));
+        // a recording's edition is often named after its reader, who has a line of its own on the card
+        var repeats = x.Listens && x.Audio?.Narrators.Any(n => x.Edition.Name?.Contains(n.Name, StringComparison.OrdinalIgnoreCase) == true) == true;
+        return repeats || string.IsNullOrWhiteSpace(x.Edition.Name) ? spoken : spoken is null ? new Text(x.Edition.Name) : new El(Tag.Span, spoken, new Text(" \u00b7 " + x.Edition.Name));
     }
 
     private static (string Icon, IComponent Words)[] Lines(TitleBody t, Copy x)
@@ -61,7 +63,7 @@ internal static class TitleBook
         if (x.Listens && ((x.Audio is { } audio ? TitleAudiobook.Narrators(audio) : null) ?? By(PersonRole.Narrator)) is { } narrator) lines.Add((Ic.Mic, new Text(MediaCards.Fill(t.Texts, "title.read_by", narrator))));
         if (!x.Listens && x.Edition.LanguageCode is { } code && code != t.Work.OriginalLanguage && By(PersonRole.Translator) is { } translator) lines.Add((Ic.Globe, new Text(MediaCards.Fill(t.Texts, "title.translated_by", translator))));
         if ((x.Audio?.TotalDurationMs ?? x.File?.DurationMs) is > 0 and { } length) lines.Add((Ic.Clock, new Text(TitleHead.Length(t.Texts, (int)Math.Max(1, length / 60000)))));
-        if (x.Audio is { } own && t.Recording is { } recording && recording.Audiobook.MediaAssetId == own.MediaAssetId && recording.Chapters.Count > 0) lines.Add((Ic.List, new Text(MediaCards.Fill(t.Texts, "title.chapter_count", recording.Chapters.Count))));
+        if (x.Audio is { } own && t.Recording is { } recording && recording.Audiobook.MediaAssetId == own.MediaAssetId && recording.Chapters.Count > 1) lines.Add((Ic.List, new Text(MediaCards.Fill(t.Texts, "title.chapter_count", recording.Chapters.Count))));
         else if (!x.Listens && Chapters(t).Length is > 0 and var count) lines.Add((Ic.List, new Text(MediaCards.Fill(t.Texts, "title.chapter_count", count))));
         if (string.Join(" \u00b7 ", new[] { x.Edition.Publisher, x.Edition.ReleaseYear?.ToString(Plain) }.Where(part => !string.IsNullOrWhiteSpace(part))) is { Length: > 0 } from) lines.Add((Ic.Library, new Text(from)));
         return [.. lines];
@@ -79,7 +81,7 @@ internal static class TitleBook
         var copies = Copies(t);
         return new TakeGrid([.. copies.Select((x, at) => new TakeCard(Format(t, x))
         {
-            Id = "e" + x.Edition.Id.ToString(Plain), Image = MediaCards.Image(t.Work.PosterUrl, 500), Sources = MediaCards.Sources(t.Work.PosterUrl, 500), KindIcon = Icon(x), Sub = Language(t, x), Lines = Lines(t, x),
+            Id = "e" + x.Edition.Id.ToString(Plain), Square = x.Audio is not null, Image = x.Audio is { } own ? own.CoverUrl : MediaCards.Image(t.Work.PosterUrl, 500), Sources = x.Audio is null ? MediaCards.Sources(t.Work.PosterUrl, 500) : [], KindIcon = Icon(x), Sub = Language(t, x), Lines = Lines(t, x),
             Availability = x.Here ? MediaAvailability.Have : MediaAvailability.Missing, Progress = x.Percent, ProgressText = Far(t, x), Key = Key(t, x, at == 0 && x.Here), Current = at == 0 && x.Percent is not null && copies.Length > 1,
         })]);
     }
@@ -120,7 +122,7 @@ internal static class TitleBook
     /// <summary>The chapters of the text or, with the switch at the right, of the recording: two lists that have nothing to do with each other (a recording is cut as its publisher cut it), so one is shown at a time.</summary>
     private static PanelPart? ChapterPart(TitleBody t, Copy? copy, WorkUnitItemV1[] chapters, bool choice = true)
     {
-        var recording = t.Recording is { Chapters.Count: > 0 } x ? x : null;
+        var recording = t.Recording is { Chapters.Count: > 1 } x ? x : null;      // a recording in one piece has nothing to choose
         var listens = recording is not null && (chapters.Length == 0 || (choice ? t.Listens : copy?.Listens == true));
         if (chapters.Length == 0 && recording is null) return null;
         var text = copy is { Listens: true } ? Copies(t).FirstOrDefault(c => c is { Here: true, Listens: false }) : copy;
