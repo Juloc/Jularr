@@ -183,7 +183,7 @@ struct PlayerView: View {
                 SubtitleOverlay(first: first, second: second, style: model.subtitleStyle)
                     .frame(maxHeight: .infinity, alignment: underTop ? .top : .bottom)
                     .padding(.top, underTop ? upperHeight + 16 : 0)
-                    .padding(.bottom, underTop ? 0 : raised + (sheetUp ? 8 : shown || chaptersShown ? lowerHeight + 16 : 24))
+                    .padding(.bottom, underTop ? 0 : raised + (sheetUp ? 48 : shown || chaptersShown ? lowerHeight + 16 : 24))
                     .padding(.trailing, covered)
             }
         }
@@ -219,7 +219,8 @@ struct PlayerView: View {
 
     private var controls: some View {
         VStack(spacing: 0) {
-            PlayerTopBar(model: model, pictureInPicture: pictureInPicture, close: { dismiss() }) { open(.settings) }
+            PlayerTopBar(model: model, pictureInPicture: pictureInPicture, crowded: height == .compact && covered > 0,
+                         close: { dismiss() }) { open(.settings) }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { upperHeight = $0 }
                 .outOfSight(!shown)
             Spacer()

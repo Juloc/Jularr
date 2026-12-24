@@ -117,13 +117,15 @@ struct PlayerBottomBar: View {
             .defaultScrollAnchor(.trailing, for: .alignment)
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            // The buttons arrive as the file's facts load: a new row starts at its left end again.
+            .id(buttons)
             .simultaneousGesture(TapGesture().onEnded { touched() })
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
             .task(id: Reveal(open: open, width: rowWidth)) {
-                // Without an anchor the row moves only as far as needed.
-                if let button = buttons.first(where: { isOpen($0) }) {
-                    withAnimation(.snappy) { scroller.scrollTo(button) }
-                }
+                guard let button = buttons.first(where: { isOpen($0) }) else { return }
+                // After the panel has slid in, the row has its final room.
+                do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+                withAnimation(.snappy) { scroller.scrollTo(button, anchor: .center) }
             }
         }
     }

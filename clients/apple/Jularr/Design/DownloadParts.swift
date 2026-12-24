@@ -21,17 +21,17 @@ enum RingState: Equatable {
 struct DownloadRing: View {
     let state: RingState
     var size: CGFloat = 22
-    @State private var turned = false
 
     var body: some View {
         Group {
             switch state {
             case .turning:
-                disc(0.25)
-                    .rotationEffect(.degrees(turned ? 360 : 0))
-                    .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: turned)
-                    .onAppear { turned = true }
-                    .onDisappear { turned = false }
+                // Turned by the clock, not by an endless animation: that one keeps the app from ever coming to rest,
+                // which the UI tests wait for.
+                TimelineView(.periodic(from: .now, by: 1.0 / 30)) { time in
+                    disc(0.25).rotationEffect(.degrees(time.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: 1) * 360))
+                }
             case .filling(let share):
                 disc(share).animation(.easeOut(duration: 0.3), value: share)
             }
