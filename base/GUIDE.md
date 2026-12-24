@@ -304,7 +304,7 @@ public sealed class ItemCountsPart(CountItems count) : Part { /* Load calls the 
 page.Add(new Deferred("/items/counts", 80));      // the height is no longer used; it stays so that apps compile
 ```
 
-**The filter bar** (`FilterBar`): with at most two filters they stand in the line from 640 px of the bar's width on, else from 900; narrower, "Filter" opens a sheet; under 640 px the bar is one line (search, a round "Filter" key with the count, the table's round "Select" key). `HasSearch = false` leaves the search out; a bar with only a search has no "Apply". "Apply" exists only without script.
+**The filter bar** (`FilterBar`): one row, the search first; it never wraps. The server adds the widths up and the stylesheet puts the filters that do not fit the bar's own width behind "Filter" (a sheet with all of them), from the end; an active one there shows as a chip; nothing is measured and nothing moves after load. Under 640 px the bar is one line (search, a round "Filter" key with the count, the table's round "Select" key). `HasSearch = false` leaves the search out; a bar with only a search has no "Apply". "Apply" exists only without script. A field says its symbol and the chosen names in ONE fixed width ("Mia, Ben, +3", counted in characters, `FitNames`), while nothing is chosen its own name ("Person"); a screen reader and the tooltip always get the filter's name. The symbol is `FilterItem.Sign(icon)`; without it the range of days has the calendar, a yes or no the check, a choice named `person`, `user`, `member`, `assignee`, `owner` or `who` in the address the person, one named `period`, `date`, `day`, `month`, `year`, `due` or `created` the calendar, any other the list.
 
 ## The window that floats over a page (decision 930)
 
