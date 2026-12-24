@@ -37,6 +37,12 @@ namespace Jularr.Backend.Data.Common
         TimeSpan? MaxAge { get; }
     }
 
+    // A file a client fetches in parts over several requests: its strong entity tag makes Range and If-Range refuse to mix two versions.
+    public interface ITaggedFileOutput : IFileOutput
+    {
+        string ETag { get; }
+    }
+
     public interface IBinaryOutput
     {
         byte[] Bytes { get; }
@@ -64,6 +70,12 @@ namespace Jularr.Backend.Data.Common
 
     // What the request asks for is not there, told with its own code.
     public sealed class ServiceMissingException(string code) : Exception("The requested resource is missing.")
+    {
+        public string Code { get; } = code;
+    }
+
+    // The account may not do this, told with its own code.
+    public sealed class ServiceForbiddenException(string code) : Exception("The requested operation is not allowed.")
     {
         public string Code { get; } = code;
     }

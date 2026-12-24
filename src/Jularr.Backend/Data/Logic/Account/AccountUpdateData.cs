@@ -6,8 +6,9 @@ namespace Jularr.Backend.Data.Logic.Account
 {
     internal sealed class AccountUpdateData : BaseData
     {
-        public AccountUpdateData(long id, string displayName, AccountRoleType accountRoleTypeId, bool isEnabled, bool? mayConfirmSources = null, bool? transcodingPriority = null)
+        public AccountUpdateData(long id, string displayName, AccountRoleType accountRoleTypeId, bool isEnabled, bool? mayConfirmSources = null, bool? transcodingPriority = null, bool? mayDownload = null)
         {
+            MayDownload = mayDownload;
             MayConfirmSources = mayConfirmSources;
             TranscodingPriority = transcodingPriority;
             Id = id;
@@ -33,12 +34,16 @@ namespace Jularr.Backend.Data.Logic.Account
 
         [DataField(typeof(AccountFields), nameof(AccountFields.TranscodingPriority), false)]
         public bool? TranscodingPriority { get; set; }
+
+        [DataField(typeof(AccountFields), nameof(AccountFields.MayDownload), false)]
+        public bool? MayDownload { get; set; }
     }
 
     internal sealed class AccountFlagsData : BaseData
     {
-        public AccountFlagsData(long id, bool mayConfirmSources, bool transcodingPriority)
+        public AccountFlagsData(long id, bool mayConfirmSources, bool transcodingPriority, bool? mayDownload = null)
         {
+            MayDownload = mayDownload;
             Id = id;
             MayConfirmSources = mayConfirmSources;
             TranscodingPriority = transcodingPriority;
@@ -52,5 +57,8 @@ namespace Jularr.Backend.Data.Logic.Account
 
         [DataField(typeof(AccountFields), nameof(AccountFields.TranscodingPriority))]
         public bool TranscodingPriority { get; set; }
+
+        [DataField(typeof(AccountFields), nameof(AccountFields.MayDownload), false)]
+        public bool? MayDownload { get; set; }
     }
 }

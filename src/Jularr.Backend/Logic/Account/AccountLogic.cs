@@ -24,7 +24,7 @@ namespace Jularr.Backend.Logic.Account
         private static readonly AccountAuthenticationData MissingAccount = new(1, 1, null, false, false);
         private static readonly string MissingPasswordHash = PasswordHasher.HashPassword(MissingAccount, Guid.NewGuid().ToString());
 
-        // Only the two switches; the role and state stay, so no session ends and no other admin's change is undone.
+        // Only the switches; the role and state stay, so no session ends and no other admin's change is undone.
         public static async Task UpdateAccountFlagsAsync(this LogicContext ctx, AccountFlagsData data, CancellationToken ct)
         {
             var sql = new SqlStatement();
@@ -35,6 +35,7 @@ namespace Jularr.Backend.Logic.Account
                 SET
                     "MayConfirmSources" = @MayConfirmSources,
                     "TranscodingPriority" = @TranscodingPriority,
+                    "MayDownload" = coalesce(@MayDownload, account."MayDownload"),
                     "UpdatedAt" = clock_timestamp()
                 WHERE
                     account."Id" = @Id;
@@ -60,6 +61,7 @@ namespace Jularr.Backend.Logic.Account
                     "IsEnabled" = @IsEnabled,
                     "MayConfirmSources" = coalesce(@MayConfirmSources, account."MayConfirmSources"),
                     "TranscodingPriority" = coalesce(@TranscodingPriority, account."TranscodingPriority"),
+                    "MayDownload" = coalesce(@MayDownload, account."MayDownload"),
                     "CredentialRevision" = account."CredentialRevision" + CASE
                         WHEN account."AccountRoleTypeId" <> @AccountRoleTypeId OR account."IsEnabled" <> @IsEnabled THEN 1
                         ELSE 0
