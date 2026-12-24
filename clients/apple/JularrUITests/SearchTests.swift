@@ -62,12 +62,12 @@ final class SearchTests: XCTestCase {
             app.launch()
             let field = openSearch()
             field.tap()
-            field.typeText("der")
-            let name = "Spider-Man: Brand New Day"
+            field.typeText("ar")
+            let name = "Karawane ins Eis"
             XCTAssertTrue(app.staticTexts[name].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
             picture("fehlende-getippt-\(appearance)")
             field.typeText("\n")
-            let missing = app.buttons["title-spiderman"].firstMatch
+            let missing = app.buttons["title-karawane"].firstMatch
             XCTAssertTrue(app.staticTexts["In deiner Bibliothek"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
             for _ in 0..<4 where !(missing.exists && missing.isHittable) { app.swipeUp() }
             XCTAssertTrue(missing.exists, app.debugDescription)
