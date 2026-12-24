@@ -67,7 +67,7 @@ a.mp-one:hover strong { color: var(--accent-ink); }
 .mp-pic > .avatar { width: 100%; height: 100%; font: 650 2rem/1 var(--font-head); background: linear-gradient(160deg, var(--tile-fill), var(--ico-bg)); }
 /* portraits: two blobs like a media card, the picture and under it the words */
 .portraits ul, .faces ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4) var(--s3); }
-@media (min-width: 600px) { .portraits ul, .faces ul { grid-template-columns: repeat(auto-fill, 9.5rem); } }     /* one size on every window (the owner, 23 Dec): a wider one shows more of them, never larger ones */
+@media (min-width: 600px) { .portraits ul, .faces ul { grid-template-columns: repeat(auto-fill, 9.5rem); justify-content: space-between; } }     /* one size on every window (the owner, 23 Dec): a wider one shows more of them, never larger ones */
 .portraits .mp-one { gap: var(--s1); height: 100%; grid-template-rows: auto 1fr; }
 .portraits .mp-pic { aspect-ratio: 4 / 5; border-radius: var(--r-card); box-shadow: var(--raised); transition: translate var(--dur) var(--ease); }
 .portraits .mp-pic > .avatar { border-radius: inherit; }
@@ -183,7 +183,7 @@ a.mp-one:hover strong { color: var(--accent-ink); }
 .volume-wrap { container-type: inline-size; min-width: 0; }
 .volume-shelf { display: grid; margin: 0; padding: 0; list-style: none; }
 .volume-shelf.covers { --card-w: calc(var(--media-w) * (0.6 + var(--size, 40) * 0.015)); grid-template-columns: repeat(auto-fill, minmax(min(100cqw * max(0.21, 0.152 + var(--size, 40) * 0.00435), 100%), 1fr)); grid-auto-flow: row dense; gap: var(--s3) var(--s2); }     /* a phone: as many beside each other as in a grid of titles. Dense: the covers after the open one fill its row, the panel stands under the whole row */
-@media (min-width: 600px) { .volume-shelf.covers { grid-template-columns: repeat(auto-fill, min(var(--card-w), 100%)); gap: var(--s4) var(--s3); } }     /* the size the person set for every cover; a wider window shows more of them */
+@media (min-width: 600px) { .volume-shelf.covers { grid-template-columns: repeat(auto-fill, min(var(--card-w), 100%)); justify-content: space-between; gap: var(--s4) var(--s3); } }     /* the size the person set for every cover; a wider window shows more of them */
 .volume { min-width: 0; }
 .volume-key { position: relative; display: grid; color: inherit; text-decoration: none; }
 .volume-key:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 3px; border-radius: var(--r-m); }
@@ -241,12 +241,12 @@ a.mp-one:hover strong { color: var(--accent-ink); }
 .next-episodes { container-type: inline-size; min-width: 0; }
 .next-episodes .episode-wrap { container-type: normal; }
 .next-episodes .episode-grid > li:nth-child(n + 3) { display: none; }
-@media (min-width: 600px) { .next-episodes .episode-grid.pic-top { grid-template-columns: repeat(auto-fill, minmax(0, 17rem)); } }
-@container (min-width: 840px) { .next-episodes .episode-grid > li:nth-child(-n + 3) { display: list-item; } }
-@container (min-width: 1124px) { .next-episodes .episode-grid > li:nth-child(-n + 4) { display: list-item; } }
-@container (min-width: 1408px) { .next-episodes .episode-grid > li:nth-child(-n + 5) { display: list-item; } }
-@container (min-width: 1692px) { .next-episodes .episode-grid > li:nth-child(-n + 6) { display: list-item; } }
-@container (min-width: 1976px) { .next-episodes .episode-grid > li:nth-child(-n + 7) { display: list-item; } }
+@media (min-width: 600px) { .next-episodes .episode-grid.pic-top { grid-template-columns: repeat(auto-fill, 15.5rem); } }
+@container (min-width: 768px) { .next-episodes .episode-grid > li:nth-child(-n + 3) { display: grid; } }
+@container (min-width: 1028px) { .next-episodes .episode-grid > li:nth-child(-n + 4) { display: grid; } }
+@container (min-width: 1288px) { .next-episodes .episode-grid > li:nth-child(-n + 5) { display: grid; } }
+@container (min-width: 1548px) { .next-episodes .episode-grid > li:nth-child(-n + 6) { display: grid; } }
+@container (min-width: 1808px) { .next-episodes .episode-grid > li:nth-child(-n + 7) { display: grid; } }
 
 .next-side .episode-grid.pic-side .episode-tile .episode-keys { display: none; }     /* the narrow column beside the large one: the words need the room, the menu has the actions */
 

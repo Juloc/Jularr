@@ -68,8 +68,8 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 @media (prefers-reduced-motion: reduce) { .episode-tile:is(:hover, :focus-within) { translate: none; } .episode-play { scale: none !important; } }
 /* the link stretched over the tile lies under the keys, and inside its row the text stays below it */
 @container (min-width: 560px) {
-  .episode-grid.pic-top { grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: var(--s3); }     /* 250 to 330 px: four to five at 1440, five to six at 1920 */
-  .episode-grid.posters { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: var(--s3); }
+  .episode-grid.pic-top { grid-template-columns: repeat(auto-fill, 15.5rem); justify-content: space-between; gap: var(--s3); }     /* a tile has ONE width (the owner, 23 Dec): a wider window shows more of them, the room left over goes between them */
+  .episode-grid.posters { grid-template-columns: repeat(auto-fill, 9.5rem); justify-content: space-between; gap: var(--s3); }
   .episode-grid.posters .episode-facts > * { display: block; }     /* a narrow cover: what is left and the date one below the other, no dot at the start of a line */
   .episode-grid.posters .episode-facts > ::before { content: none !important; }
   .episode-grid .episode-text strong { font-size: var(--text-m); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

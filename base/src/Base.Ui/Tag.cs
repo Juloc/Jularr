@@ -49,7 +49,7 @@ public sealed class Tag
     private static Tag E(string name) => new(name, false);
     private static Tag V(string name) => new(name, true);
 
-    public static readonly Tag Html = E("html"), Head = E("head"), Body = E("body"), Title = E("title"), Main = E("main"), Header = E("header"), Footer = E("footer"),
+    public static readonly Tag Html = E("html"), Head = E("head"), Body = E("body"), Title = E("title"), Main = E("main"), Header = E("header"), Small = E("small"), Footer = E("footer"),
         Nav = E("nav"), Section = E("section"), Div = E("div"), Span = E("span"), P = E("p"), H1 = E("h1"), H2 = E("h2"), H3 = E("h3"), A = E("a"),
         Ul = E("ul"), Ol = E("ol"), Li = E("li"), Table = E("table"), Thead = E("thead"), Tbody = E("tbody"), Tr = E("tr"), Th = E("th"), Td = E("td"),
         Strong = E("strong"), B = E("b"), Em = E("em"), Button = E("button"), Form = E("form"), Label = E("label"), Textarea = E("textarea"),

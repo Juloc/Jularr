@@ -1,7 +1,0 @@
-/* What the looks of a release share (ReleaseItem): the medium as a small raised tile in its colour, the line of its facts, the row of its keys. */
-.rl-kind { --own: var(--cat); flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: var(--r-s); background: var(--own); color: var(--on-cat); box-shadow: var(--raised-small); }
-.rl-kind.plain { background: none; color: inherit; box-shadow: none; }     /* no colour for the medium: the icon alone */
-.rl-kind .icon { width: 62%; height: 62%; stroke-width: 2.2; }
-.rl-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
-.rl-keys { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
-.rl-keys form { margin: 0; }
