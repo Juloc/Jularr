@@ -1,7 +1,7 @@
 namespace Jularr.Backend.Service.User.Playback.V1
 {
     // The asset after the one a query calls "asset", with its "unit" and "parent" unit: the next one of the same kind that has a file. Of several files of
-    // that unit the preferred audio language wins, then the same version, then PreferredAssetOrder; the query needs @ProfileId and @LanguageAliases.
+    // that unit the preferred audio language wins, then the same version, then the rest of PreferredAssetOrder; the query needs @ProfileId and @LanguageAliases.
     internal static class PlaybackNextAsset
     {
         public static readonly string Sql =

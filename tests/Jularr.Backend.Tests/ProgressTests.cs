@@ -393,6 +393,53 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual((german, german, german, german), await ChosenAsync(host, show, unit["1x2"], first, last));
         }
 
+        [TestMethod]
+        public async Task SeveralFiles_OfAnEpisode_WithoutAPreferredAudioTheContentLanguagesChoose_SoundBeforeSubtitles()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (show, unit) = await CreateSeriesAsync(host);
+            await AddFilesAsync(host, show, unit["1x1"]);
+            var (oldest, middle, german) = await AddThreeFilesAsync(host, show, unit["1x2"]);
+            await AddFilesAsync(host, show, unit["1x3"]);
+            var first = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x1"]}"))!;
+            var last = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x3"]}"))!;
+            await FinishAsync(host, show, unit["1x1"], 1);
+
+            // A forced subtitle file does not count, the other one beside the middle (Japanese only) file does.
+            await AddSubtitleFileAsync(host, show, oldest, "continue/oldest.id.forced.srt");
+            await AddSubtitleFileAsync(host, show, middle, "continue/middle.id.srt");
+
+            await SetContentLanguagesAsync(host, "de", null);
+            Assert.AreEqual((german, german, german, german), await ChosenAsync(host, show, unit["1x2"], first, last), "German sound");
+            await SetContentLanguagesAsync(host, "id", null);
+            Assert.AreEqual((middle, middle, middle, middle), await ChosenAsync(host, show, unit["1x2"], first, last), "Indonesian subtitle file");
+            await SetContentLanguagesAsync(host, "id", "de");
+            Assert.AreEqual((german, german, german, german), await ChosenAsync(host, show, unit["1x2"], first, last), "sound in the second language before subtitles");
+
+            // The preferred audio of the player comes before the content languages.
+            await SetContentLanguagesAsync(host, "de", null);
+            await host.Fixture.RunSqlAsync($"INSERT INTO \"ProfilePlaybackPreferences\" (\"ProfileId\", \"AudioLanguage\") SELECT {ProfileSql}, 'fr'");
+            Assert.AreEqual((oldest, oldest, oldest, oldest), await ChosenAsync(host, show, unit["1x2"], first, last), "preferred audio");
+
+            // An embedded track counts like a file beside it, a forced one does not.
+            await host.Fixture.RunSqlAsync("DELETE FROM \"ProfilePlaybackPreferences\"");
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced")
+                SELECT "Id", 8, 3, 'tha', FALSE, "MediaAssetId" = {middle} FROM "StoredFiles" WHERE "MediaAssetId" IN ({middle}, {german}) AND "RelativePath" LIKE '%.mkv'
+                """);
+            await SetContentLanguagesAsync(host, "th", null);
+            Assert.AreEqual((german, german, german, german), await ChosenAsync(host, show, unit["1x2"], first, last), "embedded subtitles");
+        }
+
+        private static Task SetContentLanguagesAsync(Host host, string first, string? second) => host.Fixture.RunSqlAsync(
+            $"UPDATE \"Profiles\" SET \"FirstContentLanguage\" = '{first}', \"SecondContentLanguage\" = {(second is null ? "NULL" : "'" + second + "'")} WHERE \"Id\" = {ProfileSql}");
+
+        private static Task AddSubtitleFileAsync(Host host, long show, long assetId, string path) => host.Fixture.RunSqlAsync($"""
+            INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt")
+            SELECT "Id", '{path}', 10, now(), {assetId}, now() FROM "LibraryRoots" WHERE "Name" = 'Continue {show}'
+            """);
+
         // The file of an episode as the episode list, the continue row and the player's next and previous episode name it.
         private static async Task<(long Listed, long Continued, long Next, long Previous)> ChosenAsync(Host host, long show, long unitId, long assetBefore, long assetAfter)
         {
