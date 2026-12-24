@@ -19,7 +19,7 @@ b-scores { display: block; container: entry / inline-size; min-width: 0; }
   .entry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .entry-grid.four { grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
   .entry-cell.at-1 { order: 1; } .entry-cell.at-2 { order: 2; } .entry-cell.at-3 { order: 3; } .entry-cell.at-4 { order: 4; } .entry-cell.at-5 { order: 5; } .entry-cell.at-6 { order: 6; } .entry-cell.at-7 { order: 7; } .entry-cell.at-8 { order: 8; }
-  .entry-grid :is(.input, .dd-button, .select) { padding-inline: var(--s3); }
+  .entry-grid :is(.input, .dd-button, .select) { padding-inline: 10px; }
   .entry-grid .stepper-value > span { display: none; }
 }
 @container entry (max-width: 16.99rem) { .entry-grid { grid-template-columns: minmax(0, 1fr); } }

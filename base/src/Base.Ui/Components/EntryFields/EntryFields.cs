@@ -68,7 +68,8 @@ public sealed class ScoreField(string name, string labelKey, FormState state, de
             h.Open(Tag.Span); h.T("score.own"); h.Close(Tag.Span); Icon.WriteSmall(ref h, Ic.Undo); h.Open(Tag.Span); h.Class("sr-only"u8); h.T("score.take_average"); h.Close(Tag.Span); h.Close(Tag.Button);
             h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, OwnName); h.Set(Attr.Value, Own ? "1" : "0"); h.Close(Tag.Input);
         }
-        else
+        h.Close(Tag.Div);
+        if (OwnName is null)
         {
             var at = TryRead(value, max, step, out var score) ? score ?? 0 : 0;
             h.Open(Tag.Span); h.Class("score-pull"u8);
