@@ -11,10 +11,26 @@ namespace Jularr.E2E.Tests
         public async Task AmbiguousRelease_Upgrade_AndMissingFile_StayVisibleAndSafe()
         {
             using var folders = new Folders("Movies");
-            var video = await Steps.WriteVideoAsync(null, Path.Combine(folders.Fixtures, "video.webm"));
+            // An earlier file goes only when the sound languages of both were read, so the releases are real videos that name one.
+            var ffmpeg = Environment.GetEnvironmentVariable("JULARR_TEST_FFMPEG");
+            if (string.IsNullOrEmpty(ffmpeg))
+            {
+                JularrInstance.Unavailable("JULARR_TEST_FFMPEG is not configured; the replacement was not checked.");
+            }
+
+            var video = await Steps.WriteVideoAsync(ffmpeg, Path.Combine(folders.Fixtures, "video.webm"), "eng");
+
+            // The better release is a different file: an import never stores a video the library already holds byte for byte.
+            var sharper = Path.Combine(folders.Fixtures, "sharper.webm");
+            File.Copy(video, sharper);
+            await using (var end = new FileStream(sharper, FileMode.Append))
+            {
+                await end.WriteAsync(new byte[1024]);
+            }
+
             var lower = new FakeRelease("Big.Buck.Bunny.2008.720p.WEB-DL.H264-JLR", "bunny720", 2040, video);
             var fanCut = new FakeRelease("Big.Buck.Bunny.Fan.Cut.2008.1080p.WEB-DL.H264-JLR", "fancut", 2040, video);
-            var better = new FakeRelease("Big.Buck.Bunny.2008.1080p.WEB-DL.H264-JLR", "bunny", 2040, video);
+            var better = new FakeRelease("Big.Buck.Bunny.2008.1080p.WEB-DL.H264-JLR", "bunny", 2040, sharper);
             await using var fakes = await FakeServices.StartAsync(folders.Downloads);
             await using var jularr = await JularrInstance.StartAsync(new Dictionary<string, string>
             {
@@ -22,7 +38,8 @@ namespace Jularr.E2E.Tests
                 ["Providers:Tvdb"] = fakes.Tvdb4.ToString(),
                 ["Providers:Images:image.tmdb.org"] = fakes.Images.ToString(),
                 ["Providers:Images:artworks.thetvdb.com"] = fakes.Images.ToString(),
-                ["Storage:LocalPaths:0"] = folders.Library
+                ["Storage:LocalPaths:0"] = folders.Library,
+                ["Media:FfprobePath"] = Steps.FfprobeBeside(ffmpeg)!
             });
             await using var session = await BrowserSession.StartAsync(jularr);
             var page = session.Page;
