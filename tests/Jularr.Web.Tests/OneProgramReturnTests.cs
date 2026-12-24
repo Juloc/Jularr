@@ -371,4 +371,24 @@ public sealed class OneProgramReturnTests
         Assert.False(await member.Copy(again.App).BaseIsSignedInAsync());
         Assert.False(await SignsInAsync(again, "ulrich", NewPassword));
     }
+
+    [Fact]
+    public async Task ASessionThatNeverOpenedAnOldPageEndsWhenTheAccountSignedOutMeanwhile()
+    {
+        await using var install = await Install.ExistingAsync();
+        Browser used, unused, owner;
+        await using (var program = await install.StartAsync("all"))
+        {
+            used = await program.SignedInAsync("ulrich", Install.MemberPassword);
+            unused = await program.SignedInAsync("ulrich", Install.MemberPassword);
+            owner = await program.SignedInAsync("olivia", Install.OwnerPassword);
+            Assert.True(await used.OldIsSignedInAsync());
+        }
+
+        await install.Db.ExecAsync($"update \"AccountSessions\" set \"RevokedAt\" = now() where \"AccountId\" = {install.Member}");
+        await using var again = await install.StartAsync("all");
+
+        Assert.False(await unused.Copy(again.App).BaseIsSignedInAsync());
+        Assert.True(await owner.Copy(again.App).BaseIsSignedInAsync());
+    }
 }

@@ -194,7 +194,8 @@ namespace Jularr.Backend.Logic.Session
             return await ctx.ReadOptionalAsync<BaseSessionRefData>(sql, ct);
         }
 
-        // The base sessions base still holds although their row here is revoked (signed out while base was not the sign-in).
+        // The base sessions base still holds although their row here is revoked (signed out while base was not the sign-in), and the ones that never
+        // had a row whose account had a row revoked after they were last used: which session that was meant for is not known, so they end too.
         public static async Task<IReadOnlyList<BaseSessionRefData>> ReadRevokedLiveBaseSessionsAsync(this LogicContext ctx, CancellationToken ct)
         {
             var sql = new SqlStatement();
@@ -210,7 +211,18 @@ namespace Jularr.Backend.Logic.Session
                 WHERE
                     session."BaseSessionId" IS NOT NULL
                     AND session."RevokedAt" IS NOT NULL
-                    AND EXISTS (SELECT 1 FROM base.sessions AS alive WHERE alive.id = session."BaseSessionId");
+                    AND EXISTS (SELECT 1 FROM base.sessions AS alive WHERE alive.id = session."BaseSessionId")
+                UNION ALL
+                SELECT
+                    person."BaseUserId",
+                    alive.id
+                FROM
+                    base.sessions AS alive
+                INNER JOIN
+                    "AccountBaseUsers" AS person ON person."BaseUserId" = alive.user_id
+                WHERE
+                    NOT EXISTS (SELECT 1 FROM "AccountSessions" AS known WHERE known."BaseSessionId" = alive.id)
+                    AND EXISTS (SELECT 1 FROM "AccountSessions" AS ended WHERE ended."AccountId" = person."AccountId" AND ended."RevokedAt" > alive.last_seen);
                 """;
             return await ctx.ReadSql.ReadListAsync<BaseSessionRefData>(sql, ct);
         }
