@@ -53,6 +53,30 @@ final class SearchTests: XCTestCase {
 
     func testTypingAcross() { search(landscape: true, "quer") }
 
+    /// What is there and what is missing side by side, as rows while typing and as covers after Return.
+    func testMissingTitles() {
+        XCUIDevice.shared.orientation = isPad ? .landscapeLeft : .portrait
+        let arguments = app.launchArguments
+        for appearance in ["dark", "light"] {
+            app.launchArguments = arguments.map { $0 == "dark" ? appearance : $0 } + ["-demo", "start"]
+            app.launch()
+            let field = openSearch()
+            field.tap()
+            field.typeText("der")
+            let name = "Spider-Man: Brand New Day"
+            XCTAssertTrue(app.staticTexts[name].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+            picture("fehlende-getippt-\(appearance)")
+            field.typeText("\n")
+            let missing = app.buttons["title-spiderman"].firstMatch
+            XCTAssertTrue(app.staticTexts["In deiner Bibliothek"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+            for _ in 0..<4 where !(missing.exists && missing.isHittable) { app.swipeUp() }
+            XCTAssertTrue(missing.exists, app.debugDescription)
+            // The covers come from the net.
+            Thread.sleep(forTimeInterval: 4)
+            picture("fehlende-gefunden-\(appearance)")
+        }
+    }
+
     /// Windows as narrow as beside another app, where the system rearranges the bar too.
     func testTypingInNarrowWindows() throws {
         try XCTSkipUnless(isPad, "only an iPad has narrow windows")

@@ -164,6 +164,7 @@ private struct SearchRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityValue(title.state == .missing ? Texts.missing : "")
             // Nothing loads from here: a title that is not there opens its page.
             Button(title.state == .available ? Texts.play : Texts.details,
                    systemImage: title.state == .available ? "play.fill" : "icloud.and.arrow.down") {
@@ -178,11 +179,6 @@ private struct SearchRow: View {
     }
 
     private var facts: String {
-        let kind = switch title.kind {
-        case .movie: Texts.oneMovie
-        case .series: Texts.oneSeries
-        case .anime: Texts.anime
-        }
-        return [kind, title.year.map(String.init), title.shortStateText].compactMap { $0 }.joined(separator: " · ")
+        [title.yearAndKind, title.progressText].compactMap { $0 }.joined(separator: " · ")
     }
 }

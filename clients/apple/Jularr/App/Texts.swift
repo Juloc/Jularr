@@ -30,8 +30,8 @@ enum Texts {
     static var movies: String { text("Filme", "Movies", key: "tv.home_filter_movies") }
     static var series: String { text("Serien", "Series", key: "tv.home_filter_series") }
     static var anime: String { text("Anime", "Anime", key: "tv.home_filter_anime") }
-    static var oneMovie: String { text("Film", "Film") }
-    static var oneSeries: String { text("Serie", "Series") }
+    static var oneMovie: String { text("Film", "Movie", key: "tv.home_format_movie") }
+    static var oneSeries: String { text("Serie", "Series", key: "tv.home_format_series") }
     static var filter: String { text("Filter", "Filter", key: "tv.home_button_filter") }
 
     static var continueWatching: String { text("Weiterschauen", "Continue watching", key: "tv.home_row_continue_watching") }
