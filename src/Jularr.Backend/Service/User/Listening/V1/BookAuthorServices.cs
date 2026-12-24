@@ -217,12 +217,13 @@ namespace Jularr.Backend.Service.User.Listening.V1
                     entry."FirstReleaseDate",
                     entry."Isbns",
                     item."ProposedAt",
+                    entry."Language",
                     {BookAuthorLogic.InLibrary("@ProfileId", "author", "entry")} AS "IsInLibrary",
                     {BookAuthorLogic.Requested("@ProfileId", "author", "entry")} AS "IsRequested"
                 FROM
                     "BookAuthorProposals" AS item
                     JOIN "BookAuthors" AS author ON author."Id" = item."AuthorId"
-                    JOIN "BookAuthorEntries" AS entry ON entry."AuthorId" = item."AuthorId" AND entry."EditionFormatId" = item."EditionFormatId" AND entry."TitleKey" = item."TitleKey"
+                    JOIN "BookAuthorEntries" AS entry ON entry."AuthorId" = item."AuthorId" AND entry."EditionFormatId" = item."EditionFormatId" AND entry."Language" = item."Language" AND entry."TitleKey" = item."TitleKey"
                 WHERE
                     item."ProfileId" = @ProfileId
                     AND item."DismissedAt" IS NULL
