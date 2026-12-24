@@ -255,10 +255,10 @@ namespace Jularr.Backend.Service.Core
             services.AddAuthentication()
                 .AddScheme<AuthenticationSchemeOptions, DeviceBearerHandler>(DeviceBearerScheme, null)
                 .AddScheme<AuthenticationSchemeOptions, BaseSessionHandler>(BaseSessionScheme, null)
-                // A device token first, then the base host's session cookie (it wins over the old cookie), else the old cookie.
+                // A device token first; with base as the sign-in then its session cookie (it wins over the old cookie); else the old cookie.
                 .AddPolicyScheme(SessionScheme, null, options => options.ForwardDefaultSelector = http =>
                     http.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? DeviceBearerScheme
-                    : http.RequestServices.GetService<SessionReader>() is not null && BaseSessionHandler.HasCookie(http.Request) ? BaseSessionScheme
+                    : http.RequestServices.GetService<HostSignIn>() is { IsBase: true } && http.RequestServices.GetService<SessionReader>() is not null && BaseSessionHandler.HasCookie(http.Request) ? BaseSessionScheme
                     : CookieAuthenticationDefaults.AuthenticationScheme);
             services.PostConfigure<Microsoft.AspNetCore.Authentication.AuthenticationOptions>(options =>
             {

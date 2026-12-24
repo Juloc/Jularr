@@ -68,10 +68,6 @@ public static class JularrHost
         });
         services.AddSingleton(new HostedPages { Title = pages.Has(NewPageAreas.Title), Admin = pages.Has(NewPageAreas.Admin) });
 
-        // one sign-in: the backend refuses its own passwords, and what it ends or changes reaches base
-        services.AddSingleton<OneSignIn>();
-        services.AddSingleton<HostSignIn>(provider => provider.GetRequiredService<OneSignIn>());
-
         var database = builder.Configuration["JULARR_DB"];
         services.AddKeyedSingleton<NpgsqlDataSource>(ServiceApi.BaseDataSource, (_, _) => Base.Data.Database.Create(
             new NpgsqlConnectionStringBuilder(database) { SearchPath = null, MaxPoolSize = BaseSessionPoolSize }.ConnectionString, null, JularrWebHost.Schema));

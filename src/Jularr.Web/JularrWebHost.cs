@@ -118,6 +118,9 @@ public static class JularrWebHost
         }
 
         AddPersonChanged(builder.Services, configuration);
+        // one sign-in: the backend takes base's session, refuses its own passwords, and what it ends or changes reaches base
+        builder.Services.AddSingleton<OneSignIn>();
+        builder.Services.AddSingleton<HostSignIn>(provider => provider.GetRequiredService<OneSignIn>());
         // Jularr's card on base's person page (request rule, blocked media, transcoding priority, source checks), instead of the old Accounts and Request users pages
         builder.Services.AddScoped<IPersonCard, Pages.PersonJularrCard>();
         builder.Services.AddSingleton<IRegistrationHook, JoinHook>();
