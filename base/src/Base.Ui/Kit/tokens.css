@@ -326,7 +326,6 @@
   --switch-off: light-dark(oklch(from var(--accent-base) 0.9 min(c, 0.02) h), oklch(0 0 0 / 0.4));     /* the track of a switch that is off: set in, clearly darker than the card */
   --switch-on: light-dark(color-mix(in oklab, var(--accent) 38%, oklch(from var(--accent-base) 0.93 min(c, 0.02) h)), color-mix(in oklab, var(--accent) 45%, oklch(0.16 0 0)));     /* on: the track takes the accent too (a deep tint), the knob is the full accent key */
   --knob: light-dark(oklch(1 0 0), oklch(0.62 0 0));                                 /* the knob of a switch: a raised key, white (a grey in dark); on, it takes the accent */
-  --slider-knob: light-dark(oklch(1 0 0), oklch(0.92 0 0));                         /* the knob of a slider: white, and nearly so in dark (it is what the finger looks for) */
   --field-focus: var(--set-in), 0 0 0 1.5px var(--accent);                          /* a field in use: still set in, only a thin border in the accent */
   /* the arrow of a select (Field.css): a picture is an address, and a part file holds no address, so the two pictures stand here */
   --badge-sheen: rgba(255, 255, 255, 0.08);     /* the dark sheen of a badge (Badge.css) */
