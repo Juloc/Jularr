@@ -462,8 +462,9 @@ namespace Jularr.Backend.Logic.Media
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
-        // Proposes, once per profile and only in one of its content languages (German when it has none): a title of a month from the month of following on, when that month begins; a title of a year alone when the year has begun, is not before the
-        // year of following and the title appeared after following.
+        // Proposes, once per profile and only in one of its content languages (German when it has none): a title of a month from the month of following on, when that month begins; a title
+        // of a year alone when the year has begun, is not before the year of following and the title appeared after following. Apple writes the subtitle into the title, the DNB does not:
+        // "Title: Subtitle" is the book "Title" when that is out in the same year or is the DNB's and the longer one is only Apple's. Of the two only the first one found is proposed.
         public static async Task ProposeNewAudiobooksAsync(this LogicContext ctx, CancellationToken ct)
         {
             var sql = new SqlStatement();
@@ -492,6 +493,40 @@ namespace Jularr.Backend.Logic.Media
                         WHEN 7 THEN out."Day" >= date_trunc('month', follow."FollowedAt")::date
                         ELSE out."Day" >= date_trunc('year', follow."FollowedAt")::date AND entry."SeenAt" > follow."FollowedAt"
                     END
+                    AND NOT EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "BookAuthorEntries" AS other
+                        WHERE
+                            other."AuthorId" = entry."AuthorId"
+                            AND other."EditionFormatId" = entry."EditionFormatId"
+                            AND other."Language" = entry."Language"
+                            AND other."TitleKey" <> entry."TitleKey"
+                            AND (
+                                starts_with(lower(entry."Title"), lower(other."Title"))
+                                AND substr(entry."Title", length(other."Title") + 1) ~ '^\s*[:.–—-]\s'
+                                AND (
+                                    left(other."FirstReleaseDate", 4) = left(entry."FirstReleaseDate", 4)
+                                    OR other."FromDnb" AND NOT entry."FromDnb"
+                                )
+                                OR starts_with(lower(other."Title"), lower(entry."Title"))
+                                AND substr(other."Title", length(entry."Title") + 1) ~ '^\s*[:.–—-]\s'
+                                AND left(other."FirstReleaseDate", 4) = left(entry."FirstReleaseDate", 4)
+                                AND EXISTS (
+                                    SELECT
+                                        1
+                                    FROM
+                                        "BookAuthorProposals" AS told
+                                    WHERE
+                                        told."ProfileId" = follow."ProfileId"
+                                        AND told."AuthorId" = other."AuthorId"
+                                        AND told."EditionFormatId" = other."EditionFormatId"
+                                        AND told."Language" = other."Language"
+                                        AND told."TitleKey" = other."TitleKey"
+                                )
+                            )
+                    )
                 ON CONFLICT ("ProfileId", "AuthorId", "EditionFormatId", "Language", "TitleKey") DO NOTHING;
                 """;
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);

@@ -368,6 +368,34 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task ATitleWithItsSubtitle_IsTheSameBook_AndProposedOnce()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var dnb = new FakeDnb();
+            dnb.Add("Zehn Nächte", "2010");
+            var apple = new FakeApple();
+            apple.Add("Zehn Nächte: Kurze Geschichten", Month(0) + "-01");      // the DNB's old book again
+            apple.Add("Der Morgen", Month(0) + "-01");
+            apple.Add("Der Morgen – Wer ist da?", Month(0) + "-01");
+            apple.Add("Der Unfall – Wem traust du?", Month(0) + "-01");
+            apple.Add("Insel", "2015-05-01");
+            apple.Add("Insel: Die Rückkehr", Month(0) + "-01");                 // years later: a book of its own
+            await using var host = await CreateHostAsync(storage.Path, dnb, apple);
+            await FollowAsync(host);
+            await MusicArtistTests.RunAsync(host);
+            string[] expected = ["Der Morgen", "Der Unfall – Wem traust du?", "Insel: Die Rückkehr"];
+            async Task<string[]> TitlesAsync() => [.. (await ReadAsync<PageResult<NewAudiobookV1>>(host, New)).Items.Select(item => item.Title).Order(StringComparer.Ordinal)];
+            CollectionAssert.AreEqual(expected, await TitlesAsync());
+
+            // The DNB lists it later, without the subtitle.
+            dnb.Add("Der Unfall", Month(0)[..4]);
+            await host.Fixture.RunSqlAsync("UPDATE \"BookAuthors\" SET \"TriedAt\" = now() - interval '2 days'");
+            await MusicArtistTests.RunAsync(host);
+            Assert.AreEqual("1", await host.ScalarAsync("""SELECT count(*)::text FROM "BookAuthorEntries" WHERE "Title" = 'Der Unfall' AND "SeenAt" IS NOT NULL"""));
+            CollectionAssert.AreEqual(expected, await TitlesAsync());
+        }
+
+        [TestMethod]
         public async Task Titles_AreProposedInTheProfilesLanguages_AndRequestedInTheTitlesLanguage()
         {
             using var storage = new LibraryTests.TemporaryDirectory();
