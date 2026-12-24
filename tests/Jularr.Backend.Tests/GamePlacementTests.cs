@@ -71,5 +71,24 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(0, Chosen("quest.nfo").Count);
             Assert.AreEqual(0, Chosen("missing.dat").Count);
         }
+
+        [TestMethod]
+        public void Game_FileSet_TheStartIsTheGameWhateverIsLargest()
+        {
+            var discs = Plan("PlayStation", ("Quest (Disc 1).chd", 10), ("Quest (Disc 2).chd", 900), ("readme.txt", 1));
+            Assert.AreEqual("Quest (Disc 1).chd", discs.Single(placement => placement.IsMedia).SourcePath);
+            CollectionAssert.AreEqual(new int?[] { 1, 2 }, discs.Where(placement => placement.IsSetFile).Select(placement => placement.PartNumber).ToArray());
+
+            // A sheet whose tracks are not named like it needs its text; a playlist and a gdi sheet are started although their names say no game.
+            var files = Files(("Quest.gdi", 1), ("track01.bin", 900), ("track02.bin", 900));
+            var sheets = new Dictionary<string, string> { ["Quest.gdi"] = "2\n1 0 4 2352 track01.bin 0\n2 450 0 2352 track02.bin 0\n" };
+            var placed = ImportPlacementLogic.Plan(MediaType.Game, null, "Quest", 2000, null, files, NamingPatternTests.Defaults, null, platform: "Dreamcast", gameSheets: sheets);
+            Assert.AreEqual("Quest.gdi", placed.Single(placement => placement.IsMedia).SourcePath);
+            Assert.AreEqual(3, placed.Count(placement => placement.IsSetFile));
+
+            var chosen = ImportPlacementLogic.PlanChosen(MediaType.Game, null, "Quest", 2000, Files(("Quest.cue", 1), ("Quest.bin", 900)), [("Quest.bin", null, null)],
+                NamingPatternTests.Defaults, [], platform: "PlayStation");
+            Assert.AreEqual("Quest.cue", chosen.Single(placement => placement.IsMedia).SourcePath);
+        }
     }
 }

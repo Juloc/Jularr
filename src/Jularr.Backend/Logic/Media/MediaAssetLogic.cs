@@ -13,7 +13,9 @@ namespace Jularr.Backend.Logic.Media
         {
             // Only unassigned media files start an asset.
             var file = await ctx.LockStoredFileAsync(data.StoredFileId, ct);
-            var assetType = data.AssetType ?? LibraryFileTypes.GetAssetType(file.RelativePath);
+            // A playlist or gdi sheet starts the game of its file set.
+            var assetType = data.AssetType ?? LibraryFileTypes.GetAssetType(file.RelativePath)
+                ?? (file.MediaTypeId == MediaType.Game && GameFileSet.HasText(file.RelativePath) ? MediaAssetType.Game : null);
             if (file.MediaAssetId is not null || assetType is null)
             {
                 throw new DataValidationException(nameof(StoredFileAssignmentData.StoredFileId), "invalid_transition");
@@ -183,6 +185,8 @@ namespace Jularr.Backend.Logic.Media
                 WHERE
                     file."MediaAssetId" = @MediaAssetId
                     AND (file."Id" = @StoredFileId
+                        -- A game's files are one set and leave their game together.
+                        OR EXISTS (SELECT 1 FROM "LibraryRoots" AS root WHERE root."Id" = file."LibraryRootId" AND root."MediaTypeId" = 7)
                         OR (left(file."RelativePath", length(@Stem) + 1) = @Stem || '.'
                             AND file."IsSubtitle"));
                 """;
