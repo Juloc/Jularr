@@ -35,6 +35,16 @@ public sealed class MenuPlacesTests
     }
 
     [Fact]
+    public void TheAdministrationStandsUnderItsHeadings()
+    {
+        // every heading once and in this order; the two pages of every day come first, without one
+        var groups = new List<string?>();
+        foreach (var place in JularrWebHost.Options.Places.Where(p => p.IsAdminArea))
+            if (groups.Count == 0 || groups[^1] != place.NavGroup) groups.Add(place.NavGroup);
+        Assert.Equal([null, "nav.group.media", "nav.group.loading", "nav.group.system"], groups);
+    }
+
+    [Fact]
     public void AMediumThatIsOffIsNotShown()
     {
         var kind = Pages.LibraryKind.All.First(k => k.Key == "lightnovels");
