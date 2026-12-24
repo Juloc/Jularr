@@ -224,4 +224,27 @@ public sealed class OneProgramReturnTests
         Assert.Null(off.Failure);
         Assert.Contains($"the account(s) {install.Member} replaced their password", logs.All, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task SigningOutWithTheSwitchOffEndsBasesSessionOfThisBrowserToo()
+    {
+        await using var install = await Install.ExistingAsync();
+        Browser browser;
+        await using (var program = await install.StartAsync("all"))
+        {
+            browser = await program.SignedInAsync("ulrich", Install.MemberPassword);
+        }
+
+        await using (var off = await install.StartAsync(null))
+        {
+            var here = browser.Copy(off.App);
+            using (var login = await here.ApiAsync(HttpMethod.Post, "/api/v1/auth/login", new { username = "ulrich", password = Install.MemberPassword })) Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+            using (var logout = await here.SubmitOldFormAsync("/Account/Logout", "/Account/Logout")) Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
+            Assert.Null(here.BaseCookie);
+        }
+
+        Assert.Equal("0", await SessionsAsync(install, install.Member));
+        await using var again = await install.StartAsync("all");
+        Assert.False(await browser.Copy(again.App).BaseIsSignedInAsync());
+    }
 }

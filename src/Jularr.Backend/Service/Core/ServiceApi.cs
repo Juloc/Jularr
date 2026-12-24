@@ -930,11 +930,16 @@ namespace Jularr.Backend.Service.Core
             // Clear only after committed logout.
             if (result is ISessionEndResult { EndsCurrentSession: true })
             {
-                // with base as the sign-in the browser leaves it here as well: base's session cookie, and this host's own from before with its row
-                if (http.RequestServices.GetService<HostSignIn>() is { IsBase: true })
+                // with base as the sign-in this host's own session from before ends too; base's session ends with the sign-out in any case
+                var isBase = http.RequestServices.GetService<HostSignIn>() is { IsBase: true };
+                if (isBase)
                 {
                     await http.RequestServices.GetRequiredService<OldSessionSignOut>().EndAsync(http, http.RequestAborted);
-                    BaseSessionHandler.DeleteCookies(http);
+                }
+
+                if (isBase || BaseSessionHandler.HasCookie(http.Request))
+                {
+                    await BaseSessionHandler.SignOutAsync(http, http.RequestAborted);
                 }
 
                 await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
