@@ -7,7 +7,8 @@ struct GestureLayer: UIViewRepresentable {
         var tap: (_ x: Double, _ width: Double) -> Void
         var hold: (Bool) -> Void
         var pinch: (_ scale: Double) -> Void
-        var swipeDown: () -> Void
+        /// A finger moved and lifted: where it started and how far it went.
+        var swipe: (_ startY: Double, _ height: Double, _ moveX: Double, _ moveY: Double) -> Void
     }
 
     let actions: Actions
@@ -38,7 +39,8 @@ struct GestureLayer: UIViewRepresentable {
         @objc func panned(_ recognizer: UIPanGestureRecognizer) {
             guard recognizer.state == .ended, let view = recognizer.view else { return }
             let move = recognizer.translation(in: view)
-            if move.y > 100, move.y > 2 * abs(move.x) { actions.swipeDown() }
+            let start = Double(recognizer.location(in: view).y - move.y)
+            actions.swipe(start, Double(view.bounds.height), Double(move.x), Double(move.y))
         }
     }
 

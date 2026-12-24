@@ -183,6 +183,6 @@ private struct SearchRow: View {
         case .series: Texts.oneSeries
         case .anime: Texts.anime
         }
-        return [kind, title.year.map(String.init), title.stateText].compactMap { $0 }.joined(separator: " · ")
+        return [kind, title.year.map(String.init), title.shortStateText].compactMap { $0 }.joined(separator: " · ")
     }
 }

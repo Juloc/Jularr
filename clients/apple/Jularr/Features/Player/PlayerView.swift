@@ -1,9 +1,14 @@
-import AVKit
 import SwiftUI
 
-/// Our own controls from Apple's glass buttons, in the same places as Apple's player.
+/// Our own controls from Apple's glass, in the same places as in the Android phone player.
 struct PlayerView: View {
+    /// The side panel's width, about that of the system's sidebar, and its margin.
+    private static let panelWidth: CGFloat = 380
+    private static let panelMargin: CGFloat = 10
+
     private let scrubbing: Bool
+    /// The demo's picture of a video that loads in the middle.
+    private let rebuffering: Bool
     @State private var model: PlayerModel
     @State private var pictureInPicture = PictureInPicture()
     @State private var controlsShown = true
@@ -14,50 +19,85 @@ struct PlayerView: View {
     @State private var dragging = false
     /// Counts the viewer's touches, so the controls stay while they are used.
     @State private var touches = 0
-    @State private var settingsShown = false
+    @State private var panel: PlayerPanel?
+    @State private var chaptersShown = false
+    /// It has been loading for a while, so a sentence says what happens.
+    @State private var slow = false
+    @State private var screen = Screen()
+    /// The height of what stands at the lower edge; the subtitles lie above it.
+    @State private var lowerHeight: CGFloat = 130
+    /// The top bar's height; a phone held sideways shows the subtitles under it.
+    @State private var upperHeight: CGFloat = 50
     /// The app was in the background, so the small window may be open.
     @State private var wasAway = false
     @Environment(\.imageStore) private var pictures
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.verticalSizeClass) private var height
 
-    init(title: Title, assetID: Int64? = nil, playback: any PlaybackSource, scrubbing: Bool = false,
+    init(title: Title, assetID: Int64? = nil, playback: any PlaybackSource, scrubbing: Bool = false, rebuffering: Bool = false,
          onClosed: @escaping @MainActor () async -> Void = {}, onUnauthorized: @escaping @MainActor () -> Void = {}) {
         self.scrubbing = scrubbing
+        self.rebuffering = rebuffering
         _model = State(initialValue: PlayerModel(title: title, assetID: assetID, source: playback,
                                                  onClosed: onClosed, onUnauthorized: onUnauthorized))
     }
 
-    var body: some View {
+    /// The whole screen's height and what of it lies under the home indicator.
+    private struct Screen: Equatable, Sendable {
+        var height: CGFloat = 0
+        var bottom: CGFloat = 0
+    }
+
+    /// The video and everything that lies over it.
+    private var stage: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+            // Above a sheet the whole picture stays in sight.
             VideoLayer(player: model.player, pictureInPicture: pictureInPicture, format: model.format)
+                .padding(.bottom, sheetHeight)
                 .ignoresSafeArea()
-            TouchLayer(model: model, controls: $controlsShown, settling: $settling, close: { dismiss() })
-            if shown { shade }
-            let first = model.subtitles.text(atMs: model.positionMs)
-            // On a phone held sideways two lines do not fit between the buttons and the slider.
-            let second = height == .compact && shown ? nil : model.secondSubtitles.text(atMs: model.positionMs)
-            if first != nil || second != nil {
-                SubtitleOverlay(first: first, second: second, style: model.subtitleStyle)
+            Color.clear
+                .onGeometryChange(for: Screen.self) { space in
+                    Screen(height: space.size.height + space.safeAreaInsets.top + space.safeAreaInsets.bottom,
+                           bottom: space.safeAreaInsets.bottom)
+                } action: { screen = $0 }
+            TouchLayer(model: model, controls: $controlsShown, settling: $settling, interrupt: { closeOpened() },
+                       swipe: { swiped(startY: $0, height: $1, moveX: $2, moveY: $3) })
+            if (shown && !sheetUp) || chaptersShown { shade }
+            subtitles
+            if !chaptersShown {
+                status
+                    .padding(.bottom, raised)
+                    .padding(.trailing, covered)
+                    .allowsHitTesting(!settling)
+                controls
+            } else {
+                ChapterStrip(model: model) { chaptersShown = false }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { lowerHeight = $0 }
+                    // Swiping down over the pictures closes them too.
+                    .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { drag in
+                        if drag.translation.height > 60, drag.translation.height > 2 * abs(drag.translation.width) {
+                            chaptersShown = false
+                        }
+                    })
                     .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, !shown ? 24 : height == .compact ? 90 : 130)
             }
-            status.allowsHitTesting(!settling)
-            VStack(spacing: 0) {
-                top.outOfSight(!shown)
-                Spacer()
-                bottom
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .allowsHitTesting(!settling)
+            if let panel, place == .side { sidePanel(panel) }
         }
+    }
+
+    var body: some View {
+        stage
+        .animation(.snappy, value: panel)
+        .animation(.snappy, value: chaptersShown)
         .foregroundStyle(.white)
         .tint(.white)
         .environment(\.colorScheme, .dark)
         .statusBarHidden()
+        // A swipe up from the lower edge opens the chapters and does not go home at once.
+        .defersSystemGestures(on: .bottom)
         .onAppear { model.start(pictures: pictures) }
         .onDisappear { model.close() }
         .onChange(of: model.isDone) { if model.isDone { dismiss() } }
@@ -71,277 +111,198 @@ struct PlayerView: View {
             }
         }
         // Hidden after three seconds of playing without a touch.
-        .task(id: [controlsShown ? 1 : 0, model.state == .playing ? 1 : 0, dragging ? 1 : 0, touches]) {
+        .task(id: [controlsShown ? 1 : 0, model.state == .playing ? 1 : 0, dragging ? 1 : 0,
+                   panel == nil && !chaptersShown ? 1 : 0, touches]) {
             // With VoiceOver the controls stay, because a touch on the video cannot bring them back.
             guard model.source.autoHidesControls, !UIAccessibility.isVoiceOverRunning,
-                  controlsShown, model.state == .playing, !dragging else { return }
+                  controlsShown, model.state == .playing, !dragging, panel == nil, !chaptersShown else { return }
             do {
                 try await Task.sleep(for: .seconds(3))
                 controlsShown = false
             } catch {}
         }
-        .sheet(isPresented: $settingsShown) {
-            PlayerSettingsView(model: model)
-                .presentationDetents([.medium, .large])
-                .presentationSizing(.form)
-                .preferredColorScheme(.dark)
+        .task(id: isLoading) {
+            slow = false
+            guard isLoading else { return }
+            do {
+                try await Task.sleep(for: .seconds(3))
+                slow = true
+            } catch {}
+        }
+        .sheet(isPresented: Binding(get: { panel != nil && place == .bottom },
+                                    set: { shows in if !shows, place == .bottom { panel = nil } })) {
+            if let panel {
+                PlayerPanelView(panel: panel, model: model) { self.panel = nil }
+                    .presentationDetents([.medium, .large])
+                    .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+                    .preferredColorScheme(.dark)
+                    .tint(.white)
+            }
         }
     }
 
+    private var place: PanelPlace { PanelPlace.of(compactWidth: width == .compact, compactHeight: height == .compact) }
+
+    /// What the side panel takes from the controls' room.
+    private var covered: CGFloat { panel != nil && place == .side ? Self.panelWidth + Self.panelMargin : 0 }
+
+    /// The sheet's height at half size.
+    private var sheetHeight: CGFloat { panel != nil && place == .bottom ? screen.height / 2 : 0 }
+
+    private var raised: CGFloat { max(0, sheetHeight - screen.bottom) }
+
+    /// Above a sheet there is only room for the picture and its subtitles, so the controls make way.
+    private var sheetUp: Bool { panel != nil && place == .bottom }
+
     private var isScrubbing: Bool { scrubbing || dragging }
 
-    /// Without a running video the way out stays on screen.
+    /// Without a running video or beside an open panel the controls stay on screen.
     private var shown: Bool {
-        switch model.state {
+        guard panel == nil else { return true }
+        return switch model.state {
         case .playing, .paused, .buffering: controlsShown
         default: true
         }
     }
 
-    private var isFailed: Bool {
-        if case .failed = model.state { true } else { false }
+    /// The state the middle of the screen shows.
+    private var seen: PlayerModel.State {
+        rebuffering && model.state == .playing ? .buffering : model.state
     }
 
-    @ViewBuilder private var status: some View {
-        switch model.state {
-        case .loading, .buffering:
-            ProgressView().controlSize(.large)
-        case .waiting(let attempt, let maximum):
-            VStack(spacing: 12) {
-                ProgressView().controlSize(.large)
-                Text(Texts.waking(attempt, of: maximum))
+    private var isLoading: Bool { seen == .loading || seen == .buffering }
+
+    private var subtitles: some View {
+        let first = model.subtitles.text(atMs: model.positionMs)
+        // On a phone held sideways two lines do not fit between the buttons and the slider.
+        let second = height == .compact && shown ? nil : model.secondSubtitles.text(atMs: model.positionMs)
+        let underTop = SubtitlePlace.of(compactHeight: height == .compact, controlsShown: shown,
+                                        chaptersShown: chaptersShown) == .top
+        return Group {
+            if first != nil || second != nil {
+                SubtitleOverlay(first: first, second: second, style: model.subtitleStyle)
+                    .frame(maxHeight: .infinity, alignment: underTop ? .top : .bottom)
+                    .padding(.top, underTop ? upperHeight + 16 : 0)
+                    .padding(.bottom, underTop ? 0 : raised + (sheetUp ? 48 : shown || chaptersShown ? lowerHeight + 16 : 24))
+                    .padding(.trailing, covered)
             }
-        case .failed(let text):
-            PlayerFailure(text: text) { model.retry() }
-        case .playing, .paused:
-            if shown && !isScrubbing && !model.cardDue { center }
         }
     }
 
-    private var top: some View {
-        HStack(spacing: 12) {
-            round(Texts.close, "xmark") { dismiss() }
-            VStack(alignment: .leading) {
-                Text(model.title.name).font(.headline)
-                Text(verbatim: model.line).font(.subheadline).foregroundStyle(.secondary)
+    private var status: some View {
+        ZStack {
+            switch seen {
+            case .loading, .buffering:
+                VStack(spacing: 12) {
+                    ProgressView().controlSize(.large)
+                    if slow {
+                        Text(rebuffering || model.hasStarted ? Texts.loadingMore : Texts.preparingVideo)
+                            .shadow(color: .black, radius: 3)
+                            .accessibilityIdentifier("player-waiting")
+                    }
+                }
+            case .waiting(let attempt, let maximum):
+                VStack(spacing: 12) {
+                    ProgressView().controlSize(.large)
+                    Text(Texts.waking(attempt, of: maximum))
+                }
+            case .failed(let text):
+                PlayerFailure(text: text) { model.retry() }
+            case .playing, .paused:
+                if shown && !sheetUp && !isScrubbing && !model.cardDue {
+                    PlayerTransport(model: model, small: width == .compact && height != .compact,
+                                    narrow: covered > 0) { touches += 1 }
+                }
             }
+        }
+    }
+
+    private var controls: some View {
+        VStack(spacing: 0) {
+            PlayerTopBar(model: model, pictureInPicture: pictureInPicture, crowded: height == .compact && covered > 0,
+                         close: { dismiss() }) { open(.settings) }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { upperHeight = $0 }
+                .outOfSight(!shown)
             Spacer()
-            RoutePicker()
-                .frame(width: 44, height: 44)
-                .glassEffect(.regular.interactive(), in: Circle())
-            round(Texts.pip, "pip.enter") { pictureInPicture.start() }
+            PlayerBottomBar(model: model, open: panel, shown: shown, scrubbing: scrubbing, dragged: $dragged,
+                            dragging: $dragging, touched: { touches += 1 }, choose: { choose($0) })
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { lowerHeight = $0 }
         }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .padding(.trailing, covered)
+        .outOfSight(sheetUp)
+        .allowsHitTesting(!settling)
     }
 
-    private var nextLine: String {
-        guard let item = model.nextItem, let season = item.season, let episode = item.episode else { return "" }
-        return Texts.episodeLine(item, season: season, episode: episode)
-    }
-
-    private var center: some View {
-        GlassEffectContainer(spacing: 40) {
-            HStack(spacing: 48) {
-                round(Texts.back, "10.arrow.trianglehead.counterclockwise") {
-                    model.seek(to: model.position - Double(TapCounter.backSeconds))
-                }
-                Button {
-                    touches += 1
-                    model.toggle()
-                } label: {
-                    Image(systemName: model.wantsPlay ? "pause.fill" : "play.fill")
-                        .font(.largeTitle)
-                        .frame(width: 56, height: 56)
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .accessibilityLabel(model.wantsPlay ? Texts.pause : Texts.play)
-                round(Texts.forward, "30.arrow.trianglehead.clockwise") {
-                    model.seek(to: model.position + Double(TapCounter.forwardSeconds))
-                }
-            }
-        }
-        .controlSize(.large)
+    private func sidePanel(_ shownPanel: PlayerPanel) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        return PlayerPanelView(panel: shownPanel, model: model) { panel = nil }
+            .frame(width: Self.panelWidth)
+            // Touches between the rows stay in the panel.
+            .background(Color.black.opacity(0.001))
+            .clipShape(shape)
+            // Darker than plain glass, so white words read over a bright picture.
+            .glassEffect(.regular.tint(.black.opacity(0.15)), in: shape)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            .padding([.vertical, .trailing], Self.panelMargin)
+            .transition(.move(edge: .trailing).combined(with: .opacity))
     }
 
     /// Dark where words lie on the video, so they are read on a bright picture too.
     private var shade: some View {
         LinearGradient(stops: [.init(color: .black.opacity(0.65), location: 0), .init(color: .black.opacity(0.2), location: 0.35),
-                               .init(color: .black.opacity(0.2), location: 0.6), .init(color: .black.opacity(0.65), location: 1)],
+                               .init(color: .black.opacity(0.2), location: 0.6), .init(color: .black.opacity(0.75), location: 1)],
                        startPoint: .top, endPoint: .bottom)
             .ignoresSafeArea()
             .allowsHitTesting(false)
     }
 
-    /// On a phone held sideways the subtitles need the room above the slider, so the button joins the lowest row.
-    private var skipsInRow: Bool { height == .compact && shown }
+    private func open(_ wanted: PlayerPanel) {
+        touches += 1
+        chaptersShown = false
+        panel = panel == wanted ? nil : wanted
+    }
 
-    @ViewBuilder private var skipButton: some View {
-        if !model.cardDue, let marker = model.shownMarker {
-            Button(Texts.skip(marker.kind)) { model.skip(marker) }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
-                .controlSize(skipsInRow ? .regular : .large)
+    private func openChapters() {
+        touches += 1
+        panel = nil
+        chaptersShown = true
+    }
+
+    private func choose(_ button: PlayerButton) {
+        switch button {
+        case .episodes: open(.episodes)
+        case .chapters: openChapters()
+        case .audio: open(.audio)
+        case .subtitles: open(.subtitles)
+        case .speed: open(.speed)
+        case .quality: open(.quality)
+        case .next: model.playNext()
         }
     }
 
-    private var bottom: some View {
-        VStack(spacing: 8) {
-            // The skip button and the card stay when the controls are hidden.
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                if model.cardDue {
-                    NextEpisodeCard(line: nextLine, secondsLeft: model.countdown,
-                                    cancel: { model.cancelNext() }, play: { model.playNext() })
-                } else if !skipsInRow {
-                    skipButton
-                }
-            }
-            .opacity(isScrubbing ? 0 : 1)
-            VStack(spacing: 8) {
-                slider
-                HStack(spacing: 0) {
-                    Text(verbatim: "\(clock(dragged ?? model.position)) / \(clock(model.duration))")
-                        .font(.subheadline.monospacedDigit())
-                        // Stays one line beside the buttons in a narrow window.
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .accessibilityIdentifier("player-time")
-                    Spacer(minLength: 8)
-                    if skipsInRow { skipButton.padding(.trailing, 10) }
-                    menus
-                }
-            }
-            .outOfSight(!shown || isFailed || model.duration <= 0)
+    /// A tap beside the chapters or a panel only closes them.
+    private func closeOpened() -> Bool {
+        guard chaptersShown || panel != nil else { return false }
+        chaptersShown = false
+        panel = nil
+        return true
+    }
+
+    private func swiped(startY: Double, height: Double, moveX: Double, moveY: Double) {
+        switch PlayerSwipe.of(startY: startY, height: height, moveX: moveX, moveY: moveY, chaptersOpen: chaptersShown,
+                              hasChapters: !model.chapters.isEmpty) {
+        case .openChapters: openChapters()
+        case .closeChapters: chaptersShown = false
+        case .closePlayer: dismiss()
+        case nil: break
         }
-    }
-
-    private var slider: some View {
-        let length = max(model.duration, model.position, 1)
-        let marks = model.chapters.map { Double($0.startMs) / 1000 / length }.filter { $0 > 0 && $0 < 1 }
-        let value = Binding<Double>(get: { dragged ?? model.position }, set: { newValue in
-            if dragging { dragged = newValue } else { model.seek(to: newValue) }
-        })
-        // Apple's own ticks hold the slider to the chapters, so the marks are drawn.
-        return Slider(value: value, in: 0...length) { editing in
-            dragging = editing
-            if !editing, let target = dragged {
-                model.seek(to: target)
-                dragged = nil
-            }
-        }
-        .accessibilityLabel(Texts.position)
-        .overlay { ChapterMarks(marks: marks) }
-        .overlay(alignment: .top) {
-            if isScrubbing { preview(at: dragged ?? model.position).offset(y: -124) }
-        }
-    }
-
-    /// Only what the file has.
-    private var menus: some View {
-        HStack(spacing: 10) {
-            if !model.chapters.isEmpty { chapterMenu }
-            if model.tracks.audio.count > 1 { audioMenu }
-            if !model.tracks.subtitles.isEmpty { subtitleMenu }
-            settingsButton
-        }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
-        .simultaneousGesture(TapGesture().onEnded { touches += 1 })
-    }
-
-    private var chapterMenu: some View {
-        Menu {
-            ForEach(Array(model.chapters.enumerated()), id: \.offset) { index, chapter in
-                Button("\(chapter.name ?? Texts.chapter(index + 1)) · \(clock(Double(chapter.startMs) / 1000))") {
-                    model.seek(to: Double(chapter.startMs) / 1000)
-                }
-            }
-        } label: { symbol(Texts.chapters, "list.bullet") }
-    }
-
-    private var audioMenu: some View {
-        Menu {
-            Picker(Texts.audio, selection: Binding(get: { model.audioKey ?? "" }, set: { model.chooseAudio($0) })) {
-                ForEach(Array(model.tracks.audio.enumerated()), id: \.element.key) { index, track in
-                    Text(verbatim: Texts.track(track, number: index + 1)).tag(track.key)
-                }
-            }
-        } label: { symbol(Texts.audio, "waveform") }
-    }
-
-    private var subtitleMenu: some View {
-        Menu {
-            Picker(Texts.subtitles, selection: Binding(get: { model.subtitleKey }, set: { model.chooseSubtitle($0) })) {
-                Text(Texts.off).tag(String?.none)
-                ForEach(Array(model.tracks.subtitles.enumerated()), id: \.element.key) { index, track in
-                    Text(verbatim: Texts.track(track, number: index + 1)).tag(String?.some(track.key))
-                }
-            }
-        } label: { symbol(Texts.subtitles, "captions.bubble") }
-    }
-
-    private var settingsButton: some View {
-        Button {
-            settingsShown = true
-        } label: { symbol(Texts.settings, "gearshape") }
-        .accessibilityIdentifier("player-settings")
-    }
-
-    /// The server's preview picture while scrubbing; without one only the time.
-    private func preview(at seconds: Double) -> some View {
-        VStack(spacing: 4) {
-            previewPicture(atMs: Int64(seconds * 1000))
-            Text(verbatim: clock(seconds)).font(.caption.monospacedDigit())
-        }
-    }
-
-    @ViewBuilder private func previewPicture(atMs position: Int64) -> some View {
-        switch model.preview {
-        case .titlePicture:
-            RemoteImage(url: model.title.backdropURL)
-                .frame(width: 160, height: 90)
-                .clipShape(Theme.episodeShape)
-        case .sheets(let info):
-            let sheet = info.tile(atMs: position)?.sheet
-            ZStack {
-                if let picture = model.sheets.picture(info, atMs: position) {
-                    Image(uiImage: picture).resizable().scaledToFit().clipShape(Theme.episodeShape)
-                }
-            }
-            .frame(width: 160, height: 90)
-            .task(id: sheet) {
-                if let sheet, let asset = model.assetID { await model.sheets.load(sheet, of: asset, from: model.source) }
-            }
-        case .none:
-            Color.clear.frame(width: 160, height: 90)
-        }
-    }
-
-    private func clock(_ seconds: Double) -> String { TimeText.clock(seconds: Int(seconds)) }
-
-    private func symbol(_ label: String, _ name: String) -> some View {
-        Image(systemName: name)
-            .frame(width: 26, height: 26)
-            .accessibilityLabel(label)
-    }
-
-    private func round(_ label: String, _ name: String, action: @escaping () -> Void) -> some View {
-        Button {
-            touches += 1
-            action()
-        } label: {
-            Image(systemName: name)
-                .font(.title3)
-                .frame(width: 30, height: 30)
-        }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
-        .accessibilityLabel(label)
     }
 }
 
-private extension View {
-    /// Out of sight and out of reach, but still in its place, so an open menu stays open.
+extension View {
+    /// Out of sight and out of reach, but still in its place.
     func outOfSight(_ isOut: Bool) -> some View {
         opacity(isOut ? 0 : 1).allowsHitTesting(!isOut).accessibilityHidden(isOut)
     }

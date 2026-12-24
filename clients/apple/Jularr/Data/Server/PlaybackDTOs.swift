@@ -34,6 +34,7 @@ extension DTO {
         let isPicture: Bool?
         let offsetMs: Int64?
         let tempo: Double?
+        let channels: Int?
     }
 
     struct Marker: Decodable {
