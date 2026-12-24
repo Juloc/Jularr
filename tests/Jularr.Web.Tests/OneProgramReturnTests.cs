@@ -176,4 +176,15 @@ public sealed class OneProgramReturnTests
         var backup = Assert.Single(Directory.GetDirectories(install.Backups));
         Assert.Equal("made-up-key", await File.ReadAllTextAsync(Path.Combine(backup, "base-secret.key")));
     }
+
+    [Fact]
+    public async Task AnInstallationWithPeopleIsNotOfferedTheFirstSetup()
+    {
+        await using var install = await Install.ExistingAsync();
+        var logs = new Logged();
+        await using var program = await install.StartAsync("all", logs: logs);
+
+        Assert.DoesNotContain("FIRST SETUP", logs.All, StringComparison.Ordinal);
+        Assert.DoesNotContain("TEST-CODE-0000", logs.All, StringComparison.Ordinal);
+    }
 }

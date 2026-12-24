@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Jularr.Web.Tests;
@@ -74,7 +75,7 @@ internal sealed class Install : IAsyncDisposable
         };
     }
 
-    public async Task<Running> StartAsync(string? newPages, bool dumpFails = false, IReadOnlyDictionary<string, string>? settings = null)
+    public async Task<Running> StartAsync(string? newPages, bool dumpFails = false, IReadOnlyDictionary<string, string>? settings = null, ILoggerProvider? logs = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = "Jularr.Frontend", ContentRootPath = Frontend(), EnvironmentName = "Production" });
         builder.WebHost.UseTestServer();
@@ -99,6 +100,7 @@ internal sealed class Install : IAsyncDisposable
         }
 
         builder.Services.AddTransient<IStartupFilter, ClientFilter>();
+        if (logs is not null) builder.Logging.AddProvider(logs);
         var app = builder.Build();
         var failure = await JularrHost.PrepareDatabaseAsync(app, null, CancellationToken.None);
         if (failure is null)
@@ -146,6 +148,19 @@ internal sealed class Running(WebApplication app, DatabaseUpgradeFailure? failur
         await app.DisposeAsync();
         NpgsqlConnection.ClearAllPools();
     }
+}
+
+/// <summary>Every line the program logs.</summary>
+internal sealed class Logged : ILoggerProvider, ILogger
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _lines = new();
+    public string All => string.Join("\n", _lines);
+    public ILogger CreateLogger(string categoryName) => this;
+    public void Dispose() { }
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+    public bool IsEnabled(LogLevel logLevel) => true;
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+        _lines.Enqueue(formatter(state, exception) + " " + exception);
 }
 
 /// <summary>A browser against the test server: it keeps cookies across requests and follows no redirect.</summary>
