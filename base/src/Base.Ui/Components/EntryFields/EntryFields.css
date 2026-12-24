@@ -2,9 +2,11 @@
 .entry-grid { --cols: 3; container-type: inline-size; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(10.5rem, (100% - (var(--cols) - 1) * var(--s3)) / var(--cols))), 1fr)); gap: var(--s3); align-items: start; min-width: 0; }
 .entry-grid.one { grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
 .entry-grid.two { --cols: 2; }
-.entry-grid.four { --cols: 4; }
+.entry-grid.four { --cols: 4; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@container (max-width: 34rem) { .entry-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 25.99rem) { .entry-grid.four { grid-template-columns: minmax(0, 1fr); gap: var(--s1); } }
 .entry-grid > * { min-width: 0; }
-b-scores { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); min-width: 0; }
+b-scores { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); min-width: 0; }
 
 /* a count beside other fields is as high as they are, its number as large as theirs */
 .entry-grid b-stepper { width: 100%; height: var(--input-h); justify-content: space-between; }

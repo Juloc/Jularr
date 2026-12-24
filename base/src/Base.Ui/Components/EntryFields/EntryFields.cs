@@ -114,10 +114,15 @@ public sealed class EntryChecks(string labelKey, params IComponent[] checks) : I
 /// <summary>The plate an entry stands on; it ends where its fields would only get longer.</summary>
 public sealed class EntryCard(params IComponent[] children) : IComponent
 {
+    /// <summary>What belongs to the entry but is not seen: the form a key of the <see cref="EntryFoot"/> sends (<see cref="Button.FormId"/>), which cannot stand inside the entry's own.</summary>
+    public IComponent? Behind { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("c/MediaPanels.css"); h.Use("c/EntryFields.css");
-        h.Open(Tag.Div); h.Class("panel-card"u8); h.Class("entry-card"u8); foreach (var child in children) child.Write(ref h); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("panel-card"u8); h.Class("entry-card"u8); foreach (var child in children) child.Write(ref h);
+        if (Behind is not null) { h.Open(Tag.Div); h.Flag(Attr.Hidden); Behind.Write(ref h); h.Close(Tag.Div); }
+        h.Close(Tag.Div);
     }
 }
 
