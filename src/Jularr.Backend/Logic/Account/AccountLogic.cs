@@ -146,6 +146,25 @@ namespace Jularr.Backend.Logic.Account
             return await ctx.ReadSql.ReadListAsync<MappedPersonData>(sql, ct);
         }
 
+        public static async Task<IReadOnlyList<MappedPasswordData>> ReadMappedPasswordsAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    person."BaseUserId",
+                    password."PasswordHash",
+                    password."ChangedAt"
+                FROM
+                    "AccountBaseUsers" AS person
+                INNER JOIN
+                    "AccountPasswords" AS password ON password."AccountId" = person."AccountId"
+                ORDER BY
+                    person."AccountId";
+                """;
+            return await ctx.ReadSql.ReadListAsync<MappedPasswordData>(sql, ct);
+        }
+
         // Whether the account is the only enabled Owner.
         public static async Task<bool> IsLastOwnerAsync(this LogicContext ctx, long accountId, CancellationToken ct)
         {

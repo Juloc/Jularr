@@ -71,4 +71,39 @@ public sealed class OneProgramReturnTests
         var former = await again.SignedInAsync("olivia", Install.OwnerPassword);
         Assert.Equal(HttpStatusCode.Forbidden, (await former.GetAsync("/people")).Status);
     }
+
+    [Fact]
+    public async Task SessionsEndedAndPasswordsChangedMeanwhileCountOnBaseToo()
+    {
+        await using var install = await Install.ExistingAsync();
+        Browser owner, member;
+        await using (var program = await install.StartAsync("all"))
+        {
+            owner = await program.SignedInAsync("olivia", Install.OwnerPassword);
+            member = await program.SignedInAsync("ulrich", Install.MemberPassword);
+            Assert.True(await owner.OldIsSignedInAsync());
+        }
+
+        await using (var off = await install.StartAsync(null))
+        {
+            Assert.False(await owner.Copy(off.App).OldIsSignedInAsync(), "a base session opens nothing while base is not the sign-in");
+        }
+
+        await install.Db.ExecAsync($"update \"AccountSessions\" set \"RevokedAt\" = now() where \"AccountId\" = {install.Owner}");
+        await install.Db.ExecAsync($"update \"AccountPasswords\" set \"PasswordHash\" = '{OldAccounts.Hash(NewPassword)}', \"ChangedAt\" = now() where \"AccountId\" = {install.Member}");
+
+        await using (var again = await install.StartAsync("all"))
+        {
+            Assert.False(await owner.Copy(again.App).BaseIsSignedInAsync());
+            Assert.False(await member.Copy(again.App).BaseIsSignedInAsync());
+            Assert.False(await SignsInAsync(again, "ulrich", Install.MemberPassword));
+            Assert.True(await SignsInAsync(again, "ulrich", NewPassword));
+        }
+
+        // taken over once: the next start ends nothing
+        var sessions = await SessionsAsync(install, install.Member);
+        await using var later = await install.StartAsync("all");
+        Assert.Equal(sessions, await SessionsAsync(install, install.Member));
+        Assert.True(await SignsInAsync(later, "ulrich", NewPassword));
+    }
 }

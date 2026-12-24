@@ -1,6 +1,7 @@
 using Jularr.Backend.Data.Enums.Account;
 using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Logic.Account;
+using Jularr.Backend.Data.Logic.Session;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Account;
 using Jularr.Backend.Logic.Session;
@@ -24,6 +25,12 @@ namespace Jularr.Backend.Service.Core
 
         /// <summary>Every base person that has an account, with that account's role and state.</summary>
         public Task<IReadOnlyList<MappedPersonData>> ReadMappedPeopleAsync(CancellationToken ct) => RunAsync((ctx, token) => ctx.ReadMappedPeopleAsync(token), ct);
+
+        /// <summary>The password this host holds for every mapped base person that has one.</summary>
+        public Task<IReadOnlyList<MappedPasswordData>> ReadMappedPasswordsAsync(CancellationToken ct) => RunAsync((ctx, token) => ctx.ReadMappedPasswordsAsync(token), ct);
+
+        /// <summary>The base sessions that are still live although their row here is revoked.</summary>
+        public Task<IReadOnlyList<BaseSessionRefData>> ReadRevokedLiveBaseSessionsAsync(CancellationToken ct) => RunAsync((ctx, token) => ctx.ReadRevokedLiveBaseSessionsAsync(token), ct);
 
         /// <summary>Whether this is the only enabled Owner account.</summary>
         public Task<bool> IsLastOwnerAsync(long accountId, CancellationToken ct) => RunAsync((ctx, token) => ctx.IsLastOwnerAsync(accountId, token), ct);

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Account;
 using Jularr.Backend.Data.Fields.Account;
@@ -38,5 +39,26 @@ namespace Jularr.Backend.Data.Logic.Account
 
         [DataField(typeof(AccountFields), nameof(AccountFields.IsEnabled))]
         public bool IsEnabled { get; }
+    }
+
+    // The password this host still holds for a base person, and when it was last changed here.
+    public sealed class MappedPasswordData : BaseData
+    {
+        public MappedPasswordData(Guid baseUserId, string passwordHash, DateTime changedAt)
+        {
+            BaseUserId = baseUserId;
+            PasswordHash = passwordHash;
+            ChangedAt = changedAt;
+        }
+
+        [DataField(typeof(AccountBaseUserFields), nameof(AccountBaseUserFields.BaseUserId))]
+        public Guid BaseUserId { get; }
+
+        [JsonIgnore]
+        [DataField(typeof(AccountPasswordFields), nameof(AccountPasswordFields.PasswordHash))]
+        public string PasswordHash { get; }
+
+        [DataField(typeof(AccountPasswordFields), nameof(AccountPasswordFields.ChangedAt))]
+        public DateTime ChangedAt { get; }
     }
 }

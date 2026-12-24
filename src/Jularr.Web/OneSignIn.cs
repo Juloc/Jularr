@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Base.Accounts;
+using Base.Web.Settings;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Account;
 using Jularr.Backend.Service.Core;
@@ -10,8 +12,11 @@ namespace Jularr.Web;
 /// Base as the one sign-in of a program that serves the old pages too: what ends a session or changes an account on the old pages reaches base in the same
 /// step, through base's own stores. The person-changed hooks are not told (they would write the account the caller is writing).
 /// </summary>
-public sealed class OneSignIn(UserStore users, SessionStore sessions, RememberedDeviceStore devices, AuditStore audit, ILogger<OneSignIn> log) : HostSignIn
+public sealed class OneSignIn(UserStore users, SessionStore sessions, RememberedDeviceStore devices, AuditStore audit, PeopleImport people, SettingsStore settings, ILogger<OneSignIn> log) : HostSignIn
 {
+    /// <summary>The person's setting that says which change of the old host's password base has taken over.</summary>
+    private const string OldPasswordKey = "jularr.old_password";
+
     public override bool IsBase => true;
 
     protected override Task EndBaseSessionAsync(Guid basePersonId, Guid baseSessionId, CancellationToken ct) => sessions.DeleteByIdAsync(basePersonId, baseSessionId, ct);
@@ -40,12 +45,16 @@ public sealed class OneSignIn(UserStore users, SessionStore sessions, Remembered
     }
 
     /// <summary>
-    /// At the start: what changed on the accounts while the new pages were off reaches base. Only an enabled Owner is raised; everything else takes
+    /// At the start: what changed here while the new pages were off reaches base. Only an enabled Owner is raised; everything else takes
     /// something away. Nobody may keep more on base than the account allows; otherwise it throws and the program does not start.
     /// </summary>
     public async Task CatchUpAsync(PersonChangeAccounts accounts, CancellationToken ct)
     {
+        foreach (var ended in await accounts.ReadRevokedLiveBaseSessionsAsync(ct)) await EndBaseSessionAsync(ended.BaseUserId, ended.BaseSessionId, ct);
+        await TakeOverPasswordsAsync(accounts, ct);
+
         var mapped = await accounts.ReadMappedPeopleAsync(ct);
+
         // The Owner comes first: only with another administrator can a former one be lowered or blocked.
         foreach (var owner in mapped.Where(m => m.IsEnabled && m.AccountRoleTypeId == AccountRoleType.Owner))
         {
@@ -65,6 +74,27 @@ public sealed class OneSignIn(UserStore users, SessionStore sessions, Remembered
 
         if (left.Count > 0)
             throw new InvalidOperationException($"Base keeps more than the account allows for the person(s) {string.Join(", ", left)}: no other administrator can sign in.");
+    }
+
+    // A password changed here since base last took it over replaces the person's password on base, as the import brought it over.
+    private async Task TakeOverPasswordsAsync(PersonChangeAccounts accounts, CancellationToken ct)
+    {
+        foreach (var old in await accounts.ReadMappedPasswordsAsync(ct))
+        {
+            if (await users.FindByIdAsync(old.BaseUserId, ct) is not { Outside: false } person) continue;
+            var changed = JsonSerializer.Serialize(old.ChangedAt.ToString("O"));
+            if ((await settings.GetAllAsync(person.Id, ct)).TryGetValue(OldPasswordKey, out var taken) && taken == changed) continue;
+            if (person.PasswordHash != LegacyHashes.Store(old.PasswordHash))
+            {
+                if (!await people.ReplacePasswordAsync(person.Id, old.PasswordHash, ct))
+                {
+                    log.LogWarning("The password of the person {Person} could not be taken over: its form is unknown to base.", person.Id);
+                    continue;
+                }
+            }
+
+            await settings.SetAsync(person.Id, OldPasswordKey, changed, ct);
+        }
     }
 
     private static int Rank(string? role) => role == Roles.Admin ? 2 : role == JularrWebHost.MediaManagerRole ? 1 : 0;

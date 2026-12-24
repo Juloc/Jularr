@@ -194,6 +194,27 @@ namespace Jularr.Backend.Logic.Session
             return await ctx.ReadOptionalAsync<BaseSessionRefData>(sql, ct);
         }
 
+        // The base sessions base still holds although their row here is revoked (signed out while base was not the sign-in).
+        public static async Task<IReadOnlyList<BaseSessionRefData>> ReadRevokedLiveBaseSessionsAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    person."BaseUserId",
+                    session."BaseSessionId"
+                FROM
+                    "AccountSessions" AS session
+                INNER JOIN
+                    "AccountBaseUsers" AS person ON person."AccountId" = session."AccountId"
+                WHERE
+                    session."BaseSessionId" IS NOT NULL
+                    AND session."RevokedAt" IS NOT NULL
+                    AND EXISTS (SELECT 1 FROM base.sessions AS alive WHERE alive.id = session."BaseSessionId");
+                """;
+            return await ctx.ReadSql.ReadListAsync<BaseSessionRefData>(sql, ct);
+        }
+
         // Every account's rows whose base session base no longer holds (ended on one of base's pages). Base's table lives in the schema "base" of the same database.
         public static async Task RevokeEndedBaseSessionsAsync(this LogicContext ctx, CancellationToken ct)
         {
