@@ -5,7 +5,6 @@ enum DemoScreen: String, Sendable {
     case start, series, film, requested
     case filmMissing = "film-missing", filmSearching = "film-searching", filmLoading = "film-loading"
     case filmNotGerman = "film-notgerman", filmNowhere = "film-nowhere"
-    case downloadParts = "download-parts"
     case library, libraryFilter = "library-filter", libraryFiltered = "library-filtered"
     case libraryNothing = "library-nothing", libraryEmpty = "library-empty"
     case watchlist, watchlistEmpty = "watchlist-empty"
@@ -19,6 +18,7 @@ enum DemoScreen: String, Sendable {
     case settingsStatisticsError = "settings-statistics-error", settingsInfo = "settings-info"
     case player, playerScrub = "player-scrub", playerNext = "player-next", playerFailed = "player-failed"
     case playerDisk = "player-disk", playerSubtitles = "player-subtitles", playerTwoSubtitles = "player-two-subtitles"
+    case playerPreparing = "player-preparing", playerReloading = "player-reloading", playerHiding = "player-hiding"
 }
 
 extension DemoScreen {

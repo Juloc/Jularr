@@ -78,7 +78,7 @@ struct TitleCard: View {
             if !line.isEmpty { return line }
         }
         // A space keeps the caption two lines high.
-        return title.stateText ?? title.year.map(String.init) ?? " "
+        return title.shortStateText ?? title.year.map(String.init) ?? " "
     }
 }
 

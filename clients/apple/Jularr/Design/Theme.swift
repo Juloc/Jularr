@@ -78,6 +78,12 @@ extension Title {
         case .nowhere: Texts.nowhere
         }
     }
+
+    /// Beside the ring the percent says it all, without the word "loading".
+    var shortStateText: String? {
+        if case .downloading(let percent?) = state { return "\(percent) %" }
+        return stateText
+    }
 }
 
 extension AccentChoice {

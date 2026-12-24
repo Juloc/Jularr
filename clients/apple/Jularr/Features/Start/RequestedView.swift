@@ -18,11 +18,10 @@ struct RequestedView: View {
     }
 
     private func row(_ title: Title) -> some View {
-        RequestRow(posterURL: title.posterURL, name: title.name, detail: title.stateText ?? Texts.ready) {
+        RequestRow(posterURL: title.posterURL, name: title.name, detail: title.shortStateText ?? Texts.ready) {
             switch title.state {
-            case .searching: ProgressView()
-            case .downloading(let percent?): LoadRing(percent: percent).small()
-            case .downloading: ProgressView()
+            case .searching, .downloading:
+                if let ring = RingState(title.state) { DownloadRing(state: ring, size: 24) }
             case .requested: Image(systemName: "clock").foregroundStyle(.secondary)
             case .available: Image(systemName: "play.circle").font(.title2).foregroundStyle(.tint)
             default: Image(systemName: "chevron.right").foregroundStyle(.tertiary)

@@ -1,31 +1,87 @@
 import SwiftUI
 
-/// The ring like in the App Store: Apple's capacity gauge with a stop square.
-struct LoadRing: View {
-    let percent: Int
+/// What the ring shows for a title on its way.
+enum RingState: Equatable {
+    /// Turning without a value: searching, or loading with no percent from the server.
+    case turning
+    /// Filled clockwise, 0 to 1.
+    case filling(Double)
 
-    var body: some View {
-        Gauge(value: Double(percent), in: 0...100) {
-            Text(Texts.loading)
-        } currentValueLabel: {
-            Image(systemName: "stop.fill").font(.footnote)
+    init?(_ state: TitleState) {
+        switch state {
+        case .searching: self = .turning
+        case .downloading(let percent): self = percent.map { .filling(Double($0) / 100) } ?? .turning
+        default: return nil
         }
-        .gaugeStyle(.accessoryCircularCapacity)
-        .accessibilityValue("\(percent) %")
     }
 }
 
-extension View {
-    /// The one round place in the middle of a cover.
-    func onCover() -> some View {
-        frame(width: 54, height: 54)
-            .background(.regularMaterial, in: Circle())
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+/// The one small ring of a running download, the same on the button, on a cover and in a list: a thin ring around a
+/// small dot, both filled clockwise, white in the dark and black in the light.
+struct DownloadRing: View {
+    let state: RingState
+    var size: CGFloat = 22
+
+    var body: some View {
+        Group {
+            switch state {
+            case .turning:
+                // Turned by the clock, not by an endless animation: that one keeps the app from ever coming to rest,
+                // which the UI tests wait for.
+                TimelineView(.periodic(from: .now, by: 1.0 / 30)) { time in
+                    disc(0.25).rotationEffect(.degrees(time.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: 1) * 360))
+                }
+            case .filling(let share):
+                disc(share).animation(.easeOut(duration: 0.3), value: share)
+            }
+        }
+        // The approved draft's shape: the ring an eighth of the width, the dot a little under a third.
+        .mask {
+            ZStack {
+                Circle().strokeBorder(lineWidth: size / 8)
+                Circle().frame(width: size * 0.31, height: size * 0.31)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityElement()
+        .accessibilityLabel(label)
     }
 
-    /// Apple's gauge has one size; this shrinks it for cards and rows.
-    func small() -> some View {
-        scaleEffect(0.75).frame(width: 44, height: 44)
+    /// The whole disc, pale, with the part that is done on it; the mask cuts ring and dot out of it.
+    private func disc(_ share: Double) -> some View {
+        ZStack {
+            Circle().fill(Color.primary.opacity(0.27))
+            Pie(share: share).fill(Color.primary)
+        }
+    }
+
+    private var label: String {
+        switch state {
+        case .turning: Texts.loading
+        case .filling(let share): "\(Int((share * 100).rounded())) %"
+        }
+    }
+}
+
+/// The part of a disc from twelve o'clock on, clockwise.
+private struct Pie: Shape {
+    var share: Double
+
+    var animatableData: Double {
+        get { share }
+        set { share = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let centre = CGPoint(x: rect.midX, y: rect.midY)
+        var path = Path()
+        path.move(to: centre)
+        // Screen coordinates grow downwards, so this "not clockwise" runs clockwise for the eye.
+        path.addArc(center: centre, radius: min(rect.width, rect.height) / 2, startAngle: .degrees(-90),
+                    endAngle: .degrees(-90 + 360 * share), clockwise: false)
+        path.closeSubpath()
+        return path
     }
 }
 
@@ -45,17 +101,13 @@ struct CardStateBadge: View {
             corner("character.bubble", label: Texts.notIn(language))
         case .nowhere:
             corner("questionmark.circle", label: Texts.nowhere)
-        case .searching:
-            ProgressView()
-                .onCover()
-        case .downloading(let percent):
-            if let percent {
-                LoadRing(percent: percent)
-                    .small()
-                    .onCover()
-            } else {
-                ProgressView()
-                    .onCover()
+        case .searching, .downloading:
+            if let ring = RingState(state) {
+                // No plate; a soft edge in the other colour keeps the ring readable on any picture.
+                DownloadRing(state: ring, size: 36)
+                    .shadow(color: Color(uiColor: .systemBackground), radius: 3)
+                    .shadow(color: Color(uiColor: .systemBackground).opacity(0.7), radius: 6)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
@@ -88,32 +140,12 @@ struct MainAction: View {
                 Label(Texts.missing, systemImage: "icloud.slash")
             }
         case .requested:
-            HStack(spacing: 12) {
-                Label(Texts.awaiting, systemImage: "clock")
-                Spacer()
-                cancelButton
-            }
+            busy(Texts.awaiting) { Image(systemName: "clock") }
         case .searching:
-            HStack(spacing: 12) {
-                ProgressView()
-                Text(Texts.searching)
-                Spacer()
-                cancelButton
-            }
+            busy(Texts.searching) { DownloadRing(state: .turning) }
         case .downloading(let percent):
-            HStack(spacing: 12) {
-                if let percent {
-                    ProgressView(value: Double(percent), total: 100) {
-                        Text(Texts.loading)
-                    } currentValueLabel: {
-                        Text(verbatim: "\(percent) %")
-                    }
-                } else {
-                    ProgressView()
-                    Text(Texts.loading)
-                    Spacer()
-                }
-                cancelButton
+            busy(title.shortStateText ?? Texts.loading) {
+                DownloadRing(state: percent.map { .filling(Double($0) / 100) } ?? .turning)
             }
         case .notInLanguage(let language, let offered):
             VStack(alignment: .leading, spacing: 10) {
@@ -147,6 +179,26 @@ struct MainAction: View {
         .buttonStyle(.glassProminent)
         .tint(Theme.neutral)
         .controlSize(.large)
+    }
+
+    /// The main button's shape and size while the title is on its way, with the way to give up beside it.
+    private func busy(_ text: String, @ViewBuilder _ mark: () -> some View) -> some View {
+        HStack(spacing: 12) {
+            Button {} label: {
+                HStack(spacing: 10) {
+                    mark()
+                    Text(text).monospacedDigit()
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("loading-state")
+            }
+            .buttonStyle(.glass)
+            .controlSize(.large)
+            // It only says where the title stands.
+            .allowsHitTesting(false)
+            cancelButton
+        }
     }
 
     private var cancelButton: some View {
