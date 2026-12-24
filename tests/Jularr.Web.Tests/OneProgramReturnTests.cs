@@ -247,4 +247,16 @@ public sealed class OneProgramReturnTests
         await using var again = await install.StartAsync("all");
         Assert.False(await browser.Copy(again.App).BaseIsSignedInAsync());
     }
+
+    [Fact]
+    public async Task APersonOfTheImportWhoComesAfterMonthsStillSignsIn()
+    {
+        await using var install = await Install.ExistingAsync();
+        await using (var program = await install.StartAsync("all")) { }
+        await install.Db.ExecAsync("update base.users set imported_at = now() - interval '40 days' where imported");
+
+        await using var again = await install.StartAsync("all");
+
+        Assert.True(await SignsInAsync(again, "olivia", Install.OwnerPassword));
+    }
 }

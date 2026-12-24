@@ -34,6 +34,8 @@ public static class JularrWebHost
         Embeddable = true,
         ActionsDock = true,
         Registration = new RegistrationOptions { Role = "member" },
+        // The people of the import keep signing in with their old password however late they first come: it counted on this server until then.
+        ImportValidFor = TimeSpan.FromDays(3650),
         // Jularr's own setup after base's first account (the old /Setup wizard): JularrSetup
         Setup = JularrSetup.Steps,
         Roles =
