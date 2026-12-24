@@ -34,7 +34,7 @@ internal static class TitleAlbum
     {
         var side = new List<IComponent>(2);
         if (t.Artist is { } artist)
-            side.Add(new PanelPart("title.role.artist", new PanelCard(new MediaPeople(new PeopleGroup("title.role.artist", Ic.Music, new MediaCredit(artist.Name, MediaCards.Plain(t.Texts, "title.artist_page"), MediaCards.Image(artist.ImageUrl, 500), ArtistHref(artist.PersonId)))) { Look = PeopleLook.Lines })));
+            side.Add(new PanelPart("title.role.artist", new PanelCard(new MediaPeople(new PeopleGroup("title.role.artist", Ic.Music, new MediaCredit(artist.Name, MediaCards.Plain(t.Texts, "title.artist_page"), MediaCards.Image(t.ArtistPicture, 500), ArtistHref(artist.PersonId)))) { Look = PeopleLook.Lines })));
         side.Add(new FactGroups(TitleOverview.Facts(t)) { Look = FactGroupsLook.Sheet });
         if (t.Songs.Count == 0) return [new PanelCols([new EmptyState(Ic.Music, "title.no_units") { Compact = true }], [.. side])];
         var length = t.Songs.Sum(x => x.DurationMs ?? 0);

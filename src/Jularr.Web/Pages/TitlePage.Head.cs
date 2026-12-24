@@ -50,7 +50,7 @@ public sealed partial class TitlePage
         return new MediaHero(work.CanonicalTitle, TitleHead.Synopsis(work.Overview))
         {
             Look = _draft["hero"] switch { 'b' => MediaHeroLook.Cover, 'c' => MediaHeroLook.Panel, _ => MediaHeroLook.Wide },
-            Image = MediaCards.Image(work.BackdropUrl), Sources = MediaCards.Sources(work.BackdropUrl, MediaCards.BannerWidth), Poster = MediaCards.Image(work.PosterUrl, MediaCards.PosterWidth), PosterSources = MediaCards.Sources(work.PosterUrl, MediaCards.PosterWidth), Back = _back,
+            Image = MediaCards.Image(work.BackdropUrl ?? _body!.ArtistPicture), Sources = MediaCards.Sources(work.BackdropUrl, MediaCards.BannerWidth), Poster = MediaCards.Image(work.PosterUrl, MediaCards.PosterWidth), PosterSources = MediaCards.Sources(work.PosterUrl, MediaCards.PosterWidth), Back = _back,
             Byline = TitleHead.Byline(work, _credits, _texts), SquarePoster = work.MediaTypeId == MediaType.Music, Heart = FavoriteHearts.Of(work.Id, work.IsWatchlisted, here),
             Tags = [.. TitleHead.Tags(work, Count, _texts)], Availability = state, AvailabilityPercent = percent, AvailabilityCount = count, Sync = Sync(),
             Progress = TitleHead.Progress(work, _seasons, _next, _texts),

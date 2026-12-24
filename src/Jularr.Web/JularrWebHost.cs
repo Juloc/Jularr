@@ -44,6 +44,7 @@ public static class JularrWebHost
             new("member", new Localized("Member", "Mitglied")),
             new(MediaManagerRole, new Localized("Media manager", "Medienverwaltung")),
         ],
+        FrameBar = () => new Components.ListenPlayer(),
         Places = JularrMenu.Places,
     };
 

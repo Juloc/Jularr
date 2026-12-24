@@ -51,6 +51,8 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | P1 | Phone: music and audiobooks with background play, lock screen, download for on the way | yes |
 | later | Gapless and crossfade, mixes, lyrics, scrobbling, TV | yes |
 
+W1 as built on the title page: `ListenPlayer` hangs in the bar of the frame (`BaseAppOptions.FrameBar`) and keeps playing from page to page; an album plays from `/title/{id}` with Play, Shuffle or a track. Its lists, backdrop and picture inks are stopgaps in `ListenParts` and `listen-player.css` until base has them (base branch `feat/player-parts`).
+
 B1, so far: a file is bound to a song by its recording id, else by disc, number and title (from its tags, else from its name), by count and order only when it says nothing and every song has a file. Category 3030 is no music in the album search, RSS and judging (a release filed there is refused), and `.m4b` is no music in import and in a music library's scan; what was taken before stays.
 
 B2: a length within three seconds only decides between songs of the same name; the edition and the artists are not stored yet (A1, B3).

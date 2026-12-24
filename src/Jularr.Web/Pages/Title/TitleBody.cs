@@ -115,6 +115,9 @@ internal sealed class TitleBody
 
     public WorkCreditV1? Artist => Credits.FirstOrDefault(x => x.PersonRoleId == PersonRole.Artist);
 
+    /// <summary>The artist's own picture (the music pages'), else the one the person has; null when neither.</summary>
+    public string? ArtistPicture { get; private set; }
+
     /// <summary>The address of the page with another choice; only what differs from the page as it opens stands in it.</summary>
     public string Href(string? tab = null, decimal? volume = null, long? edition = null, bool? list = null, bool? listen = null)
     {
@@ -143,6 +146,13 @@ internal sealed class TitleBody
         if (known.AniList is { } entry) body.AniListState = await TitleAniListState.ReadAsync(c, known.Work.Id, entry);
         body.Tab = c.Query("tab") is { } asked && body.Tabs().Any(tab => tab.Key == asked) ? asked : Over;
         await body.ReadTabAsync(c);
+        if (known.Work.MediaTypeId == MediaType.Music && body.Artist is { } artist)
+        {
+            body.ArtistPicture = artist.ImageUrl;
+            try { body.ArtistPicture = (await c.Request.HttpContext.RequestServices.GetRequiredService<ReadMusicArtistV1>().ExecuteAsync<MusicArtistV1>(new MusicArtistParametersV1(artist.PersonId), c.Ct)).Artist.PictureUrl ?? artist.ImageUrl; }
+            catch (SecurityException) { }
+            catch (KeyNotFoundException) { }
+        }
         return body;
     }
 
