@@ -2294,7 +2294,7 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") SELECT 900, "Id", 900, 1 FROM "Works";
                 INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId")
                     SELECT 900, "Id", 'Example Movie (2020)/Example Movie (2020) [DVD].mkv', 7, now(), now(), 900 FROM "LibraryRoots" WHERE "RelativePath" = 'Movies';
-                UPDATE "StoredFiles" SET "QualityKey" = 'WEBDL-720p' WHERE "Id" = 900;
+                UPDATE "StoredFiles" SET "QualityKey" = 'WEBDL-720p', "ReleaseName" = 'Example.Movie.2020.720p.WEB-DL.H264-OLD' WHERE "Id" = 900;
                 INSERT INTO "PlaybackSessions" ("PublicId", "ProfileId", "MediaAssetId", "StoredFileId", "PlaybackModeTypeId", "StartedAt", "LastSeenAt", "EndedAt")
                     VALUES (gen_random_uuid(), 101, 900, 900, 1, now() - interval '1 hour', now(), now());
                 """);
@@ -2304,22 +2304,9 @@ namespace Jularr.Backend.Tests
 
             // The new video's tracks are not read yet, so the earlier file stays until the scan the import queued has compared them.
             Assert.IsTrue(File.Exists(Path.Combine(library, "Example Movie (2020) [DVD].mkv")));
-            var written = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-            File.SetLastWriteTimeUtc(Path.Combine(library, "Example Movie (2020) [DVD].mkv"), written);
-            await host.Fixture.RunSqlAsync("""
-                UPDATE "StoredFiles" SET "ModifiedAt" = '2020-01-01Z' WHERE "Id" = 900;
-                UPDATE "StoredFiles" SET "ProbedAt" = now() WHERE "MediaAssetId" IS NOT NULL;
-                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced")
-                    SELECT "Id", 1, 2, 'ger', TRUE, FALSE FROM "StoredFiles" WHERE "MediaAssetId" IS NOT NULL AND NOT "IsSubtitle";
-                """);
-            await using (var scope = host.Services.CreateAsyncScope())
-            {
-                Assert.IsTrue(await OperationWorker.RunNextAsync(scope.ServiceProvider, NullLogger.Instance, OperationType.LibraryScan, CancellationToken.None, CancellationToken.None));
-            }
+            await ReadGermanTracksAndScanAsync(host, library);
 
-            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"PendingReplacements\""));
-
-            Assert.AreEqual(downloadCompletedAt, (await ReadActivityAsync(host, ActivityFilterType.History)).Single().DownloadCompletedAt,
+            Assert.AreEqual(downloadCompletedAt, (await ReadActivityAsync(host, ActivityFilterType.History)).Single(item => item.OperationTypeId == OperationType.Download).DownloadCompletedAt,
                 "Import completion does not change when the downloader finished.");
             Assert.IsFalse(File.Exists(Path.Combine(completed, Feature + ".mkv")), "The import moved the film.");
             Assert.IsFalse(Directory.Exists(completed), "The move left only a sample, so SABnzbd's job goes with it.");
@@ -2332,7 +2319,8 @@ namespace Jularr.Backend.Tests
                 "SELECT file.\"RelativePath\" FROM \"PlaybackSessions\" AS session JOIN \"StoredFiles\" AS file ON file.\"Id\" = session.\"StoredFileId\""));
             Assert.IsTrue(File.Exists(Path.Combine(library, "Example Movie (2020) [WEBDL-1080p] (2).mkv")));
             Assert.IsTrue(File.Exists(Path.Combine(library, "Example Movie (2020) [WEBDL-1080p] (2).en.srt")));
-            Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\" WHERE \"MediaAssetId\" IS NOT NULL"));
+            // The video and its subtitle; the scan has meanwhile also taken in the file that was there before.
+            Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\" WHERE \"MediaAssetId\" IS NOT NULL AND \"RelativePath\" NOT LIKE '%WEBDL-1080p].mkv'"));
             Assert.AreEqual((short)2, await host.ScalarAsync("SELECT \"AcquisitionReleaseStatusTypeId\" FROM \"AcquisitionReleases\""));
 
             // The grabbed release names the imported file's facts.
@@ -2343,7 +2331,7 @@ namespace Jularr.Backend.Tests
             var release = (await history.Content.ReadFromJsonAsync<BaseDataList<WantedReleaseV1>>())!.Single();
             Assert.AreEqual(AcquisitionReleaseStatusType.Imported, release.AcquisitionReleaseStatusTypeId);
             Assert.AreEqual(100, release.ProgressPercent);
-            Assert.AreEqual(OperationType.Download, (await ReadActivityAsync(host, ActivityFilterType.History)).Single().OperationTypeId);
+            Assert.AreEqual(OperationType.Download, (await ReadActivityAsync(host, ActivityFilterType.History)).Single(item => item.OperationTypeId == OperationType.Download).OperationTypeId);
             Assert.AreEqual(0, (await ReadActivityAsync(host, ActivityFilterType.All)).Count(item => item.OperationTypeId == OperationType.Download), "A finished download leaves the queue.");
 
             // The history keeps what happened with the texts of the moment: who grabbed which release where, the imported file and the worse one it replaced.
@@ -2397,10 +2385,10 @@ namespace Jularr.Backend.Tests
                     SELECT item."Id", item."Name", item."Name", account."AccountRoleTypeId", item."IsEnabled"
                     FROM "Accounts" AS account, (VALUES (901, 'second', TRUE), (902, 'gone', FALSE)) AS item("Id", "Name", "IsEnabled") WHERE account."Id" = 42;
                 INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId", "FirstContentLanguage") VALUES (901, 901, 'Second', 1, 'id'), (902, 902, 'Gone', 1, 'ja');
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (901, 901), (902, 902);
                 INSERT INTO "WorkEditions" ("Id", "WorkId") SELECT 900, "Id" FROM "Works";
-                INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") SELECT 900, "Id", 900 FROM "Works";
-                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId")
-                    SELECT item."Id", work."Id", 900, 1 FROM "Works" AS work, (VALUES (901), (902), (903)) AS item("Id");
+                INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") SELECT version, "Id", 900 FROM "Works", unnest(ARRAY[901, 902, 903]) AS version;
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") SELECT asset, "Id", asset, 1 FROM "Works", unnest(ARRAY[901, 902, 903]) AS asset;
                 INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId", "QualityKey", "ReleaseName", "ProbedAt")
                     SELECT item."Id", root."Id", 'Example Movie (2020)/' || item."Name" || '.mkv', 1, '2020-01-01Z', now(), item."Id", item."Quality", 'Example.Movie.2020.' || item."Name", now()
                     FROM "LibraryRoots" AS root, (VALUES (901, 'Indonesian', 'WEBDL-720p'), (902, 'Japanese', 'WEBDL-720p'), (903, 'German', 'WEBDL-1080p')) AS item("Id", "Name", "Quality")
@@ -3011,6 +2999,7 @@ namespace Jularr.Backend.Tests
             foreach (var name in new[] { "DVD", "Manual", "Bluray", "Unknown" })
             {
                 File.WriteAllText(Path.Combine(library, "Example Movie (2020) [" + name + "].mkv"), name);
+                File.SetLastWriteTimeUtc(Path.Combine(library, "Example Movie (2020) [" + name + "].mkv"), new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
             }
 
             // A worse earlier release, one added by hand, a better one and one of unknown quality.
@@ -3018,8 +3007,8 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "WorkEditions" ("Id", "WorkId") SELECT 900, "Id" FROM "Works";
                 INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") SELECT version, "Id", 900 FROM "Works", unnest(ARRAY[900, 901, 902, 903]) AS version;
                 INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId", "IsProtected") SELECT asset, "Id", asset, 1, asset = 901 FROM "Works", unnest(ARRAY[900, 901, 902, 903]) AS asset;
-                INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId", "QualityKey")
-                    SELECT item.id, root."Id", 'Example Movie (2020)/Example Movie (2020) [' || item.name || '].mkv', 3, now(), now(), item.id, item.quality
+                INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId", "QualityKey", "ReleaseName")
+                    SELECT item.id, root."Id", 'Example Movie (2020)/Example Movie (2020) [' || item.name || '].mkv', length(item.name), '2020-01-01Z', now(), item.id, item.quality, 'Example.Movie.2020.' || item.name
                     FROM "LibraryRoots" AS root, (VALUES (900, 'DVD', 'WEBDL-720p'), (901, 'Manual', NULL), (902, 'Bluray', 'Bluray-1080p'), (903, 'Unknown', NULL)) AS item(id, name, quality)
                     WHERE root."RelativePath" = 'Movies';
                 """);
@@ -3034,6 +3023,7 @@ namespace Jularr.Backend.Tests
             usenet.Queue = FakeUsenet.EmptyQueue;
             usenet.History = $$$"""{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_1","name":"Example","status":"Completed","storage":"/downloads/{{{Feature}}}"}]}}""";
             await RunAsync<MonitorDownloadsV1>(host);
+            await ReadGermanTracksAndScanAsync(host, library);
 
             // Deleted by default: only the worse automatic release; the manual, the better and the unknown one stay.
             Assert.IsTrue(File.Exists(Path.Combine(library, "Example Movie (2020) [WEBDL-1080p].mkv")));
@@ -5411,6 +5401,25 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "RequestTargets" ("AcquisitionRequestId", "WantedItemId") VALUES ({requestId}, {wantedId});
                 """);
             return wantedId;
+        }
+
+        // Stands in for the probe of files that are no real videos: every assigned video has German sound. The scan the import queued then compares what waits.
+        private static async Task ReadGermanTracksAndScanAsync(Host host, string library)
+        {
+            // A whole second, so the scan reads the stored time again and keeps what is written here.
+            foreach (var file in Directory.GetFiles(library))
+            {
+                File.SetLastWriteTimeUtc(file, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            }
+
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "StoredFiles" SET "ModifiedAt" = '2020-01-01Z', "ProbedAt" = now() WHERE "MediaAssetId" IS NOT NULL;
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced")
+                    SELECT "Id", 1, 2, 'ger', TRUE, FALSE FROM "StoredFiles" WHERE "MediaAssetId" IS NOT NULL AND NOT "IsSubtitle";
+                """);
+            await using var scope = host.Services.CreateAsyncScope();
+            Assert.IsTrue(await OperationWorker.RunNextAsync(scope.ServiceProvider, NullLogger.Instance, OperationType.LibraryScan, CancellationToken.None, CancellationToken.None));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"PendingReplacements\""));
         }
 
         private static async Task RunAsync<TService>(Host host) where TService : Service.Core.SystemService<AcquisitionCycleParametersV1, NoData>
