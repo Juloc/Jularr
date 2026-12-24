@@ -194,6 +194,24 @@ namespace Jularr.Backend.Logic.Library
                     AND file."MissingSince" IS NULL
                     AND NOT mount."IsReadOnly"
                     AND (@IsConfirmed OR NOT earlier."IsProtected")
+                    -- A file with several episodes never goes for one that holds fewer of them, not even on an administrator's choice.
+                    AND NOT EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "MediaAssetUnitCoverage" AS held
+                        WHERE
+                            held."MediaAssetId" = earlier."Id"
+                            AND NOT EXISTS (
+                                SELECT
+                                    1
+                                FROM
+                                    "MediaAssetUnitCoverage" AS covered
+                                WHERE
+                                    covered."MediaAssetId" = replacing."Id"
+                                    AND covered."WorkUnitId" = held."WorkUnitId"
+                            )
+                    )
                     -- A later import that still waits for its own comparison is not an earlier version.
                     AND (@IsConfirmed OR earlier."Id" < replacing."Id" OR NOT EXISTS (SELECT 1 FROM "PendingReplacements" AS waiting WHERE waiting."MediaAssetId" = earlier."Id"))
                 ORDER BY
