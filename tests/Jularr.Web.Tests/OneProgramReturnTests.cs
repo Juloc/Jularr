@@ -352,4 +352,23 @@ public sealed class OneProgramReturnTests
 
         Assert.True(await SignsInAsync(again, "ulrich", OnBase));
     }
+
+    [Fact]
+    public async Task APasswordBaseMayNotReplaceEndsTheSessionsAllTheSame()
+    {
+        await using var install = await Install.ExistingAsync();
+        Browser member;
+        await using (var program = await install.StartAsync("all"))
+        {
+            member = await program.SignedInAsync("ulrich", Install.MemberPassword);
+        }
+
+        // a passkey alone: no password of an import goes to such a person
+        await install.Db.ExecAsync($"update base.users set password_hash = '' where id = '{await install.PersonAsync(install.Member)}'");
+        await OldPasswordAsync(install, install.Member, NewPassword, "now()");
+        await using var again = await install.StartAsync("all");
+
+        Assert.False(await member.Copy(again.App).BaseIsSignedInAsync());
+        Assert.False(await SignsInAsync(again, "ulrich", NewPassword));
+    }
 }

@@ -121,7 +121,8 @@ public sealed class OneSignIn(UserStore users, SessionStore sessions, Remembered
                 }
                 else if (!await people.ReplacePasswordAsync(person.Id, old.PasswordHash, ct))
                 {
-                    log.LogWarning("The person {Person} keeps the password they have on base: it is not one an import may replace.", person.Id);
+                    await EndAllAsync(person.Id, ct);
+                    log.LogWarning("The person {Person} keeps the password they have on base, which an import may not replace; their sessions ended.", person.Id);
                 }
             }
 
