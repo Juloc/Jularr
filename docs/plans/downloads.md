@@ -1,0 +1,46 @@
+# Downloads for on the go
+
+Goal: films, series and anime can be kept on the phone and played without a network. Issue 1296 is the contract for every medium; this plan
+builds its video part first, for Android, then for iPhone and iPad. The TV app gets no downloads.
+
+Decided by the owner: the original or one smaller version, chosen when downloading; one episode, a whole season, or the next episodes by
+itself on Wi-Fi; watched copies leave the phone one day later (can be switched off); every account may download unless an administrator
+switches it off; 20 GB by default, 1 GB always stays free, Wi-Fi only unless changed. Nothing expires.
+
+## 1. Server: contract and right
+
+- `GET /api/v1/downloads/media/{mediaAssetId}/manifest`: only reads, never starts work. The file (size, container, picture size, duration,
+  ETag, check value), its audio tracks, its subtitles and fonts, markers and poster, each with the route that serves it, and the versions on offer.
+- `GET .../content`: the file with `Range` and `If-Range`. The strong ETag is stored file, size and time of change; another file answers a
+  resumed download with the whole new file, never with mixed bytes. The check value is SHA-256 over length, first and last 64 KiB: cheap for
+  a file on a NAS, and it finds a cut or mixed copy.
+- Right: `Accounts.MayDownload`, on by default, a switch beside the account's others. The client reads it as the permission
+  `profile.downloads`; without it both routes answer 403.
+- Progress watched without a network: one more playback service that takes the place, "completed" and the time it was watched. The newer one
+  wins, sending it twice changes nothing. No second store of progress.
+- A phone's download is not use of Jularr and does not hold background jobs up.
+
+## 2. Server: the smaller version
+
+- One size: 720p H.264 with stereo sound, a finished MP4, made by the existing hardware pipelines. Not offered when the original is no larger.
+- Asked for with a `POST`, made by a queued operation: one at a time over the whole server, playback goes first, restart-safe.
+- Its own folder and budget, apart from playback's: at most 8 GB, 10 GB of the disk stay free, else the job waits. A version goes 24 hours
+  after it was fetched and 48 hours after it was made; leftovers go at start.
+
+## 3. Phone: the engine, nothing visible
+
+- `core-app/downloads` holds the rules without Android types: states, storage rule, queue, next episodes, deletion, progress waiting to be
+  sent. `app-mobile` adds the worker (WorkManager), the transfer and the files.
+- A copy belongs to server address and profile, never to the sign-in slot: switching the account or a lost sign-in deletes nothing, another
+  account's copies are neither named nor shown, only their space counts. A withdrawn right deletes that account's copies at the next contact.
+- A new version of a file is loaded beside the old one and takes its place only when it is checked.
+- Playing: the playback client is wrapped. A kept title answers with the local file and tracks and writes progress to the waiting list; all
+  else goes to the server. `core-player` and the TV app stay as they are.
+- The parts of the old `mobile.offline` that fit are moved over, the rest goes with the old web shell.
+
+## 4. Pages
+
+Pictures first: the button on the details page with the choice of size, the page "Downloads", settings, no network, too little room, errors.
+Built only after the owner's yes.
+
+Later with the same contract: books, manga, music, audiobooks and games, and the browser.
