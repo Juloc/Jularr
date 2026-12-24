@@ -231,7 +231,9 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             var commit = await CommitAsync(context, new ImportCommitRequest(root, download.WorkId, download.GamePlatformId, placements, source, sourceDirectory, files,
                 path => download.MediaTypeId == MediaType.Game ? new ReleaseFact(TextLimit.Cut(Path.GetFileName(path), 500)!, facts.ReleaseGroup, facts.QualityKey, facts.Edition, facts.Revision)
                     : tags?.GetValueOrDefault(path) is { } heard ? facts with { QualityKey = MusicFileQuality.Of(heard, facts.QualityKey) } : facts,
-                download.OperationId, null, mediaType, acquisitionProfile, FinishesDownload: !unmatched), ct);
+                download.OperationId, null, mediaType, acquisitionProfile, FinishesDownload: !unmatched,
+                IsFromCollection: mediaType == MediaType.Series && (AcquisitionSelectionLogic.NamesSeveralEpisodes(download.Title)
+                    || placements.Where(placement => placement.IsMedia).Sum(placement => 1 + placement.FurtherEpisodes.Count) > 1)), ct);
             // A storage that comes back heals by itself on the next pass; a name conflict or a refused assignment waits for a person, who can import the files by hand from the queue.
             if (commit.FailureKey is { } failure)
             {
@@ -554,7 +556,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             var kept = await RemoveSourcesAsync(request, placements.Where(placement => !leftInSource.Contains(placement.SourcePath)).ToArray(), ct);
 
             // Only what is new replaces earlier files; a file the library already held changes nothing.
-            await replacements.ReplaceAsync(context, assets, request.Profile, ct);
+            await replacements.ReplaceAsync(context, assets, request.Profile, request.IsFromCollection, ct);
 
             // The scan that analyses the new streams starts at once.
             signals.Scans.Notify();
@@ -984,7 +986,8 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
     // An import by hand of a download leaves it waiting (FinishesDownload false) until its last group of files is placed or the person finishes it.
     internal sealed record ImportCommitRequest(LibraryRootLocationData Root, long WorkId, long? GamePlatformId, IReadOnlyList<ImportPlacementData> Placements, StorageFiles Source,
         string SourceDirectory, IReadOnlyList<StorageFile> Files, Func<string, ReleaseFact?> FactsFor, long? OperationId, long? AccountId, MediaType MediaTypeId,
-        QualityProfile? Profile, IReadOnlyDictionary<string, ChosenLanguages>? Languages = null, bool FinishesDownload = true, AudiobookImportPlan? Audiobook = null);
+        QualityProfile? Profile, IReadOnlyDictionary<string, ChosenLanguages>? Languages = null, bool FinishesDownload = true, AudiobookImportPlan? Audiobook = null,
+        bool IsFromCollection = false);
 
     // The reason a person must settle, or null once the library holds the files; then where each source went (by its path, the path inside the library's storage) and the sources
     // that could not be deleted after the library took them.

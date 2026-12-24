@@ -26,7 +26,7 @@ namespace Jularr.Backend.Service.Core
         }
 
         // After an import; without a profile nothing is known to be better. A new video's tracks are not read yet: it waits for ReplaceProbedAsync.
-        public async Task ReplaceAsync(LogicContext context, IReadOnlyList<long> newMediaAssetIds, QualityProfile? profile, CancellationToken ct)
+        public async Task ReplaceAsync(LogicContext context, IReadOnlyList<long> newMediaAssetIds, QualityProfile? profile, bool isFromCollection, CancellationToken ct)
         {
             if (newMediaAssetIds.Count == 0 || profile is null)
             {
@@ -39,7 +39,7 @@ namespace Jularr.Backend.Service.Core
                 {
                     if (!(await ctx.ReadReplacementSettingsAsync(token)).KeepsReleases)
                     {
-                        await ctx.AddPendingReplacementsAsync(new ReplacingAssetsData([.. newMediaAssetIds], false), token);
+                        await ctx.AddPendingReplacementsAsync(new ReplacingAssetsData([.. newMediaAssetIds], false, isFromCollection), token);
                     }
 
                     return true;
@@ -75,10 +75,31 @@ namespace Jularr.Backend.Service.Core
                 {
                     var profile = AcquisitionSelectionLogic.ReadProfile(target);
                     var chains = AcquisitionSelectionLogic.Chains(target);
-                    await RetireAsync(context, settings, files.Where(file => ReplacementLogic.Replaces(profile, chains, household, file)).ToArray(), ActivityEventType.Upgraded, null, ct);
+                    // With a pack, a present file only goes when everything about the one that came is known.
+                    await RetireAsync(context, settings, files.Where(file => (!item.IsFromCollection || ReplacementLogic.IsFullyRead(file.NewTracks))
+                        && ReplacementLogic.Replaces(profile, chains, household, file)).ToArray(), ActivityEventType.Upgraded, null, ct);
+                    if (item.IsFromCollection)
+                    {
+                        await RetireNeedlessAsync(context, settings, item.MediaAssetId, file => ReplacementLogic.MakesNeedless(profile, chains, household, file), ct);
+                    }
                 }
 
                 await context.ExecuteBatchAsync((ctx, token) => ctx.ForgetPendingReplacementAsync(new MediaAssetIdData(item.MediaAssetId), token), ct);
+            }
+        }
+
+        // Of each episode only the best version stays: a video a pack brought goes when present versions that make it needless hold every episode of it. Never another file.
+        private async Task RetireNeedlessAsync(LogicContext context, ReplacementSettingsData settings, long broughtAssetId, Func<ReplacedFileData, bool> makesNeedless, CancellationToken ct)
+        {
+            var (needless, units) = await context.ExecuteBatchAsync(async (ctx, token) =>
+            {
+                ReplacedFileData[] beside = [.. (await ctx.ReadPresentBesideAsync(new MediaAssetIdData(broughtAssetId), token)).Where(makesNeedless)];
+                return (beside, await ctx.ReadAssetUnitsAsync(new ReplacingAssetsData([broughtAssetId, .. beside.Select(file => file.NewMediaAssetId).Distinct()], false), token));
+            }, ct);
+            var held = units.Where(unit => unit.MediaAssetId != broughtAssetId).Select(unit => unit.WorkUnitId).ToHashSet();
+            if (needless.Length > 0 && units.Where(unit => unit.MediaAssetId == broughtAssetId).All(unit => held.Contains(unit.WorkUnitId)))
+            {
+                await RetireAsync(context, settings, needless, ActivityEventType.Upgraded, null, ct);
             }
         }
 

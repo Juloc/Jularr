@@ -44,6 +44,9 @@ FROM "StoredFiles" AS file
     ) AS facts
 WHERE file."MissingSince" IS NULL AND NOT file."IsSubtitle";
 
+-- A video that came with a season pack or multi-episode release: beside a present file that is as good or better, it goes again (ReplacementLogic).
+ALTER TABLE "PendingReplacements" ADD COLUMN IF NOT EXISTS "IsFromCollection" boolean NOT NULL DEFAULT FALSE;
+
 -- The household's first languages hold for requested films and series too: a request's chain comes first, the monitored chains follow it, so another account's language is still wanted.
 -- Books and everything else keep the chains as in 0087; a title's own chain still replaces every other source.
 -- The request of a disabled account counts only for a title nobody else wants in a language.

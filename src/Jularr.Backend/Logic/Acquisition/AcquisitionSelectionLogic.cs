@@ -256,6 +256,10 @@ namespace Jularr.Backend.Logic.Acquisition
                 IsAudiobook = existing.IsAudiobook || found.IsAudiobook
             };
 
+        // A season pack or a multi-episode release, by its name.
+        public static bool NamesSeveralEpisodes(string title) => ReleaseParser.TryParse(title, out var parsed)
+            && (parsed.IsSeasonPack || parsed.EpisodeEnd > parsed.EpisodeStart || parsed.AbsoluteEpisodeEnd > parsed.AbsoluteEpisodeStart);
+
         // The units a release brings, of the group the scope is in: every one of a season pack, both of a double episode; the asked unit when its name does not tell.
         private static TargetUnit[] BroughtUnits(AcquisitionKind kind, UnitScope scope, string title)
         {
@@ -308,7 +312,7 @@ namespace Jularr.Backend.Logic.Acquisition
             bool IsImportedCollection(string title) => kind is AcquisitionKind.Tv or AcquisitionKind.Anime
                 && target.ImportedReleaseTitles.Contains(TextLimit.Cut(title, 1000)!, StringComparer.OrdinalIgnoreCase)
                 && ReadInstalledEvidence(target).Count > 0
-                && ReleaseParser.TryParse(title, out var parsed) && (parsed.IsSeasonPack || parsed.EpisodeEnd > parsed.EpisodeStart || parsed.AbsoluteEpisodeEnd > parsed.AbsoluteEpisodeStart);
+                && NamesSeveralEpisodes(title);
 
             // An album with songs missing takes another release of at least its quality, which brings them; that is no upgrade.
             var lacksSongs = kind == AcquisitionKind.Music && scope is null && installed is not null && ReadInstalledEvidence(target).Keys.Count(unit => unit != 0) is > 0 and var songs && songs < target.TrackCount;

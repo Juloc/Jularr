@@ -3319,6 +3319,8 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(3L, await host.ScalarAsync("SELECT count(*) FROM \"MediaAssets\" WHERE \"WorkUnitId\" IS NOT NULL"));
             Assert.AreEqual(6L, await host.ScalarAsync("SELECT count(*) FROM \"WorkUnits\" WHERE \"WorkUnitTypeId\" = 2"));
             Assert.AreEqual((short)4, await host.ScalarAsync("SELECT \"AcquisitionRequestStatusTypeId\" FROM \"AcquisitionRequests\""));
+            // Its videos wait for their comparison as a pack's.
+            Assert.AreEqual(3L, await host.ScalarAsync("SELECT count(*) FROM \"PendingReplacements\" WHERE \"IsFromCollection\""));
 
             var single = Path.Combine(downloads.Path, "Example.Show.S02E01.1080p.WEB-DL.H264-GRP");
             Directory.CreateDirectory(single);
@@ -3326,6 +3328,7 @@ namespace Jularr.Backend.Tests
             usenet.History = """{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_2","name":"Episode","status":"Completed","storage":"/downloads/Example.Show.S02E01.1080p.WEB-DL.H264-GRP"}]}}""";
             await RunAsync<MonitorDownloadsV1>(host);
             Assert.AreEqual((short)6, await host.ScalarAsync("SELECT \"AcquisitionRequestStatusTypeId\" FROM \"AcquisitionRequests\""));
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"PendingReplacements\" WHERE NOT \"IsFromCollection\""));
             using var wantedRead = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/wanted/600");
             Assert.IsTrue((await wantedRead.Content.ReadFromJsonAsync<WantedDetailsV1>())!.HasMedia);
 
