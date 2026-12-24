@@ -79,26 +79,30 @@ final class PictureTests: XCTestCase {
         picture("serie-unten-dark")
     }
 
+    /// The ring of a running download: on the button (searching, loading, done), in the list and on a cover.
     func testDownloadStates() {
         for state in ["missing", "searching", "loading", "notgerman", "nowhere"] {
             open("film-\(state)")
             picture("film-\(state)")
         }
-        for state in ["missing", "loading"] {
+        for state in ["missing", "searching", "loading"] {
             open("film-\(state)", appearance: "light")
             picture("film-\(state)-light")
         }
-        open("requested")
-        picture("angefragt")
-    }
-
-    func testDownloadParts() {
-        for suffix in ["dark", "light"] {
-            open("download-parts", appearance: suffix)
-            picture("teile-\(suffix)")
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 1)
-            picture("teile-unten-\(suffix)")
+        for appearance in ["dark", "light"] {
+            open("film", appearance: appearance)
+            picture("film-fertig-\(appearance)")
+            open("requested", appearance: appearance)
+            picture("angefragt-\(appearance)")
+            // The requested row of the start page, where the ring lies on the cover.
+            open("start", appearance: appearance)
+            let cover = app.buttons["cover-godzilla"].firstMatch
+            for _ in 0..<4 where !(cover.exists && cover.isHittable) {
+                app.swipeUp()
+                waitUntilLoaded()
+            }
+            XCTAssertTrue(cover.exists, "no cover of the loading title")
+            picture("cover-ring-\(appearance)")
         }
     }
 

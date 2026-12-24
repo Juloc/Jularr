@@ -135,7 +135,6 @@ private struct DemoRootView: View {
 
     @ViewBuilder private var content: some View {
         switch screen {
-        case .downloadParts: DownloadPartsDemo()
         case .player: player(.film)
         case .playerScrub: player(.film, scrubbing: true)
         case .playerNext: player(.nextEpisode)
