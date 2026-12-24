@@ -44,12 +44,13 @@ public sealed class PeopleImport(UserStore users, AppRoles roles, AuditStore aud
 
     /// <summary>
     /// The old system's password of an imported person changed: the new old hash takes the place of the person's password, as at the import. Every session and remembered device ends; the next sign-in with that password
-    /// replaces it by Argon2id. An authenticator the person set up stays. False when the hash is not one the import takes, or the person is not one who is active or blocked.
+    /// replaces it by Argon2id. An authenticator the person set up stays. Only for a person an import made. False when the hash is not one the import takes, the person was not imported, is of the hub or an outside provider,
+    /// is not active or blocked, or has no password (a passkey alone) and <paramref name="alsoWithoutPassword"/> is not set.
     /// </summary>
-    public async Task<bool> ReplacePasswordAsync(Guid person, string? legacyHash, CancellationToken ct = default)
+    public async Task<bool> ReplacePasswordAsync(Guid person, string? legacyHash, CancellationToken ct = default, bool alsoWithoutPassword = false)
     {
         if (LegacyHashes.Store(legacyHash) is not { } stored || await users.FindByIdAsync(person, ct) is not { } found) return false;
-        if (!await users.ReplaceWithOldHashAsync(person, stored, clock.GetUtcNow(), ct)) return false;
+        if (!await users.ReplaceWithOldHashAsync(person, stored, clock.GetUtcNow(), alsoWithoutPassword, ct)) return false;
         try { await audit.AddAsync(found.Name, "password.replaced", null, null, CancellationToken.None); }
         catch (Exception e) { log.LogError(e, "The security history could not be written"); }
         return true;

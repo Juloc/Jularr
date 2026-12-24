@@ -357,7 +357,8 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
             {
                 await conn.ExecAsync(tx, "insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, state, imported, imported_at) values ($1, $2, $3, $4, false, $5, $6, true, $7)", ct,
                     id, name, legacyHash, Seal(id, Totp.NewSecret()), new[] { role }, blocked ? PersonState.Blocked : PersonState.Active, at);
-                if (reference is not null) await conn.ExecAsync(tx, "insert into user_settings (user_id, key, value) values ($1, $2, to_jsonb($3::text))", ct, id, ImportReferenceKey, reference);
+                // every person of an import carries this, with the app's reference or an empty one
+                await conn.ExecAsync(tx, "insert into user_settings (user_id, key, value) values ($1, $2, to_jsonb($3::text))", ct, id, ImportReferenceKey, reference ?? "");
                 await also(conn, tx, id, ct);
             }, ct);
         }
@@ -365,11 +366,17 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
         return id;
     }
 
-    /// <summary>An old hash in the place of the password of a person who signs in already (or is blocked): the person is marked imported again, the sessions and remembered devices end. False for anybody else.</summary>
-    internal Task<bool> ReplaceWithOldHashAsync(Guid id, string legacyHash, DateTimeOffset at, CancellationToken ct) =>
+    /// <summary>
+    /// An old hash in the place of the password of a person an import made: the person is marked imported again, the sessions and remembered devices end. Only for one who is active or blocked, never for one of the hub
+    /// or an outside provider, and for one without a password (a passkey alone) only when <paramref name="alsoWithoutPassword"/>. False for anybody else.
+    /// </summary>
+    internal Task<bool> ReplaceWithOldHashAsync(Guid id, string legacyHash, DateTimeOffset at, bool alsoWithoutPassword, CancellationToken ct) =>
         db.InTransactionAsync(async (conn, tx) =>
         {
-            if (await conn.ExecAsync(tx, "update users set password_hash = $2, imported = true, imported_at = $3 where id = $1 and state in ('active', 'blocked')", ct, id, legacyHash, at) != 1) return false;
+            var replaced = await conn.ExecAsync(tx,
+                "update users set password_hash = $2, imported = true, imported_at = $3 where id = $1 and state in ('active', 'blocked') and not outside and ($4 or password_hash <> '') " +
+                "and (imported or exists (select 1 from user_settings where user_id = $1 and key = $5))", ct, id, legacyHash, at, alsoWithoutPassword, ImportReferenceKey);
+            if (replaced != 1) return false;
             await conn.ExecAsync(tx, "delete from sessions where user_id = $1", ct, id);
             await conn.ExecAsync(tx, "delete from remembered_devices where user_id = $1", ct, id);
             return true;
@@ -399,17 +406,20 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
 
     /// <summary>
     /// Ends the import of every active person who was imported before <paramref name="before"/> and has not finished the second factor (decision 757): the old hash and the codes go, the person becomes an invited one (listed, no link yet), so an administrator
-    /// invites them. A blocked person stays as they are (the check at their sign-in refuses them anyway). Returns how many.
+    /// invites them. A blocked person stays as they are (the check at their sign-in refuses them anyway), and so does an administrator while no other one can sign in: nobody could invite anybody. Returns how many.
     /// </summary>
     public Task<int> ExpireImportsAsync(DateTimeOffset before, CancellationToken ct = default) =>
         db.InTransactionAsync(async (conn, tx) =>
         {
             // an account that was joined to the hub stays as it is: only the old hash and the codes go (it signs in through the hub)
-            const string Who = "select id from users where imported and not totp_confirmed and state = 'active' and imported_at < $1";
+            // the last administrator who can sign in stays: the others counted are only those this very sweep leaves able to
+            const string Kept = "('admin' = any(users.roles) and not exists (select 1 from users o where o.id <> users.id and o.state = 'active' and 'admin' = any(o.roles) " +
+                "and (o.totp_confirmed or o.outside or o.hub_linked or (o.imported and o.imported_at >= $1))))";
+            const string Who = "select id from users where imported and not totp_confirmed and state = 'active' and imported_at < $1 and not " + Kept;
             await conn.ExecAsync(tx, $"delete from recovery_codes where user_id in ({Who})", ct, before);
             await conn.ExecAsync(tx, $"delete from sign_in_steps where user_id in ({Who})", ct, before);
-            var joined = await conn.ExecAsync(tx, "update users set imported = false, imported_at = null, password_hash = '', totp_last_step = 0 where imported and not totp_confirmed and hub_linked and state = 'active' and imported_at < $1", ct, before);
-            return joined + await conn.ExecAsync(tx, "update users set state = 'invited', imported = false, imported_at = null, password_hash = '', totp_last_step = 0 where imported and not totp_confirmed and not hub_linked and state = 'active' and imported_at < $1", ct, before);
+            var joined = await conn.ExecAsync(tx, "update users set imported = false, imported_at = null, password_hash = '', totp_last_step = 0 where imported and not totp_confirmed and hub_linked and state = 'active' and imported_at < $1 and not " + Kept, ct, before);
+            return joined + await conn.ExecAsync(tx, "update users set state = 'invited', imported = false, imported_at = null, password_hash = '', totp_last_step = 0 where imported and not totp_confirmed and not hub_linked and state = 'active' and imported_at < $1 and not " + Kept, ct, before);
         }, ct);
 
     /// <summary>The first code of the authenticator was right: the person is a normal one now (the flag goes, the code's time step is spent). False when somebody was faster or the person is not an imported one in setup.</summary>

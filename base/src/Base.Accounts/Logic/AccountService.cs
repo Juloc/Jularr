@@ -158,8 +158,8 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
 
         var user = name is null ? null : await users.FindByNameAsync(name, ct);
         var now = clock.GetUtcNow();
-        // an import that ran out (BaseAppOptions.ImportValidFor, decision 757) is refused like a wrong password; the person becomes an invited one
-        if (user is not null && ImportExpired(user, now)) { await users.ExpireImportsAsync(now - options.ImportWindow, ct); user = null; }
+        // an import that ran out (BaseAppOptions.ImportValidFor, decision 757) is refused like a wrong password; the person becomes an invited one. The sweep keeps the last administrator, who then goes on here
+        if (user is not null && ImportExpired(user, now)) { await users.ExpireImportsAsync(now - options.ImportWindow, ct); user = await users.FindByNameAsync(user.Name, ct); }
         // an imported person who is not blocked and has not set the authenticator up yet is the one exception: their right password leads into its setup (decision 757)
         if (user is { CanSignInLocally: false, SetupPending: false }) user = null;
         // an unknown name is checked against a dummy hash: the answer takes as long as for a known one
@@ -306,7 +306,8 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         var tried = await steps.TryAsync(stepToken, ip, now, ct, SignInStepStore.Setup);
         if (tried is null) { limiter.Fail("ip:" + ip); return StepGone; }
         var user = await users.FindByIdAsync(tried.Value.User, ct);
-        if (user is not { SetupPending: true } || ImportExpired(user, now)) { await steps.DropAsync(stepToken, ct); return StepGone; }
+        if (user is not null && ImportExpired(user, now)) { await users.ExpireImportsAsync(now - options.ImportWindow, ct); user = await users.FindByIdAsync(user.Id, ct); }
+        if (user is not { SetupPending: true }) { await steps.DropAsync(stepToken, ct); return StepGone; }
         string[] keys = ["ip:" + ip, "user:" + user.Name];
         if (limiter.WaitSeconds(keys) is > 0 and var wait) return Error.TooMany(wait);
 
