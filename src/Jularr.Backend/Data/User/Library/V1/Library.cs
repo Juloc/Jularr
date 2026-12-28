@@ -99,7 +99,7 @@ namespace Jularr.Backend.Data.User.Library.V1
         public string[] SubtitleLanguages { get; }
     }
 
-    public sealed class LibraryItemV1 : BaseResponse
+    public class LibraryItemV1 : BaseResponse
     {
         [JsonConstructor]
         public LibraryItemV1(long id, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, string title, int? releaseYear, string? posterUrl, decimal? rating, MediaStateType mediaStateTypeId, bool isWatchlisted,

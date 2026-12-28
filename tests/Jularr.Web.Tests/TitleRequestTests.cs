@@ -36,10 +36,22 @@ public sealed class TitleRequestTests
         (_, _, location) = await DownloadsPageTests.PostAsync(app, TitleRequest.Door(7101), member, TitleRequest.Fields("https://other.example.com/"));
         Assert.Equal(MediaCards.DetailsHref(7101), location);
 
-        // a game needs a platform, which its details offer
+        // a game needs a platform, which its own dialog offers
         (_, _, location) = await DownloadsPageTests.PostAsync(app, TitleRequest.Door(7103), member, TitleRequest.Fields(page));
-        Assert.Equal(MediaCards.DetailsHref(7103), location);
+        Assert.Equal(TitleGameRequestPage.AddressOf(7103), location);
         Assert.Empty(await Requests(7103));
+        Assert.Contains("keine Plattform bekannt", (await DownloadsPageTests.GetAsync(app, location!, member)).Body);
+        await db.ExecAsync("""
+            INSERT INTO "GamePlatforms" ("Id", "IgdbId", "Name") VALUES (71, 4, 'Example Console') ON CONFLICT DO NOTHING;
+            INSERT INTO "WorkPlatforms" ("WorkId", "GamePlatformId") SELECT 7103, "Id" FROM "GamePlatforms" WHERE "IgdbId" = 4;
+            """);
+        var platform = Assert.Single(await db.ColumnAsync("SELECT \"Id\"::text FROM \"GamePlatforms\" WHERE \"IgdbId\" = 4"));
+        Assert.Contains("value=\"" + platform + "\"", (await DownloadsPageTests.GetAsync(app, location!, member)).Body);
+        (status, _, _) = await DownloadsPageTests.PostAsync(app, location!, member);                    // no platform chosen: asked again
+        Assert.NotEqual(HttpStatusCode.SeeOther, status);
+        (status, _, location) = await DownloadsPageTests.PostAsync(app, location!, member, ("platform", platform));
+        Assert.Equal((HttpStatusCode.SeeOther, TitlePage.AddressOf(7103)), (status, location));
+        Assert.Single(await Requests(7103));
 
         // the rules refuse: back to the page, nothing is requested
         await db.ExecAsync("UPDATE \"RequestRules\" SET \"RequestLimit\" = 1");

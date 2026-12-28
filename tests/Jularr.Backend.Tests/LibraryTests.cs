@@ -145,6 +145,36 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task LibraryFiles_FilterBySeveralLibrariesAndStates()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await CreateHostAsync(storage.Path);
+            var mountId = await CreateMountAsync(host);
+            Directory.CreateDirectory(Path.Combine(storage.Path, mountId.ToString(), "Movies"));
+            Directory.CreateDirectory(Path.Combine(storage.Path, mountId.ToString(), "Series"));
+            var movies = await CreateRootAsync(host, mountId, "Movies", MediaType.Movie);
+            var series = await CreateRootAsync(host, mountId, "Series", MediaType.Series);
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MissingSince") VALUES
+                    ({movies}, 'present.mkv', 1, now(), now(), NULL), ({movies}, 'gone.mkv', 1, now(), now(), now()), ({series}, 'show.mkv', 1, now(), now(), now());
+                """);
+
+            async Task<string[]> FilesAsync(string query)
+            {
+                using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/library/files?onlyUnmatched=false" + query);
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+                return [.. (await response.Content.ReadFromJsonAsync<PageResult<LibraryFileDetailsV1>>())!.Items.Select(file => file.RelativePath)];
+            }
+
+            CollectionAssert.AreEquivalent(new[] { "present.mkv", "gone.mkv", "show.mkv" }, await FilesAsync("&libraryFileStateTypeIds=Present&libraryFileStateTypeIds=Missing"));
+            CollectionAssert.AreEquivalent(new[] { "present.mkv", "gone.mkv", "show.mkv" }, await FilesAsync("&libraryFileStateTypeIds=WithoutWork"));
+            CollectionAssert.AreEquivalent(new[] { "gone.mkv" }, await FilesAsync("&libraryRootIds=" + movies + "&libraryFileStateTypeIds=Missing"));
+            CollectionAssert.AreEquivalent(new[] { "gone.mkv", "show.mkv" }, await FilesAsync("&libraryRootIds=" + movies + "&libraryRootIds=" + series + "&libraryFileStateTypeIds=Missing"));
+            // the single values of before still work
+            CollectionAssert.AreEquivalent(new[] { "show.mkv" }, await FilesAsync("&libraryRootId=" + series + "&presence=2"));
+        }
+
+        [TestMethod]
         public async Task StoredFiles_SubtitleColumn_MatchesTheFileTypes()
         {
             using var storage = new TemporaryDirectory();
@@ -886,6 +916,19 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(2L, await host.ScalarAsync("""SELECT count(*) FROM "StoredFiles" WHERE "MediaAssetId" IS NOT NULL """));
             Assert.AreEqual(1L, await host.ScalarAsync("""SELECT count(*) FROM "MediaAssetAdditionalUnits" """));
             Assert.AreEqual(2L, await host.ScalarAsync("""SELECT count(DISTINCT "WorkUnitId") FROM "MediaAssetUnitCoverage" """));
+
+            // The double file may replace the single episode, never the other way round: episode 2 would be gone, even when the administrator keeps only one version.
+            var single = (long)(await host.ScalarAsync("""SELECT "MediaAssetId" FROM "StoredFiles" WHERE "RelativePath" LIKE '%S01E01.mkv'"""))!;
+            var both = (long)(await host.ScalarAsync("""SELECT "MediaAssetId" FROM "StoredFiles" WHERE "RelativePath" LIKE '%S01E01-E02.mkv'"""))!;
+            await host.Fixture.RunSqlAsync("""UPDATE "StorageMounts" SET "IsReadOnly" = FALSE;""");
+            await using var sql = new SqlContext(host.Fixture.Database);
+            await sql.BeginAsync(SqlAccessMode.ReadOnly);
+            var context = new LogicContext(sql);
+            foreach (var isConfirmed in new[] { false, true })
+            {
+                Assert.AreEqual(0, (await context.ReadReplacedFilesAsync(new ReplacingAssetsData([single], isConfirmed), default)).Count);
+                Assert.AreEqual(1, (await context.ReadReplacedFilesAsync(new ReplacingAssetsData([both], isConfirmed), default)).Count);
+            }
         }
 
         [TestMethod]

@@ -40,6 +40,16 @@ public sealed class StatisticsPageTests
         Assert.Contains("Noch nichts gespielt", body);
         Assert.DoesNotContain("<style", body);
 
+        // one medium: its own address, the period stays, an unknown one is not found, retro games only where they count
+        var (filmsStatus, films) = await DownloadsPageTests.GetAsync(app, "/statistics/filme?days=7", member);
+        Assert.Equal(HttpStatusCode.OK, filmsStatus);
+        Assert.Contains("Statistik · Filme", WebUtility.HtmlDecode(films));
+        Assert.Contains("href=\"/statistics/filme?days=365\"", films);
+        Assert.Contains("href=\"/statistics/anime?days=7\"", films);
+        Assert.DoesNotContain("Retro-Spiele", films);
+        Assert.Contains("Retro-Spiele", (await DownloadsPageTests.GetAsync(app, "/statistics/spiele", member)).Body);
+        Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/statistics/nothing", member)).Status);
+
         // with the module off the page says so instead of numbers
         await db.ExecAsync("""UPDATE "InstanceModules" SET "IsEnabled" = FALSE WHERE "Key" = 'Statistics';""");
         var (offStatus, offBody) = await DownloadsPageTests.GetAsync(app, "/statistics", member);

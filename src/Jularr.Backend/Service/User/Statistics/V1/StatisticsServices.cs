@@ -14,13 +14,21 @@ namespace Jularr.Backend.Service.User.Statistics.V1
         protected override ModuleRequirement GetInstanceModules(ReadStatisticsParametersV1 parameters) => ModuleRequirement.All("Library", "Statistics");
         protected override ServicePermission GetPermission(ReadStatisticsParametersV1 parameters, Type resultType) => new("profile.media.read");
 
+        // The medium asked for, as in the lists: a type without subtype, a subtype across types.
+        private const string OfKind = """(work."MediaSubtypeId" IS NULL AND work."MediaTypeId" = ANY(@MediaTypeIds::smallint[]) OR work."MediaSubtypeId" = ANY(@MediaSubtypeIds::smallint[]))""";
+
         protected override async Task<IServiceOutput> OnRead()
         {
+            var narrowed = Parameters.MediaTypeIds.Length + Parameters.MediaSubtypeIds.Length > 0;
+            var ofSession = narrowed
+                ? """AND EXISTS (SELECT 1 FROM "MediaAssets" AS asset JOIN "Works" AS work ON work."Id" = asset."WorkId" WHERE asset."Id" = session."MediaAssetId" AND """ + OfKind + ")" : "";
+            var ofProgress = narrowed ? """AND EXISTS (SELECT 1 FROM "Works" AS work WHERE work."Id" = progress."WorkId" AND """ + OfKind + ")" : "";
+            var ofWork = narrowed ? "AND " + OfKind : "";
             // Stored history only; 0 days means all of it.
-            var scope = new StatisticsScopeData(Auth.ProfileId!.Value, Parameters.Days);
+            var scope = new StatisticsScopeData(Auth.ProfileId!.Value, Parameters.Days, Parameters.MediaTypeIds, Parameters.MediaSubtypeIds);
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 SELECT
                     coalesce((
                         SELECT
@@ -30,6 +38,7 @@ namespace Jularr.Backend.Service.User.Statistics.V1
                         WHERE
                             session."ProfileId" = @ProfileId
                             AND (@Days = 0 OR session."StartedAt" >= now() - make_interval(days => @Days))
+                            {{ofSession}}
                     ), 0) AS "WatchedMs",
                     (
                         SELECT
@@ -39,6 +48,7 @@ namespace Jularr.Backend.Service.User.Statistics.V1
                         WHERE
                             session."ProfileId" = @ProfileId
                             AND (@Days = 0 OR session."StartedAt" >= now() - make_interval(days => @Days))
+                            {{ofSession}}
                     ) AS "Sessions",
                     coalesce((
                         SELECT
@@ -48,6 +58,7 @@ namespace Jularr.Backend.Service.User.Statistics.V1
                         WHERE
                             progress."ProfileId" = @ProfileId
                             AND progress."ProgressPositionTypeId" = 3
+                            {{ofProgress}}
                     ), 0)::bigint AS "GamePlayedMs";
                 """;
             sql.Parameters.Add(scope);
@@ -56,7 +67,7 @@ namespace Jularr.Backend.Service.User.Statistics.V1
             // Finished titles and units by media type.
             sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 SELECT
                     work."MediaTypeId",
                     count(*) AS "Count"
@@ -67,6 +78,7 @@ namespace Jularr.Backend.Service.User.Statistics.V1
                     progress."ProfileId" = @ProfileId
                     AND progress."IsCompleted"
                     AND (@Days = 0 OR progress."CompletedAt" >= now() - make_interval(days => @Days))
+                    {{ofWork}}
                 GROUP BY
                     work."MediaTypeId"
                 ORDER BY
@@ -78,11 +90,14 @@ namespace Jularr.Backend.Service.User.Statistics.V1
             // The five Works with the most time in the player.
             sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 SELECT
                     work."Id" AS "WorkId",
                     work."CanonicalTitle" AS "Title",
-                    sum(extract(epoch FROM coalesce(session."EndedAt", session."LastSeenAt") - session."StartedAt") * 1000)::bigint AS "DurationMs"
+                    sum(extract(epoch FROM coalesce(session."EndedAt", session."LastSeenAt") - session."StartedAt") * 1000)::bigint AS "DurationMs",
+                    work."MediaTypeId",
+                    work."MediaSubtypeId",
+                    (SELECT fact."Value" FROM "WorkMetadataFacts" AS fact WHERE fact."WorkId" = work."Id" AND fact."FactKey" = 'Poster' ORDER BY fact."IsManual" DESC LIMIT 1) AS "PosterUrl"
                 FROM
                     "PlaybackSessions" AS session
                     JOIN "MediaAssets" AS asset ON asset."Id" = session."MediaAssetId"
@@ -90,6 +105,7 @@ namespace Jularr.Backend.Service.User.Statistics.V1
                 WHERE
                     session."ProfileId" = @ProfileId
                     AND (@Days = 0 OR session."StartedAt" >= now() - make_interval(days => @Days))
+                    {{ofWork}}
                 GROUP BY
                     work."Id",
                     work."CanonicalTitle"

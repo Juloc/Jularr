@@ -9,10 +9,16 @@ namespace Jularr.Backend.Infrastructure.Sql
         // Npgsql gives up a little after the server's limit, so a statement past it ends with the server's own cancel.
         internal static readonly TimeSpan CommandBuffer = TimeSpan.FromSeconds(5);
 
+        private const int PreparedStatements = 100;
+        internal const int WarmConnections = 8;
+
         private int _inUse;
         private int _peak;
 
         internal NpgsqlDataSource DataSource { get; } = dataSource;
+
+        // Every connection of the lane starts with JIT off, so no statement has to switch it off for itself.
+        internal bool IsJitOff { get; private init; }
 
         // How the lane's connections appear in pg_stat_activity and in the log.
         internal string ApplicationName { get; } = new NpgsqlConnectionStringBuilder(dataSource.ConnectionString).ApplicationName is { Length: > 0 } name ? name : Name(lane);
@@ -26,11 +32,17 @@ namespace Jularr.Backend.Infrastructure.Sql
             options.ApplicationName = Name(lane);
             options.MaxPoolSize = poolSize;
             options.CommandTimeout = CommandTimeout(statementTimeout);
+            // A page's statements join many tables, so the server spent longer parsing and planning them (5 to 60 ms each) than running them. A statement a connection has
+            // seen twice stays prepared there; the server then keeps one plan for it when that is no worse than planning anew.
+            options.MaxAutoPrepare = PreparedStatements;
+            options.AutoPrepareMinUsages = 2;
+            // The web lane keeps a few connections with their prepared statements, so a page after a pause does not begin with cold ones.
+            if (lane == SqlLane.Web) options.MinPoolSize = Math.Min(WarmConnections, poolSize);
             // Pages read short statements on small tables whose estimates are never refreshed, so the server often priced them above its JIT threshold and spent
             // 250 ms compiling a 20 ms read. Only the web lane turns it off; background work keeps the server's setting.
             options.Options = (options.Options + " -c idle_in_transaction_session_timeout=" + Milliseconds(idleInTransaction) + " -c statement_timeout=" + Milliseconds(statementTimeout)
                 + (lane == SqlLane.Web ? " -c jit=off" : "")).Trim();
-            return new SqlDatabase(builder.Build(), lane);
+            return new SqlDatabase(builder.Build(), lane) { IsJitOff = lane == SqlLane.Web };
         }
 
         internal static string Milliseconds(TimeSpan value) => ((long)value.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);

@@ -4,7 +4,11 @@ using System.Net.Http.Json;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Public.Authentication.V1;
+using Jularr.Backend.Data.System.Media.V1;
 using Jularr.Backend.Data.User.Calendar.V1;
+using Jularr.Backend.Service.System.Media.V1;
+using Jularr.Integrations.Logic.AniList;
+using Microsoft.Extensions.DependencyInjection;
 using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 
 namespace Jularr.Backend.Tests
@@ -154,6 +158,114 @@ namespace Jularr.Backend.Tests
             Assert.IsNull(off[0].MediaAssetId);
             Assert.IsTrue(off[0].IsAvailable);
             Assert.AreEqual(1002L, off[1].MediaAssetId);
+        }
+
+        // A known moment stands on the day the reader's own clock shows; without a zone, or without a moment, the provider's day counts.
+        [TestMethod]
+        public async Task Calendar_AKnownMoment_StandsOnTheReadersDay_AtBothEndsOfTheRange()
+        {
+            await using var host = await Host.CreateAsync(razor: false, media: true);
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle", "CatalogNamespace", "ReleasedOn", "ImageUrl", "Popularity") VALUES
+                    (10, 2, 1, 'Anime', NULL, NULL, NULL, 1), (20, 2, NULL, 'Started', 'tvdb', '2026-10-07', 'https://images.example.test/a.jpg', 9), (30, 2, NULL, 'Next Season', 'tvdb', '2027-01-01', 'https://images.example.test/b.jpg', 9);
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "ParentWorkUnitId", "WorkUnitTypeId", "Number", "ReleasedOn", "ReleasedAt") VALUES
+                    (100, 10, NULL, 1, 1, NULL, NULL),
+                    (101, 10, 100, 2, 1, '2026-12-21', '2026-12-20 23:30:00+00'),
+                    (102, 10, 100, 2, 2, '2026-12-28', '2026-12-27 22:59:00+00'),
+                    (103, 10, 100, 2, 3, '2026-12-28', '2026-12-27 23:00:00+00'),
+                    (104, 10, 100, 2, 4, '2026-12-24', NULL),
+                    (105, 10, 100, 2, 5, '2027-01-01', '2026-12-31 22:30:00+00');
+                INSERT INTO "WatchlistEntries" ("ProfileId", "WorkId") VALUES (101, 10);
+                """);
+            using var state = await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
+            using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("a@example.test", "test-password-123"));
+            Assert.AreEqual(HttpStatusCode.OK, login.StatusCode, await login.Content.ReadAsStringAsync());
+
+            async Task<string> Read(string query)
+            {
+                using var read = await host.SendAsync(HttpMethod.Get, "/api/v1/calendar?" + query);
+                Assert.AreEqual(HttpStatusCode.OK, read.StatusCode, await read.Content.ReadAsStringAsync());
+                return string.Join(' ', (await read.Content.ReadFromJsonAsync<BaseDataList<CalendarEntryV1>>())!.Select(entry => entry.UnitNumber!.Value.ToString("0", CultureInfo.InvariantCulture) + "@" + entry.Day.Day + (entry.ReleasedAt is null ? "" : "t")));
+            }
+
+            // Berlin is an hour ahead of UTC in winter: 23:30 UTC on Sunday is Monday there, 22:59 UTC is the last minute of Sunday and 23:00 UTC already the next week.
+            Assert.AreEqual("1@21t 4@24 2@27t", await Read("from=2026-12-21&days=7&timeZone=Europe/Berlin"));
+            Assert.AreEqual("3@28t 5@31t", await Read("from=2026-12-28&days=7&timeZone=Europe/Berlin"));
+            // New York still has the evening before, so the first one belongs to the week before.
+            Assert.AreEqual("4@24 2@27t 3@27t", await Read("from=2026-12-21&days=7&timeZone=America/New_York"));
+            Assert.AreEqual("1@21t 4@24", await Read("from=2026-12-21&days=7"));
+            using var unknown = await host.SendAsync(HttpMethod.Get, "/api/v1/calendar?from=2026-12-21&days=7&timeZone=Mars/Base");
+            Assert.AreEqual(HttpStatusCode.BadRequest, unknown.StatusCode);
+
+            async Task<CalendarSeasonTitleV1[]> Season(string query)
+            {
+                using var read = await host.SendAsync(HttpMethod.Get, "/api/v1/calendar/season?" + query);
+                Assert.AreEqual(HttpStatusCode.OK, read.StatusCode, await read.Content.ReadAsStringAsync());
+                return [.. (await read.Content.ReadFromJsonAsync<BaseDataList<CalendarSeasonTitleV1>>())!];
+            }
+
+            // The autumn ends with 31 December in the reader's zone: the episode of New Year's Eve belongs to it in Berlin and to the winter nowhere; one row a title.
+            var autumn = await Season("from=2026-10-01&days=92&includesCatalog=false&timeZone=Europe/Berlin");
+            Assert.AreEqual(1, autumn.Length);
+            Assert.AreEqual(5, autumn[0].Releases);
+            Assert.AreEqual(0, autumn[0].AvailableReleases);
+            Assert.IsTrue(autumn[0].IsWatchlisted);
+            Assert.AreEqual(0, (await Season("from=2027-01-01&days=90&includesCatalog=false&timeZone=Europe/Berlin")).Length);
+            // With the catalog what starts in the season comes too, after the titles that run.
+            CollectionAssert.AreEqual(new[] { "Anime", "Started" }, (await Season("from=2026-10-01&days=92&includesCatalog=true&timeZone=Europe/Berlin")).Select(title => title.Title).ToArray());
+        }
+
+        // AniList's schedule reaches the episode TheTVDB numbers through the mappings; a moment far from the provider's day is another episode and is left out.
+        [TestMethod]
+        public async Task ReleaseTimes_ComeFromAniListsSchedule_ForTheMappedEpisodesOnly()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var schedule = new FakeSchedule();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, services: services => services.AddHttpClient<AniListClient>().ConfigurePrimaryHttpMessageHandler(() => schedule));
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'AniList';
+                INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle") VALUES (10, 2, 1, 'Second Cour');
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (10, 'tvdb', '950');
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "ParentWorkUnitId", "WorkUnitTypeId", "Number", "ReleasedOn") VALUES
+                    (100, 10, NULL, 1, 3, NULL), (113, 10, 100, 2, 13, '2026-12-22'), (114, 10, 100, 2, 14, NULL), (115, 10, 100, 2, 15, '2026-06-01'), (116, 10, 100, 2, 16, '2027-01-12');
+                INSERT INTO "AnimeMappings" ("AniListId", "TvdbId", "SeasonNumber", "AniListEpisode", "FirstEpisode", "LastEpisode") VALUES (98, 950, 3, 1, 13, 15);
+                """);
+
+            async Task<bool> Run()
+            {
+                await using var scope = host.Services.CreateAsyncScope();
+                return (await scope.ServiceProvider.GetRequiredService<SyncReleaseTimesV1>().ExecuteAsync<UpdateResult>(new MediaMatchParametersV1(), default)).Success;
+            }
+
+            Assert.IsTrue(await Run());
+            const string Times = """SELECT string_agg("Number"::integer || '=' || coalesce(to_char("ReleasedAt" AT TIME ZONE 'UTC', 'MM-DD HH24:MI'), '-'), ' ' ORDER BY "Number") FROM "WorkUnits" WHERE "ParentWorkUnitId" = 100""";
+            // 13 and 14 have their moment; 15 is half a year off, 16 lies behind the end of the mapping.
+            Assert.AreEqual("13=12-22 16:30 14=12-29 16:30 15=- 16=-", await host.ScalarAsync(Times));
+            Assert.AreEqual(2, schedule.Pages.Count);
+
+            // The same schedule again changes nothing; a moved broadcast is moved.
+            Assert.IsFalse(await Run());
+            schedule.Shift = TimeSpan.FromDays(7);
+            Assert.IsTrue(await Run());
+            Assert.AreEqual("13=12-29 16:30 14=01-05 16:30 15=- 16=-", await host.ScalarAsync(Times));
+        }
+
+        // Two pages of a schedule: four episodes of entry 98, a week apart, and one of an entry nobody has.
+        private sealed class FakeSchedule : HttpMessageHandler
+        {
+            public TimeSpan Shift { get; set; }
+            public List<int> Pages { get; } = [];
+
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                using var asked = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+                var page = asked.RootElement.GetProperty("variables").GetProperty("page").GetInt32();
+                Pages.Add(page);
+                long At(int week) => (new DateTimeOffset(2026, 12, 22, 16, 30, 0, TimeSpan.Zero) + Shift).AddDays(7 * week).ToUnixTimeSeconds();
+                object[] items = page == 1 ? [new { mediaId = 98, episode = 1, airingAt = At(0) }, new { mediaId = 7, episode = 1, airingAt = At(0) }, new { mediaId = 98, episode = 2, airingAt = At(1) }]
+                    : [new { mediaId = 98, episode = 3, airingAt = At(2) }, new { mediaId = 98, episode = 4, airingAt = At(3) }];
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { data = new { Page = new { pageInfo = new { hasNextPage = page == 1 }, airingSchedules = items } } }, options: new System.Text.Json.JsonSerializerOptions()) };
+            }
         }
     }
 }
