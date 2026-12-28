@@ -2,6 +2,7 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Logic.AniList;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.Logic.Profile;
+using Jularr.Backend.Data.User.AniList.V1;
 using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Infrastructure.Sql;
 
@@ -262,7 +263,7 @@ namespace Jularr.Backend.Logic.AniList
         }
 
         // Which entry of AniList a title that is not on the list is: the title's own, else that of its first season.
-        public static Task<AniListAddData?> ReadAniListAddAsync(this LogicContext ctx, ProfileParameters profile, WorkParametersV1 work, CancellationToken ct)
+        public static Task<AniListAddData?> ReadAniListAddAsync(this LogicContext ctx, AniListChoiceData choice, CancellationToken ct)
         {
             var sql = new SqlStatement();
             sql.Statement =
@@ -293,19 +294,52 @@ namespace Jularr.Backend.Logic.AniList
                         WHERE
                             unit."WorkId" = work."Id"
                             AND unit."WorkUnitTypeId" = 1
-                            AND unit."Number" > 0
+                            -- The specials only when they are asked for.
+                            AND (unit."Number" > 0 OR @MediaId::integer IS NOT NULL)
                     ) AS known
                 WHERE
                     work."Id" = @WorkId
                     AND known."Value" ~ '^[1-9][0-9]{0,8}$'
+                    AND (@MediaId::integer IS NULL OR known."Value" = @MediaId::text)
                 ORDER BY
                     known."Place",
                     known."Value"::integer
                 LIMIT 1;
                 """;
-            sql.Parameters.Add(profile);
-            sql.Parameters.Add(work);
+            sql.Parameters.Add(choice);
             return ctx.ReadSql.ReadOptionalAsync<AniListAddData>(sql, ct);
+        }
+
+        // The entries AniList has for the seasons of a title, from the stored mapping: AniList is asked nothing.
+        public static Task<IReadOnlyList<WorkAniListPartV1>> ReadAniListPartsAsync(this LogicContext ctx, AniListWorkPartsData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    identity."Value"::integer AS "MediaId",
+                    unit."Number"::integer AS "SeasonNumber",
+                    identity."EpisodeOffset"::integer AS "EpisodeOffset",
+                    entry."Status",
+                    coalesce(entry."Progress", 0) AS "Progress",
+                    entry."TotalCount" AS "Total"
+                FROM
+                    "WorkUnits" AS unit
+                    JOIN "WorkUnitExternalIdentities" AS identity ON identity."WorkUnitId" = unit."Id" AND identity."Namespace" = 'anilist'
+                    LEFT JOIN "AniListEntries" AS entry ON entry."ProfileId" = @ProfileId AND entry."MediaId"::text = identity."Value"
+                WHERE
+                    unit."WorkId" = @WorkId
+                    AND unit."WorkUnitTypeId" = 1
+                    AND unit."Number" = floor(unit."Number")
+                    AND identity."Value" ~ '^[1-9][0-9]{0,8}$'
+                ORDER BY
+                    unit."Number" = 0,
+                    unit."Number",
+                    identity."EpisodeOffset",
+                    identity."Value"::integer;
+                """;
+            sql.Parameters.Add(data);
+            return ctx.ReadSql.ReadListAsync<WorkAniListPartV1>(sql, ct);
         }
 
         // Entries of a title in the library whose AniList state changed since it was taken over; the others wait as pending matches.

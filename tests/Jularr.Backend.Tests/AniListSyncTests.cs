@@ -662,6 +662,52 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.NotFound, unknown.StatusCode);
         }
 
+        // AniList has an entry for each season (and for half a season); a title here is the whole series.
+        [TestMethod]
+        public async Task SeasonsOfATitle_HaveTheirOwnEntries()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var anilist = new FakeAniList();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true,
+                services: services => services.AddHttpClient<AniListClient>().ConfigurePrimaryHttpMessageHandler(() => anilist));
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle") VALUES (20, 2, 1, 'Example Anime');
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number") VALUES (21, 20, 1, 1), (31, 20, 1, 2), (41, 20, 1, 3);
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "ParentWorkUnitId", "WorkUnitTypeId", "Number") VALUES (22, 20, 21, 2, 1), (23, 20, 21, 2, 2), (32, 20, 31, 2, 1), (33, 20, 31, 2, 2), (42, 20, 41, 2, 1);
+                INSERT INTO "WorkUnitExternalIdentities" ("WorkUnitId", "Namespace", "Value", "EpisodeOffset") VALUES (21, 'anilist', '5001', 0), (31, 'anilist', '7002', 0), (31, 'anilist', '7003', 2);
+                UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" IN ('AniList', 'Library');
+                """);
+            var providerId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"Providers\" WHERE \"Key\" = 'anilist'"))!;
+            using var configured = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/providers/" + providerId + "/secret", new SaveProviderSecretDataV1(FakeAniList.Secret, FakeAniList.ClientId));
+            using var connected = await host.SendAsync(HttpMethod.Post, Route, new ConnectAniListDataV1(FakeAniList.Code));
+            Assert.AreEqual(HttpStatusCode.OK, connected.StatusCode, await connected.Content.ReadAsStringAsync());
+            await using var scope = host.Services.CreateAsyncScope();
+            Assert.IsTrue((await scope.ServiceProvider.GetRequiredService<SyncAniListV1>().ExecuteAsync<UpdateResult>(new AniListSyncParametersV1(), default)).Success);
+
+            // The whole title answers with the entry on the list and names all of them.
+            var whole = await ReadWorkAsync(host, 20);
+            Assert.AreEqual(5001, whole.MediaId);
+            CollectionAssert.AreEqual(new[] { (5001, 1, 0, true), (7002, 2, 0, false), (7003, 2, 2, false) }, whole.Parts.Select(part => (part.MediaId, part.SeasonNumber, part.EpisodeOffset, part.Status is not null)).ToArray());
+
+            // A season that is not on the list is known with its own entry; one AniList does not know has none.
+            var second = await ReadWorkAsync(host, 20, "?seasonNumber=2");
+            Assert.AreEqual((false, 7002), (second.IsOnList, second.MediaId));
+            Assert.IsNull((await ReadWorkAsync(host, 20, "?seasonNumber=3")).MediaId);
+
+            // Put on the list by its season, also before one of its episodes is known here: the first season's entry stays as it is.
+            using var added = await host.SendAsync(HttpMethod.Post, "/api/v1/works/20/anilist/entry?mediaId=7003", new SaveWorkAniListEntryDataV1("PLANNING"));
+            Assert.AreEqual(HttpStatusCode.OK, added.StatusCode, await added.Content.ReadAsStringAsync());
+            Assert.AreEqual(7003, anilist.Written.Single()["mediaId"].GetInt32());
+            Assert.AreEqual((true, "PLANNING"), ((await ReadWorkAsync(host, 20, "?mediaId=7003")).IsOnList, (await ReadWorkAsync(host, 20, "?seasonNumber=2")).Status));
+
+            // Taking one season off leaves the other on the list; an entry of another title is none of this one.
+            using var gone = await host.SendAsync(HttpMethod.Post, "/api/v1/works/20/anilist/remove?mediaId=7003");
+            Assert.AreEqual(HttpStatusCode.OK, gone.StatusCode, await gone.Content.ReadAsStringAsync());
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AniListEntries\" WHERE \"MediaId\" = 5001"));
+            using var foreign = await host.SendAsync(HttpMethod.Post, "/api/v1/works/20/anilist/entry?mediaId=9999", new SaveWorkAniListEntryDataV1("PLANNING"));
+            Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
+        }
+
         private static async Task<AniListConnectionV1> ReadAsync(Host host)
         {
             using var response = await host.SendAsync(HttpMethod.Get, Route);
@@ -669,9 +715,9 @@ namespace Jularr.Backend.Tests
             return (await response.Content.ReadFromJsonAsync<AniListConnectionV1>())!;
         }
 
-        private static async Task<WorkAniListV1> ReadWorkAsync(Host host, long workId)
+        private static async Task<WorkAniListV1> ReadWorkAsync(Host host, long workId, string query = "")
         {
-            using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/works/" + workId + "/anilist");
+            using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/works/" + workId + "/anilist" + query);
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
             return (await response.Content.ReadFromJsonAsync<WorkAniListV1>())!;
         }
@@ -799,7 +845,10 @@ namespace Jularr.Backend.Tests
                         foreach (var (name, value) in fields) _hand[name] = value;
                         if (fields.TryGetValue("progress", out var reached)) _state[900] = (reached.GetInt32(), 0);
                         _stamp++;
-                        return Json("{\"data\":{\"SaveMediaListEntry\":" + Entry(900, 5001, _hand["status"].GetString()!, false, 12, null) + "}}");
+                        // The title that was named is the one answered with; an edit of an entry names none.
+                        var media = fields.TryGetValue("mediaId", out var named) ? named.GetInt32() : 5001;
+                        if (media != 5001) _state.TryAdd(media, (0, 0));
+                        return Json("{\"data\":{\"SaveMediaListEntry\":" + Entry(media == 5001 ? 900 : media, media, _hand["status"].GetString()!, false, 12, null) + "}}");
                     }
 
                     var id = variables.GetProperty("id").GetInt32();

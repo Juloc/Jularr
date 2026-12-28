@@ -532,6 +532,41 @@ namespace Jularr.Backend.Data.Logic.AniList
         public int MediaId { get; }
     }
 
+    internal sealed class AniListWorkPartsData : BaseData
+    {
+        public AniListWorkPartsData(long profileId, long workId)
+        {
+            ProfileId = profileId;
+            WorkId = workId;
+        }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.ProfileId))]
+        public long ProfileId { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.WorkId))]
+        public long WorkId { get; }
+    }
+
+    // A title and, where the person named one, which of its entries.
+    internal sealed class AniListChoiceData : BaseData
+    {
+        public AniListChoiceData(long profileId, long workId, int? mediaId)
+        {
+            ProfileId = profileId;
+            WorkId = workId;
+            MediaId = mediaId;
+        }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.ProfileId))]
+        public long ProfileId { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.WorkId))]
+        public long WorkId { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.OptionalMediaId))]
+        public int? MediaId { get; }
+    }
+
     internal sealed class AniListFlagData : BaseData
     {
         public AniListFlagData(bool isConnected)

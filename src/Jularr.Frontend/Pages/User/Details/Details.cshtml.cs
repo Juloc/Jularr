@@ -326,7 +326,7 @@ namespace Jularr.Frontend.Pages.User.Details
                 Task<BaseDataList<GamePlatformV1>>? platformsTask = null;
 
                 // Where the profile stands on its AniList list, for the titles that list knows.
-                var aniListTask = ReadWhenAsync(texts.CanSeeAniList() && Kind(_work) is WorkKind.Anime or WorkKind.Manga or WorkKind.LightNovel, () => readAniList.ExecuteAsync<WorkAniListV1>(new WorkParametersV1(Id), token));
+                var aniListTask = ReadWhenAsync(texts.CanSeeAniList() && Kind(_work) is WorkKind.Anime or WorkKind.Manga or WorkKind.LightNovel, () => readAniList.ExecuteAsync<WorkAniListV1>(new WorkAniListParametersV1(Id), token));
                 if (_work.MediaTypeId == MediaType.Series)
                 {
                     _seasons = await readSeasons.ExecuteAsync<BaseDataList<WorkSeasonV1>>(new WorkParametersV1(Id), token);
