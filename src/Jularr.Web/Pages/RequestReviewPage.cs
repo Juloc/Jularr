@@ -111,6 +111,7 @@ public sealed class RequestReviewPage(BaseSessionBridge bridge, ReadRequestsV1 r
             Cause(ref w, item);
             var kind = "review.type." + item.MediaTypeId.ToString().ToLowerInvariant();
             if (w.Texts.Has(kind)) w.T(kind); else w.Text(item.MediaTypeId.ToString());
+            if (MediaCards.AskedParts(w.Texts, item.UnitKeys) is { } parts) { w.Text(" · "); w.Text(parts); }
             w.Text(" · "); w.Text(item.RequestedLanguage);
             w.Text(" · "); w.T("review.by", ("name", item.RequesterName));
             w.Text(" · "); w.Ago(new DateTimeOffset(DateTime.SpecifyKind(item.CreatedAt, DateTimeKind.Utc)));

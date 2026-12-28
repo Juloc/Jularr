@@ -14,6 +14,12 @@ public sealed record TitleUnitContext(long WorkId, string Here, string? Picture,
     /// <summary>The person may start a search for what is missing: an administrator, for a title that is looked for at all.</summary>
     public bool Admin { get; init; }
 
+    /// <summary>The episodes stand in rows: one that is not here says so in words (a tile has the sign on its picture).</summary>
+    public bool Rows { get; init; }
+
+    /// <summary>The person may ask for single episodes of the title.</summary>
+    public bool MayAsk { get; init; }
+
     /// <summary>The person's own two languages, whose flags an episode shows as a card does.</summary>
     public string? First { get; init; }
     public string? Second { get; init; }
@@ -44,7 +50,7 @@ public static class TitleUnits
 
     /// <summary>The page about one unit (a sheet on a phone).</summary>
     public static string SheetHref(TitleUnitContext on, long unit, int? season = null) =>
-        TitleUnitPage.AddressOf(on.WorkId, unit) + "?" + (season is { } s ? "season=" + s.ToString(CultureInfo.InvariantCulture) + "&" : "") + "back=" + Uri.EscapeDataString(on.Here);
+        TitleUnitPage.AddressOf(on.WorkId, unit) + "?" + (season is { } s ? "season=" + s.ToString(CultureInfo.InvariantCulture) + "&" : "") + (on.MayAsk ? "ask=1&" : "") + "back=" + Uri.EscapeDataString(on.Here);
 
     private static EpisodeSeen Keys(TitleUnitContext on, long unit, EpisodeWord word, bool upTo) =>
         new(TitleMarkPage.Door(on.WorkId), [.. TitleMarkPage.Fields(on.Here + "#u" + Id(unit), unit, word)]) { Word = word, UpTo = upTo, SwapParts = [ListPart, HeadPart] };
@@ -54,18 +60,19 @@ public static class TitleUnits
         string.IsNullOrWhiteSpace(title) || title.Trim() == Number(number) ? (MediaCards.Fill(texts, key, Number(number)), "") : (Number(number), title.Trim());
 
     /// <summary>What a unit that cannot be opened says: it is still to come, it is being looked for, or it is not there.</summary>
-    private static string? State(TextSet texts, bool here, MediaStateType state, bool upcoming) => here ? null
-        : MediaCards.Plain(texts, upcoming ? "title.unit.upcoming" : state == MediaStateType.Requested ? "title.unit.searching" : "title.unit.missing");
+    private static string? State(TextSet texts, bool here, MediaStateType state, bool upcoming, bool asked = false) => here ? null
+        : MediaCards.Plain(texts, upcoming ? "title.unit.upcoming" : state == MediaStateType.Requested ? "title.unit.searching" : asked ? "title.unit.asked" : "title.unit.missing");
 
     /// <summary>
     /// The lines of a unit's "⋮", each of which does what it says: play or read, the mark (or taking it back), everything up to here, from the start for one that was begun, a search for an episode that is missing (an administrator), and what it is about.
     /// The marks send the form of the tile's keys, so they swap the page in place and come back with an undo.
     /// </summary>
-    private static MenuItem[] Lines(TitleUnitContext on, long unit, string? play, EpisodeWord word, bool done, bool upTo, bool started, bool markable, bool searchable, string sheet)
+    private static MenuItem[] Lines(TitleUnitContext on, long unit, string? play, EpisodeWord word, bool done, bool upTo, bool started, bool markable, bool searchable, string sheet, bool askable = false)
     {
         // the first three are the keys of a row on a computer: what one does first with an episode that is missing is to look for it
         var lines = new List<MenuItem>(6);
-        if (searchable && on.Admin) lines.Add(MenuItem.Post("title.unit.search", WorkActions.SearchStart(on.WorkId) + Id(unit), Ic.Search, false, ("back", on.Here + "#u" + Id(unit))));
+        if (askable) lines.Add(MenuItem.Post("title.unit.request", TitleRequest.Door(on.WorkId), Ic.Plus, false, TitleRequest.Fields(on.Here + "#u" + Id(unit), unit)));
+        if (searchable && !askable && on.Admin) lines.Add(MenuItem.Post("title.unit.search", WorkActions.SearchStart(on.WorkId) + Id(unit), Ic.Search, false, ("back", on.Here + "#u" + Id(unit))));
         if (play is not null) lines.Add(MenuItem.Link(word == EpisodeWord.Read ? "title.read" : "title.play", play, word == EpisodeWord.Read ? Ic.Book : "play"));
         if (markable) lines.Add(MenuItem.Submit(EpisodeSeen.TextKey(word, undo: done), EpisodeSeen.Field, done ? "false" : "true", done ? Ic.X : Ic.Check));
         if (markable && upTo && !done) lines.Add(MenuItem.Submit("title.up_to_" + word.ToString().ToLowerInvariant(), EpisodeSeen.Field, "upto", Ic.CheckAll));
@@ -109,16 +116,16 @@ public static class TitleUnits
         return new EpisodeCard(label, title)
         {
             Id = "u" + Id(x.Id), Image = MediaCards.Image(x.ImageUrl, StillWidth) ?? on.Picture,
-            Facts = minutes is { } m ? MediaCards.Fill(texts, "title.minutes", m) : null, Aired = x.ReleasedOn is { } date ? day(date) : null,
+            Facts = Join(on.Rows ? State(texts, here, x.MediaStateTypeId, x.IsUpcoming, x.IsAsked) : null, minutes is { } m ? MediaCards.Fill(texts, "title.minutes", m) : null), Aired = x.ReleasedOn is { } date ? day(date) : null,
             Summary = TitleHead.Synopsis(x.Overview) is { Length: > 0 } about ? about : null,
             State = x.IsCompleted ? EpisodeState.Seen : here ? EpisodeState.New : EpisodeState.Missing,
-            Availability = here ? MediaAvailability.Have : x.IsUpcoming ? MediaAvailability.Upcoming : x.MediaStateTypeId == MediaStateType.Requested ? MediaAvailability.Searching : MediaAvailability.Missing,
+            Availability = here ? MediaAvailability.Have : x.IsUpcoming ? MediaAvailability.Upcoming : x.MediaStateTypeId == MediaStateType.Requested ? MediaAvailability.Searching : x.IsAsked ? MediaAvailability.Requested : MediaAvailability.Missing,
             Languages = MediaCards.Spoken(x.AudioLanguages, x.SubtitleLanguages, on.First, on.Second, texts.Language),
             Progress = Percent(x.ResumePositionMs, x.DurationMs, x.IsCompleted), HereText = x.IsCompleted ? null : Here(texts, on, x.MediaAssetId, MediaCards.LeftText(texts, x.ResumePositionMs, x.DurationMs)),
             PlayHref = x.MediaAssetId is { } asset ? "/Player/" + Id(asset) : null, SheetHref = SheetHref(on, x.Id, x.SeasonNumber),
             // what has not aired cannot be marked
             SeenPost = x.IsUpcoming && !here ? null : Keys(on, x.Id, EpisodeWord.Seen, upTo: !first),
-            MenuItems = Lines(on, x.Id, here ? "/Player/" + Id(x.MediaAssetId!.Value) : null, EpisodeWord.Seen, x.IsCompleted, !first, x.ResumePositionMs is > 0 && !x.IsCompleted, here || !x.IsUpcoming, !here && !x.IsUpcoming, SheetHref(on, x.Id, x.SeasonNumber)),
+            MenuItems = Lines(on, x.Id, here ? "/Player/" + Id(x.MediaAssetId!.Value) : null, EpisodeWord.Seen, x.IsCompleted, !first, x.ResumePositionMs is > 0 && !x.IsCompleted, here || !x.IsUpcoming, !here && !x.IsUpcoming, SheetHref(on, x.Id, x.SeasonNumber), on.MayAsk && !here && !x.IsAsked),
         };
     }
 

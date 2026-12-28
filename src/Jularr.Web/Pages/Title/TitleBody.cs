@@ -45,6 +45,7 @@ internal sealed class TitleBody
     public string? From { get; init; }
     public bool Admin { get; init; }
     public bool List { get; init; }
+    public string Look { get; private init; } = "a";
 
     /// <summary>The volume that is open (its number; -1: none on purpose).</summary>
     public decimal? OpenVolume { get; init; }
@@ -127,7 +128,7 @@ internal sealed class TitleBody
         var body = new TitleBody
         {
             Size = await MediaSizes.OfAsync(c),
-            Known = known, Texts = texts, From = from, Admin = admin, List = c.Query("view") == "list", Listens = c.Query(Listen) == "1",
+            Known = known, Texts = texts, From = from, Admin = admin, List = c.Query("view") == "list", Look = TitleSimilar.LookOf(c.Query("art")), Listens = c.Query(Listen) == "1",
             OpenVolume = decimal.TryParse(c.Query(Volume), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, number, out var volume) ? volume : null,
         };
         if (known.AniList is { } entry)
@@ -210,7 +211,7 @@ internal sealed class TitleBody
     {
         Units => TitleVolumes.Shelf(this),
         People => [TitlePeople.All(this)],
-        Similar => [new TitleCardsHead(new Capsule("title.view", new NavLink(Href(list: false), "title.view.tiles", !List, "grid"), new NavLink(Href(list: true), "title.view.list", List, Ic.List)) { IconsOnly = true }, Size), TitleSimilar.Of(Work.Id, List)],
+        Similar => [new TitleCardsHead(new Capsule("title.view", new NavLink(Href(list: false), "title.view.tiles", !List, "grid"), new NavLink(Href(list: true), "title.view.list", List, Ic.List)) { IconsOnly = true }, Size, !List ? null : new Capsule("title.view", [.. new[] { "a", "b", "c" }.Select(x => new NavLink(Href(list: true) + (x == "a" ? "" : "&art=" + x), "title.draft." + x, x == Look))])), TitleSimilar.Of(Work.Id, List, Look)],
         AniList => TitleAniList.Show(this),
         Series => [Shelf(SeriesTitles)],
         More => OtherTitles.Count == 0 ? [new EmptyState(Ic.Music, "title.more_none") { Compact = true }] : [Shelf(OtherTitles)],

@@ -181,7 +181,7 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
         page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, kind));
         page.Add(FavoriteHearts.Script);
         page.Add(CardFeel.Here);
-        page.Add(new SwapPart(TitleUnits.HeadPart, new TitleKeys(Hero(work), _direct, _admin)));
+        page.Add(new SwapPart(TitleUnits.HeadPart, new TitleKeys(Hero(work))));
         var body = _body!;
         var tabs = body.Tabs().ToArray();
         IComponent[] shown = _tab == Units && _seasons.Count > 0 ? UnitList(work) : body.Show();

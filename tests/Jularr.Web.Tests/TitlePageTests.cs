@@ -62,10 +62,10 @@ public sealed class TitlePageTests
         Assert.Contains("href=\"/title/501/unit/9012?season=1", body);
         Assert.Contains("2 / 3", WebUtility.HtmlDecode(body).Replace("\u00a0", " ").Replace("2 von 3", "2 / 3"));
         Assert.DoesNotContain("href=\"/Details/501\"", body);
-        // one strong key with its arrow on a wide head, the one that asks for the missing rest and "More"; the others are lines of the menu. The heart is a round key of its own
+        // one strong key with its arrow on a wide head, which folds out keys of the same kind, the one that asks for the missing rest and "More"; the others are lines of the menu. The heart is a round key of its own
         var head = body[body.IndexOf("title-head-keys", StringComparison.Ordinal)..body.IndexOf("</section>", StringComparison.Ordinal)];
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(head, "class=\"btn go").Count);
-        Assert.Contains("class=\"title-arrow\"", head);
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(head, "class=\"btn go").Count);      // the strong key, its arrow and the key it folds out
+        Assert.Contains("class=\"split-pop\"", head);
         Assert.Contains("action=\"/title/501/request\"", head);
         Assert.Contains("action=\"/favorites/heart/501\"", body);
         Assert.Contains("own-heading", body);                                   // a phone's bar has the way back and the medium

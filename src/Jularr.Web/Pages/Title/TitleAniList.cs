@@ -145,7 +145,7 @@ internal static class TitleAniList
 
     // ---- the fields ----
 
-    private static FormSelect Status(TitleBody t, TitleAniListState s) => new("status", "title.anilist.f.status", FormState.Empty, [.. AniListFields.States.Select(x => new Choice(x, "", Text: StatusWord(t, x)))], s.Here.Status);
+    private static FormSelect Status(TitleBody t, TitleAniListState s) => new("status", "title.anilist.f.status", FormState.Empty, [.. AniListFields.States.Select(x => new Choice(x, "", Text: StatusWord(t, x)))], s.Here.Status) { Dropdown = true };
 
     private static FormStepper Progress(TitleBody t, TitleAniListState s) => new("progress", t.Work.MediaTypeId != MediaType.Book ? "title.tab.episodes" : s.Entry.IsVolume ? "title.tab.volumes" : "title.tab.chapters", FormState.Empty, 0, s.Entry.Total ?? 9999, s.Here.Progress)
         { After = s.Entry.Total is { } total ? MediaCards.Fill(t.Texts, "title.anilist.total_of", total) : null };

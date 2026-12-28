@@ -2,21 +2,42 @@
 /* the size of the episodes, 0 to 100: two classes of the server, --episode-size of the slider wins live */
 .episode-sized { --at: var(--episode-size, calc(var(--pt, 4) * 10 + var(--po, 0))); }
 .episode-head > .episode-size { display: none; }
-@media (min-width: 700px) { .episode-head > .episode-size { display: flex; flex: 0 1 11rem; gap: var(--s2); } }
+/* the size stands at the right beside what it belongs to, also over a short season; the key that asks for the season beside the seasons */
+@media (min-width: 700px) { .episode-head > .episode-size { display: flex; flex: 0 0 9rem; gap: var(--s2); margin-inline-start: auto; } .episode-head:has(> .season-ask) > .episode-choice { flex: 0 1 auto; } }
+.season-ask { flex: none; }
+@media (max-width: 1199px) { .episode-head:has(> .season-ask) { flex-wrap: wrap; } .episode-head:has(> .season-ask) > .episode-choice { flex: 1 1 0; } .episode-head > .season-ask { order: 3; flex: 1 1 100%; } }
+@media (max-width: 599px) { .season-ask .btn { width: 100%; } }
 @container (min-width: 560px) {
   .episode-sized .episode-grid.pic-top { grid-template-columns: repeat(auto-fill, minmax(calc(9.5rem + var(--at) * 0.15rem), 1fr)); justify-content: stretch; }
   .episode-sized .episode-grid.pic-side .episode-pic { width: calc(5.75rem + var(--at) * 0.17rem); }
   /* the smaller the picture, the fewer words beside or under it, so a row is as high as its picture (room-0 to room-3, of the size) */
   .episode-sized:is(.room-0, .room-1) .episode-grid.pic-side .episode-tile { gap: var(--s3); padding: var(--s1); }
-  .episode-sized:is(.room-0, .room-1) .episode-grid.pic-side .episode-acts { display: none; }
-  .episode-sized:is(.room-0, .room-1) .episode-grid.pic-side .episode-tile:has(.episode-acts) .episode-menu { display: block; margin: 0 var(--s1); }
   .episode-sized.room-0 .episode-grid .episode-about, .episode-sized.room-1 .episode-grid.pic-top .episode-about { display: none; }
   .episode-sized.room-1 .episode-grid.pic-side .episode-about { -webkit-line-clamp: 1; }
   .episode-sized.room-2 .episode-grid.pic-side .episode-about { -webkit-line-clamp: 2; }
   .episode-sized.room-0 .episode-grid.pic-top .episode-date { display: none; }
-  .episode-sized.room-0 .episode-grid :is(.episode-play, .episode-tick) { scale: 0.75; transform-origin: 100% 100%; }
-  .episode-sized.room-0 .episode-grid .episode-play { transform-origin: 0 100%; }
+  .episode-sized.room-0 .episode-grid.pic-top :is(.episode-play, .episode-tick) { scale: 0.75; transform-origin: 100% 100%; }
+  .episode-sized.room-0 .episode-grid.pic-top .episode-play { transform-origin: 0 100%; }
+  /* a row has its keys and its words beside the picture: nothing lies on it but the sign that a press plays */
+  .episode-grid.pic-side .episode-tick { display: none; }
+  .episode-grid.pic-side .episode-play { inset: 50% auto auto 50%; translate: -50% -50%; }
 }
+.episode-grid.pic-side .media-corner { display: none; }
+.episode-grid.pic-side .episode-acts .btn { justify-content: center; }
+/* the keys of a row: under each other beside a large picture, beside each other where the row is low or has the room */
+@container (min-width: 700px) {
+  .episode-sized:is(.room-0, .room-1) .episode-grid.pic-side .episode-acts { grid-template-columns: auto auto 9.75rem; width: auto; margin-inline-end: var(--s2); }
+  .episode-sized:is(.room-0, .room-1) .episode-grid.pic-side .episode-acts:has(> :only-child, > :nth-child(2):last-child) { grid-template-columns: none; grid-auto-flow: column; }
+}
+@container (min-width: 560px) and (max-width: 699.9px) {
+  .episode-sized:is(.room-0, .room-1) .episode-grid.pic-side .episode-acts { display: none; }
+  .episode-sized:is(.room-0, .room-1) .episode-grid.pic-side .episode-tile:has(.episode-acts) .episode-menu { display: block; margin: 0 var(--s1); }
+}
+/* the mark of a row answers as the one on a picture does: in the accent; one that is set is filled */
+.episode-acts .btn[name="seen"] .icon { color: var(--accent-ink); }
+.episode-tile.seen .episode-acts .btn[name="seen"] { background: var(--accent); color: var(--on-accent); }
+.episode-tile.seen .episode-acts .btn[name="seen"] .icon { color: inherit; }
+@media (hover: hover) { .episode-acts .btn[name="seen"]:hover { background: var(--accent); color: var(--on-accent); } .episode-acts .btn[name="seen"]:hover .icon { color: inherit; } }
 /* a tile's name and its facts are one line each: tiles beside each other stay level */
 .episode-grid.pic-top .episode-name { align-items: center; }
 .episode-grid.pic-top .episode-name > strong { overflow: hidden; display: block; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; -webkit-line-clamp: none; }
@@ -44,51 +65,49 @@
 /* how far the person is: one line, so nothing moves when the title is marked */
 .title-keys .title-head-progress > p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-/* the keys of the head: a wide one shows the first lines of "More" as keys or behind the arrow of one, and the last one; a narrow one keeps them there */
+/* the keys of the head (HeadKeys). Narrow: the strong key with "More" beside it, under them what stands beside it; the other keys are lines of "More" */
 .title-keys { container: title-keys / inline-size; }
-.title-direct, .title-arrow { display: none; }
-.title-head-second:not(:has(> :not(.title-direct, .title-arrow))) { display: none; }
-/* what does not fit beside the strong key goes under it */
-.title-keys .title-head-keys { flex-wrap: wrap; }
+.title-keys .title-head .title-head-keys { display: block; }
+.title-keys .title-head .title-head-second { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.title-keys .title-head-second > * { flex: 1 1 0; min-width: 0; margin: 0; }
+.title-keys .title-head-second > .key-main { flex: 1 1 calc(100% - 4rem); }
+.title-keys .title-head-second > :is(.key-ask, .key-beside) { min-width: calc(50% - var(--s2)); }
+.title-keys .title-head-second > .row-more { flex: none; }
+.title-keys .title-head-second > .row-more .btn { width: 44px; height: 44px; }
+.title-keys .title-head-second > :not(.row-more) :is(.btn:not(.split-more), form) { width: 100%; }
+.title-keys :is(.key-main, .key-ask) > b-menu { display: block; }
+.title-keys .btn-split { display: flex; width: 100%; }
+.title-keys .btn-split > :first-child { flex: 1 1 auto; min-width: 0; }
+.title-keys :is(.key-direct, .key-rest, .row-more.wide, .split-wrap) { display: none; }
+@container title-keys (min-width: 480px) {
+  .title-keys .title-head-second > *, .title-keys .title-head-second > .key-main { flex: 0 1 auto; }
+  .title-keys .title-head-second > :is(.key-ask, .key-beside) { min-width: 0; }
+  /* the marks change the words of two keys: both keep a width that holds most of them, so what is pressed stays under the pointer */
+  .title-keys .title-head-second > .key-main { min-width: 14.5rem; }
+}
+/* a middle head (a window of 900 beside the menu): the words have the width, the cover would leave them a third of it */
+@container title-keys (min-width: 480px) and (max-width: 759.9px) {
+  .title-keys .title-head.wide .title-head-poster { display: none; }
+  .title-keys .title-head.wide { --gutter: var(--s5); }
+  .title-keys .title-head.wide > .title-head-body { padding-inline-end: var(--gutter); grid-template-columns: minmax(0, 1fr); }
+}
 @container title-keys (min-width: 760px) {
   .title-keys .title-head.wide > .title-head-body { grid-template-columns: minmax(0, 1fr); }
   .title-keys .title-head-name { max-width: 42rem; }
-  .title-keys .title-head-second { display: contents; }
-  .title-keys .title-direct:not(.rest) { display: contents; }
-  .title-keys .title-direct :is(.btn, form) { width: auto; }
-  .title-keys .title-head-second:has(> .title-direct > a[target]) > a[target] { display: none; }      /* the trailer once */
-  /* the strong key, what is missing, the quiet ones, the administration, "More" */
-  .title-keys .title-arrow { display: block; order: 1; }
-  .title-keys .title-head-second > :last-child:not(.title-direct, .title-arrow) { order: 2; }
-  .title-keys .title-arrow.of-ask { order: 3; }
-  .title-keys .title-direct > *, .title-keys .title-head-second > a[target] { order: 4; }
-  .title-keys .title-direct.manage > * { order: 6; }
-  .title-keys .row-more { order: 7; }
-  /* the marks change the words of two keys: both keep a width that holds most of them, so what is pressed stays under the pointer */
-  .title-keys .title-head-keys > :first-child:not(.row-more, .title-head-second) { min-width: 14.5rem; }
-  .title-keys.main-split .title-head-keys > :first-child { min-width: 12rem; }
-  .title-keys .title-head-keys > :first-child .btn { width: 100%; }
-  .title-keys .title-direct > form:has([name="seen"]) .btn { min-width: 9.5rem; }
-  /* a key and its arrow are one shape with a seam */
-  .title-keys .title-arrow { margin-inline-start: calc(1px - var(--s2)); }
-  .title-keys .title-arrow summary.btn { width: 2.5rem; min-width: 0; padding: 0; border-start-start-radius: 0; border-end-start-radius: 0; }
-  .title-keys .title-arrow summary.btn .icon { width: 1.125rem; height: 1.125rem; }
-  .title-keys.main-split .title-head-keys > :first-child:is(.btn), .title-keys.main-split .title-head-keys > :first-child .btn,
-  .title-keys.ask-split .title-head-second > :last-child:is(.btn), .title-keys.ask-split .title-head-second > :last-child:not(.title-direct, .title-arrow) .btn { border-start-end-radius: 0; border-end-end-radius: 0; }
-  /* what the head shows itself is not in "More" again */
-  .title-keys.all-direct .row-more { display: none; }
-  .title-keys.direct-1 .row-more .menu > :nth-child(-n+1 of .menu-item, form), .title-keys.direct-2 .row-more .menu > :nth-child(-n+2 of .menu-item, form), .title-keys.direct-3 .row-more .menu > :nth-child(-n+3 of .menu-item, form), .title-keys.direct-4 .row-more .menu > :nth-child(-n+4 of .menu-item, form), .title-keys.direct-5 .row-more .menu > :nth-child(-n+5 of .menu-item, form),
-  .title-keys.manages .row-more .menu > :nth-last-child(1 of .menu-item, form) { display: none; }
+  .title-keys .row-more.narrow { display: none; }
+  .title-keys :is(.key-direct, .row-more.wide) { display: block; }
+  .title-keys .key-direct > form:has([name="seen"]) .btn { min-width: 9.5rem; }
+  /* a key and its arrow are one shape of one height with a seam; the arrow folds out keys of the same shape under both */
+  .title-keys .btn-split > .split-wrap { display: flex; }
+  .title-keys .btn-split > .split-wrap > .split-more { width: 2.75rem; height: 100%; }
+  .title-keys .btn-split > .btn:first-child, .title-keys .btn-split > form:first-child .btn { border-start-end-radius: 0; border-end-end-radius: 0; }
 }
-
 /* a series that is here in part has two keys with an arrow: the quiet ones stand together on a line of their own, not the last one alone */
-@container title-keys (min-width: 760px) and (max-width: 1239px) { .title-keys.ask-split .title-head-keys::before { content: ""; order: 4; flex-basis: 100%; margin-top: calc(-1 * var(--s2)); } }
-
-@container title-keys (min-width: 1240px) {
-  .title-keys .title-direct.rest { display: contents; }
-  .title-keys .title-direct.rest > * { order: 5; }
-  .title-keys .row-more { display: none; }
-}
+@container title-keys (min-width: 760px) and (max-width: 1239px) { .title-keys .title-head-second:has(> .key-ask .split-more)::before { content: ""; order: 1; flex-basis: 100%; margin-top: calc(-1 * var(--s2)); } .title-keys .title-head-second:has(> .key-ask .split-more) > :not(.key-main, .key-ask) { order: 2; } }
+@container title-keys (min-width: 1240px) { .title-keys .key-rest { display: block; } .title-keys .row-more.wide { display: none; } }
+/* the folded-out keys stand on the window's own layer, not on the dark head */
+.split-pop form, .split-pop .btn { width: 100%; }
+@media (forced-colors: active) { .title-keys .split-more { border-inline-start: 1px solid CanvasText; } }
 
 /* the quiet states have the colour of a light page: on the dark head they could not be read */
 .title-keys .title-head .media-state:is(.busy, .searching, .asked, .askable, .gone) { color: var(--on-scrim); --sign: var(--on-scrim); }
@@ -107,3 +126,46 @@
 
 /* five scores of one's own (AniList's usual set) stand in one row, not with the last one alone below */
 @container entry (min-width: 34rem) { #anilist-entry .entry-scores .entry-grid.four:has(> :nth-child(5):last-child) { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
+/* the similar titles as a list: three drafts (rows-a, rows-b, rows-c), until one is chosen. In all of them the state stands beside the facts and not alone in the middle, and a key says what it does */
+.rows-look .media-state { height: auto; min-height: 0; padding: 0; background: none; box-shadow: none; color: var(--text-2); font-size: var(--text-s); font-weight: 600; }
+.rows-look .media-state.have { color: var(--ok-ink, var(--text)); }
+.rows-look .media-state.askable { display: none; }
+@container media-items (min-width: 640px) {
+  .rows-look .media-item { grid-template-columns: var(--item-cover) minmax(0, 1fr) auto; grid-template-areas: "cover main acts" "cover side acts"; grid-template-rows: auto auto; align-content: center; gap: 0 var(--s4); padding: var(--s2) var(--s3) var(--s2) var(--s2); }
+  .rows-look .media-item > .media-item-main { align-self: end; }
+  .rows-look .media-item > .media-item-side { display: flex; align-self: start; min-height: 0; padding-block-start: 4px; }
+  .rows-look .media-item-acts { grid-auto-columns: auto; }
+  .rows-look .media-item-main-key.btn.icon-only, .rows-look .media-item-acts form:not(.media-heart) .btn.icon-only { width: auto; padding-inline: 14px 16px; gap: 8px; border-radius: var(--r-full); font-size: var(--text-s); }
+  .rows-look .media-item-main-key.btn.icon-only::before, .rows-look .media-item-acts form:not(.media-heart) .btn.icon-only::before { content: attr(title); order: 2; }
+  .rows-look .media-item-main-key.btn.icon-only .icon, .rows-look .media-item-acts form:not(.media-heart) .btn.icon-only .icon { width: 18px; height: 18px; }
+}
+/* b: two or three beside each other, the keys under the words */
+.rows-b .media-items { container-type: normal; grid-template-columns: repeat(auto-fill, minmax(min(100%, 27rem), 1fr)); gap: var(--s3); }
+.rows-b .media-item { height: 100%; box-sizing: border-box; --item-cover: calc(76px + var(--size) * 0.8px); grid-template-columns: var(--item-cover) minmax(0, 1fr); grid-template-areas: "cover main" "cover side" "cover acts"; grid-template-rows: auto auto 1fr; gap: var(--s1) var(--s3); }
+.rows-b .media-item-main, .rows-b .media-item-side { align-self: start; }
+.rows-b .media-item-side { min-height: 0; }
+.rows-b .media-item-text { display: -webkit-box; -webkit-line-clamp: 3; }
+.rows-b .media-item-acts { align-self: end; justify-self: start; grid-auto-flow: column; grid-auto-columns: auto; justify-content: start; gap: var(--s2); }
+.rows-b .media-item-acts > .media-heart { order: 2; }
+.rows-b .media-item-acts .btn.icon-only:not(.media-heart *) { width: auto; height: var(--key); padding-inline: 14px 16px; gap: 8px; border-radius: var(--r-full); font-size: var(--text-s); }
+.rows-b .media-item-acts .btn.icon-only:not(.media-heart *)::before { content: attr(title); order: 2; }
+.rows-b .media-item-acts .btn.icon-only:not(.media-heart *) .icon { width: 18px; height: 18px; }
+/* c: one card, one line for a title, what is the same under each other */
+.rows-c .media-items { gap: 0; }
+.rows-c .media-item { border-radius: 0; box-shadow: none; }
+.rows-c .media-items > li + li > .media-item { border-block-start: 1px solid color-mix(in oklab, var(--text) 10%, transparent); }
+@container media-items (min-width: 640px) {
+  .rows-c .media-item { --item-cover: calc(30px + var(--size) * 0.3px); --key: 36px; grid-template-columns: var(--item-cover) minmax(0, 1fr) 8rem 14.5rem; grid-template-areas: "cover main side acts"; grid-template-rows: auto; padding-block: 6px; }
+  .rows-c .media-item > :is(.media-item-main, .media-item-side) { align-self: center; padding: 0; }
+  .rows-c .media-item-main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: var(--s4); }
+  .rows-c :is(.media-item-text, .media-item-prog) { display: none; }
+  .rows-c .media-item-acts { justify-self: end; }
+}
+.rows-c .media-items > li:first-child > .media-item { border-start-start-radius: var(--r-card); border-start-end-radius: var(--r-card); }
+.rows-c .media-items > li:last-child > .media-item { border-end-start-radius: var(--r-card); border-end-end-radius: var(--r-card); }
+.cards-head > .drafts { margin-inline-end: auto; }
+@media (min-width: 700px) and (max-width: 1099px) { .cards-head:has(> .drafts) { flex-wrap: wrap; } .cards-head > .drafts { flex: 1 1 100%; } }
+
+/* the request of single seasons: as many side by side as the dialog has the room for */
+.season-pick .check-rows { max-height: 21rem; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr)); }

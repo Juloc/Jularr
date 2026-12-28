@@ -136,6 +136,16 @@ public static class MediaCards
         return item.Progression is > 0 and { } share ? (int)Math.Clamp(Math.Round(share * 100, MidpointRounding.AwayFromZero), 0, 100) : null;
     }
 
+    /// <summary>What of a series a request asks for ("3" is a season, "4x2" an episode), the first few by name; null for the whole title.</summary>
+    internal static string? AskedParts(TextSet texts, string[] keys)
+    {
+        const int shown = 4;
+        if (keys.Length == 0) return null;
+        var parts = keys.Take(keys.Length > shown + 1 ? shown : keys.Length).Select(key => key.Split('x') is [var season, var episode] ? Fill(texts, "calendar.unit.episode_of", season, episode)
+            : key == "0" ? Plain(texts, "title.specials") : Fill(texts, "title.season", key));
+        return string.Join(", ", parts) + (keys.Length > shown + 1 ? " +" + (keys.Length - shown).ToString(CultureInfo.InvariantCulture) : "");
+    }
+
     internal static string Plain(TextSet texts, string key) => WebUtility.HtmlDecode(Encoding.UTF8.GetString(texts.Get(key)));
 
     internal static string Fill(TextSet texts, string key, params object[] args) => string.Format(CultureInfo.InvariantCulture, Plain(texts, key), args);
