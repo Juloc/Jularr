@@ -332,10 +332,12 @@ namespace Jularr.Backend.Tests
 
             // Only the library's own folder turns up empty while the storage still answers: nothing turns missing either.
             Directory.CreateDirectory(System.IO.Path.Combine(library, "Movies"));
+            await host.Fixture.RunSqlAsync("UPDATE \"LibraryRoots\" SET \"RelativePath\" = 'Movies' WHERE \"Id\" = " + rootId);
             await ScanAsync(host, rootId);
             Assert.AreEqual("storage_not_mounted", await host.ScalarAsync("SELECT \"ErrorKey\" FROM \"Operations\" ORDER BY \"Id\" DESC LIMIT 1"));
             Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\" WHERE \"MissingSince\" IS NOT NULL"));
             Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\""));
+            await host.Fixture.RunSqlAsync("UPDATE \"LibraryRoots\" SET \"RelativePath\" = '' WHERE \"Id\" = " + rootId);
             Directory.Delete(System.IO.Path.Combine(library, "Movies"));
 
             // Another filesystem than the confirmed one (stray files on the host disk) is no NAS either, also for writes.
