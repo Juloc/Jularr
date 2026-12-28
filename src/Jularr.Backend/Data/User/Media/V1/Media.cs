@@ -184,8 +184,9 @@ namespace Jularr.Backend.Data.User.Media.V1
             string? plexUrl, string[] platforms, long? franchiseId, string? franchiseName, bool isRequestable, long? requestId, AcquisitionRequestStatusType? requestStatusTypeId,
             int? runtimeMinutes, string? genres, string? trailerKey, string? studio, MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits, ProgressStateType progressStateId,
             int progressPercent, decimal? rating, string? ratingSource, string? originalTitle, DateOnly? releasedOn, string? originalLanguage, decimal? franchisePosition = null, bool awaitsDetails = false, bool isTitleLocalized = false, bool hasGermanDub = false,
-            AlbumKind? albumKindId = null, AlbumSecondaryKind[]? albumSecondaryKindIds = null, int? aniListId = null, bool isWanted = false)
+            AlbumKind? albumKindId = null, AlbumSecondaryKind[]? albumSecondaryKindIds = null, int? aniListId = null, bool isWanted = false, bool isRequestPartial = false)
         {
+            IsRequestPartial = isRequestPartial;
             IsWanted = isWanted;
             AniListId = aniListId;
             HasGermanDub = hasGermanDub;
@@ -358,6 +359,10 @@ namespace Jularr.Backend.Data.User.Media.V1
         // The title is on the list of what is looked for, so an administrator may start its search.
         [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.IsMonitored))]
         public bool IsWanted { get; }
+
+        // The request of RequestId asks for single seasons or episodes, so the rest can still be asked for.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsPartial))]
+        public bool IsRequestPartial { get; }
     }
 
     // A person the provider names for a Work: who wrote or made it, the cast with their character, the crew with their job.
@@ -636,8 +641,9 @@ namespace Jularr.Backend.Data.User.Media.V1
     // A season with its poster, year and how much of it is here.
     public sealed class WorkSeasonV1 : BaseResponse
     {
-        public WorkSeasonV1(int seasonNumber, string? title, string? imageUrl, int? releaseYear, int episodeCount, int availableCount, long id, int watchedCount)
+        public WorkSeasonV1(int seasonNumber, string? title, string? imageUrl, int? releaseYear, int episodeCount, int availableCount, long id, int watchedCount, int openCount = 0)
         {
+            OpenCount = openCount;
             Id = id;
             WatchedCount = watchedCount;
             SeasonNumber = seasonNumber;
@@ -672,14 +678,19 @@ namespace Jularr.Backend.Data.User.Media.V1
 
         [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.EpisodeCount))]
         public int WatchedCount { get; }
+
+        // The episodes that are not here, not looked for and not asked for: what a request for the season would bring.
+        [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.EpisodeCount))]
+        public int OpenCount { get; }
     }
 
     // An episode as a card: still, summary and length, what plays and where this profile stopped, and its state.
     public sealed class WorkEpisodeV1 : BaseResponse
     {
         public WorkEpisodeV1(long id, int seasonNumber, decimal number, string? title, string? overview, string? imageUrl, int? runtimeMinutes, DateOnly? releasedOn,
-            long? mediaAssetId, long? resumePositionMs, long? durationMs, bool isCompleted, MediaStateType mediaStateTypeId, bool isUpcoming, string? groupName, string[]? audioLanguages = null, string[]? subtitleLanguages = null)
+            long? mediaAssetId, long? resumePositionMs, long? durationMs, bool isCompleted, MediaStateType mediaStateTypeId, bool isUpcoming, string? groupName, string[]? audioLanguages = null, string[]? subtitleLanguages = null, bool isAsked = false)
         {
+            IsAsked = isAsked;
             AudioLanguages = audioLanguages ?? [];
             SubtitleLanguages = subtitleLanguages ?? [];
             GroupName = groupName;
@@ -751,5 +762,9 @@ namespace Jularr.Backend.Data.User.Media.V1
         // The staff's section the episode falls in.
         [DataField(typeof(WorkUnitGroupFields), nameof(WorkUnitGroupFields.Name), false)]
         public string? GroupName { get; }
+
+        // It is looked for, or this profile asked for it: nobody needs to ask again.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsAsked))]
+        public bool IsAsked { get; }
     }
 }

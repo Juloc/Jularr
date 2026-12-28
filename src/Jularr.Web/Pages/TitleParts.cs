@@ -107,7 +107,7 @@ public sealed class TitleUnitPage(BaseSessionBridge bridge, ReadWorkEpisodesV1 r
     private EpisodeCard? _card;
     private long _unit;
     private string? _summary, _facts;
-    private bool _done, _markable, _reads;
+    private bool _done, _markable, _reads, _askable;
     private EpisodeWord _word;
 
     public static string AddressOf(long work, long unit) => Start + work.ToString(CultureInfo.InvariantCulture) + "/unit/" + unit.ToString(CultureInfo.InvariantCulture);
@@ -125,7 +125,10 @@ public sealed class TitleUnitPage(BaseSessionBridge bridge, ReadWorkEpisodesV1 r
             if (c.QueryInt("season") is { } season and >= 0)
             {
                 if ((await readEpisodes.ExecuteAsync<BaseDataList<WorkEpisodeV1>>(new ReadWorkEpisodesParametersV1(_id, season), c.Ct)).FirstOrDefault(x => x.Id == _unit) is { } episode)
+                {
                     (_card, _summary, _done, _word) = (TitleUnits.Episode(episode, on, _texts, Day, false), TitleHead.Synopsis(episode.Overview), episode.IsCompleted, EpisodeWord.Seen);
+                    _askable = _card is { PlayHref: null } && c.QueryInt("ask") == 1 && !episode.IsAsked;
+                }
             }
             else if ((await readUnits.ExecuteAsync<BaseDataList<WorkUnitItemV1>>(new WorkParametersV1(_id), c.Ct)).FirstOrDefault(x => x.Id == _unit) is { } unit)
                 (_card, _summary, _done, _word) = (TitleUnits.Unit(unit, on, _texts, Day, false), TitleHead.Synopsis(unit.Overview), unit.IsCompleted, TitleUnits.Word(unit.WorkUnitTypeId));
@@ -152,6 +155,7 @@ public sealed class TitleUnitPage(BaseSessionBridge bridge, ReadWorkEpisodesV1 r
         body.Add(new El(Tag.P, _summary is { Length: > 0 } about ? new Text(about) : new Compose((ref Html h) => h.T("title.unit.no_summary"))));
         var acts = new List<IComponent>();
         if (card.PlayHref is { } play) acts.Add(new LinkButton(play, _reads ? "title.read" : "title.play", true) { IconName = _reads ? Ic.Book : "play" });
+        if (_askable) acts.Add(new PostButton(TitleRequest.Door(_id), "title.unit.request") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Plus, Fields = TitleRequest.Fields(_back, _unit) });
         if (_markable && _done) acts.Add(Mark(EpisodeSeen.TextKey(_word, undo: true), "false", Ic.X));
         else if (_markable)
         {
@@ -214,7 +218,7 @@ public sealed class TitleGameRequestPage(BaseSessionBridge bridge, ReadWorkPlatf
         if (_platforms.Count == 0) { page.Title("title.request").AddDialog(new DialogCard("title.request", TitlePage.AddressOf(_id), [new El(Tag.P, new Compose((ref Html h) => h.T("title.platform_none")))], [], [])); return; }
         page.Title("title.request").AddDialog(new FormDialog<object>("title.request", AddressOf(_id), TitlePage.AddressOf(_id), new object(), _ =>
         [
-            new FormSelect(PlatformField, "title.platform", form, [.. _platforms.Select(x => new Choice(x.Id.ToString(CultureInfo.InvariantCulture), "", Text: x.Name))]),
+            new FormSelect(PlatformField, "title.platform", form, [.. _platforms.Select(x => new Choice(x.Id.ToString(CultureInfo.InvariantCulture), "", Text: x.Name))]) { Dropdown = true },
         ]) { SubmitKey = "title.request", SubmitIcon = Ic.Plus });
     }
 }

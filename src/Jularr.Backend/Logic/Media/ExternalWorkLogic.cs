@@ -4,8 +4,9 @@ using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Logic.Instance;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.Logic.Profile;
-using Jularr.Backend.Logic.Instance;
+using Jularr.Backend.Data.User.Discover.V1;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Instance;
 
 namespace Jularr.Backend.Logic.Media
 {
@@ -335,6 +336,8 @@ namespace Jularr.Backend.Logic.Media
         public const int TopVotes = 300;
         // The most popular titles of a profile's liked genres that "For you" ranks by shared genres.
         public const int TasteCandidates = 500;
+        // From this rank on a stored row is a genre of its own type; below it one the profile likes over all types.
+        public const int TypeGenreRank = 3;
         public const int NewWithinDays = 60;
         public const int UpcomingWithinDays = 180;
         public const int SuggestionsPerType = 6;
@@ -358,12 +361,35 @@ namespace Jularr.Backend.Logic.Media
         }
 
         // Every shelf in one statement, each in its own order; the Shelf number keeps them apart.
+        // The genres of "work", or of its catalog entry when it has none itself.
+        internal const string CatalogGenres =
+            """
+            -- A Work without genres takes those of the catalog entry of the same title, type and year, when the data has them; otherwise it adds none.
+            LEFT JOIN LATERAL (
+                SELECT
+                    entry."GenreIds"
+                FROM
+                    "Works" AS entry
+                WHERE
+                    cardinality(work."GenreIds") = 0
+                    AND entry."CanonicalTitle" = work."CanonicalTitle"
+                    AND entry."CatalogNamespace" IS NOT NULL
+                    AND entry."MediaTypeId" = work."MediaTypeId"
+                    AND entry."ReleaseYear" IS NOT DISTINCT FROM work."ReleaseYear"
+                    AND cardinality(entry."GenreIds") > 0
+                ORDER BY
+                    entry."Popularity" DESC NULLS LAST,
+                    entry."Id"
+                LIMIT 1
+            ) AS catalog ON TRUE
+            """;
+
         // The genres a profile likes in the given types: each Work it finished counts three, one it began two, one on its watchlist one; the most first.
         public static async Task<IReadOnlyList<Genre>> ReadTasteGenresAsync(this LogicContext ctx, ExternalWorkTasteData data, CancellationToken ct)
         {
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 WITH liked AS (
                     SELECT
                         progress."WorkId",
@@ -388,24 +414,7 @@ namespace Jularr.Backend.Logic.Media
                 FROM
                     liked
                     JOIN "Works" AS work ON work."Id" = liked."WorkId"
-                    -- A Work without genres takes those of the catalog entry of the same title, type and year, when the data has them; otherwise it adds none.
-                    LEFT JOIN LATERAL (
-                        SELECT
-                            entry."GenreIds"
-                        FROM
-                            "Works" AS entry
-                        WHERE
-                            cardinality(work."GenreIds") = 0
-                            AND entry."CanonicalTitle" = work."CanonicalTitle"
-                            AND entry."CatalogNamespace" IS NOT NULL
-                            AND entry."MediaTypeId" = work."MediaTypeId"
-                            AND entry."ReleaseYear" IS NOT DISTINCT FROM work."ReleaseYear"
-                            AND cardinality(entry."GenreIds") > 0
-                        ORDER BY
-                            entry."Popularity" DESC NULLS LAST,
-                            entry."Id"
-                        LIMIT 1
-                    ) AS catalog ON TRUE
+                    {{CatalogGenres}}
                     CROSS JOIN LATERAL unnest(CASE WHEN cardinality(work."GenreIds") > 0 THEN work."GenreIds" ELSE catalog."GenreIds" END) AS genre
                 WHERE
                     EXISTS (SELECT FROM unnest(@MediaTypeIds::smallint[], @MediaSubtypeIds::smallint[]) AS kind (type, subtype)
@@ -419,6 +428,41 @@ namespace Jularr.Backend.Logic.Media
                 """;
             sql.Parameters.Add(data);
             return [.. (await ctx.ReadSql.ReadListAsync<ExternalWorkTasteGenreData>(sql, ct)).Select(row => row.Genre)];
+        }
+
+        // The genres most of the listed titles of each type have (its kept lists and what is trending in its catalog), the most common first: bounded by the lists.
+        public static async Task<IReadOnlyList<ExternalWorkScopeGenreData>> ReadCommonGenresAsync(this LogicContext ctx, IReadOnlyList<DiscoverScopeV1> scopes, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    scope."Slug" AS "ScopeSlug",
+                    genre AS "Genre"
+                FROM
+                    jsonb_to_recordset(@Scopes::jsonb) AS scope ("Slug" text, "Feed" text, "Catalog" text, "Type" smallint, "Subtype" smallint)
+                    CROSS JOIN LATERAL (
+                        SELECT item."WorkId"
+                        FROM "ExternalWorkFeeds" AS feed
+                            JOIN "ExternalWorkFeedItems" AS item ON item."FeedId" = feed."Id"
+                        WHERE feed."Namespace" = scope."Feed" AND feed."MediaTypeId" = scope."Type" AND coalesce(feed."MediaSubtypeId", 0) = scope."Subtype" AND feed."SourceValue" IS NULL
+                        UNION
+                        SELECT trending."Id"
+                        FROM "Works" AS trending
+                        WHERE trending."CatalogNamespace" = scope."Catalog" AND trending."MediaTypeId" = scope."Type" AND coalesce(trending."MediaSubtypeId", 0) = scope."Subtype"
+                            AND trending."TrendingRank" IS NOT NULL
+                    ) AS listed
+                    JOIN "Works" AS work ON work."Id" = listed."WorkId" AND NOT work."IsAdult"
+                    CROSS JOIN LATERAL unnest(work."GenreIds") AS genre
+                GROUP BY
+                    scope."Slug",
+                    genre
+                ORDER BY
+                    count(*) DESC,
+                    genre;
+                """;
+            sql.Parameters.Add(new ExternalWorkScopesData(scopes));
+            return await ctx.ReadSql.ReadListAsync<ExternalWorkScopeGenreData>(sql, ct);
         }
 
         // The profiles whose "For you" is missing, or older than three hours with a new watch or watchlist entry, or older than a day; the oldest first.
@@ -597,6 +641,7 @@ namespace Jularr.Backend.Logic.Media
                                 JOIN "Works" AS work ON work."Id" = listed."WorkId"
                             WHERE (shelf."Adult" IS TRUE OR NOT work."IsAdult") AND work."ImageUrl" IS NOT NULL
                                 AND (shelf."Genres" IS NULL OR work."GenreIds" @> shelf."Genres")
+                                AND (shelf."Sharing" IS NOT TRUE OR work."GenreIds" && shelf."AnyGenres")
                                 AND (shelf."Unseen" IS NOT TRUE OR NOT EXISTS (SELECT FROM "MediaProgress" AS seen WHERE seen."ProfileId" = @ProfileId AND seen."WorkId" = work."Id")
                                     AND NOT EXISTS (SELECT FROM "WatchlistEntries" AS kept WHERE kept."ProfileId" = @ProfileId AND kept."WorkId" = work."Id"))
                             ORDER BY

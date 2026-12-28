@@ -148,6 +148,17 @@ public sealed class MediaCardsTests
         Assert.Equal([new LanguageFlag("de", false), new LanguageFlag("en")], MediaCards.Languages(["en"], ["de"], "de", "en"));
         // the codes are lower-case, two letters; a tag and upper case read the same
         Assert.Equal([new LanguageFlag("pt")], MediaCards.Languages(["PT-br"], [], "pt_BR", null));
+        // files name a language with three letters
+        Assert.Equal([new LanguageFlag("de"), new LanguageFlag("en")], MediaCards.Languages(["eng", "ger"], [], "de", "en"));
+    }
+
+    [Fact]
+    public void AnEpisodeWithoutTheOwnLanguageShowsTheOneItHas()
+    {
+        Assert.Equal([new LanguageFlag("de")], MediaCards.Spoken(["ger", "jpn"], [], null, null, "de"));
+        Assert.Equal([new LanguageFlag("ja"), new LanguageFlag("de", false)], MediaCards.Spoken(["jpn"], ["ger"], "de", null, "en"));
+        Assert.Equal([new LanguageFlag("ja")], MediaCards.Spoken(["jpn"], [], null, null, "de"));
+        Assert.Empty(MediaCards.Spoken([], [], "de", "en", "de"));
     }
 
     [Fact]
@@ -196,12 +207,12 @@ public sealed class MediaCardsTests
     public void AContinueCardPlaysOrReadsAndTheDetailsHrefIsOnePlace()
     {
         Assert.Equal("/title/12", MediaCards.DetailsHref(12));
-        var play = MediaCards.Card(Item(MediaType.Movie, MediaAssetType.Video, null, null, null, 10, 100, null), De, false, MediaCards.DetailsHref(1));
+        var play = MediaCards.Started(Item(MediaType.Movie, MediaAssetType.Video, null, null, null, 10, 100, null), De, false, MediaCards.DetailsHref(1), null);
         Assert.Equal("/Player/9", play.CoverHref);
         Assert.Equal("play", play.OverlayIcon);
         Assert.Equal(10, play.Progress);
         Assert.NotNull(MediaCards.Item(Item(MediaType.Movie, MediaAssetType.Video, null, null, null, 10, 100, null), De, false, "/title/1").Primary);
-        var read = MediaCards.Card(Item(MediaType.Book, MediaAssetType.Ebook, null, null, null, 0, null, 0.5m), De, true, MediaCards.DetailsHref(1));
+        var read = MediaCards.Started(Item(MediaType.Book, MediaAssetType.Ebook, null, null, null, 0, null, 0.5m), De, true, MediaCards.DetailsHref(1), null);
         Assert.Equal("/Read/9", read.CoverHref);
         Assert.Equal("book", read.OverlayIcon);
         Assert.True(read.KindAsIcon);

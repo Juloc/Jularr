@@ -1,0 +1,2 @@
+/* a menu that opens at the pointer has no key of its own */
+.context-place > b-menu > details > summary { display: none; }

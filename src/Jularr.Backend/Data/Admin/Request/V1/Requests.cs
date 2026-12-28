@@ -124,8 +124,9 @@ namespace Jularr.Backend.Data.Admin.Request.V1
     public sealed class RequestDetailsV1 : BaseResponse
     {
         public RequestDetailsV1(long id, long workId, string canonicalTitle, MediaType mediaTypeId, string requesterName, string requestedLanguage,
-            AcquisitionRequestStatusType acquisitionRequestStatusTypeId, long version, DateTime createdAt, MediaSubtype? mediaSubtypeId = null, string? outcomeKey = null)
+            AcquisitionRequestStatusType acquisitionRequestStatusTypeId, long version, DateTime createdAt, MediaSubtype? mediaSubtypeId = null, string? outcomeKey = null, string[]? unitKeys = null)
         {
+            UnitKeys = unitKeys ?? [];
             MediaSubtypeId = mediaSubtypeId;
             Id = id;
             WorkId = workId;
@@ -172,5 +173,9 @@ namespace Jularr.Backend.Data.Admin.Request.V1
         // Why an approved request is not there yet, or why it failed: the last search or download outcome of its wanted target that went wrong. Null for open, done and turned-down requests and when nothing is stored.
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.OutcomeKey), false)]
         public string? OutcomeKey { get; }
+
+        // What of a series was asked for: a season as "3", an episode as "4x2"; empty for the whole title.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.UnitKeys))]
+        public string[] UnitKeys { get; }
     }
 }

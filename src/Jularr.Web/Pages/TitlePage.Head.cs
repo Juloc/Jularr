@@ -20,10 +20,11 @@ public sealed partial class TitlePage
         var game = work.MediaTypeId == MediaType.Game;
         var album = TitleAlbum.HeadKeys(work, _units, here);      // an album plays through the person's queue
         var trailer = work.TrailerKey is { Length: > 0 } key ? "https://www.youtube.com/watch?v=" + Uri.EscapeDataString(key) : null;
-        var started = work.ProgressStateId != ProgressStateType.NotStarted;
+        var going = work.ProgressStateId == ProgressStateType.InProgress;
 
-        // one strong key; the trailer beside it only while nothing is begun (the owner, 23 Dec)
-        IComponent[] second = album is { } music ? [music.Shuffle] : trailer is not null && !started ? [new LinkButton(trailer, "title.trailer", ButtonKind.Neutral) { IconName = Ic.Film, NewTab = true }] : [];
+        // one strong key; on a phone the trailer stands beside it unless one is in the middle of the title, so marking it moves nothing
+        var early = album is null && trailer is not null && !going;
+        IComponent[] second = album is { } music ? [music.Shuffle] : early ? [new LinkButton(trailer!, "title.trailer", ButtonKind.Neutral) { IconName = Ic.Film, NewTab = true }] : [];
 
         // a book whose recording was begun goes on with listening; reading is the second key
         if (_body!.IsBook && _body.Listening is { } listening)
@@ -34,48 +35,65 @@ public sealed partial class TitlePage
         }
         else if (_body.OnlyListens) main = new LinkButton(TitleAudiobook.Href(_body.Audiobooks[0].MediaAssetId), "title.listen", true) { IconName = Ic.Headphones };
 
-        // everything else is a line of "More"
-        var more = new List<MenuItem>(6);
+        // the arrow of the strong key and of the one that asks folds out other ways to do the same
+        MenuItem[] ways = [];
+        var ask = Ask(work, state, main is null && album is null, here);
         // the place in the one file that is open now, not the progress of the whole title
-        if (_next is { Started: true } begun && !game) more.Add(MenuItem.Post("title.restart", TitleMarkPage.Door(work.Id), Ic.SkipBack, false, [.. TitleMarkPage.Fields(here, begun.UnitId, EpisodeWord.Seen), ("restart", begun.Href)]));
-        if (trailer is not null && started) more.Add(MenuItem.Link("title.trailer", trailer, Ic.Film) with { NewTab = true });
+        if (_next is { Started: true } begun && !game)
+            ways = [MenuItem.Post("title.restart", TitleMarkPage.Door(work.Id), Ic.SkipBack, false, [.. TitleMarkPage.Fields(here, begun.UnitId, EpisodeWord.Seen), ("restart", begun.Href)])];
+        var asks = new List<MenuItem>(2);
+        if (ask is { Done: false, Href: null } or { Done: false, Main: true }) asks.Add(MenuItem.Link("title.request_with", TitleRequestWithPage.AddressOf(work.Id), Ic.Clipboard, dialog: true));
+        else if (ask is { Done: true } && work.IsRequestPartial && HasOpenSeasons) asks.Add(MenuItem.Link("title.request_more", TitleRequestWithPage.AddressOf(work.Id), Ic.Plus, dialog: true));
+        if (IsAsked(work)) asks.Add(MenuItem.Post("title.withdraw", TitleRequest.UndoAddress(work.Id, work.RequestId!.Value, here), Ic.X));
+        // only what is looked for can be searched: the server refuses every other title
+        if (_admin && work.IsWanted && state is (MediaAvailability.Partial or MediaAvailability.Searching or MediaAvailability.Requested or MediaAvailability.Missing)) asks.Add(MenuItem.Post("title.search", WorkActions.SearchStart(work.Id) + "0", Ic.Search, false, ("back", here)));
+        var direct = new List<MenuItem>(3);
+        if (trailer is not null && !early) direct.Add(MenuItem.Link("title.trailer", trailer, Ic.Film) with { NewTab = true });
         if (!game && (_next is not null || Count > 0))
         {
             var done = work.ProgressStateId == ProgressStateType.Finished;
             var word = Word(work);
             var many = _seasons.Count > 0 || _units.Count > 0;
-            more.Add(MenuItem.Post(done ? EpisodeSeen.TextKey(word, undo: true) : (many ? "title.all_" : "title.one_") + word.ToString().ToLowerInvariant(), TitleMarkPage.Door(work.Id), done ? Ic.X : many ? Ic.CheckAll : Ic.Check, false,
+            direct.Add(MenuItem.Post(done ? EpisodeSeen.TextKey(word, undo: true) : (many ? "title.all_" : "title.one_") + word.ToString().ToLowerInvariant(), TitleMarkPage.Door(work.Id), done ? Ic.X : many ? Ic.CheckAll : Ic.Check, false,
                 [.. TitleMarkPage.Fields(here, null, word), (EpisodeSeen.Field, done ? "false" : "true")]));
         }
-        if (IsAsked(work)) more.Add(MenuItem.Post("title.withdraw", TitleRequest.UndoAddress(work.Id, work.RequestId!.Value, here), Ic.X));
-        if (_admin)
+        var keys = new HeadKeys(work.CanonicalTitle)
         {
-            if (more.Count > 0) more.Add(MenuItem.Separator());
-            // only what is looked for can be searched: the server refuses every other title
-            if (work.IsWanted && state is (MediaAvailability.Partial or MediaAvailability.Searching or MediaAvailability.Requested or MediaAvailability.Missing)) more.Add(MenuItem.Post("title.search", WorkActions.SearchStart(work.Id) + "0", Ic.Search, false, ("back", here)));
-            more.Add(MenuItem.Link("title.manage", WorkPage.Path + work.Id.ToString(CultureInfo.InvariantCulture), Ic.Sliders));
-        }
-
+            Main = album is { } plays ? plays.Play : main, MainWays = ways, Second = second, Ask = ask, AskWays = ask is null ? [] : [.. asks], Direct = [.. direct], Rest = ask is null ? [.. asks] : [],
+            Manage = _admin ? MenuItem.Link("title.manage", WorkPage.Path + work.Id.ToString(CultureInfo.InvariantCulture), Ic.Sliders) : null,
+        };
         return new MediaHero(work.CanonicalTitle, TitleHead.Synopsis(work.Overview))
         {
             Look = MediaHeroLook.Wide,
             Image = MediaCards.Image(work.BackdropUrl ?? _body!.ArtistPicture), Sources = MediaCards.Sources(work.BackdropUrl, MediaCards.BannerWidth), Poster = MediaCards.Image(work.PosterUrl, MediaCards.PosterWidth), PosterSources = MediaCards.Sources(work.PosterUrl, MediaCards.PosterWidth),
             Byline = TitleHead.Byline(work, _credits, _texts), SquarePoster = work.MediaTypeId == MediaType.Music || _body!.OnlyListens, Heart = FavoriteHearts.Of(work.Id, work.IsWatchlisted, here),
-            Tags = [.. TitleHead.Tags(work, Count, _texts)], Availability = state, AvailabilityPercent = percent, AvailabilityCount = count, Sync = Sync(),
-            Progress = TitleHead.Progress(work, _seasons, _next, _texts),
-            Primary = album is null ? main : null, PrimaryPost = album?.Play, Actions = second, Ask = Ask(work, state, main is null && album is null, here), MenuItems = [.. more], SwapParts = [TitleUnits.HeadPart, TitleUnits.ListPart],
+            Tags = [.. TitleHead.Tags(work, Count, _texts)], Availability = ask is { Done: true } && state is MediaAvailability.Requested or MediaAvailability.Searching ? MediaAvailability.None : state, AvailabilityPercent = percent, AvailabilityCount = count, Sync = Sync(),
+            Progress = TitleHead.Progress(work, _seasons, _next, _texts, _next is not null || Count > 0),
+            Actions = [keys], SwapParts = [TitleUnits.HeadPart, TitleUnits.ListPart],
         };
     }
 
     /// <summary>The person has asked for the title and it is still on its way.</summary>
-    private static bool IsAsked(WorkDetailsV1 work) => work is { RequestId: not null, RequestStatusTypeId: >= AcquisitionRequestStatusType.Open and <= AcquisitionRequestStatusType.Importing };
+    internal static bool IsAsked(WorkDetailsV1 work) => work is { RequestId: not null, RequestStatusTypeId: >= AcquisitionRequestStatusType.Open and <= AcquisitionRequestStatusType.Importing };
+
+    /// <summary>There are seasons that are neither here nor looked for nor asked for.</summary>
+    private bool HasOpenSeasons => _seasons.Any(x => x.SeasonNumber > 0 && x.OpenCount > 0);
+
+    /// <summary>Single seasons and episodes of the series can be asked for.</summary>
+    internal static bool MayAskParts(WorkDetailsV1 work) => work.MediaTypeId == MediaType.Series && (work.IsRequestable || IsAsked(work) && work.IsRequestPartial);
+
+    // what is asked for is looked for as soon as it was allowed, until something of it is on its way
+    private static string Asked(WorkDetailsV1 work) => work is { IsWanted: true, RequestStatusTypeId: AcquisitionRequestStatusType.Approved or AcquisitionRequestStatusType.Searching } ? AskKey.Searching : "title.requested";
 
     // the title itself, or what is missing of it; after the click the key stays and says so, as long as the request runs
     private MediaAsk? Ask(WorkDetailsV1 work, MediaAvailability state, bool alone, string here)
     {
         var asked = IsAsked(work);
-        if (!asked && (!work.IsRequestable || state == MediaAvailability.Have)) return null;
-        return new MediaAsk(alone ? "title.request" : "title.request_missing", "title.requested", asked)
+        // some of the series is here because only that was asked for: what else there is of it is chosen first
+        var more = !alone && work.IsWanted && HasOpenSeasons;
+        if (!asked && (!work.IsRequestable || state == MediaAvailability.Have && !more)) return null;
+        if (!asked && more) return new MediaAsk("title.request_more", "title.requested", false) { Href = TitleRequestWithPage.AddressOf(work.Id) };
+        return new MediaAsk(alone ? "title.request" : "title.request_missing", Asked(work), asked)
         {
             Main = alone,
             // a game is asked for one of its platforms, a book as e-book, audiobook or both: the dialog has them
@@ -86,21 +104,11 @@ public sealed partial class TitlePage
     // the quiet sign of the head: said only of a title that is on the person's list and has something to compare
     private MediaSync? Sync()
     {
-        if (_body!.AniListState is not { } place || _draft["konto"] == 'b') return null;
-        // DRAFT: what the person changed on the AniList tab is kept there, so the head reads it from the same place
-        if (!place.Changed && place.Entry is not { IsOnList: true, SyncStateId: not null }) return null;
-        var entry = place.Entry;
-        var ok = place.Changed ? !place.Here.Differs(place.There).Any() : entry is { SyncStateId: AniListSyncStateType.Synchronized, SyncProblemId: null };
-        var hint = ok ? place.MetAt is { } at ? MediaCards.Fill(_texts, "title.sync.last", Stamp(at.UtcDateTime)) : MediaCards.Plain(_texts, "title.anilist.in_step") : MediaCards.Plain(_texts, place.Changed ? "title.anilist.ahead_here" : AniListWord(entry));
+        if (_body!.Known.AniList is not { IsOnList: true, SyncStateId: not null } entry) return null;
+        var ok = entry is { SyncStateId: AniListSyncStateType.Synchronized, SyncProblemId: null };
+        var hint = !ok ? MediaCards.Plain(_texts, TitleAniList.Word(entry)) : entry.SyncedAt is { } at ? MediaCards.Fill(_texts, "title.sync.last", Stamp(at)) : MediaCards.Plain(_texts, "title.anilist.in_step");
         return new MediaSync(ok, MediaCards.Plain(_texts, ok ? "title.sync.ok" : "title.sync.off"), hint, Href(AniList));
     }
-
-    /// <summary>The sentence on how the two stand to each other: the problem that keeps them apart, else who is ahead.</summary>
-    private static string AniListWord(WorkAniListV1 entry) => entry.SyncProblemId switch
-    {
-        AniListSyncProblemType.SignInNeeded => "title.anilist.sign_in", AniListSyncProblemType.Unreachable => "title.anilist.unreachable", AniListSyncProblemType.SendingOff => "title.anilist.sending_off", AniListSyncProblemType.SendFailed => "title.anilist.send_failed",
-        _ => entry.SyncStateId switch { AniListSyncStateType.LocalAhead => "title.anilist.ahead_here", AniListSyncStateType.AniListAhead => "title.anilist.ahead_there", AniListSyncStateType.Synchronized => "title.anilist.in_step", _ => "title.anilist.nothing_here" },
-    };
 
     private string Stamp(DateTime at)
     {

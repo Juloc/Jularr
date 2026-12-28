@@ -77,8 +77,8 @@ public sealed record RequestList(LibraryKind? Kind, string List, int Number, int
     public MediaItem[] Rows(TextSet texts) => [.. Items.Select(x => new MediaItem(x.CanonicalTitle, MediaCards.DetailsHref(x.WorkId))
     {
         Image = MediaCards.Image(x.PosterUrl, MediaCards.PosterWidth), Sources = MediaCards.Sources(x.PosterUrl, MediaCards.PosterWidth), Kind = MediaCards.KindWord(texts, x.MediaTypeId, x.MediaSubtypeId),
-        KindIcon = MediaCards.KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = Kind is null, State = Status(x.AcquisitionRequestStatusTypeId),
-        Line = new Compose((ref Html h) => { h.T("requests.asked"); h.Text(" "); h.Ago(new DateTimeOffset(DateTime.SpecifyKind(x.CreatedAt, DateTimeKind.Utc))); }),
+        KindIcon = MediaCards.KindIcon(x.MediaTypeId, x.MediaSubtypeId), State = Status(x.AcquisitionRequestStatusTypeId),
+        Line = new Compose((ref Html h) => { if (MediaCards.AskedParts(texts, x.UnitKeys) is { } parts) { h.Text(parts); h.Text(" · "); } h.T("requests.asked"); h.Text(" "); h.Ago(new DateTimeOffset(DateTime.SpecifyKind(x.CreatedAt, DateTimeKind.Utc))); }),
     })];
 
     private static Badge Status(AcquisitionRequestStatusType status) => status switch

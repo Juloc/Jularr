@@ -199,13 +199,13 @@ public sealed class PersonJularrPage(BaseSessionBridge bridge, PersonChangeAccou
         {
             var choices = new List<Choice> { new("default", "person.rule_default") };
             choices.AddRange(_rules.Where(x => !x.IsDefault).Select(x => new Choice(x.Id.ToString(CultureInfo.InvariantCulture), "", Text: x.Name)));
-            children.Add(new FormSelect("rule", "person.rule", Form, [.. choices], own.IsInherited ? "default" : own.RequestRuleId.ToString(CultureInfo.InvariantCulture)));
+            children.Add(new FormSelect("rule", "person.rule", Form, [.. choices], own.IsInherited ? "default" : own.RequestRuleId.ToString(CultureInfo.InvariantCulture)) { Dropdown = true });
             children.Add(new FormSwitch("override", "person.rule_own", Form, own.IsOverridden, "person.rule_own_hint"));
             var ownFields = new List<IComponent>
             {
                 new FormControl("limit", "rules.f.limit", Form, ControlKind.Number, 0, own.RequestLimit is { } l ? l.ToString(CultureInfo.InvariantCulture) : "").Hint("rules.f.limit_hint").Range("1", "10000"),
                 new FormControl("period", "rules.f.period", Form, ControlKind.Number, 0, own.PeriodDays.ToString(CultureInfo.InvariantCulture)).Range("1", "365"),
-                new FormSelect("approval", "rules.f.approval", Form, [new Choice("0", "rules.manual"), new Choice("1", "rules.automatic")], own.IsAutomaticApproval ? "1" : "0"),
+                new FormSelect("approval", "rules.f.approval", Form, [new Choice("0", "rules.manual"), new Choice("1", "rules.automatic")], own.IsAutomaticApproval ? "1" : "0") { Dropdown = true },
                 new CheckList("media", "rules.f.media", Form, [.. data.Media.Select(x => PersonJularr.Row(x.Key, own.AllowedMediaKeys.Contains(x.Key)))]),
             };
             if (_profiles.Count > 0)

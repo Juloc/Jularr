@@ -1,0 +1,14 @@
+/
+/discover
+/discover/filme
+/discover/serien
+/discover/anime
+/discover/manga
+/discover/buecher
+/discover/musik
+/discover/spiele
+/discover?list=trending
+/library
+/favorites
+/calendar
+/statistics

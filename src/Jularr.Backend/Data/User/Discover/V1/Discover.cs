@@ -112,10 +112,14 @@ namespace Jularr.Backend.Data.User.Discover.V1
     // The profile's own rows of these types: titles that fit its taste, then a row per genre it likes.
     public sealed class ReadDiscoverTasteDataV1 : BaseData
     {
-        public ReadDiscoverTasteDataV1(string[] scopeSlugs)
+        public ReadDiscoverTasteDataV1(string[] scopeSlugs, bool ofEachType = false)
         {
             ScopeSlugs = scopeSlugs;
+            OfEachType = ofEachType;
         }
+
+        // The genres each type has for itself, more of them, instead of the ones the profile likes over all types.
+        public bool OfEachType { get; }
 
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.ScopeSlugs))]
         public string[] ScopeSlugs { get; }
@@ -141,6 +145,22 @@ namespace Jularr.Backend.Data.User.Discover.V1
         public IReadOnlyList<DiscoverItemV1> Items { get; }
 
         public IReadOnlyList<DiscoverCatalogItemV1> CatalogItems { get; }
+    }
+
+    // A title the profile finished and the titles that go with it, in their order.
+    public sealed class DiscoverSeedV1 : BaseResponse
+    {
+        public DiscoverSeedV1(long workId, long[] workIds)
+        {
+            WorkId = workId;
+            WorkIds = workIds;
+        }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.WorkIds))]
+        public long[] WorkIds { get; }
     }
 
     public sealed class SuggestDiscoverDataV1 : BaseData
@@ -209,12 +229,16 @@ namespace Jularr.Backend.Data.User.Discover.V1
 
     public sealed class SearchDiscoverDataV1 : BaseData
     {
-        public SearchDiscoverDataV1(string query, MediaType? mediaTypeId = null, int page = 1)
+        public SearchDiscoverDataV1(string query, MediaType? mediaTypeId = null, int page = 1, bool needsProvider = false)
         {
             Query = query;
             MediaTypeId = mediaTypeId;
             Page = page;
+            NeedsProvider = needsProvider;
         }
+
+        // The answer is an error when the provider does not answer, never the local titles alone.
+        public bool NeedsProvider { get; }
 
         [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.Query))]
         public string Query { get; }

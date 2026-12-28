@@ -111,20 +111,23 @@ public static partial class TitleHead
     private static string? At(TitleNext next, TextSet texts) => MediaCards.UnitText(texts, next.Unit, next.Number, next.Parent)?.Replace(" · ", " ", StringComparison.Ordinal)
         ?? (next.PositionMs is > 0 and { } at ? (at / 3600000).ToString(CultureInfo.InvariantCulture) + ":" + (at / 60000 % 60).ToString("00", CultureInfo.InvariantCulture) : null);
 
-    /// <summary>How far the person is, over the buttons; null for a title not started, and for a game.</summary>
-    public static MediaHeroProgress? Progress(WorkDetailsV1 work, IReadOnlyList<WorkSeasonV1> seasons, TitleNext? next, TextSet texts)
+    /// <summary>How far the person is, over the buttons. A title that can be marked always has it, also one nobody has begun: so nothing moves when it is marked. Null for a game and for one without anything to open or mark.</summary>
+    public static MediaHeroProgress? Progress(WorkDetailsV1 work, IReadOnlyList<WorkSeasonV1> seasons, TitleNext? next, TextSet texts, bool markable = false)
     {
-        if (work.ProgressStateId == ProgressStateType.NotStarted || work.MediaTypeId == MediaType.Game) return null;
-        var percent = Math.Clamp(work.ProgressPercent, 0, 100);
+        var begun = work.ProgressStateId != ProgressStateType.NotStarted;
+        if (!begun && !markable || work.MediaTypeId == MediaType.Game) return null;
+        var percent = begun ? Math.Clamp(work.ProgressPercent, 0, 100) : 0;
         var counted = seasons.Where(season => season.SeasonNumber != 0).ToArray();
         var title = work.MediaTypeId switch
         {
             MediaType.Series when counted.Sum(season => season.EpisodeCount) is > 0 and var all => MediaCards.Fill(texts, "title.seen_episodes", counted.Sum(season => season.WatchedCount), all),
+            _ when !begun => MediaCards.Plain(texts, work.MediaTypeId switch { MediaType.Book => "title.read_none", MediaType.Music => "title.heard_none", _ => "title.seen_none" }),
+            _ when work.ProgressStateId == ProgressStateType.Finished => MediaCards.Plain(texts, work.MediaTypeId switch { MediaType.Book => "title.one_read", MediaType.Music => "title.one_heard", _ => "title.one_seen" }),
             MediaType.Book => MediaCards.Fill(texts, "title.read_percent", percent),
             MediaType.Music => MediaCards.Fill(texts, "title.heard_percent", percent),
             _ => MediaCards.Fill(texts, "title.seen_percent", percent),
         };
-        if (next is null or { Done: true } || At(next, texts) is not { } at) return new MediaHeroProgress(title, null, percent);
+        if (!begun || work.ProgressStateId == ProgressStateType.Finished || next is null or { Done: true } || At(next, texts) is not { } at) return new MediaHeroProgress(title, null, percent);
         var detail = MediaCards.Fill(texts, "title.next", at) + (next.Unit is not null && !string.IsNullOrWhiteSpace(next.UnitTitle) ? " „" + next.UnitTitle + "“" : "");
         return new MediaHeroProgress(title, MediaCards.LeftText(texts, next.PositionMs, next.DurationMs) is { } left ? detail + " · " + left : detail, percent);
     }
@@ -134,7 +137,8 @@ public static partial class TitleHead
     {
         var icon = next.Asset == MediaAssetType.Game ? Ic.Gamepad : next.Reads ? Ic.Book : "play";
         if (next.Asset == MediaAssetType.Game) return new LinkButton(next.Href, "title.game", true) { IconName = icon };
-        if (next.Done) return new LinkButton(next.Href, next.Reads ? "title.read_again" : "title.play_again", true) { IconName = icon };
+        // a finished title is finished, also where a second file of it (an extra) was never opened
+        if (next.Done || work.ProgressStateId == ProgressStateType.Finished && !next.Started) return new LinkButton(next.Href, next.Reads ? "title.read_again" : "title.play_again", true) { IconName = icon };
         if (!next.Started && work.ProgressStateId != ProgressStateType.InProgress) return new LinkButton(next.Href, next.Reads ? "title.read" : "title.play", true) { IconName = icon };
         var word = next.Reads ? "title.read_on" : next.Asset == MediaAssetType.Audio ? "title.listen_on" : "title.watch_on";
         return At(next, texts) is { } at ? new LinkButton(next.Href, word, true) { IconName = icon, Words = [("at", at)] } : new LinkButton(next.Href, word + "_plain", true) { IconName = icon };

@@ -254,7 +254,7 @@ namespace Jularr.Backend.Service.User.Discover.V1
                     var localIds = items.Select(item => item.WorkId).ToHashSet();
                     items.AddRange((await DiscoverQueries.ItemsAsync(Context, mediaType, works, Auth.ProfileId!.Value, CancellationToken)).Where(item => !localIds.Contains(item.WorkId)));
                 }
-                catch (ServiceUnavailableException exception) when (exception.Code != "tvdb_key_missing" || Data.MediaTypeId is null)
+                catch (ServiceUnavailableException exception) when (!Data.NeedsProvider && (exception.Code != "tvdb_key_missing" || Data.MediaTypeId is null))
                 {
                 }
             }
@@ -440,7 +440,8 @@ namespace Jularr.Backend.Service.User.Discover.V1
             return await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 var profileId = Auth.ProfileId!.Value;
-                var stored = await ctx.ReadStoredTasteShelvesAsync(profileId, ct);
+                var stored = (await ctx.ReadStoredTasteShelvesAsync(profileId, ct))
+                    .Where(shelf => shelf.GenreRank == 0 || shelf.GenreRank >= ExternalWorkLogic.TypeGenreRank == Data.OfEachType).ToList();
                 if (stored.Count == 0) return new BaseDataList<DiscoverTasteShelfV1>([]);
                 var scopes = (await DiscoverQueries.ReadScopesAsync(ctx, profileId, ct)).Where(scope => Data.ScopeSlugs.Contains(scope.Slug)).ToList();
                 var rows = stored.Select(shelf => (Shelf: shelf, Scope: scopes.FirstOrDefault(scope => scope.Slug == shelf.ScopeSlug)))
@@ -465,6 +466,22 @@ namespace Jularr.Backend.Service.User.Discover.V1
                         : new DiscoverTasteShelfV1(genre, row.Scope.Slug, [.. found[index].Select(item => DiscoverQueries.ToItem(row.Scope.MediaTypeId, item))], []);
                 })]);
             }, CancellationToken, mode: SqlAccessMode.ReadOnly);
+        }
+    }
+
+    // "Because you watched X" of the profile, the newest title first, read from what the background job stored (RefreshDiscoverTasteV1).
+    [ServiceEndpoint("POST", "/api/v1/discover/seeds")]
+    public sealed class ReadDiscoverSeedsV1 : UserService<DiscoverParametersV1, ReadDiscoverTasteDataV1>
+    {
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<BaseDataList<DiscoverSeedV1>>()];
+        protected override ModuleRequirement GetInstanceModules(DiscoverParametersV1 parameters) => ModuleRequirement.All("Library");
+        protected override ServicePermission GetPermission(DiscoverParametersV1 parameters, Type resultType) => new("profile.media.read");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            return await Context.ExecuteBatchAsync(async (ctx, ct) => new BaseDataList<DiscoverSeedV1>([.. await ctx.ReadStoredTasteSeedsAsync(Auth.ProfileId!.Value, Data.ScopeSlugs, ct)]),
+                CancellationToken, mode: SqlAccessMode.ReadOnly);
         }
     }
 

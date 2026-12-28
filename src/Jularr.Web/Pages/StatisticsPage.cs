@@ -72,7 +72,7 @@ public abstract class StatisticsBase(BaseSessionBridge bridge, ReadProfileStatis
         page.Add(new MediaItemList([.. statistics.TopWorks.Select(work => new MediaItem(work.Title, MediaCards.DetailsHref(work.WorkId))
         {
             Image = MediaCards.Image(work.PosterUrl, MediaCards.PosterWidth), Sources = MediaCards.Sources(work.PosterUrl, MediaCards.PosterWidth), Kind = MediaCards.KindWord(_texts, work.MediaTypeId, work.MediaSubtypeId),
-            KindIcon = MediaCards.KindIcon(work.MediaTypeId, work.MediaSubtypeId), KindAsIcon = _kind is null, Line = Hours(work.DurationMs),
+            KindIcon = MediaCards.KindIcon(work.MediaTypeId, work.MediaSubtypeId), Line = Hours(work.DurationMs),
         })]) { TitleKey = "statistics.top", Beside = true, Size = _size, EagerFirst = MediaListQuery.FirstSeen });
     }
 

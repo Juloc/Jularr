@@ -207,6 +207,7 @@ namespace Jularr.Integrations.Logic.Browser
 
         private static async Task<string> LatestStableVersionAsync(CancellationToken ct)
         {
+            OutsideCalls.ThrowIfClosed();
             using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
                 { Timeout = TimeSpan.FromSeconds(30) };
             using var response = await http.GetAsync(
@@ -242,6 +243,7 @@ namespace Jularr.Integrations.Logic.Browser
         {
             var platform = Platform();
             var url = new Uri("https://storage.googleapis.com/chrome-for-testing-public/" + version + "/" + platform + "/chrome-" + platform + ".zip");
+            OutsideCalls.ThrowIfClosed();
             // The archive may take long, as long as data keeps coming.
             using var client = new HttpClient(new CallLimitHandler(ExternalCallLimits.Download(600, TimeSpan.FromHours(6)), TimeProvider.System)
                 { InnerHandler = new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, ConnectTimeout = ExternalCallLimits.ConnectLimit } }) { Timeout = Timeout.InfiniteTimeSpan };

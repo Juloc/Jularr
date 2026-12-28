@@ -190,7 +190,7 @@ public sealed class RequestRuleEditPage(BaseSessionBridge bridge, ReadRequestRul
         children.Add(new FormControl("description", "rules.f.description", Form, ControlKind.Multiline, 500, rule?.Description ?? ""));
         children.Add(new FormControl("limit", "rules.f.limit", Form, ControlKind.Number, 0, rule?.RequestLimit is { } l ? l.ToString(CultureInfo.InvariantCulture) : rule is null ? "10" : "").Hint("rules.f.limit_hint").Range("1", "10000"));
         children.Add(new FormControl("period", "rules.f.period", Form, ControlKind.Number, 0, (rule?.PeriodDays ?? 30).ToString(CultureInfo.InvariantCulture)).Required().Range("1", "365"));
-        children.Add(new FormSelect("approval", "rules.f.approval", Form, [new Choice("0", "rules.manual"), new Choice("1", "rules.automatic")], rule is { IsAutomaticApproval: true } ? "1" : "0"));
+        children.Add(new FormSelect("approval", "rules.f.approval", Form, [new Choice("0", "rules.manual"), new Choice("1", "rules.automatic")], rule is { IsAutomaticApproval: true } ? "1" : "0") { Dropdown = true });
         children.Add(new CheckList("media", "rules.f.media", Form, mediaRows));
         if (profileRows.Length > 0) children.Add(new CheckList("profiles", "rules.f.profiles", Form, profileRows));
         if (rule is not { IsDefault: true }) children.Add(new FormSwitch("default", "rules.f.default", Form, false, "rules.f.default_hint"));

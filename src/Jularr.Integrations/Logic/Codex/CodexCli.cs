@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Jularr.Integrations.Data.Codex;
 using Jularr.Integrations.Data.Common;
+using Jularr.Integrations.Logic.Common;
 
 namespace Jularr.Integrations.Logic.Codex
 {
@@ -211,6 +212,7 @@ namespace Jularr.Integrations.Logic.Codex
 
         private ProcessStartInfo Prepare(string[] arguments)
         {
+            OutsideCalls.ThrowIfClosed();
             // No shell; the CLI has no other home than the data volume's folder.
             Directory.CreateDirectory(HomePath);
             var start = new ProcessStartInfo(ExecutablePath!)

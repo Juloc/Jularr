@@ -2003,7 +2003,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     )
                     AND request."AcquisitionRequestStatusTypeId" BETWEEN 2 AND 5
                     -- A request for e-book and audiobook waits for both.
-                    AND NOT EXISTS (
+                    AND (request."IsPartial" OR NOT EXISTS (
                         SELECT
                             1
                         FROM
@@ -2044,7 +2044,38 @@ namespace Jularr.Backend.Logic.Acquisition
                                     )
                             )
                             )
-                    );
+                    ))
+                    -- One for single seasons or episodes waits for those alone.
+                    AND (NOT request."IsPartial" OR (
+                        SELECT
+                            coalesce(bool_or(here."IsHere"), FALSE) AND NOT coalesce(bool_or(NOT here."IsHere" AND unit."ReleasedOn" <= current_date), FALSE)
+                        FROM
+                            "WorkUnits" AS unit
+                            CROSS JOIN LATERAL (
+                                SELECT
+                                    EXISTS (
+                                        SELECT
+                                            1
+                                        FROM
+                                            "MediaAssets" AS asset
+                                            JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
+                                        WHERE
+                                            asset."WorkUnitId" = unit."Id"
+                                    ) AS "IsHere"
+                            ) AS here
+                        WHERE
+                            unit."WorkId" = request."WorkId"
+                            AND unit."WorkUnitTypeId" = 2
+                            AND EXISTS (
+                                SELECT
+                                    1
+                                FROM
+                                    "AcquisitionRequestUnits" AS part
+                                WHERE
+                                    part."AcquisitionRequestId" = request."Id"
+                                    AND part."WorkUnitId" IN (unit."Id", unit."ParentWorkUnitId")
+                            )
+                    ));
                 """;
             sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);

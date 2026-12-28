@@ -35,7 +35,25 @@ namespace Jularr.Backend.Service.Admin.Request.V1
                     request."AcquisitionRequestStatusTypeId",
                     request."Version",
                     request."CreatedAt",
-                    failure."LastOutcomeKey" AS "OutcomeKey"
+                    failure."LastOutcomeKey" AS "OutcomeKey",
+                    ARRAY(
+                        SELECT
+                            CASE WHEN season."Id" IS NULL THEN trim_scale(unit."Number")::text ELSE trim_scale(season."Number")::text || 'x' || trim_scale(unit."Number")::text END
+                        FROM
+                            "AcquisitionRequestUnits" AS part
+                            JOIN "WorkUnits" AS unit ON unit."Id" = part."WorkUnitId"
+                            LEFT JOIN "WorkUnits" AS season ON season."Id" = unit."ParentWorkUnitId"
+                        WHERE
+                            part."AcquisitionRequestId" = request."Id"
+                            AND NOT EXISTS (
+                                SELECT 1 FROM "AcquisitionRequestUnits" AS whole WHERE whole."AcquisitionRequestId" = request."Id" AND whole."WorkUnitId" = season."Id"
+                            )
+                        ORDER BY
+                            coalesce(season."Number", unit."Number"),
+                            season."Number" IS NOT NULL,
+                            unit."Number"
+                        LIMIT 40
+                    ) AS "UnitKeys"
                 FROM
                     "AcquisitionRequests" AS request
                 INNER JOIN

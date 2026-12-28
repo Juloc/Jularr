@@ -76,6 +76,11 @@ namespace Jularr.Backend.Logic.Acquisition
                 throw new DataValidationException(nameof(CreateRequestDataV1.BookWantTypeId), "invalid_value");
             }
 
+            if (data.IsPartial)
+            {
+                await ctx.LockRequestAccountAsync(data, ct);
+            }
+
             // What a running request already asks for is not asked twice: a request for both beside one for the e-book is one for the audiobook.
             sql = new SqlStatement();
             sql.Statement =
@@ -92,6 +97,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     AND request."UiLocaleId" = @UiLocaleId
                     AND request."GamePlatformId" IS NOT DISTINCT FROM @GamePlatformId
                     AND request."AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5)
+                    AND NOT request."IsPartial"
                 ORDER BY
                     request."Id";
                 """;
@@ -105,8 +111,15 @@ namespace Jularr.Backend.Logic.Acquisition
                 return (new AcquisitionRequestData(same.Id, data.WorkId, data.GamePlatformId), false);
             }
 
+            // Seasons and episodes one of the profile's partial requests has already are left out.
+            var units = data.IsPartial ? await ctx.ReadOpenRequestUnitsAsync(data, ct) : null;
+            if (units is { Length: 0 })
+            {
+                return (await ctx.ReadRequestOfUnitsAsync(data, ct), false);
+            }
+
             data = new AcquisitionRequestCreationData(data.WorkId, data.RequestedByProfileId, data.RequestedByAccountId, data.UiLocaleId, data.GamePlatformId, data.AcquisitionProfileId,
-                data.IsOwner, asksEbook, asksAudiobook, data.ContentLanguage, asksAudiobook ? data.AudioEditionFormatId : null);
+                data.IsOwner, asksEbook, asksAudiobook, data.ContentLanguage, asksAudiobook ? data.AudioEditionFormatId : null, units);
 
             // Repeated submissions share intent; new ones follow the account's request rule.
             var policy = await ctx.ReadRequestPolicyAsync(data, ct);
@@ -141,6 +154,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     "IsEbookWanted",
                     "IsAudiobookWanted",
                     "AudioEditionFormatId",
+                    "IsPartial",
                     "ContentLanguage"
                 )
                 VALUES (
@@ -153,6 +167,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     @IsEbookWanted,
                     @IsAudiobookWanted,
                     @AudioEditionFormatId,
+                    @IsPartial,
                     -- A film or series is searched in the requester's audio language first, where they chose one.
                     COALESCE(@ContentLanguage, (
                         SELECT
@@ -165,7 +180,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     ))
                 )
                 ON CONFLICT ("RequestedByProfileId", "WorkId", "UiLocaleId", "GamePlatformId", "IsEbookWanted", "IsAudiobookWanted")
-                    WHERE "AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5) AND "RequestedByProfileId" IS NOT NULL
+                    WHERE "AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5) AND "RequestedByProfileId" IS NOT NULL AND NOT "IsPartial"
                 DO UPDATE SET
                     "WorkId" = EXCLUDED."WorkId"
                 RETURNING
@@ -175,6 +190,10 @@ namespace Jularr.Backend.Logic.Acquisition
                 """;
             sql.Parameters.Add(data);
             var request = await ctx.ReadRequiredAsync<AcquisitionRequestData>(sql, ct);
+            if (units is not null)
+            {
+                await ctx.RecordRequestUnitsAsync(new RequestUnitsData(request.Id, units), ct);
+            }
 
             // The Owner and automatic rules approve the new request at once, through the same transition as moderation.
             var newlyApproved = policy.ActiveRequestId is null && (data.IsOwner || policy.IsAutomaticApproval);
@@ -221,7 +240,9 @@ namespace Jularr.Backend.Logic.Acquisition
             // Approval and target are atomic.
             if (data.AcquisitionRequestStatusTypeId == AcquisitionRequestStatusType.Approved)
             {
+                var wasWanted = await ctx.IsTitleWantedAsync(request, ct);
                 await ctx.RecordRequestTargetAsync(request, ct);
+                await ctx.ApplyRequestUnitsAsync(request, wasWanted, ct);
             }
 
             await ctx.NotifyRequestAsync(new RequestNotificationData(request.Id,
@@ -439,13 +460,15 @@ namespace Jularr.Backend.Logic.Acquisition
                     "UpdatedAt" = now(),
                     "Version" = request."Version" + 1
                 WHERE
-                    request."Id" = @Id;
+                    request."Id" = @Id
+                RETURNING
+                    request."Id",
+                    request."WorkId",
+                    request."GamePlatformId";
                 """;
             sql.Parameters.Add(data);
-            if (await ctx.ExecuteAsyncForAffectedRows(sql, ct) != 1)
-            {
-                throw new InvalidOperationException("The request was not withdrawn.");
-            }
+            var withdrawn = await ctx.ReadRequiredAsync<AcquisitionRequestData>(sql, ct);
+            await ctx.RevertRequestUnitsAsync(withdrawn, ct);
 
             // A target nobody else waits for and that never imported anything stops searching; running downloads stay with the administrator.
             sql = new SqlStatement();
@@ -455,6 +478,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     "WantedItems" AS wanted
                 SET
                     "IsPaused" = TRUE,
+                    "IsPausedByWithdrawal" = TRUE,
                     "UpdatedAt" = now(),
                     "Version" = wanted."Version" + 1
                 FROM

@@ -243,10 +243,10 @@ public sealed class NamingPage(BaseSessionBridge bridge, ReadNamingPatternsV1 re
         body.Add(new HiddenField(p + "-version", Num(s.Version)));
         body.Add(new FormSwitch(p + "-renames", "naming.f.renames", Form, s.RenamesFiles, "naming.f.renames_hint"));
         body.Add(new FormSwitch(p + "-illegal", "naming.f.illegal", Form, s.ReplacesIllegalCharacters));
-        body.Add(new FormSelect(p + "-colon", "naming.f.colon", Form, Colons, Num((byte)s.ColonReplacementId)));
+        body.Add(new FormSelect(p + "-colon", "naming.f.colon", Form, Colons, Num((byte)s.ColonReplacementId)) { Dropdown = true });
         body.Add(new FormControl(p + "-custom", "naming.f.custom", Form, ControlKind.Text, 40, s.CustomColonReplacement ?? "").Hint("naming.f.custom_hint").Raw());
         if (s.MediaTypeId != MediaType.Series) return;
         body.Add(new FormControl(p + "-specials", "naming.f.specials", Form, ControlKind.Text, 100, s.SpecialsFolder ?? "").Raw());
-        body.Add(new FormSelect(p + "-multi", "naming.f.multi", Form, Styles, Num((byte)s.MultiEpisodeStyleId)));
+        body.Add(new FormSelect(p + "-multi", "naming.f.multi", Form, Styles, Num((byte)s.MultiEpisodeStyleId)) { Dropdown = true });
     }
 }

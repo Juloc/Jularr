@@ -243,7 +243,7 @@ public sealed class ProfileEditPage(BaseSessionBridge bridge, ReadAcquisitionPro
         children.Add(new Muted(new Say("pedit.order_info")));
         children.Add(new SortableList("qorder", "qshown", "qmove", "pedit.qualities", sortItems));
         children.Add(new FormSwitch("upgrade", "pedit.upgrade", Form, upgrade));
-        children.Add(new FormSelect("cutoff", "pedit.cutoff", Form, cutoffChoices, cutoff ?? ""));
+        children.Add(new FormSelect("cutoff", "pedit.cutoff", Form, cutoffChoices, cutoff ?? "") { Dropdown = true });
         children.Add(new FormControl("minscore", "pedit.min_score", Form, ControlKind.Number, 0, Number(profile?.MinimumFormatScore ?? 0)).Hint("pedit.min_score_hint").Range("-1000000", "1000000"));
         if (_formats.Count > 0)
         {

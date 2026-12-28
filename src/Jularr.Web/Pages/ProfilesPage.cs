@@ -130,8 +130,8 @@ public sealed class ProfileLanguagesPage(BaseSessionBridge bridge, ReadMonitored
                 new Muted(new Say("profiles.lang.info")),
                 new FormSegmented("mode", "profiles.lang.mode", Form, [new Choice("1", "profiles.lang.mode_all"), new Choice("2", "profiles.lang.mode_chain")], ((int)p.ModeId).ToString(CultureInfo.InvariantCulture)),
                 new Muted(new Say("profiles.lang.profiles", ("languages", profileLanguages))),
-                new FormSelect("first", "profiles.lang.first", Form, PlaybackSettingsPage.LanguageChoices(p.FirstLanguage, "profiles.lang.none"), p.FirstLanguage ?? ""),
-                new FormSelect("second", "profiles.lang.second", Form, PlaybackSettingsPage.LanguageChoices(p.SecondLanguage, "profiles.lang.none"), p.SecondLanguage ?? ""),
+                new FormSelect("first", "profiles.lang.first", Form, PlaybackSettingsPage.LanguageChoices(p.FirstLanguage, "profiles.lang.none"), p.FirstLanguage ?? "") { Dropdown = true },
+                new FormSelect("second", "profiles.lang.second", Form, PlaybackSettingsPage.LanguageChoices(p.SecondLanguage, "profiles.lang.none"), p.SecondLanguage ?? "") { Dropdown = true },
                 new FormSwitch("original", "profiles.lang.original", Form, p.UsesOriginal),
                 new ActionBar(null, null, new Button("common.save", ButtonKind.Primary)))));
     }

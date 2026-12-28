@@ -111,7 +111,7 @@ public sealed class ReleaseGroupsPage(BaseSessionBridge bridge, ReadReleaseGroup
             children.Add(new HiddenField("was" + id, was));
             var seen = group.SeenCount == 0 ? "groups.unseen" : group.SeenCount == 1 ? "groups.seen_one" : "groups.seen";
             rows.Add(new ListRow(new Lead(Ic.Star, group.ReleaseGroupRatingId == ReleaseGroupRating.Good ? "accent" : null), new Text(group.Name), new Say(seen, ("count", DownloadViews.Number(group.SeenCount))),
-                new FormSelect("r" + id, "groups.f.rating", Form, choices, was) { LabelInside = true }));
+                new FormSelect("r" + id, "groups.f.rating", Form, choices, was) { Dropdown = true, LabelInside = true }));
         }
 
         if (rows.Count > 0) children.Add(new Card(null, new RowList([.. rows])) { Flush = true }); else children.Add(new Muted(new Say("groups.empty")));

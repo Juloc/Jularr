@@ -104,8 +104,8 @@ public sealed class LanguageSettingsPage(BaseSessionBridge bridge, ReadAuthentic
 
         var children = new List<IComponent>
         {
-            new FormSelect("first", "languages.f.first", Form, PlaybackSettingsPage.LanguageChoices(p.FirstContentLanguage, "languages.none"), p.FirstContentLanguage ?? ""),
-            new FormSelect("second", "languages.f.second", Form, PlaybackSettingsPage.LanguageChoices(p.SecondContentLanguage, "languages.none"), p.SecondContentLanguage ?? ""),
+            new FormSelect("first", "languages.f.first", Form, PlaybackSettingsPage.LanguageChoices(p.FirstContentLanguage, "languages.none"), p.FirstContentLanguage ?? "") { Dropdown = true },
+            new FormSelect("second", "languages.f.second", Form, PlaybackSettingsPage.LanguageChoices(p.SecondContentLanguage, "languages.none"), p.SecondContentLanguage ?? "") { Dropdown = true },
             new FormSwitch("original", "languages.f.original", Form, p.LanguageUsesOriginal, "languages.f.original_hint"),
         };
         if (_media.Count > 0)

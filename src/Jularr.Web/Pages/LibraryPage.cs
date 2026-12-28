@@ -92,6 +92,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
     private TextSet _texts = TextSet.Empty;
     private int _year;
 
+
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
         _query = MediaListQuery.Read(c, MyLibraryPage.Path, kind, MediaFilterParts.All, await MediaSizes.OfAsync(c), hereIsDefault: true);
@@ -134,8 +135,8 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         var started = titles.Started.Count > 0;
         if (started)
         {
-            page.Add(ContinueCards.Fit);
-            page.Add(new MediaRow([.. titles.Started.Select(x => MediaCards.Card(x, _texts, true, MediaCards.DetailsHref(x.WorkId), heart: FavoriteHearts.Of(x, _query.Here)))]) { TitleKey = "mylibrary.continue", Size = _query.Size, EagerFirst = MediaListQuery.FirstSeen });
+            page.Add(ContinueCards.Style);
+            page.Add(new MediaRow([.. titles.Started.Select(x => MediaCards.Started(x, _texts, true, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, _query.Here)))]) { TitleKey = "mylibrary.continue", Size = _query.Size, EagerFirst = MediaListQuery.FirstSeen });
         }
 
         // the grid has a name only under another row
@@ -145,6 +146,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
             ? new MediaItemList(titles.Rows(_texts, _query)) { ListId = LibraryRows.ListId, Size = _query.Size, EagerFirst = first }
             : new MediaRow(titles.Cards(_texts, _query)) { Wrap = true, ListId = LibraryRows.ListId, TitleKey = name, Size = _query.Size, EagerFirst = first });
         page.Add(FavoriteHearts.Script);
+        page.Add(CardFeel.Here);
         page.Add(_query.Next(titles.Items.Count, LibraryRows.Route, LibraryRows.ListId));
     }
 }

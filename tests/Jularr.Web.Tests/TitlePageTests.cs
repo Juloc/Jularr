@@ -58,13 +58,14 @@ public sealed class TitlePageTests
         Assert.Contains("class=\"episode-tile current\" id=\"u9012\"", body);
         Assert.Contains("<b class=\"episode-here\">Noch 15 Min.</b>", body);
         Assert.Contains("class=\"episode-tile missing\" id=\"u9013\"", body);
-        Assert.Contains("nicht verfügbar", WebUtility.HtmlDecode(body));
+        Assert.Contains("Nicht verfügbar", WebUtility.HtmlDecode(body));
         Assert.Contains("href=\"/title/501/unit/9012?season=1", body);
         Assert.Contains("2 / 3", WebUtility.HtmlDecode(body).Replace("\u00a0", " ").Replace("2 von 3", "2 / 3"));
         Assert.DoesNotContain("href=\"/Details/501\"", body);
-        // one strong key, the one that asks for the missing rest and "More"; the others are lines of the menu. The heart is a round key of its own
+        // one strong key with its arrow on a wide head, which folds out a menu, the one that asks for the missing rest and "More"; the others are lines of the menu. The heart is a round key of its own
         var head = body[body.IndexOf("title-head-keys", StringComparison.Ordinal)..body.IndexOf("</section>", StringComparison.Ordinal)];
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(head, "class=\"btn go"));
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(head, "class=\"btn go").Count);      // the strong key and its arrow; what it folds out is quiet
+        Assert.Contains("class=\"split-pop\"", head);
         Assert.Contains("action=\"/title/501/request\"", head);
         Assert.Contains("action=\"/favorites/heart/501\"", body);
         Assert.Contains("own-heading", body);                                   // a phone's bar has the way back and the medium
@@ -90,11 +91,11 @@ public sealed class TitlePageTests
         Assert.Matches("Nichts Ähnliches gefunden|class=\"media-row ", (await DownloadsPageTests.GetAsync(app, "/title/501?tab=like", member)).Body);
         Assert.DoesNotContain("<style", body);
 
-        // another person has not started it: plain play from the first episode, no progress; an address of another host is not the way back
+        // another person has not started it: plain play from the first episode, nothing seen yet; an address of another host is not the way back
         var (_, fresh) = await DownloadsPageTests.GetAsync(app, "/title/501?tab=units&from=https%3A%2F%2Fexample.com", admin);
         Assert.Contains("href=\"/Player/71\"", fresh);
         Assert.DoesNotContain("Weiterschauen", fresh);
-        Assert.DoesNotContain("Folgen gesehen", fresh);
+        Assert.Contains("0 von 3 Folgen gesehen", WebUtility.HtmlDecode(fresh).Replace("\u00a0", " "));
         Assert.DoesNotContain("href=\"https://example.com", fresh);      // the draft panel repeats the page's own query, which leads nowhere
         // a title that is not looked for has no search: the server would refuse it. One that is has it, for the title and for the missing episode alone
         Assert.DoesNotContain("/works/501/search/", fresh);
@@ -407,7 +408,7 @@ public sealed class TitlePageTests
     }
 
     [Fact]
-    public async Task ThePeopleOfATitleLeadToTheirPageAndTheAniListEntryIsChangedAndTakenBack()
+    public async Task ThePeopleOfATitleLeadToTheirPageAndTheAniListEntryHasTheFieldsOfThePersonsOwnEditor()
     {
         await using var db = await TestDatabase.CreateAsync();
         await JularrSchema.InstallAsync(db);
@@ -437,20 +438,30 @@ public sealed class TitlePageTests
         Assert.Contains("sized pt-7 po-3", await Page("/person/1"));
         Assert.Contains("sized pt-7 po-3", await Page("/title-similar/502"));
 
-        // without an account one invitation; with one the entry changes field by field, a wrong value changes nothing, and the undo brings the last one back
+        // without an account one invitation; with one the fields of AniList's own editor in the person's scale, categories and lists
         Assert.Contains("automatisch auf deiner Liste", await Page("/title/502?tab=anilist"));
         await db.ExecAsync("""
-            INSERT INTO "AniListConnections" ("ProfileId", "ViewerId", "ViewerName", "ProtectedToken")
-            SELECT profile."ProfileId", 1, 'made-up', '\\x00' FROM "AccountProfiles" AS profile JOIN "Accounts" AS account ON account."Id" = profile."AccountId" WHERE account."Username" = 'ulrich';
-            INSERT INTO "AniListEntries" ("ProfileId", "MediaId", "ListEntryId", "IsManga", "Title", "Status", "Progress", "Score", "TotalCount", "RemoteUpdatedAt") SELECT "ProfileId", 4711, 1, FALSE, 'A Made-Up Film', 'CURRENT', 0, 70, 1, now() FROM "AniListConnections";
+            INSERT INTO "AniListConnections" ("ProfileId", "ViewerId", "ViewerName", "ProtectedToken", "Options")
+            SELECT profile."ProfileId", 1, 'made-up', '\\x00', '{"ScoreFormat": "POINT_10_DECIMAL", "Anime": {"Categories": ["Made-up Story", "Made-up Look"], "Lists": ["A Made-Up List"]}, "Manga": {"Categories": [], "Lists": []}}'
+            FROM "AccountProfiles" AS profile JOIN "Accounts" AS account ON account."Id" = profile."AccountId" WHERE account."Username" = 'ulrich';
             """);
-        Assert.Contains("aria-pressed=\"true\">7<", await Page("/title/502?tab=anilist"));
-        await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502), member, [("score", "9")]);
-        Assert.Contains("aria-pressed=\"true\">9<", await Page("/title/502?tab=anilist"));
-        await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502), member, [("score", "11")]);
-        Assert.Contains("aria-pressed=\"true\">9<", await Page("/title/502?tab=anilist"));
-        await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502) + "?undo=1", member, []);
-        Assert.Contains("aria-pressed=\"true\">7<", await Page("/title/502?tab=anilist"));
+        Assert.Contains("name=\"status\" value=\"PLANNING\"", await Page("/title/502?tab=anilist"));
+        await db.ExecAsync("""
+            INSERT INTO "AniListEntries" ("ProfileId", "MediaId", "ListEntryId", "IsManga", "Title", "Status", "Progress", "Score", "TotalCount", "RemoteUpdatedAt", "Fields") SELECT "ProfileId", 4711, 1, FALSE, 'A Made-Up Film', 'CURRENT', 0, 85, 1, now(),
+                '{"Started": "2026-01-02", "Finished": "2026", "Repeats": 0, "Notes": "A made-up note", "IsPrivate": false, "Scores": {"Made-up Story": 8, "Made-up Look": 9}, "Lists": ["A Made-Up List"]}' FROM "AniListConnections";
+            """);
+        var entry = await Page("/title/502?tab=anilist");
+        Assert.Matches("name=\"score\"[^>]*value=\"8,5\"", entry);
+        Assert.Matches("name=\"score1\"[^>]*value=\"9\"", entry);
+        Assert.Matches("name=\"started\"[^>]*value=\"2026-01-02\"", entry);
+        Assert.Matches("name=\"finished\"[^>]*value=\"\"", entry);        // a year alone is no day
+        Assert.Contains("A made-up note", entry);
+        Assert.Contains("A Made-Up List", entry);
+        // the sign-in here cannot be read, so AniList refuses: nothing changes and nothing is there to take back; a wrong value is refused before
+        await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502), member, [("score0", "6")]);
+        Assert.DoesNotContain("Letzte Änderung zurücknehmen", await Page("/title/502?tab=anilist"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502), member, [("score", "11")])).Status);
+        Assert.Matches("name=\"score\"[^>]*value=\"8,5\"", await Page("/title/502?tab=anilist"));
         await app.StopAsync();
     }
 }

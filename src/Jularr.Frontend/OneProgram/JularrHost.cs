@@ -38,10 +38,11 @@ public static class JularrHost
         builder.Services.AddAuthorization();
 
         builder.Services.AddJularrServices(builder.Configuration);
-        builder.Services.AddJularrWorkers();
+        if (PreviewMode.IsOn(builder.Configuration)) PreviewMode.Add(builder.Services);
+        builder.Services.AddJularrWorkers(preview: PreviewMode.IsOn(builder.Configuration));
         builder.Services.AddJularrLocalization(UiResources.English, UiCatalogs.Load());
         builder.Services.AddScoped<UiText>();
-        builder.Services.AddHostedService<LanDiscoveryService>();
+        if (!PreviewMode.IsOn(builder.Configuration)) builder.Services.AddHostedService<LanDiscoveryService>();
         builder.Services.AddScoped<AdminMenuCounters>();
         builder.Services.AddSingleton<ShellNavigation>();
         builder.Services.AddSingleton<FrontendAssets>();
@@ -79,6 +80,8 @@ public static class JularrHost
     // The database update, then (new pages on) base's own. Null: both are current. A failure is what the maintenance page shows; nothing else starts.
     public static async Task<DatabaseUpgradeFailure?> PrepareDatabaseAsync(WebApplication app, Action<DatabaseUpgradeProgress>? progress, CancellationToken ct)
     {
+        if (PreviewMode.IsOn(app.Configuration))
+            app.Logger.LogWarning("{Setting} is on: a preview to click through. No background job runs but the rows of Discover, and no other machine is reached.", PreviewMode.Setting);
         var failure = await DatabaseUpgrade.RunAsync(app.Services, ct, progress);
         if (failure is not null) return failure;
         if (app.Services.GetRequiredService<NewPages>().IsOn) return await app.Services.GetRequiredService<NewPagesStart>().RunAsync(app, progress, ct);

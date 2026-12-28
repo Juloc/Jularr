@@ -6,6 +6,7 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.User.Discover.V1;
 using Jularr.Backend.Data.User.Library.V1;
+using Jularr.Backend.Service.Core;
 using Microsoft.AspNetCore.Http;
 
 namespace Jularr.Web.Pages;
@@ -40,6 +41,7 @@ public static class MediaCards
     // a card is at most about 230 px wide: 500 px stay sharp on a phone's display, and a page of 48 covers never loads the originals
     internal const int PosterWidth = 500;
     internal const int BannerWidth = 1280;
+    private const int GroundWidth = 250;
 
     /// <summary>How many genres a row or the banner names.</summary>
     internal const int MostGenres = 2;
@@ -74,9 +76,18 @@ public static class MediaCards
             .OfType<LanguageFlag>().Take(2)];
     }
 
+    /// <summary>What an episode shows: the flags of the person's own languages as on a card (the interface's while they chose none). One that cannot be heard in any of them leads with the language it has, so it is seen at a glance which episode is not there in the own language.</summary>
+    public static LanguageFlag[] Spoken(string[] audio, string[] subtitles, string? first, string? second, string own)
+    {
+        if (Code(first).Length == 0 && Code(second).Length == 0) first = own;
+        var flags = Languages(audio, subtitles, first, second);
+        return flags.Any(flag => flag.Audio) || audio.Length == 0 ? flags : [new LanguageFlag(Code(audio[0])), .. flags.Take(1)];
+    }
+
     private static string Code(string? language)
     {
         var code = (language ?? "").Trim().ToLowerInvariant();
+        if (LanguageLabel.TwoLetter(code) is { } known) return known;      // files name a language with three letters ("ger"), profiles with two
         var at = code.IndexOfAny(['-', '_']);
         return at > 0 ? code[..at] : code;
     }
@@ -125,6 +136,16 @@ public static class MediaCards
         return item.Progression is > 0 and { } share ? (int)Math.Clamp(Math.Round(share * 100, MidpointRounding.AwayFromZero), 0, 100) : null;
     }
 
+    /// <summary>What of a series a request asks for ("3" is a season, "4x2" an episode), the first few by name; null for the whole title.</summary>
+    internal static string? AskedParts(TextSet texts, string[] keys)
+    {
+        const int shown = 4;
+        if (keys.Length == 0) return null;
+        var parts = keys.Take(keys.Length > shown + 1 ? shown : keys.Length).Select(key => key.Split('x') is [var season, var episode] ? Fill(texts, "calendar.unit.episode_of", season, episode)
+            : key == "0" ? Plain(texts, "title.specials") : Fill(texts, "title.season", key));
+        return string.Join(", ", parts) + (keys.Length > shown + 1 ? " +" + (keys.Length - shown).ToString(CultureInfo.InvariantCulture) : "");
+    }
+
     internal static string Plain(TextSet texts, string key) => WebUtility.HtmlDecode(Encoding.UTF8.GetString(texts.Get(key)));
 
     internal static string Fill(TextSet texts, string key, params object[] args) => string.Format(CultureInfo.InvariantCulture, Plain(texts, key), args);
@@ -166,12 +187,14 @@ public static class MediaCards
         return Key(type, asset, x.ProgressStateId == ProgressStateType.InProgress);
     }
 
-    private static LinkButton Key(MediaAssetType type, long asset, bool started)
-    {
-        var reading = IsReading(type);
-        var word = reading ? started ? "card.action.continue_reading" : "card.action.read" : type == MediaAssetType.Audio ? "card.action.listen" : started ? "card.action.continue_watching" : "card.action.play";
-        return new LinkButton(PlayHref(type, asset), word, ButtonKind.Primary) { IconName = reading ? Ic.Book : "play" };
-    }
+    /// <summary>The same as a line of a menu.</summary>
+    internal static MenuItem? PrimaryLine(LibraryItemV1 x) =>
+        x is { PlayAssetId: { } asset, PlayAssetTypeId: { } type } ? MenuItem.Link(KeyWord(type, x.ProgressStateId == ProgressStateType.InProgress), PlayHref(type, asset), IsReading(type) ? Ic.Book : "play") : null;
+
+    private static LinkButton Key(MediaAssetType type, long asset, bool started) => new(PlayHref(type, asset), KeyWord(type, started), ButtonKind.Primary) { IconName = IsReading(type) ? Ic.Book : "play" };
+
+    private static string KeyWord(MediaAssetType type, bool started) => IsReading(type) ? started ? "card.action.continue_reading" : "card.action.read"
+        : type == MediaAssetType.Audio ? "card.action.listen" : started ? "card.action.continue_watching" : "card.action.play";
 
     private static bool IsReading(MediaAssetType type) => type is MediaAssetType.Ebook or MediaAssetType.Comic;
 
@@ -196,14 +219,16 @@ public static class MediaCards
         };
     }
 
-    /// <summary>A card of a started title: the cover plays or reads it (<c>/Player/</c> or <c>/Read/</c> of the asset), the title leads to the details.</summary>
-    public static MediaCard Card(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs = null, MediaHeart? heart = null)
+    /// <summary>A started title: its cover with the key that goes on (<c>/Player/</c> or <c>/Read/</c> of the asset), the heart and a thin bar; how far the person is stands with the title.</summary>
+    public static MediaCard Started(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart)
     {
         var reading = x.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
         return new MediaCard(x.Title, detailsHref)
         {
-            Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear), Languages = langs,
-            Progress = ContinuePercent(x), Overlay = ContinueText(x, texts), OverlayIcon = reading ? Ic.Book : "play", Heart = heart,
+            Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = true,
+            // on the narrow cover the bar already says that the time is what is left
+            Year = ContinueText(x, texts)?.Replace(" \u00b7 noch ", " \u00b7 ", StringComparison.Ordinal).Replace(" left", "", StringComparison.Ordinal),
+            Progress = ContinuePercent(x), OverlayIcon = reading ? Ic.Book : "play", Heart = heart, Corners = true,
             CoverHref = (reading ? "/Read/" : "/Player/") + x.MediaAssetId.ToString(CultureInfo.InvariantCulture),
         };
     }
@@ -223,13 +248,17 @@ public static class MediaCards
         var started = x.ProgressStateId == ProgressStateType.InProgress;
         var main = selected is null ? Primary(x) : null;
         var asks = selected is null && main is null && back is not null && availability == MediaAvailability.Requestable;
+        var genre = string.Join(", ", GenreWords.Shown(texts, x.Genres ?? genres ?? []).Take(MostGenres)) is { Length: > 0 } named ? named : null;
+        string[] facts = count is null ? Facts(x, texts) : [];
+        // a sign alone in its line says little: with nothing else known the kind is a word
+        var said = x.ReleaseYear is not null || genre is not null || Rating(x, texts) is not null || facts.Length > 0;
         return new MediaItem(x.Title, detailsHref)
         {
-            Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
+            Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed && said, Year = Year(x.ReleaseYear),
             Rating = Rating(x, texts),
-            Rank = rank, Genre = string.Join(", ", GenreWords.Shown(texts, x.Genres ?? genres ?? []).Take(MostGenres)) is { Length: > 0 } named ? named : null, Text = TitleHead.Synopsis(x.Overview) is { Length: > 0 } text ? text : null,
+            Rank = rank, Genre = genre, Text = TitleHead.Synopsis(x.Overview) is { Length: > 0 } text ? text : null,
             // "6 of 12" on the tag has said how much there is
-            Facts = count is null ? Facts(x, texts) : [], Primary = main,
+            Facts = facts, Primary = main,
             PrimaryPost = asks ? new MediaPost(TitleRequest.Door(x.Id), TitleRequest.Fields(back!)) : null, PrimaryPostKey = asks ? "card.action.request" : null, PrimaryPostIcon = asks ? Ic.Plus : null,
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = started ? Math.Clamp(x.ProgressPercent, 0, 100) : null,
@@ -250,12 +279,18 @@ public static class MediaCards
             ? new PostButton(TitleRequest.Door(x.Id), "card.action.request") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Plus, Fields = TitleRequest.Fields(back) } : null;
         return new MediaHero(x.Title, Short(TitleHead.Synopsis(x.Overview), BannerText))
         {
-            Compact = true, Image = Image(x.BackdropUrl, BannerWidth), Sources = Sources(x.BackdropUrl, BannerWidth), Poster = Image(x.PosterUrl, PosterWidth), PosterSources = Sources(x.PosterUrl, PosterWidth), Rating = Rating(x, texts),
+            Compact = true, Image = BannerPicture(x), Sources = Sources(x.BackdropUrl, BannerWidth), Poster = Image(x.PosterUrl, PosterWidth), PosterSources = Sources(x.PosterUrl, PosterWidth), Rating = Rating(x, texts),
             Facts = [.. new[] { KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), Year(x.ReleaseYear) }.OfType<string>(), .. GenreWords.Shown(texts, x.Genres ?? GenreWords.Of(x.GenreIds)).Take(MostGenres)],
             Primary = main ?? (ask is null ? new LinkButton(detailsHref, "explore.details", ButtonKind.Primary) : null), PrimaryPost = ask,
             Secondary = main is null && ask is null ? null : new LinkButton(detailsHref, "explore.details", ButtonKind.Neutral),
         };
     }
+
+    /// <summary>Whether a title can stand in the banner: it has a wide picture or at least a cover.</summary>
+    public static bool HasBanner(DiscoverStoredItemV1 x) => BannerPicture(x) is not null;
+
+    /// <summary>The picture behind a banner's words: the wide one, else the smallest copy of the cover (a book, an album, a game), which <c>Assets/banner.css</c> draws large and soft.</summary>
+    public static string? BannerPicture(DiscoverStoredItemV1 x) => Image(x.BackdropUrl, BannerWidth) ?? (Image(x.PosterUrl, GroundWidth) is { } cover ? cover + "#ground" : null);
 
     /// <summary>The start of a text in whole words: up to the last sentence that fits when that is more than two thirds of it, else cut with "…".</summary>
     public static string Short(string text, int longest)

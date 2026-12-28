@@ -766,7 +766,18 @@ namespace Jularr.Backend.Logic.Media
                     item."Episode",
                     NULLIF(btrim(item."Title"), ''),
                     item."ReleasedOn",
-                    item."Season" > 0 AND monitoring."MonitorsNewUnits",
+                    item."Season" > 0 AND monitoring."MonitorsNewUnits"
+                        -- A later episode of a season someone asked for belongs to it.
+                        OR EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                "AcquisitionRequestUnits" AS part
+                                JOIN "AcquisitionRequests" AS asked ON asked."Id" = part."AcquisitionRequestId"
+                            WHERE
+                                part."WorkUnitId" = seasons."Id"
+                                AND asked."AcquisitionRequestStatusTypeId" BETWEEN 2 AND 6
+                        ),
                     NULLIF(btrim(item."Overview"), ''),
                     item."ImageUrl",
                     item."RuntimeMinutes"

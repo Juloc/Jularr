@@ -66,6 +66,39 @@ public sealed class TitleRequestTests
     }
 
     [Fact]
+    public async Task ARequestWithWishesKeepsTheLanguageAndOnlyAQualityTheRuleOffers()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
+        await JularrSchema.ProfilesAsync(db);
+        await db.ExecAsync("INSERT INTO \"Works\" (\"Id\", \"MediaTypeId\", \"CanonicalTitle\") VALUES (7101, 1, 'Example Film'), (7102, 1, 'Another Example Film')");
+        var film = Assert.Single(await db.ColumnAsync("SELECT p.\"Id\"::text FROM \"AcquisitionProfiles\" p JOIN \"AcquisitionProfileMediaKinds\" k ON k.\"AcquisitionProfileId\" = p.\"Id\" JOIN \"WorkAcquisitionKinds\" w ON w.\"AcquisitionMediaKindId\" = k.\"AcquisitionMediaKindId\" WHERE w.\"WorkId\" = 7101 ORDER BY 1 LIMIT 1"));
+        var english = Assert.Single(await db.ColumnAsync("SELECT \"Id\"::text FROM \"UiLocales\" WHERE \"Locale\" = 'en'"));
+        var door = TitleRequestWithPage.AddressOf(7101);
+
+        // the rule offers no quality: the dialog has none, and one that is sent all the same is refused
+        var body = (await DownloadsPageTests.GetAsync(app, door, member)).Body;
+        Assert.Contains("name=\"language\"", body);
+        Assert.DoesNotContain("name=\"quality\"", body);
+        var (status, _, _) = await DownloadsPageTests.PostAsync(app, door, member, ("language", english), ("quality", film));
+        Assert.NotEqual(HttpStatusCode.SeeOther, status);
+
+        await db.ExecAsync($"UPDATE \"RequestRules\" SET \"AcquisitionProfileIds\" = ARRAY[{film}]::bigint[]");
+        Assert.Contains("name=\"quality\"", (await DownloadsPageTests.GetAsync(app, door, member)).Body);
+        (status, _, var location) = await DownloadsPageTests.PostAsync(app, door, member, ("language", english), ("quality", film));
+        Assert.Equal((HttpStatusCode.SeeOther, TitlePage.AddressOf(7101)), (status, location));
+        Assert.Equal(english + ":" + film, Assert.Single(await db.ColumnAsync("SELECT \"UiLocaleId\" || ':' || \"AcquisitionProfileId\" FROM \"AcquisitionRequests\" WHERE \"WorkId\" = 7101")));
+
+        // left as it is, it is the request of the key that asks at once
+        (status, _, _) = await DownloadsPageTests.PostAsync(app, TitleRequestWithPage.AddressOf(7102), member, ("language", english), ("quality", ""));
+        Assert.Equal(HttpStatusCode.SeeOther, status);
+        Assert.Equal("-", Assert.Single(await db.ColumnAsync("SELECT COALESCE(\"AcquisitionProfileId\"::text, '-') FROM \"AcquisitionRequests\" WHERE \"WorkId\" = 7102")));
+        await app.StopAsync();
+    }
+
+    [Fact]
     public void AnimeMangaAndLightNovelsHaveTheirOwnIcon()
     {
         string?[] icons = [MediaCards.KindIcon(MediaType.Series), MediaCards.KindIcon(MediaType.Series, MediaSubtype.Anime), MediaCards.KindIcon(MediaType.Book), MediaCards.KindIcon(MediaType.Book, MediaSubtype.Manga), MediaCards.KindIcon(MediaType.Book, MediaSubtype.LightNovel), MediaCards.KindIcon(MediaType.Movie)];

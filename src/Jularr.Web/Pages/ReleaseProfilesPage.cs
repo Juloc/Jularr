@@ -184,10 +184,10 @@ public sealed class ReleaseProfileEditPage(BaseSessionBridge bridge, ReadRelease
         if (item is not null) children.Add(new HiddenField("version", item.Version.ToString(CultureInfo.InvariantCulture)));
         children.Add(new FormControl("name", "relprof.f.name", Form, ControlKind.Text, 100, item?.Name ?? "").Required());
         children.Add(new FormSwitch("enabled", "relprof.f.enabled", Form, item?.IsEnabled ?? true));
-        children.Add(new FormSelect("type", "relprof.f.type", Form, typeChoices, item?.MediaTypeId is { } t0 ? ((byte)t0).ToString(CultureInfo.InvariantCulture) : ""));
+        children.Add(new FormSelect("type", "relprof.f.type", Form, typeChoices, item?.MediaTypeId is { } t0 ? ((byte)t0).ToString(CultureInfo.InvariantCulture) : "") { Dropdown = true });
         children.Add(new FormControl("required", "relprof.f.required", Form, ControlKind.Multiline, 4000, string.Join("\n", item?.Required ?? [])).Hint("relprof.f.words_hint"));
         children.Add(new FormControl("ignored", "relprof.f.ignored", Form, ControlKind.Multiline, 4000, string.Join("\n", item?.Ignored ?? [])).Hint("relprof.f.words_hint"));
-        children.Add(new FormSelect("indexer", "relprof.f.indexer", Form, indexerChoices, item?.AcquisitionConnectionId is { } i0 ? i0.ToString(CultureInfo.InvariantCulture) : ""));
+        children.Add(new FormSelect("indexer", "relprof.f.indexer", Form, indexerChoices, item?.AcquisitionConnectionId is { } i0 ? i0.ToString(CultureInfo.InvariantCulture) : "") { Dropdown = true });
         if (tagRows.Length > 0) children.Add(new CheckList("tags", "relprof.f.tags", Form, tagRows));
         var bar = new List<IComponent> { new LinkButton(ReleaseProfilesPage.Path, "common.cancel", ButtonKind.Quiet), new Button("common.save", ButtonKind.Primary) };
         if (item is not null) bar.Insert(0, new LinkButton(ReleaseProfileDeletePage.Address(item.Id), "relprof.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash });
