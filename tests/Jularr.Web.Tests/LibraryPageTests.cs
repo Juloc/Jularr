@@ -109,9 +109,11 @@ public sealed class LibraryPageTests
         Assert.Contains("41 ", body);
         Assert.Contains("href=\"/Player/801\"", body);
         Assert.Contains("href=\"/Read/803\"", body);
-        // the tiles carry none of it
+        // the tiles carry none of the words, but their covers play and read
         var (_, tiles) = await DownloadsPageTests.GetAsync(app, "/library", member);
         Assert.DoesNotContain("A made-up story", tiles);
+        Assert.Contains("href=\"/Player/801\"", tiles);
+        Assert.Contains("href=\"/Read/803\"", tiles);
         await app.StopAsync();
     }
 

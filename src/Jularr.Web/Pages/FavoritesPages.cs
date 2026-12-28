@@ -52,11 +52,11 @@ public sealed class FavoriteReads(BaseSessionBridge bridge, ReadWatchlistV1 watc
             var (types, subtypes) = MediaPages.Filter(query.Kind);
             var search = query.Search.Length > 0 ? query.Search : null;
             var wish = new ReadWatchlistParametersV1(query.Number, query.Per, types, subtypes, f.YearFrom, f.YearTo, f.ProgressStateId, query.Sort, search, f.StoredGenres, f.StoredNotGenres, f.Sound, f.Subtitles, f.MinimumRating,
-                query.List, f.AvailabilityTypeIds);
+                includeDetails: true, f.AvailabilityTypeIds);
             var titles = shown is null
                 ? await watchlist.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(wish, c.Ct)
                 : await collectionWorks.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new CollectionWorksParametersV1(shown.Id, query.Number, query.Per, types, subtypes, f.YearFrom, f.YearTo, f.ProgressStateId, query.Sort, search,
-                    f.StoredGenres, f.StoredNotGenres, f.Sound, f.Subtitles, f.MinimumRating, query.List, f.AvailabilityTypeIds), c.Ct);
+                    f.StoredGenres, f.StoredNotGenres, f.Sound, f.Subtitles, f.MinimumRating, includeDetails: true, f.AvailabilityTypeIds), c.Ct);
             var read = new FavoriteTitles(titles.Items, lists, shown);
             var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
             if (who.ProfileId is { } profileId && titles.Items.Count > 0)

@@ -50,7 +50,7 @@ public sealed record LibraryTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnly
                     MediaSubtype[]? subtypes = query.Kind?.Subtype is { } subtype ? [subtype] : null;
                     var f = query.Filter;
                     var parameters = new ReadLibraryParametersV1(types, query.Search.Length > 0 ? query.Search : null, query.Sort, query.Number, query.Per, subtypes, f.YearFrom, f.YearTo,
-                        f.AvailabilityTypeIds, f.ProgressStateId, f.StoredGenres, f.Sound, f.Subtitles, f.MinimumRating, f.StoredNotGenres, includeDetails: query.List);
+                        f.AvailabilityTypeIds, f.ProgressStateId, f.StoredGenres, f.Sound, f.Subtitles, f.MinimumRating, f.StoredNotGenres, includeDetails: true);      // the cover plays: a card needs to know its file as a row does
                     var titles = read.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(parameters, c.Ct);
                     // the choices are those of the medium, not narrowed by what is chosen already
                     var choosing = options?.ExecuteAsync<LibraryFilterOptionsV1>(new ReadLibraryParametersV1(types, mediaSubtypeIds: subtypes, availabilityTypeIds: f.AvailabilityTypeIds), c.Ct);

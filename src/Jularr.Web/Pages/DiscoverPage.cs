@@ -85,7 +85,7 @@ public sealed record DiscoverQuery(MediaListQuery Query)
         var f = Query.Filter;
         return new(Query.Kind?.Type is { } type ? [type] : null, Search, Sort switch { "name" => LibrarySortType.Title, "release" => LibrarySortType.Year, _ => LibrarySortType.RecentlyAdded },
             pageSize: MediaListQuery.PageSize, mediaSubtypeIds: Query.Kind?.Subtype is { } subtype ? [subtype] : null, releaseYearFrom: f.YearFrom, releaseYearTo: f.YearTo, genres: f.StoredGenres,
-            minimumRating: f.MinimumRating, excludedGenres: f.StoredNotGenres, includeDetails: Query.List);
+            minimumRating: f.MinimumRating, excludedGenres: f.StoredNotGenres, includeDetails: true);
     }
 
     /// <summary>The same address with everything it holds, as the part at <paramref name="route"/> reads it; the medium comes as <c>kind</c>.</summary>
@@ -131,7 +131,7 @@ public sealed record DiscoverQuery(MediaListQuery Query)
         // words that name no genre the catalogs know find nothing
         return new(ScopesOf(false), Lists.Where(l => l.Word == List).Select(l => (DiscoverFeedType?)l.Feed).FirstOrDefault(), genres, GenreWords.Parse(f.NotGenres), f.YearFrom, f.YearTo,
             f.MinimumRating, have, f.Genres.Length > 0 && genres.Length == 0 ? "\u00a7" : ids is null ? Search : null, f.Sound, f.Subtitles, f.ProgressStateId, Sorts.First(s => s.Word == Sort).Sort, Reversed,
-            ids is null ? Query.Number : 1, includeDetails: Query.List, workIds: ids);
+            ids is null ? Query.Number : 1, includeDetails: true, workIds: ids);
     }
 
     /// <summary>The titles of the page: what was read, cut at the hundredth of the top list.</summary>
@@ -263,8 +263,8 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         MediaType[]? types = kind?.Type is { } type ? [type] : null;
         MediaSubtype[]? subtypes = kind?.Subtype is { } subtype ? [subtype] : null;
         var continuing = readContinue.ExecuteAsync<BaseDataList<ContinueItemV1>>(new ReadContinueParametersV1(), ct);
-        var watchlist = readWatchlist.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new ReadWatchlistParametersV1(1, Top, types, subtypes, includeDetails: _query.Query.List), ct);
-        var recent = readLibrary.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new ReadLibraryParametersV1(types, pageSize: Top, mediaSubtypeIds: subtypes, includeDetails: _query.Query.List), ct);
+        var watchlist = readWatchlist.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new ReadWatchlistParametersV1(1, Top, types, subtypes, includeDetails: true), ct);
+        var recent = readLibrary.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new ReadLibraryParametersV1(types, pageSize: Top, mediaSubtypeIds: subtypes, includeDetails: true), ct);
         await Task.WhenAll(ReadBannerAsync(ct), continuing, watchlist, recent);
         _started = [.. (await continuing).Where(x => kind is null || (kind.Type is { } t ? x.MediaTypeId == t && x.MediaSubtypeId is null : x.MediaSubtypeId == kind.Subtype))];
         _watchlist = (await watchlist).Items;
