@@ -91,7 +91,7 @@ public sealed class CalendarPageTests
         // the month: each release on its own day, also two without a time on two days
         var month = await Page("/calendar?view=month");
         Assert.Contains("Dezember 2026", month); Assert.Contains("rk-mon", month);
-        Assert.Equal(4, Regex.Count(month, "class=\"rk-tz\""));
+        Assert.Equal(5, Regex.Count(month, "class=\"rk-tz\""));                                 // four of the month and the one of 1 January, which stands in the last week
         Assert.Contains("href=\"/calendar?view=day&amp;list=mine&amp;day=2026-12-28\"", month);
         // on a phone a press on a day goes to it in the list below the month's keys
         Assert.Contains("href=\"#day-2026-12-28\"", month); Assert.Contains("id=\"day-2026-12-28\"", month);
