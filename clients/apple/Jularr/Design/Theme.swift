@@ -84,6 +84,24 @@ extension Title {
         if case .downloading(let percent?) = state { return "\(percent) %" }
         return stateText
     }
+
+    /// "2024 · Film"; an unknown year is left out.
+    var yearAndKind: String {
+        let word = switch kind {
+        case .movie: Texts.oneMovie
+        case .series: Texts.oneSeries
+        case .anime: Texts.anime
+        }
+        return [year.map(String.init), word].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// What is under way with the title. That it is there or missing is said by the cover's marks, not in words.
+    var progressText: String? {
+        switch state {
+        case .available, .missing: nil
+        default: shortStateText
+        }
+    }
 }
 
 extension AccentChoice {

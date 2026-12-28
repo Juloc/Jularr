@@ -77,8 +77,7 @@ struct TitleCard: View {
             let line = Texts.resumeLine(resume)
             if !line.isEmpty { return line }
         }
-        // A space keeps the caption two lines high.
-        return title.shortStateText ?? title.year.map(String.init) ?? " "
+        return title.progressText ?? title.yearAndKind
     }
 }
 
