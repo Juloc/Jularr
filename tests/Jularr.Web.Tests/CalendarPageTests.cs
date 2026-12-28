@@ -32,7 +32,8 @@ public sealed class CalendarPageTests
         var day = new DateOnly(2026, 12, 27);
         Assert.Equal((new DateOnly(2026, 12, 21), 7), CalendarStep.Read(CalendarView.Week, day));
         Assert.Equal((day.AddDays(-3), 7), CalendarStep.Read(CalendarView.Day, day));
-        Assert.Equal((new DateOnly(2028, 2, 1), 29), CalendarStep.Read(CalendarView.Month, new DateOnly(2028, 2, 10)));
+        Assert.Equal((new DateOnly(2028, 1, 31), 35), CalendarStep.Read(CalendarView.Month, new DateOnly(2028, 2, 10)));       // whole weeks, from the last day of January
+        Assert.Equal((new DateOnly(2026, 6, 1), 35), CalendarStep.Read(CalendarView.Month, new DateOnly(2026, 6, 30)));
         Assert.Equal(day.AddDays(1), CalendarStep.Move(CalendarView.Day, day, 1));
         Assert.Equal(day.AddDays(-7), CalendarStep.Move(CalendarView.Week, day, -1));
         Assert.Equal(new DateOnly(2027, 1, 1), CalendarStep.Move(CalendarView.Month, day, 1));
@@ -77,20 +78,20 @@ public sealed class CalendarPageTests
         Assert.Contains("day=2026-12-16", week); Assert.Contains("day=2026-12-30", week);
         Assert.Contains("Nur meine", week); Assert.Contains("list=all", week);
 
-        // the day with the three before and after it, in its three drafts; more of them come from the part on both sides
+        // the day with the three before and after it; more of them come from the part on both sides
         var day = await Page("/calendar?view=day");
         Assert.Contains("Heute, Mittwoch, 23. Dezember", day); Assert.Contains("Example Film", day); Assert.Equal(7, Regex.Count(day, "class=\"endless-item[ \"]"));
         Assert.Matches("class=\"endless-item opens\" data-key=\"2026-12-23\"", day);
-        Assert.Contains("data-before=\"/calendar-days?list=mine&amp;form=a&amp;day=2026-12-16\"", day);
-        foreach (var form in new[] { "a", "b", "c" }) Assert.Contains("16:30", await Page("/calendar?view=day&day=2026-12-25&form=" + form));
-        var more = await Page("/calendar-days?list=mine&form=a&day=2026-12-30");
+        Assert.Contains("data-before=\"/calendar-days?list=mine&amp;day=2026-12-16\"", day);
+        Assert.Contains("16:30", await Page("/calendar?view=day&day=2026-12-25"));
+        var more = await Page("/calendar-days?list=mine&day=2026-12-30");
         Assert.Contains("data-key=\"2026-12-27\"", more); Assert.Contains("data-key=\"2027-01-02\"", more); Assert.Contains("day=2027-01-06", more);
         Assert.DoesNotContain("data-after", await Page("/calendar-days?day=2028-12-20"));
 
         // the month: each release on its own day, also two without a time on two days
         var month = await Page("/calendar?view=month");
         Assert.Contains("Dezember 2026", month); Assert.Contains("rk-mon", month);
-        Assert.Equal(4, Regex.Count(month, "class=\"rk-tz\""));
+        Assert.Equal(5, Regex.Count(month, "class=\"rk-tz\""));                                 // four of the month and the one of 1 January, which stands in the last week
         Assert.Contains("href=\"/calendar?view=day&amp;list=mine&amp;day=2026-12-28\"", month);
         // on a phone a press on a day goes to it in the list below the month's keys
         Assert.Contains("href=\"#day-2026-12-28\"", month); Assert.Contains("id=\"day-2026-12-28\"", month);

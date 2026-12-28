@@ -19,7 +19,7 @@ public static class CalendarDayView
     public static IComponent[] Items(CalendarBoard board, DateOnly? opens) =>
         [.. Enumerable.Range(-Span / 2, Span).Select(i => board.Chosen.AddDays(i)).Select(day => new EndlessItem(
             new Stretch(CalendarQuery.Word(day), board.DayTitle(day, false), board.DayTitle(day, true), board.At(day).Href) { Today = day == board.Today ? CalendarQuery.Word(day) : null },
-            new ReleaseDay(board.Date(day), board.Today) { Now = board.Clock, Form = board.Query.Form }) { Opens = day == opens })];
+            new ReleaseDay(board.Date(day), board.Today) { Now = board.Clock }) { Opens = day == opens })];
 
     /// <summary>The address of the days before or after those of <paramref name="board"/>; null where the calendar ends.</summary>
     public static string? More(CalendarBoard board, int by)

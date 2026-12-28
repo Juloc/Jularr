@@ -18,7 +18,7 @@ public enum CalendarView { Week, Day, Month }
 
 /// <summary>What the address of the calendar asks for: the view, the chosen day (none: today), the medium (none: every one, as everywhere the place in the menu) and whether titles that are not the person's own show too.
 /// View and "only mine" are kept on this device (<see cref="Cookie"/>), so they stay when one changes the medium in the menu.</summary>
-public sealed record CalendarQuery(CalendarView View, DateOnly? Day, LibraryKind? Kind, bool All, ReleaseDayForm Form = ReleaseDayForm.Grid)
+public sealed record CalendarQuery(CalendarView View, DateOnly? Day, LibraryKind? Kind, bool All)
 {
     /// <summary>How far the calendar goes from today, in days: a day beyond it is not found.</summary>
     public const int Furthest = 730;
@@ -31,28 +31,23 @@ public sealed record CalendarQuery(CalendarView View, DateOnly? Day, LibraryKind
 
     private static CalendarView? ViewOf(string? word) => word is { Length: > 0 } && char.IsAsciiLetter(word[0]) && Enum.TryParse<CalendarView>(word, true, out var view) && Enum.IsDefined(view) ? view : null;
 
-    // the drafts of the view of a day, until one is chosen
-    private static ReleaseDayForm? FormOf(string? word) => word switch { "a" => ReleaseDayForm.Grid, "b" => ReleaseDayForm.Hours, "c" => ReleaseDayForm.Parts, _ => null };
-    public static string Word(ReleaseDayForm form) => form switch { ReleaseDayForm.Hours => "b", ReleaseDayForm.Parts => "c", _ => "a" };
-
     public static CalendarQuery Read(PageContext c, LibraryKind? kind)
     {
         var kept = (c.Request.Cookies[Cookie] ?? "").Split('.');
         return new(ViewOf(c.Query("view")) ?? ViewOf(kept[0]) ?? CalendarView.Week,
             DateOnly.TryParseExact(c.Query("day"), DayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null, kind,
-            c.Query("list") is { } list ? list == Everything : kept.Contains(Everything),
-            FormOf(c.Query("form")) ?? FormOf(kept[^1]) ?? ReleaseDayForm.Grid);
+            c.Query("list") is { } list ? list == Everything : kept.Contains(Everything));
     }
 
     /// <summary>Notes the view and "only mine" on this device: a choice of the look, nothing of the person.</summary>
-    public void Keep(PageContext c) => c.Request.HttpContext.Response.Cookies.Append(Cookie, Word(View) + (All ? "." + Everything : "") + "." + Word(Form),
+    public void Keep(PageContext c) => c.Request.HttpContext.Response.Cookies.Append(Cookie, Word(View) + (All ? "." + Everything : ""),
         new Microsoft.AspNetCore.Http.CookieOptions { Path = "/", HttpOnly = true, SameSite = Microsoft.AspNetCore.Http.SameSiteMode.Lax, Secure = c.Request.IsHttps, MaxAge = TimeSpan.FromDays(365), IsEssential = true });
 
     public string Path => Kind is null ? CalendarPage.Path : CalendarPage.Path + "/" + Kind.Key;
 
     // every address says view and list, because what is kept answers for the one it leaves out
     /// <summary>The part with the days around <see cref="Day"/>.</summary>
-    public string More => MoreRoute + "?list=" + (All ? Everything : "mine") + "&form=" + Word(Form) + (Kind is null ? "" : "&kind=" + Kind.Key) + (Day is { } day ? "&day=" + Word(day) : "");
+    public string More => MoreRoute + "?list=" + (All ? Everything : "mine") + (Kind is null ? "" : "&kind=" + Kind.Key) + (Day is { } day ? "&day=" + Word(day) : "");
 
     public const string MoreRoute = "/calendar-days";
 
@@ -66,9 +61,15 @@ public static class CalendarStep
 {
     public static DateOnly MondayOf(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
 
-    /// <summary>The first day that is read and how many: a day is read with the three before and after it.</summary>
-    public static (DateOnly From, int Days) Read(CalendarView view, DateOnly day) => view == CalendarView.Month ? (new(day.Year, day.Month, 1), DateTime.DaysInMonth(day.Year, day.Month))
-        : view == CalendarView.Day ? (day.AddDays(-CalendarDayView.Span / 2), CalendarDayView.Span) : (MondayOf(day), 7);
+    /// <summary>The first day that is read and how many: a day is read with the three before and after it, a month with the days of its neighbours that fill its first and last week.</summary>
+    public static (DateOnly From, int Days) Read(CalendarView view, DateOnly day)
+    {
+        if (view == CalendarView.Day) return (day.AddDays(-CalendarDayView.Span / 2), CalendarDayView.Span);
+        if (view == CalendarView.Week) return (MondayOf(day), 7);
+        var first = new DateOnly(day.Year, day.Month, 1);
+        var from = MondayOf(first);
+        return (from, MondayOf(first.AddMonths(1).AddDays(-1)).AddDays(7).DayNumber - from.DayNumber);
+    }
 
     /// <summary>The chosen day one step back or on: a day, a week (the same weekday) or a month (its first day).</summary>
     public static DateOnly Move(CalendarView view, DateOnly day, int by) => view switch { CalendarView.Month => new DateOnly(day.Year, day.Month, 1).AddMonths(by), CalendarView.Day => day.AddDays(by), _ => day.AddDays(7 * by) };
@@ -223,7 +224,7 @@ public abstract class CalendarBase(BaseSessionBridge bridge, ReadAuthenticationV
         var query = CalendarQuery.Read(c, kind);
         if (await CalendarBoard.ReadAsync(c, query, bridge, authentication, read, catalog) is not { } board) return;
         _board = board;
-        if (c.Query("view") is not null || c.Query("form") is not null) query.Keep(c);
+        if (c.Query("view") is not null) query.Keep(c);
     }
 
     public override void Define(PageBody page)
@@ -242,8 +243,6 @@ public abstract class CalendarBase(BaseSessionBridge bridge, ReadAuthenticationV
             Segments = segments,
             Trailing = new CalendarToggle((query with { All = !query.All }).Href, "calendar.list.mine", Ic.HeartLine, !query.All),
         });
-        if (query.View == CalendarView.Day)
-            page.Add(new Capsule("calendar.form", [.. Enum.GetValues<ReleaseDayForm>().Select(f => new NavLink((query with { Form = f }).Href + "&form=" + CalendarQuery.Word(f), "calendar.form." + CalendarQuery.Word(f), f == query.Form))]));
         page.Add(_board.View());
     }
 }
