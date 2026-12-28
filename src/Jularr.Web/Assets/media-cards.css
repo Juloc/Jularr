@@ -31,3 +31,9 @@
 .size-wait { display: none; }
 /* on the smallest cards the state stays its round sign: the word has no room beside the heart and was cut to two letters */
 @container (max-width: 100px) { .media-corner .media-mark-words { display: none; } }
+/* the lower part of a card leads to the details: under the pointer it fills softly with the accent colour */
+.media-card:not(.slim) .media-pill { transition: background-color var(--dur) var(--ease); }
+@media (hover: hover) {
+  .media-card:not(.slim) .media-pill:hover { background-color: color-mix(in oklab, var(--accent) 14%, var(--surface)); }
+  .media-card:not(.slim) .media-pill:hover .media-title { color: var(--accent-ink); }
+}

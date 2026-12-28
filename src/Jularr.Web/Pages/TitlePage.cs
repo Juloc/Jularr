@@ -52,7 +52,7 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
     private string _back = DefaultBack;
     private string? _from;
     private string _tab = Over;
-    private DraftChoice _draft = null!, _look = null!;
+    private DraftChoice _draft = null!;
     private string? _firstLanguage, _secondLanguage;
     private TimeZoneInfo _zone = TimeZoneInfo.Utc;
     private bool _list, _admin;
@@ -118,7 +118,6 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
                 catch (SecurityException) { /* the AniList module is off: the tab has the link alone, the head no sign */ }
             }
             _draft = DraftChoice.Read(c, TitleBody.Drafts(work));
-            _look = DraftChoice.Read(c, ("kopf", "Kopf", 3), ("karte", "Karte unten", 3));
             // what stands under the head: its tabs, and what the open one needs
             _body = await TitleBody.ReadAsync(c, new TitleKnown(work, _seasons, _episodes, _units, _credits, _files, _next, aniList), _texts, _draft, _from, _admin);
             _tab = _body.Tab;
@@ -184,9 +183,8 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
         page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, kind));
         if (_tab == TitleBody.AniList && TitleBody.HasAniList(work)) page.Add(_draft.Panel());
         page.Add(FavoriteHearts.Script);
-        page.Add(CardFeel.Of(_look["karte"]));
-        page.Add(_look.Panel());
-        page.Add(new SwapPart(TitleUnits.HeadPart, new TitleKeys(Hero(work), _look["kopf"], _direct)));
+        page.Add(CardFeel.Here);
+        page.Add(new SwapPart(TitleUnits.HeadPart, new TitleKeys(Hero(work), _direct)));
         var body = _body!;
         var tabs = body.Tabs().ToArray();
         IComponent[] shown = _tab == Units && _seasons.Count > 0 ? UnitList(work) : body.Show();

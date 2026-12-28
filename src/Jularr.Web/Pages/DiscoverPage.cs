@@ -189,11 +189,9 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     private string[] _genres = [], _sound = [], _subtitles = [];
     private string? _first, _second;
 
-    private DraftChoice _feel = null!;
 
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
-        _feel = CardFeel.Draft(c);
         _query = DiscoverQuery.Read(c, kind, await MediaSizes.OfAsync(c));
         if (_query.Query.Filter.HasSliderEnds) { c.Redirect(_query.Query.Href); return; }
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
@@ -332,13 +330,12 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     public override void Define(PageBody page)
     {
         MediaPages.Head(page, "explore.title", Route, _query.Query.Kind, _texts);
-        if (!_query.IsGrid) page.Add(_feel.Panel());
         AddBar(page);
 
         if (_query.IsGrid) AddGrid(page);
         else AddStart(page);
         page.Add(FavoriteHearts.Script);
-        page.Add(CardFeel.Of(_feel["karte"]));
+        page.Add(CardFeel.Here);
     }
 
     private void AddBar(PageBody page)

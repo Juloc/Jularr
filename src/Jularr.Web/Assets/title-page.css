@@ -42,24 +42,6 @@
 .title-keys .title-head-more[open] .more { display: none; }
 .title-keys .title-head-more > summary > span::after { content: ""; width: 0.45em; height: 0.45em; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -0.12em; }
 .title-keys .title-head-more .less::after { rotate: 225deg; translate: 0 0.12em; }
-
-/* DRAFT looks: a: white keys, b: round keys with their word under them, c: one bar of glass */
-.look-a .title-head-more > summary { padding: 0 10px; border-radius: 999px; background: oklch(1 0 0 / 0.18); font-size: var(--text-s); }
-.look-a .title-head-more > summary:hover { background: oklch(1 0 0 / 0.3); }
-.look-a .title-head-text.cut:not(.whole, :has([open])) > p { -webkit-mask-image: linear-gradient(black calc(100% - 1.5em), transparent calc(100% - 1.5em)), linear-gradient(to right, black calc(100% - 8rem), transparent calc(100% - 4.75rem)); mask-image: linear-gradient(black calc(100% - 1.5em), transparent calc(100% - 1.5em)), linear-gradient(to right, black calc(100% - 8rem), transparent calc(100% - 4.75rem)); }
-.look-c .title-head-more > summary { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: oklch(1 0 0 / 0.18); font-size: 0; }
-.look-c .title-head-more > summary:hover { background: oklch(1 0 0 / 0.3); }
-.look-c .title-head-more > summary > span::after { width: 7px; height: 7px; translate: 0 -2px; }
-.look-c .title-head-more .less::after { translate: 0 2px; }
-@container title-keys (min-width: 760px) {
-  .look-b .title-head .title-head-keys { align-items: flex-start; gap: var(--s2) var(--s4); }
-  .look-b .title-head-keys > :first-child:not(.row-more) { margin-inline-end: var(--s2); }
-  .look-b .title-head-second .btn { display: grid; justify-items: center; align-content: start; gap: 6px; height: auto; min-height: 0; min-width: 3.5rem; padding: 0; background: none; box-shadow: none; color: var(--on-scrim); font: 600 var(--text-s)/1.25 var(--font); }
-  .look-b .title-head-second .btn > .icon { box-sizing: border-box; width: 48px; height: 48px; padding: 13px; border-radius: 50%; background: var(--glass-face); box-shadow: var(--raised-glass); backdrop-filter: var(--glass-back); }
-  .look-b .title-head-second .btn:hover > .icon { background: var(--glass-face-on); }
-  .look-c .title-head .title-head-keys { gap: var(--s3); }
-  .look-c .title-head .title-head-second { display: flex; flex: none; gap: 0; max-width: 100%; height: 48px; padding: 0 6px; border-radius: 999px; background: var(--glass-face); box-shadow: var(--raised-glass); backdrop-filter: var(--glass-back); }
-  .look-c .title-head-second .btn { height: 48px; padding-inline: var(--s3); border-radius: 0; background: none; box-shadow: none; color: var(--on-scrim); }
-  .look-c .title-head-second .btn:hover { background: oklch(1 0 0 / 0.16); }
-  :is(.look-b, .look-c) .title-head-keys > .row-more .btn.icon-only:not(.top-act) { background: var(--glass-face); color: var(--on-scrim); box-shadow: var(--raised-glass); backdrop-filter: var(--glass-back); }
-}
+.title-keys .title-head-more > summary { padding: 0 10px; border-radius: 999px; background: oklch(1 0 0 / 0.18); font-size: var(--text-s); }
+.title-keys .title-head-more > summary:hover { background: oklch(1 0 0 / 0.3); }
+.title-keys .title-head-text.cut:not(.whole, :has([open])) > p { -webkit-mask-image: linear-gradient(black calc(100% - 1.5em), transparent calc(100% - 1.5em)), linear-gradient(to right, black calc(100% - 8rem), transparent calc(100% - 4.75rem)); mask-image: linear-gradient(black calc(100% - 1.5em), transparent calc(100% - 1.5em)), linear-gradient(to right, black calc(100% - 8rem), transparent calc(100% - 4.75rem)); }

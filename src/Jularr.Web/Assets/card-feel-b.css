@@ -1,6 +1,0 @@
-/* DRAFT B: the lower part fills softly with the accent colour, without a frame and without moving. */
-.media-card:not(.slim) .media-pill { transition: background-color var(--dur) var(--ease); }
-@media (hover: hover) {
-  .media-card:not(.slim) .media-pill:hover { background-color: color-mix(in oklab, var(--accent) 14%, var(--surface)); }
-  .media-card:not(.slim) .media-pill:hover .media-title { color: var(--accent-ink); }
-}

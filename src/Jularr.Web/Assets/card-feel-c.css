@@ -1,5 +1,0 @@
-/* DRAFT C: the whole card rises as one piece, cover and lower part together. */
-.media-card:not(.slim) { transition: translate var(--dur) var(--ease); }
-.media-card:not(.slim) .media-pill { transition: box-shadow var(--dur) var(--ease); }
-@media (hover: hover) { .media-card:not(.slim):has(.media-pill:hover) .media-pill { box-shadow: var(--shadow-float); } }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) { .media-card:not(.slim):has(.media-pill:hover) { translate: 0 -5px; } }
