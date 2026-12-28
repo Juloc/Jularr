@@ -51,3 +51,16 @@ test("rejects secret key blocks but allows source templates", () => {
   assert.match(r.stderr, /private key block/);
   assert.doesNotMatch(r.stderr, /restricted credential or key filename/);
 });
+
+test("a page's own CSS may not restyle a part of base, and what is left only goes down", () => {
+  const base = { "base/src/Base.Ui/Components/Card/Card.css": ".card { padding: 1px; }\n" };
+  const own = "src/Jularr.Web/Assets/page.css";
+  const left = n => ({ "scripts/base-overrides.json": JSON.stringify({ [own]: n }) });
+  assert.equal(check({ ...base, [own]: "/* .card { } */ .my-page { gap: 1px; }\n" }).status, 0);
+  const more = check({ ...base, [own]: "@media (min-width: 1px) { .my-page .card { gap: 1px; } }\n" });
+  assert.equal(more.status, 1);
+  assert.match(more.stderr, /build it in base instead/);
+  assert.equal(check({ ...base, [own]: ".my-page { gap: 1px !important; }\n" }).status, 1);
+  assert.equal(check({ ...base, ...left(1), [own]: ".my-page .card { gap: 1px; }\n" }).status, 0);
+  assert.match(check({ ...base, ...left(2), [own]: ".my-page .card { gap: 1px; }\n" }).stderr, /lower 2/);
+});
