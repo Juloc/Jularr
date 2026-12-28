@@ -24,8 +24,11 @@ namespace Jularr.Backend.Service.Public.Authentication.V1
         private readonly PlexClient _plex;
         private readonly IDataProtector _protector;
 
-        internal StartPlexV1(PlexClient plex, IDataProtectionProvider protection)
+        private readonly HostSignIn _signIn;
+
+        internal StartPlexV1(PlexClient plex, IDataProtectionProvider protection, HostSignIn signIn)
         {
+            _signIn = signIn;
             _plex = plex;
             _protector = protection.CreateProtector("Jularr.Plex.DeviceKey.V1");
         }
@@ -36,6 +39,7 @@ namespace Jularr.Backend.Service.Public.Authentication.V1
 
         protected override async Task<IServiceOutput> OnExecute()
         {
+            _signIn.RequireOwnSignIn();
             if (!(await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadPlexSignInAsync(ct), CancellationToken)).SignIn)
             {
                 throw new SecurityException("Plex sign-in is disabled.");
@@ -84,8 +88,11 @@ namespace Jularr.Backend.Service.Public.Authentication.V1
         private readonly AuthenticationOptions _options;
         private readonly IHttpContextAccessor _http;
 
-        internal CompletePlexV1(PlexClient plex, IDataProtectionProvider protection, IOptions<AuthenticationOptions> options, IHttpContextAccessor http)
+        private readonly HostSignIn _signIn;
+
+        internal CompletePlexV1(PlexClient plex, IDataProtectionProvider protection, IOptions<AuthenticationOptions> options, IHttpContextAccessor http, HostSignIn signIn)
         {
+            _signIn = signIn;
             _plex = plex;
             _protector = protection.CreateProtector("Jularr.Plex.DeviceKey.V1");
             _options = options.Value;
@@ -98,6 +105,7 @@ namespace Jularr.Backend.Service.Public.Authentication.V1
 
         protected override async Task<IServiceOutput> OnExecute()
         {
+            _signIn.RequireOwnSignIn();
             var settings = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadPlexSignInAsync(ct), CancellationToken);
             if (!settings.SignIn)
             {

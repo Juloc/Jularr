@@ -51,7 +51,7 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
         h.Open(Tag.Div); h.Class("play-head"u8);
         // the way back and the name for the full screen of a phone or a tablet; with a mouse the page's own first row has both (game-play.css).
         // Back to where the person came from, else to the game's page (decision 1061 of base)
-        new LinkButton(TitlePage.Path + N(game.WorkId), "common.back", ButtonKind.Outline) { IconName = Ic.Left, Back = true }.Write(ref h);
+        new LinkButton(TitlePage.AddressOf(game.WorkId), "common.back", ButtonKind.Outline) { IconName = Ic.Left, Back = true }.Write(ref h);
         h.Open(Tag.Div); h.Class("play-name"u8); h.Set(Attr.AriaHidden, "true"); h.Text(game.Title); h.Close(Tag.Div);
         h.Open(Tag.Span); h.Class("play-sub"u8);
         h.Text(system.Name);

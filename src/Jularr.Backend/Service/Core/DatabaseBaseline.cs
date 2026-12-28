@@ -54,6 +54,9 @@ namespace Jularr.Backend.Service.Core
         // The order of a new installation.
         public static readonly string[] Baselines = ["Account", "Instance", "Media", "Acquisition", "Storage", "Library", "Playback", "Schema"];
 
+        // Set once this process made its update backup, or installed into an empty database (there is nothing to lose then).
+        private bool _nothingToBackUp;
+
         public virtual async Task StartAsync(CancellationToken cancellationToken)
         {
             await using var connection = new NpgsqlConnection(_connectionString);
@@ -132,6 +135,7 @@ namespace Jularr.Backend.Service.Core
                     await InstallFreshAsync(connection, transaction, cancellationToken);
                     await ApplyMigrationsAsync(connection, transaction, 1, cancellationToken);
                     await transaction.CommitAsync(cancellationToken);
+                    _nothingToBackUp = true;
                     return;
                 }
 
@@ -162,30 +166,7 @@ namespace Jularr.Backend.Service.Core
             var isBackedUp = _migrations.Any(migration => migration.Version > installedVersion);
             if (isBackedUp)
             {
-                bool requiresKeys;
-                await using (var accounts = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM \"Accounts\");", connection))
-                {
-                    requiresKeys = (bool)(await accounts.ExecuteScalarAsync(cancellationToken))!;
-                }
-
-                var clock = Stopwatch.StartNew();
-                Progress?.Invoke(new DatabaseUpgradeProgress(DatabaseUpgradePhase.BackingUp));
-                var folder = await ReadBackupFolderAsync(connection, cancellationToken);
-                if (BackupFiles.IsUnusableChoice(folder, _backup.Path))
-                {
-                    throw new DatabaseUpgradeException("backup", "The backup folder chosen in the settings does not exist or cannot be written to. No migration was applied.", code: "backup_folder_unusable");
-                }
-
-                try
-                {
-                    await BackupFiles.CreateAsync(BackupFiles.In(_backup, folder), _tools, DateTime.UtcNow, installedVersion, Fingerprint(installedVersion, _migrations), BackupKindType.Update, cancellationToken, requiresKeys);
-                }
-                catch (Exception exception) when (exception is not OperationCanceledException)
-                {
-                    throw new DatabaseUpgradeException("backup", "The backup before the update could not be made (" + exception.Message + "). No migration was applied.", exception, ToolCode(exception));
-                }
-
-                _logger.LogInformation("Backup before the update took {Seconds:0.0} s.", clock.Elapsed.TotalSeconds);
+                await BackUpAsync(connection, installedVersion, cancellationToken);
             }
 
             await using var migrationTransaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -213,6 +194,51 @@ namespace Jularr.Backend.Service.Core
                 await PruneBackupsAsync(connection, cancellationToken);
             }
         }
+
+        private async Task BackUpAsync(NpgsqlConnection connection, int installedVersion, CancellationToken cancellationToken)
+        {
+            bool requiresKeys;
+            await using (var accounts = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM \"Accounts\");", connection))
+            {
+                requiresKeys = (bool)(await accounts.ExecuteScalarAsync(cancellationToken))!;
+            }
+
+            var clock = Stopwatch.StartNew();
+            Progress?.Invoke(new DatabaseUpgradeProgress(DatabaseUpgradePhase.BackingUp));
+            var folder = await ReadBackupFolderAsync(connection, cancellationToken);
+            if (BackupFiles.IsUnusableChoice(folder, _backup.Path))
+            {
+                throw new DatabaseUpgradeException("backup", "The backup folder chosen in the settings does not exist or cannot be written to. No migration was applied.", code: "backup_folder_unusable");
+            }
+
+            try
+            {
+                await BackupFiles.CreateAsync(BackupFiles.In(_backup, folder), _tools, DateTime.UtcNow, installedVersion, Fingerprint(installedVersion, _migrations), BackupKindType.Update, cancellationToken, requiresKeys);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                throw new DatabaseUpgradeException("backup", "The backup before the update could not be made (" + exception.Message + "). No migration was applied.", exception, ToolCode(exception));
+            }
+
+            _nothingToBackUp = true;
+            _logger.LogInformation("Backup before the update took {Seconds:0.0} s.", clock.Elapsed.TotalSeconds);
+        }
+
+        // For a start that brings no migration of its own but is about to run others on this database; the database is current here.
+        internal async Task BackUpOnceAsync(CancellationToken cancellationToken)
+        {
+            if (_nothingToBackUp)
+            {
+                return;
+            }
+
+            await using var connection = new NpgsqlConnection(_connectionString);
+            await OpenAsync(connection, cancellationToken);
+            await BackUpAsync(connection, CurrentVersionOf(_migrations), cancellationToken);
+            await PruneBackupsAsync(connection, cancellationToken);
+        }
+
+        private static int CurrentVersionOf(IReadOnlyList<DatabaseMigration> migrations) => 1 + migrations.Count;
 
         // The Owner's backup folder, else the default. Read through JSON, so it works before the migration that adds the setting has run.
         private async Task<string> ReadBackupFolderAsync(NpgsqlConnection connection, CancellationToken ct)

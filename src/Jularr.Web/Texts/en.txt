@@ -2693,6 +2693,7 @@ explore.nohit_text = No title matches this search and these filters.
 explore.reset = Reset filters
 mylibrary.none_text = No title matches this search and these filters.
 mylibrary.reset = Reset filters
+people.delete.last_owner = This person is the only owner of Jularr. Make another account an owner first.
 mediafilter.title = Filter
 mediafilter.set = Set filters
 mediafilter.availability = Availability

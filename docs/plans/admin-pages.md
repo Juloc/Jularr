@@ -132,3 +132,8 @@ Seen in the code survey; each is checked against base before it is built, and bu
 - Child rows in a list (Schedule).
 - A person page in base that takes app cards (Accounts, Request users); an admin view of another person's sessions.
 - Admin page for the text catalog; admin backup page (base has the backup library, no page found).
+
+## Open: new pages that still lead to old ones
+
+With `JULARR_NEW_PAGES` on, the new pages link to the old page where no new one exists yet: the player (`/Player`), the reader (`/Read`), continue reading
+(`/Continue/Reading`) and a franchise (`/Franchise`). Cards also lead to the old details page (`/Details`) with the new title page switched on.

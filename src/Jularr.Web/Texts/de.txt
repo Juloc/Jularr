@@ -2693,6 +2693,7 @@ explore.nohit_text = Zu dieser Suche und diesen Filtern gibt es keinen Titel.
 explore.reset = Filter zurücksetzen
 mylibrary.none_text = Zu dieser Suche und diesen Filtern gibt es keinen Titel.
 mylibrary.reset = Filter zurücksetzen
+people.delete.last_owner = Diese Person ist der einzige Eigentümer von Jularr. Mache zuerst ein anderes Konto zum Eigentümer.
 mediafilter.title = Filter
 mediafilter.set = Gesetzte Filter
 mediafilter.availability = Verfügbarkeit

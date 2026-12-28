@@ -198,12 +198,13 @@ namespace Jularr.Backend.Service.Admin.Backup.V1
 
             try
             {
+                byte[]? baseKey = null;
                 var sealedKeys = Path.Combine(folder, BackupFiles.SealedKeysName);
                 if (File.Exists(sealedKeys))
                 {
                     try
                     {
-                        BackupFiles.UnsealKeys(sealedKeys, _options.KeyDirectory, Data.Passphrase ?? "");
+                        baseKey = BackupFiles.UnsealKeys(sealedKeys, _options.KeyDirectory, Data.Passphrase ?? "");
                     }
                     catch (CryptographicException)
                     {
@@ -212,6 +213,11 @@ namespace Jularr.Backend.Service.Admin.Backup.V1
                 }
 
                 BackupFiles.CopyKeys(Path.Combine(folder, "keys"), _options.KeyDirectory);
+                var plainBaseKey = Path.Combine(folder, BackupFiles.BaseKeyName);
+                if (File.Exists(plainBaseKey))
+                {
+                    baseKey = File.ReadAllBytes(plainBaseKey);
+                }
                 try
                 {
                     await _tools.RestoreAsync(Path.Combine(folder, BackupFiles.DumpName), CancellationToken);
@@ -219,6 +225,12 @@ namespace Jularr.Backend.Service.Admin.Backup.V1
                 catch (PostgresToolException exception)
                 {
                     throw new ServiceUnavailableException(exception.Code, exception);
+                }
+
+                // Only now is the database the one that key seals.
+                if (baseKey is not null && _options.BaseKeyFile is { } keyFile)
+                {
+                    BackupFiles.RestoreBaseKey(keyFile, baseKey);
                 }
             }
             finally

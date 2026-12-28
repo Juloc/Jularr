@@ -36,7 +36,7 @@ public static class GamePlayDoors
 
     private sealed record Controls(string[]? Keyboard, string[]? Gamepad);
 
-    public static void MapGamePlay(this WebApplication app)
+    public static void MapGamePlay(this IEndpointRouteBuilder app)
     {
         var doors = app.MapGroup("/play/{mediaAssetId:long}");
 
