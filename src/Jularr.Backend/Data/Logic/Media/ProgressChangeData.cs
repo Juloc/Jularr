@@ -1,6 +1,8 @@
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Fields.Media;
+using Jularr.Backend.Data.Fields.Playback;
 using Jularr.Backend.Data.Fields.Profile;
+using Jularr.Backend.Data.Fields.Reading;
 
 namespace Jularr.Backend.Data.Logic.Media
 {
@@ -33,5 +35,39 @@ namespace Jularr.Backend.Data.Logic.Media
 
         [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
         public long Id { get; }
+    }
+    internal sealed class ProgressUpToData : BaseData
+    {
+        public ProgressUpToData(bool isUpTo)
+        {
+            IsUpTo = isUpTo;
+        }
+
+        [DataField(typeof(ProgressFields), nameof(ProgressFields.IsUpTo))]
+        public bool IsUpTo { get; }
+    }
+
+    // One mark to take back, with the place of what was begun before it.
+    internal sealed class ProgressMarkData : BaseData
+    {
+        public ProgressMarkData(DateTime markedAt, bool hadStarted, long? startedPositionMs, decimal? startedProgression)
+        {
+            MarkedAt = markedAt;
+            HadStarted = hadStarted;
+            StartedPositionMs = startedPositionMs;
+            StartedProgression = startedProgression;
+        }
+
+        [DataField(typeof(ProgressFields), nameof(ProgressFields.MarkedAt))]
+        public DateTime MarkedAt { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsStarted))]
+        public bool HadStarted { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.PositionMs), false)]
+        public long? StartedPositionMs { get; }
+
+        [DataField(typeof(ReadingFields), nameof(ReadingFields.Progression), false)]
+        public decimal? StartedProgression { get; }
     }
 }

@@ -19,7 +19,7 @@ public sealed class LibraryPageTests
         INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") SELECT 1, "Id" || '.mkv', 100, now(), now(), "Id" FROM "MediaAssets";
         """;
 
-    private static async Task<(WebApplication App, string Member)> StartAsync(TestDatabase db)
+    internal static async Task<(WebApplication App, string Member)> StartAsync(TestDatabase db)
     {
         await JularrSchema.InstallAsync(db);
         var app = await DownloadsPageTests.StartAsync(db);
@@ -84,6 +84,54 @@ public sealed class LibraryPageTests
         Assert.Contains("A Made-Up Series", rows);
         Assert.DoesNotContain("A Made-Up Film", rows);
         Assert.DoesNotContain("b-pager", rows);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task ARowCarriesDescriptionGenresRuntimeAndTheKeyOfItsFile()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db);
+        await using var owner = app;
+        await db.ExecAsync("""
+            UPDATE "Works" SET "RuntimeMinutes" = 101 WHERE "Id" = 801;
+            INSERT INTO "WorkMetadataFacts" ("WorkId", "FactKey", "Value", "IsManual") VALUES (801, 'Overview', 'A made-up story', TRUE), (801, 'Genres', 'Drama', TRUE);
+            INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (803, 3, 'A Made-Up Book');
+            INSERT INTO "WorkEditions" ("WorkId") VALUES (803);
+            INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") SELECT 803, 803, "Id" FROM "WorkEditions" WHERE "WorkId" = 803;
+            INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") VALUES (803, 803, 803, 3);
+            INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") VALUES (1, '803.epub', 100, now(), now(), 803);
+            """);
+
+        var (_, body) = await DownloadsPageTests.GetAsync(app, "/library?view=liste", member);
+        Assert.Contains("A made-up story", body);
+        Assert.Contains("Drama", body);
+        Assert.Contains("41 ", body);
+        Assert.Contains("href=\"/Player/801\"", body);
+        Assert.Contains("href=\"/Read/803\"", body);
+        // the tiles carry none of it
+        var (_, tiles) = await DownloadsPageTests.GetAsync(app, "/library", member);
+        Assert.DoesNotContain("A made-up story", tiles);
+        await app.StopAsync();
+    }
+
+    // the filter sheet: the genres stand in the order of the person's language, and a quick pick of years keeps what is chosen
+    [Fact]
+    public async Task TheFilterOrdersTheGenresByTheirNamesAndItsQuickPicksKeepTheRest()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db);
+        await using var owner = app;
+        await db.ExecAsync("""INSERT INTO "WorkMetadataFacts" ("WorkId", "FactKey", "Value", "IsManual") VALUES (801, 'Genres', 'Comedy, Crime, Drama', TRUE), (802, 'Genres', 'Drama', TRUE);""");
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/library?genre=Drama&view=liste", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        var sheet = body[body.IndexOf("id=\"filter\"", StringComparison.Ordinal)..];
+        int At(string word) => sheet.IndexOf(word, StringComparison.Ordinal);
+        Assert.True(At("Drama") >= 0 && At("Drama") < At("Komödie") && At("Komödie") < At("Krimi"));
+        Assert.Contains("href=\"/library?view=liste&amp;genre=Drama&amp;yfrom=2020\"", sheet);
+        Assert.Contains("2020er", sheet);
+        Assert.Contains("Ab 8", sheet);
         await app.StopAsync();
     }
 

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
@@ -17,15 +18,22 @@ namespace Jularr.Backend.Service.Core
     // An image answered for a Work: a file, or its bytes when it was made for this one request.
     internal sealed record CoverFile(string? Path, byte[]? Bytes, string ContentType, DateTimeOffset LastModified);
 
-    // An image answered from the cache of titles that are not Works: a file, or its bytes when nothing is kept.
-    internal sealed record ExternalCoverFile(string? Path, byte[]? Bytes, string ContentType, DateTimeOffset LastModified, string ETag);
+    // An image answered from the cache of titles that are not Works: a file, or its bytes when nothing is kept. An interim one is the provider's own file, answered while the width is still being made.
+    internal sealed record ExternalCoverFile(string? Path, byte[]? Bytes, string ContentType, DateTimeOffset LastModified, string ETag, bool IsInterim = false);
 
     // Provider images kept under the data folder like Sonarr's MediaCover: fetched once, kept as downloaded with a few widths beside them, each in the one format the Owner chose (JPEG XL by cjxl, else WebP), served only by Jularr.
-    // A browser that does not take the stored format is answered with a copy made for that request alone.
+    // A browser that does not take the stored format is answered with a copy, made once and kept in the cache of external images, which the Owner's days and size bound.
     internal sealed partial class CoverStore(IOptions<MediaOptions> options, CoverClient client, MediaTranscoder transcoder, JxlEncoder jxl, ILogger<CoverStore> logger)
     {
         // A few conversions for browsers that do not take the stored format run beside each other, not a page's worth.
         private static readonly SemaphoreSlim DeriveGate = new(2, 2);
+
+        // Widths made behind an answer, one after the other; the stems that wait or run.
+        private static readonly SemaphoreSlim LaterGate = new(1, 1);
+        private static readonly ConcurrentDictionary<string, byte> Later = new(StringComparer.Ordinal);
+
+        // A provider's file up to this size is answered itself while its width is being made: TMDB's w500 poster weighs 30 to 120 KB.
+        private const long InterimBytes = 400 * 1024;
 
         // Without a folder nothing is kept and the providers' own addresses stay in use.
         public bool IsEnabled => options.Value.CoversPath.Length > 0;
@@ -278,7 +286,7 @@ namespace Jularr.Backend.Service.Core
             return width == largest ? null : await ChooseAsync(Path.Combine(folder, name + "-" + largest.ToString(CultureInfo.InvariantCulture)), original, largest, accepts, ct);
         }
 
-        // The stored width the client takes; when the only stored format is one it does not name, a WebP or JPEG made from the original for this answer and kept nowhere.
+        // The stored width the client takes; when the only stored format is one it does not name, its WebP or JPEG copy, made with the first such answer.
         private async Task<CoverFile?> ChooseAsync(string stem, string original, int width, CoverFormats accepts, CancellationToken ct)
         {
             var present = CoverPaths.WidthFormats.Where(format => File.Exists(stem + "." + format.Extension)).ToList();
@@ -295,13 +303,53 @@ namespace Jularr.Backend.Service.Core
 
             var extension = CoverPaths.Derive(accepts);
             var stored = stem + "." + present[0].Extension;
-            var source = File.Exists(original) ? original : stored;
-            var bytes = await WithReadableAsync(source, path => DeriveAsync(path, width, extension, ct), ct);
-            return bytes is null ? null : new CoverFile(null, bytes, WidthContentType(extension), Written(source));
+            var copy = CopyPath(stored, extension);
+            if (!File.Exists(copy))
+            {
+                await DeriveGate.WaitAsync(ct);
+                try
+                {
+                    var source = File.Exists(original) ? original : stored;
+                    if (!File.Exists(copy) && !await WithReadableAsync(source, path => DeriveAsync(path, copy, width, extension, ct), ct))
+                    {
+                        return null;
+                    }
+                }
+                finally
+                {
+                    DeriveGate.Release();
+                }
+            }
+
+            Use(copy);
+            return new CoverFile(copy, null, WidthContentType(extension), Written(stored));
         }
 
-        // Runs the work on a file ffmpeg can read: the file itself, or a JPEG XL width decoded to PNG for it alone. Null when it cannot be decoded.
-        private async Task<T?> WithReadableAsync<T>(string path, Func<string, Task<T?>> work, CancellationToken ct) where T : class
+        // The copy of a stored width for browsers that do not take its format. It is named by the width's file, its length and its last bytes, so a replaced cover gets a new one, and lies
+        // beside the cached external images like one of them: TrimExternal removes it when nobody asked for it for the Owner's days.
+        private string CopyPath(string stored, string extension)
+        {
+            using var file = File.OpenRead(stored);
+            var name = Encoding.UTF8.GetBytes(Path.GetRelativePath(options.Value.CoversPath, stored) + "|" + file.Length.ToString(CultureInfo.InvariantCulture) + "|");
+            var bytes = new byte[name.Length + 1024];
+            name.CopyTo(bytes, 0);
+            file.Seek(-Math.Min(1024, file.Length), SeekOrigin.End);
+            var read = file.ReadAtLeast(bytes.AsSpan(name.Length), 1024, false);
+            var key = Convert.ToHexStringLower(SHA256.HashData(bytes.AsSpan(0, name.Length + read)))[..32];
+            return Path.Combine(options.Value.CoversPath, "external", key[..2], key + "." + extension);
+        }
+
+        // Use keeps an image: the time is renewed at most every ten minutes.
+        private static void Use(string path)
+        {
+            if (File.GetLastWriteTimeUtc(path) < DateTime.UtcNow.AddMinutes(-10))
+            {
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+            }
+        }
+
+        // Runs the work on a file ffmpeg can read: the file itself, or a JPEG XL width decoded to PNG for it alone. False when it cannot be decoded or made.
+        private async Task<bool> WithReadableAsync(string path, Func<string, Task<bool>> work, CancellationToken ct)
         {
             if (!path.EndsWith(".jxl", StringComparison.Ordinal))
             {
@@ -311,7 +359,7 @@ namespace Jularr.Backend.Service.Core
             var decoded = Path.Combine(Path.GetTempPath(), "jularr-cover-" + Guid.NewGuid().ToString("N") + ".png");
             try
             {
-                return await jxl.DecodeAsync(path, decoded, ct) ? await work(decoded) : null;
+                return await jxl.DecodeAsync(path, decoded, ct) && await work(decoded);
             }
             finally
             {
@@ -319,18 +367,24 @@ namespace Jularr.Backend.Service.Core
             }
         }
 
-        private async Task<byte[]?> DeriveAsync(string original, int width, string extension, CancellationToken ct)
+        // Written aside and moved in whole.
+        private async Task<bool> DeriveAsync(string original, string copy, int width, string extension, CancellationToken ct)
         {
-            await DeriveGate.WaitAsync(ct);
-            var temporary = Path.Combine(Path.GetTempPath(), "jularr-cover-" + Guid.NewGuid().ToString("N") + "." + extension);
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            var temporary = copy + "." + Guid.NewGuid().ToString("N") + ".partial." + extension;
             try
             {
-                return await transcoder.ScaleImageAsync(original, temporary, width, ct) && IsFormat(temporary, extension) ? await File.ReadAllBytesAsync(temporary, ct) : null;
+                if (!await transcoder.ScaleImageAsync(original, temporary, width, ct) || !IsFormat(temporary, extension))
+                {
+                    return false;
+                }
+
+                File.Move(temporary, copy, overwrite: true);
+                return true;
             }
             finally
             {
                 File.Delete(temporary);
-                DeriveGate.Release();
             }
         }
 
@@ -360,7 +414,7 @@ namespace Jularr.Backend.Service.Core
                 }
                 else if (CoverPaths.WidthFormats.FirstOrDefault(stored => File.Exists(stem + "." + stored.Extension)) is { Extension: { } extension })
                 {
-                    converted &= await WithReadableAsync(stem + "." + extension, path => ScaleAsync(path, stem, width, format, ct), ct) is not null;
+                    converted &= await WithReadableAsync(stem + "." + extension, async path => await ScaleAsync(path, stem, width, format, ct) is not null, ct);
                 }
                 else
                 {
@@ -447,16 +501,25 @@ namespace Jularr.Backend.Service.Core
                     logger.LogInformation("A provider image could not be fetched: {Reason}", exception.Message);
                     throw new KeyNotFoundException("The image is not available.", exception);
                 }
-            }, width, accepts, format, keeps, ct);
+            }, width, accepts, format, keeps, ct, mayStandIn: true);
             return found ?? throw new KeyNotFoundException("The image is not available.");
         }
 
         // An image of the cache by its key, made by the caller when it is not there. A caller that finds none says so once: the key is remembered as without an image
-        // until it leaves the cache.
+        // until it leaves the cache. With mayStandIn the image itself answers for a width that is not made yet, which is then made behind the answer.
         public async Task<ExternalCoverFile?> ReadCachedAsync(string key, Func<CancellationToken, Task<(byte[] Bytes, string ContentType)?>> fetch, int? width, CoverFormats accepts,
-            CoverFormat format, bool keeps, CancellationToken ct)
+            CoverFormat format, bool keeps, CancellationToken ct, bool mayStandIn = false)
         {
             var folder = Path.Combine(options.Value.CoversPath, "external", key[..2]);
+            var stem = Path.Combine(folder, key + (width is { } wide ? "-" + wide.ToString(CultureInfo.InvariantCulture) : ""));
+
+            // A width that is there in a format the client takes is answered at once, also while another image of this gate is being fetched.
+            if (width is not null && CoverPaths.Serve(CoverPaths.WidthFormats.Select(stored => stored.Extension).Where(extension => File.Exists(stem + "." + extension)), accepts) is { } ready)
+            {
+                Use(stem + "." + ready);
+                return External(key, width, new CoverFile(stem + "." + ready, null, WidthContentType(ready), Created(stem + "." + ready)));
+            }
+
             var gate = ExternalGates[Convert.ToInt32(key[..2], 16)];
             await gate.WaitAsync(ct);
             try
@@ -494,34 +557,101 @@ namespace Jularr.Backend.Service.Core
                     File.Move(temporary, original, overwrite: true);
                 }
 
-                // Use keeps an image: the time is renewed at most every ten minutes.
-                if (File.GetLastWriteTimeUtc(original) < DateTime.UtcNow.AddMinutes(-10))
-                {
-                    File.SetLastWriteTimeUtc(original, DateTime.UtcNow);
-                }
-
-                var created = new DateTimeOffset(File.GetCreationTimeUtc(original), TimeSpan.Zero);
+                Use(original);
+                var isInterim = false;
                 if (width is { } size)
                 {
-                    // A width nobody asked for yet is made in the Owner's format; one kept in another is converted by the backfill job.
-                    var stem = Path.Combine(folder, key + "-" + size.ToString(CultureInfo.InvariantCulture));
+                    // A width nobody asked for yet is made in the Owner's format; one kept in another is converted by the backfill job. The person does not wait for it when the provider's file is small.
                     if (!CoverPaths.WidthFormats.Any(stored => File.Exists(stem + "." + stored.Extension)))
                     {
-                        await ScaleAsync(original, stem, size, EffectiveFormat(format), ct);
+                        if (mayStandIn && CanScale && IsPlain(original) && new FileInfo(original).Length <= InterimBytes)
+                        {
+                            isInterim = true;
+                            ScaleLater(original, stem, size, EffectiveFormat(format));
+                        }
+                        else
+                        {
+                            await ScaleAsync(original, stem, size, EffectiveFormat(format), ct);
+                        }
                     }
 
-                    if (await ChooseAsync(stem, original, size, accepts, ct) is { } chosen)
+                    if (!isInterim && await ChooseAsync(stem, original, size, accepts, ct) is { } chosen)
                     {
-                        return new ExternalCoverFile(chosen.Path, chosen.Bytes, chosen.ContentType, created, "\"" + key + size.ToString(CultureInfo.InvariantCulture) + CoverPaths.ETagSuffix(chosen.ContentType) + "\"");
+                        return External(key, size, chosen with { LastModified = Created(original) });
                     }
                 }
 
-                return new ExternalCoverFile(original, null, CoverClient.ContentType(Path.GetExtension(original)), created, "\"" + key + "o\"");
+                return new ExternalCoverFile(original, null, CoverClient.ContentType(Path.GetExtension(original)), Created(original), "\"" + key + "o\"", isInterim);
             }
             finally
             {
                 gate.Release();
             }
+        }
+
+        private static ExternalCoverFile External(string key, int? width, CoverFile file) =>
+            new(file.Path, file.Bytes, file.ContentType, file.LastModified, "\"" + key + width?.ToString(CultureInfo.InvariantCulture) + CoverPaths.ETagSuffix(file.ContentType) + "\"");
+
+        private static DateTimeOffset Created(string path) => new(File.GetCreationTimeUtc(path), TimeSpan.Zero);
+
+        // A format every browser takes, so the file itself can stand in for a width.
+        private static bool IsPlain(string path) => Path.GetExtension(path) is ".jpg" or ".jpeg" or ".png";
+
+        // One width made behind the answer; the next request finds it. Nobody waits for it, so a failure is only logged and the next request tries again.
+        private void ScaleLater(string original, string stem, int width, CoverFormat format)
+        {
+            if (!Later.TryAdd(stem, 0))
+            {
+                return;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                await LaterGate.WaitAsync();
+                try
+                {
+                    await ScaleAsync(original, stem, width, format, CancellationToken.None);
+                }
+                catch (Exception exception)
+                {
+                    logger.LogInformation("A cached image could not be made smaller: {Reason}", exception.Message);
+                }
+                finally
+                {
+                    LaterGate.Release();
+                    Later.TryRemove(stem, out _);
+                }
+            }, CancellationToken.None);
+        }
+
+        // An image made ready before anybody asks: fetched, its width in the Owner's format, and the WebP copy for browsers that do not take that. True when something was made; an
+        // image that is ready only counts as used (once a day), so the ones on the lists stay in the cache.
+        public async Task<bool> PrepareExternalAsync(string url, int width, CoverFormat format, CancellationToken ct)
+        {
+            var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(url)))[..32];
+            var stem = Path.Combine(options.Value.CoversPath, "external", key[..2], key + "-" + width.ToString(CultureInfo.InvariantCulture));
+            var stored = CoverPaths.WidthFormats.Select(kept => stem + "." + kept.Extension).FirstOrDefault(File.Exists);
+            if (stored is not null && (!stored.EndsWith(".jxl", StringComparison.Ordinal) || File.Exists(CopyPath(stored, "webp"))))
+            {
+                foreach (var path in stored.EndsWith(".jxl", StringComparison.Ordinal) ? [stored, CopyPath(stored, "webp")] : (string[])[stored])
+                {
+                    if (File.GetLastWriteTimeUtc(path) < DateTime.UtcNow.AddDays(-1)) Use(path);
+                }
+
+                return false;
+            }
+
+            if (stored is null)
+            {
+                var found = await ReadExternalAsync(url, null, CoverFormats.None, format, true, ct);
+                if (found.Path is null || await ScaleAsync(found.Path, stem, width, EffectiveFormat(format), ct) is null)
+                {
+                    throw new KeyNotFoundException("The image cannot be made ready.");
+                }
+            }
+
+            await ReadExternalAsync(url, width, CoverFormats.WebP, format, true, ct);
+            return true;
         }
 
         // Images nobody looked at for the days, then the least recently used above the size, leave; nothing at all is kept with a size of zero.

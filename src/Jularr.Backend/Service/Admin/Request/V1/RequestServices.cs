@@ -65,17 +65,20 @@ namespace Jularr.Backend.Service.Admin.Request.V1
                         wanted."Id" DESC
                     LIMIT 1
                 ) AS failure ON TRUE
-                WHERE
-                    (
-                        @RequestTabTypeId = 0
-                        OR CASE
+                CROSS JOIN LATERAL (
+                    SELECT
+                        CASE
                             WHEN request."AcquisitionRequestStatusTypeId" = 1 THEN 1
                             WHEN request."AcquisitionRequestStatusTypeId" = 2 THEN 2
                             WHEN request."AcquisitionRequestStatusTypeId" = 6 THEN 4
                             WHEN request."AcquisitionRequestStatusTypeId" IN (7, 9) THEN 5
                             ELSE 3
-                        END = @RequestTabTypeId
-                    )
+                        END AS "Id"
+                ) AS tab
+                WHERE
+                    (@RequestTabTypeId = 0 OR tab."Id" = @RequestTabTypeId)
+                    AND (cardinality(@RequestTabTypeIds::smallint[]) = 0 OR tab."Id" = ANY(@RequestTabTypeIds::smallint[]))
+                    AND (@Search::text IS NULL OR strpos(lower(work."CanonicalTitle"), lower(@Search)) > 0)
                     AND (cardinality(@MediaTypeIds::smallint[]) + cardinality(@MediaSubtypeIds::smallint[]) = 0
                         OR class."MediaSubtypeId" IS NULL AND class."MediaTypeId" = ANY(@MediaTypeIds::smallint[])
                         OR class."MediaSubtypeId" = ANY(@MediaSubtypeIds::smallint[]))
@@ -85,7 +88,7 @@ namespace Jularr.Backend.Service.Admin.Request.V1
                 LIMIT @PageSize
                 OFFSET @Offset;
                 """;
-            sql.Parameters.Add(new AcquisitionRequestFilterData(Parameters.RequestTabTypeId, Parameters.MediaTypeIds, Parameters.MediaSubtypeIds));
+            sql.Parameters.Add(new AcquisitionRequestFilterData(Parameters.RequestTabTypeId, Parameters.MediaTypeIds, Parameters.MediaSubtypeIds, Parameters.RequestTabTypeIds, Parameters.Search));
             sql.Page = Page;
             return await Context.ReadSql.ReadPageAsync<RequestDetailsV1>(sql, CancellationToken);
         }
@@ -116,11 +119,13 @@ namespace Jularr.Backend.Service.Admin.Request.V1
                 LEFT JOIN
                     "WorkClasses" AS class ON class."WorkId" = request."WorkId"
                 WHERE
-                    cardinality(@MediaTypeIds::smallint[]) + cardinality(@MediaSubtypeIds::smallint[]) = 0
-                    OR class."MediaSubtypeId" IS NULL AND class."MediaTypeId" = ANY(@MediaTypeIds::smallint[])
-                    OR class."MediaSubtypeId" = ANY(@MediaSubtypeIds::smallint[]);
+                    (cardinality(@MediaTypeIds::smallint[]) + cardinality(@MediaSubtypeIds::smallint[]) = 0
+                        OR class."MediaSubtypeId" IS NULL AND class."MediaTypeId" = ANY(@MediaTypeIds::smallint[])
+                        OR class."MediaSubtypeId" = ANY(@MediaSubtypeIds::smallint[]))
+                    AND (@Search::text IS NULL OR EXISTS (
+                        SELECT 1 FROM "Works" AS work WHERE work."Id" = request."WorkId" AND strpos(lower(work."CanonicalTitle"), lower(@Search)) > 0));
                 """;
-            sql.Parameters.Add(new AcquisitionRequestTypeFilterData(Parameters.MediaTypeIds, Parameters.MediaSubtypeIds));
+            sql.Parameters.Add(new AcquisitionRequestTypeFilterData(Parameters.MediaTypeIds, Parameters.MediaSubtypeIds, Parameters.Search));
             return await Context.ReadSql.ReadRequiredAsync<RequestsSummaryV1>(sql, CancellationToken);
         }
     }

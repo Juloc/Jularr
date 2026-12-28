@@ -6,6 +6,8 @@ namespace Jularr.Backend.Data.Fields.Acquisition
     public static class AcquisitionRequestFields
     {
         public static readonly EnumField RequestTabTypeId = new(typeof(RequestTabType));
+        public static readonly EnumArrayField RequestTabTypeIds = new(typeof(RequestTabType)) { MaximumLength = 6, IsSet = true };
+        public static readonly StringField Search = new() { MaximumLength = 200, Required = false, Trim = true };
         public static readonly EnumField RequestListFilterTypeId = new(typeof(RequestListFilterType));
         public static readonly EnumField RequestSortTypeId = new(typeof(RequestSortType));
         public static readonly LongField Id = new() { Minimum = 1 };

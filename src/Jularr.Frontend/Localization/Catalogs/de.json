@@ -15501,6 +15501,14 @@
    "Loads the AniBridge mappings from AniList to TheTVDB once a day.",
    "Lädt einmal täglich die AniBridge-Zuordnungen von AniList zu TheTVDB."
   ],
+  "jobs.job.releaseTimes": [
+   "Release times",
+   "Sendezeiten"
+  ],
+  "jobs.about.releaseTimes": [
+   "Reads from AniList when the next episodes of your anime are broadcast, for the calendar.",
+   "Liest bei AniList, wann die nächsten Folgen deiner Anime laufen, für den Kalender."
+  ],
   "jobs.job.animeDubs": [
    "Anime dubs",
    "Anime-Synchros"
