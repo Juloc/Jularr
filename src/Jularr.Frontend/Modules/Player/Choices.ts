@@ -14,7 +14,7 @@ export class Choices {
     }
 
     private static read(entry: HTMLOptionElement | HTMLInputElement): Choice {
-        const label = entry instanceof HTMLOptionElement ? entry.textContent : entry.closest("label")?.querySelector(".player__name")?.textContent;
+        const label = entry instanceof HTMLOptionElement ? entry.textContent : entry.closest("label")?.querySelector(".over-name")?.textContent;
         return { value: entry.value, label: label?.trim() ?? "", language: entry.dataset.language, styled: entry.dataset.styled === "true", forced: entry.dataset.forced === "true", disabled: entry.disabled };
     }
 
@@ -79,8 +79,8 @@ export class Choices {
         else {
             // a line like the others: its flag and its note belong to another choice
             line = field.querySelector("label")!.cloneNode(true) as HTMLElement;
-            line.querySelectorAll("img, .player__value").forEach(part => part.remove());
-            line.querySelector(".player__name")!.textContent = choice.label;
+            line.querySelectorAll("img, .over-value").forEach(part => part.remove());
+            line.querySelector(".over-name")!.textContent = choice.label;
             entry = line.querySelector("input")!;
             entry.value = choice.value;
             entry.checked = entry.disabled = false;

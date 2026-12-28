@@ -20,11 +20,11 @@ internal sealed class VideoView(string program) : IComponent
     private const int CountdownSeconds = 10, PictureWidth = 480;
     private const string EpisodesId = "player-episodes";
 
-    private static readonly string[] Speeds = ["0.5", "0.75", "1", "1.25", "1.5", "2", "3"];
+    private static readonly string[] SpeedSteps = ["0.5", "0.75", "1", "1.25", "1.5", "2", "3"];
     private static readonly string[] Statuses = ["storage_waking", "storage_unavailable", "playback_file_missing", "playback_conversion_unavailable", "playback_capacity_exhausted", "playback_evicted", "playback_reduced", "playback_slow",
         "cast_unreachable", "cast_insecure", "tv_starting", "tv_unanswered", "not_found", "failed"];
 
-    private static readonly Attr Act = Attr.Data("action"), Role = Attr.Data("role"), Setting = Attr.Data("setting"), Shows = Attr.Data("shows"), Lines = Attr.Data("choices"), Chapter = Attr.Data("chapter");
+    private static readonly Attr Act = Attr.Data("action"), Role = Attr.Data("role"), Setting = Attr.Data("setting"), Shows = Attr.Data("shows"), Chapter = Attr.Data("chapter");
 
     public required VideoForm Form { get; init; }
     public required PlaybackItemV1 Item { get; init; }
@@ -215,97 +215,73 @@ internal sealed class VideoView(string program) : IComponent
     // The settings come first: a panel opened from them lies over them and leads back to them.
     private void Panels(ref Html h)
     {
-        Panel(ref h, "player-settings", "video.settings");
-        Opens(ref h, "player-quality", "video.quality", "quality");
-        Opens(ref h, "player-speed", "video.speed", "speed");
-        Opens(ref h, "player-audio", "video.sound", "audio");
-        if (Subtitles.Any()) Opens(ref h, "player-subtitles", "video.subtitles", "subtitle");
-        if (Chapters.Count > 0) Opens(ref h, "player-chapters", "video.chapters", null);
-        Opens(ref h, "player-fit", "video.fit", "fit");
-        if (Markers.Count > 0 || Item.WorkUnitTypeId == WorkUnitType.Episode) Opens(ref h, "player-skip", "video.skipping", null);
-        if (Item.WorkUnitTypeId == WorkUnitType.Episode) Switch(ref h, "autoplay", "video.autoplay", Preferences.AutoplayNext);
-        Opens(ref h, "player-info", "video.info", null);
-        End(ref h);
-
-        Panel(ref h, "player-quality", "video.quality");
-        Choices(ref h, "quality", [.. Enum.GetValues<PlaybackQuality>().Select(quality => new Pick(N((byte)quality), null, "video.quality." + quality.ToString().ToLowerInvariant()) { Chosen = quality == Preferences.DeviceQuality })]);
-        End(ref h);
-
-        Panel(ref h, "player-speed", "video.speed");
+        var texts = h.Texts;
         var speed = Speed(Preferences.Speed);
+        var episode = Item.WorkUnitTypeId == WorkUnitType.Episode;
+        List<IComponent> settings = [Opens("quality"), Opens("speed"), Opens("audio", "video.sound")];
+        if (Subtitles.Any()) settings.Add(Opens("subtitles", shows: "subtitle"));
+        if (Chapters.Count > 0) settings.Add(Opens("chapters", shows: null));
+        settings.Add(Opens("fit"));
+        if (Markers.Count > 0 || episode) settings.Add(Opens("skip", "video.skipping", null));
+        if (episode) settings.Add(new OverSwitch("player-autoplay", "video.autoplay", Preferences.AutoplayNext) { Data = Set("autoplay") });
+        settings.Add(Opens("info", shows: null));
+        new OverPanel("player-settings", "video.settings", [.. settings]).Write(ref h);
+
+        new OverPanel("player-quality", "video.quality", Picks("quality", "video.quality", [.. Enum.GetValues<PlaybackQuality>().Select(quality => Pick(quality == Preferences.DeviceQuality, N((byte)quality), "video.quality." + quality.ToString().ToLowerInvariant()))])).Write(ref h);
+        new OverPanel("player-speed", "video.speed", new Part((ref Html h) => Speeds(ref h, speed))).Write(ref h);
+        new OverPanel("player-audio", "video.sound", Picks("audio", "video.sound", [.. Sound.Select((track, index) => Of(texts, track, index, track.Key[1..], track.IsSelected))]), Offset("audio", "video.sound_later")).Write(ref h);
+
+        if (Subtitles.Any())
+        {
+            var off = !Subtitles.Any(track => track.IsSelected);
+            List<IComponent> lines = [Picks("subtitle", "video.subtitles", [Pick(off, "", "video.subtitles_off"), .. Subtitles.Select((track, index) => Of(texts, track, index, track.Key, track.IsSelected))])];
+            if (Subtitles.Any(track => track.IsSupported))
+            {
+                lines.Add(Opens("second", shows: "subtitle2"));
+                if (Subtitles.Any(track => track.IsStyled)) lines.Add(new OverSwitch("player-libass", "video.styled", true) { Data = Set("libass") });
+                lines.Add(Offset("subtitle", "video.subtitles_later"));
+            }
+            new OverPanel("player-subtitles", "video.subtitles", [.. lines]).Write(ref h);
+            new OverPanel("player-second", "video.second", Picks("subtitle2", "video.second", [Pick(true, "", "video.subtitles_off"), .. Subtitles.Select((track, index) => Of(texts, track, index, track.Key, false)),
+                .. TranslateInto() is { } into ? new[] { new OverPick("translate") { Text = MediaCards.Fill(texts, "video.translate", TitleHead.Language(texts, into)), Data = Set("subtitle2") } } : []]), new Part(Translating)).Write(ref h);
+        }
+
+        new OverPanel("player-fit", "video.fit", Picks("fit", "video.fit", [.. new[] { "contain", "cover", "original" }.Select(fit => Pick(fit == "contain", fit, "video.fit." + fit))])).Write(ref h);
+        new OverPanel("player-skip", "video.skipping", new OverGroup("video.skip_intro"), Skips("skip-intro", "video.skip_intro", Preferences.IntroSkipModeTypeId),
+            new OverGroup("video.skip_outro"), Skips("skip-outro", "video.skip_outro", Preferences.OutroSkipModeTypeId)).Write(ref h);
+        new OverPanel("player-info", "video.info", new Part(Info)) { Data = [("role", "info-panel")] }.Write(ref h);
+        if (Chapters.Count > 0) new OverPanel("player-chapters", "video.chapters", [.. Chapters.Select((chapter, index) => ChapterLine(texts, chapter, index))]).Write(ref h);
+        new OverPanel("player-cast", "video.cast", new Part(CastTargets)) { Data = [("chromecast", h.Plain("video.chromecast")), ("tv", h.Plain("video.tv"))] }.Write(ref h);
+    }
+
+    private static OverOpens Opens(string name, string? text = null, string? shows = "") =>
+        new("player-" + name, text ?? "video." + name) { ValueData = shows is null ? [] : [("shows", shows.Length > 0 ? shows : name)] };
+
+    private static OverPicks Skips(string setting, string label, SkipMode chosen) =>
+        Picks(setting, label, [.. Enum.GetValues<SkipMode>().Select(mode => Pick(mode == chosen, mode.ToString(), "video.skip_mode." + mode.ToString().ToLowerInvariant()))]);
+
+    private static OverAct ChapterLine(TextSet texts, PlaybackChapterV1 chapter, int index)
+    {
+        var name = chapter.Title is { Length: > 0 } own ? own : MediaCards.Fill(texts, "video.chapter", index + 1);
+        return new("video.chapters") { Text = name, Note = Clock(chapter.StartMs), Pressed = false, Data = [("chapter", Seconds(chapter.StartMs)), ("title", name)] };
+    }
+
+    private static void Speeds(ref Html h, string speed)
+    {
         h.Open(Tag.P); h.Class("player__number"u8); h.Set(Shows, "speed"); h.Text(Shown(h.Texts, speed)); h.Close(Tag.P);
         h.Open(Tag.Input); h.Class("rng"u8); h.Set(Attr.Type, "range"); h.Set(Attr.Min, "0.25"); h.Set(Attr.Max, "4"); h.Set(Attr.Step, "0.05"); h.Set(Attr.Value, speed); h.Set(Setting, "speed-range"); h.AttrT(Attr.AriaLabel, "video.speed"); h.Close(Tag.Input);
         h.Open(Tag.Div); h.Class("player__speeds"u8);
-        foreach (var value in Speeds) { h.Open(Tag.Button); h.Class("player__speed-point"u8); h.Set(Attr.Type, "button"); h.Set(Attr.Data("speed"), value); h.Set(Attr.AriaPressed, value == speed ? "true" : "false"); h.Text(Shown(h.Texts, value)); h.Close(Tag.Button); }
+        foreach (var value in SpeedSteps) { h.Open(Tag.Button); h.Class("player__speed-point"u8); h.Set(Attr.Type, "button"); h.Set(Attr.Data("speed"), value); h.Set(Attr.AriaPressed, value == speed ? "true" : "false"); h.Text(Shown(h.Texts, value)); h.Close(Tag.Button); }
         h.Close(Tag.Div);
-        End(ref h);
-
-        var texts = h.Texts;
-        Panel(ref h, "player-audio", "video.sound");
-        Choices(ref h, "audio", [.. Sound.Select((track, index) => Of(texts, track, index, track.Key[1..], track.IsSelected))]);
-        Offset(ref h, "audio", "video.sound_later");
-        End(ref h);
-
-        Panel(ref h, "player-subtitles", "video.subtitles");
-        var none = new Pick("", null, "video.subtitles_off") { Chosen = !Subtitles.Any(track => track.IsSelected) };
-        Choices(ref h, "subtitle", [none, .. Subtitles.Select((track, index) => Of(texts, track, index, track.Key, track.IsSelected))]);
-        if (Subtitles.Any(track => track.IsSupported))
-        {
-            Opens(ref h, "player-second", "video.second", "subtitle2");
-            if (Subtitles.Any(track => track.IsStyled)) Switch(ref h, "libass", "video.styled", true);
-            Offset(ref h, "subtitle", "video.subtitles_later");
-        }
-        End(ref h);
-
-        Panel(ref h, "player-second", "video.second");
-        Choices(ref h, "subtitle2", [none with { Chosen = true }, .. Subtitles.Select((track, index) => Of(texts, track, index, track.Key, false)),
-            .. TranslateInto() is { } into ? new[] { new Pick("translate", MediaCards.Fill(texts, "video.translate", TitleHead.Language(texts, into)), null) } : []]);
-        h.Open(Tag.P); h.Class("player__hint"u8); h.Set(Role, "translate-status"); h.Set(Attr.AriaLive, "polite"); h.Flag(Attr.Hidden); h.Close(Tag.P);
-        End(ref h);
-
-        Panel(ref h, "player-fit", "video.fit");
-        Choices(ref h, "fit", [.. new[] { "contain", "cover", "original" }.Select(fit => new Pick(fit, null, "video.fit." + fit) { Chosen = fit == "contain" })]);
-        End(ref h);
-
-        Panel(ref h, "player-skip", "video.skipping");
-        SkipChoice(ref h, "skip-intro", "video.skip_intro", Preferences.IntroSkipModeTypeId);
-        SkipChoice(ref h, "skip-outro", "video.skip_outro", Preferences.OutroSkipModeTypeId);
-        End(ref h);
-
-        Info(ref h);
-        if (Chapters.Count > 0) ChapterPanel(ref h);
-
-        Panel(ref h, "player-cast", "video.cast", data: [("chromecast", h.Plain("video.chromecast")), ("tv", h.Plain("video.tv"))]);
-        h.Open(Tag.Div); h.Class("player__lines"u8); h.Set(Role, "cast-targets"); h.Set(Attr.Data("line"), "player__line"); h.Close(Tag.Div);
-        End(ref h);
     }
 
-    private static void SkipChoice(ref Html h, string setting, string title, SkipMode chosen)
-    {
-        h.Open(Tag.H3); h.Class("player__group"u8); h.T(title); h.Close(Tag.H3);
-        Choices(ref h, setting, [.. Enum.GetValues<SkipMode>().Select(mode => new Pick(mode.ToString(), null, "video.skip_mode." + mode.ToString().ToLowerInvariant()) { Chosen = mode == chosen })]);
-    }
+    private static void Translating(ref Html h) { h.Open(Tag.P); h.Class("player__hint"u8); h.Set(Role, "translate-status"); h.Set(Attr.AriaLive, "polite"); h.Flag(Attr.Hidden); h.Close(Tag.P); }
 
-    private void ChapterPanel(ref Html h)
-    {
-        Panel(ref h, "player-chapters", "video.chapters");
-        h.Open(Tag.Div); h.Class("player__lines"u8);
-        for (var i = 0; i < Chapters.Count; i++)
-        {
-            var name = Chapters[i].Title is { Length: > 0 } own ? own : MediaCards.Fill(h.Texts, "video.chapter", i + 1);
-            h.Open(Tag.Button); h.Class("player__line player__chapter"u8); h.Set(Attr.Type, "button"); h.Set(Chapter, Seconds(Chapters[i].StartMs)); h.Set(Attr.Data("title"), name); h.Set(Attr.AriaPressed, "false");
-            h.Open(Tag.Span); h.Class("player__name"u8); h.Text(name); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("player__value"u8); h.Text(Clock(Chapters[i].StartMs)); h.Close(Tag.Span);
-            h.Close(Tag.Button);
-        }
-        h.Close(Tag.Div);
-        End(ref h);
-    }
+    private static void CastTargets(ref Html h) { h.Open(Tag.Div); h.Set(Role, "cast-targets"); h.Set(Attr.Data("line"), "over-line"); h.Close(Tag.Div); }
 
     // What runs right now: the file as the server knows it, and what the program measures while the panel is open.
     private static void Info(ref Html h)
     {
-        Panel(ref h, "player-info", "video.info", role: "info-panel");
         h.Open(Tag.Div); h.Class("player__info"u8); h.Set(Attr.Data("copied"), h.Plain("video.info.copied")); h.Set(Attr.Data("converted"), h.Plain("video.info.converted"));
         h.Open(Tag.Dl); h.Class("player__facts"u8);
         foreach (var (text, role) in (ReadOnlySpan<(string, string)>)[("delivery", "mode"), ("picture", "resolution"), ("container", "fact-container"), ("bitrate", "fact-bitrate"), ("video", "fact-video"), ("sound", "fact-audiofile"),
@@ -316,7 +292,6 @@ internal sealed class VideoView(string program) : IComponent
         h.Close(Tag.Dl);
         h.Open(Tag.Button); h.Class("player__word"u8); h.Set(Attr.Type, "button"); h.Set(Act, "copy-info"); h.Flag(Attr.Hidden); h.T("video.info.copy"); h.Close(Tag.Button);
         h.Close(Tag.Div);
-        End(ref h);
     }
 
     // ---- the episodes ----
@@ -330,7 +305,7 @@ internal sealed class VideoView(string program) : IComponent
         Names(ref h);
         if (Episodes.Count > 0)
         {
-            PanelHead(ref h, "video.episodes", Form == VideoForm.Panel ? EpisodesId : null);
+            EpisodesHead(ref h, Form == VideoForm.Panel);
             EpisodeList(ref h, Form == VideoForm.Under ? EpisodeLayout.Tiles : EpisodeLayout.List);
         }
         h.Close(Tag.Aside);
@@ -405,109 +380,51 @@ internal sealed class VideoView(string program) : IComponent
         h.Open(Tag.Button); h.Class("player__word"u8); if (main) h.Class("player__word--main"u8); h.Set(Attr.Type, "button"); h.Set(Act, action); h.T(text); h.Close(Tag.Button);
     }
 
-    private static void Panel(ref Html h, string id, string title, string? role = null, (string Name, string Value)[]? data = null)
+    // The heading of the episodes, which stand over the picture, beside it or under it.
+    private static void EpisodesHead(ref Html h, bool closes)
     {
-        h.Open(Tag.Div); h.Class("player__panel"u8); h.Set(Attr.Id, id); h.Set(Attr.Popover, "auto"); h.Set(Attr.Role, "dialog"); h.AttrT(Attr.AriaLabel, title);
-        if (role is not null) h.Set(Role, role);
-        foreach (var (name, value) in data ?? []) h.Set(Attr.Data(name), value);
-        PanelHead(ref h, title, id);
-        h.Open(Tag.Div); h.Class("player__panel-body"u8);
-    }
-
-    private static void PanelHead(ref Html h, string title, string? closes)
-    {
-        h.Open(Tag.Div); h.Class("player__panel-head"u8);
-        h.Open(Tag.H2); h.T(title); h.Close(Tag.H2);
-        if (closes is not null)
+        h.Open(Tag.Div); h.Class("player__side-head"u8);
+        h.Open(Tag.H2); h.T("video.episodes"); h.Close(Tag.H2);
+        if (closes)
         {
-            h.Open(Tag.Button); h.Class("player__key"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, closes); h.Set(Attr.PopoverTargetAction, "hide"); h.AttrT(Attr.AriaLabel, "common.close");
-            Icon.Write(ref h, Ic.X, "player__close"); Icon.Write(ref h, Ic.Left, "player__back");
-            h.Close(Tag.Button);
+            h.Open(Tag.Button); h.Class("player__key"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, EpisodesId); h.Set(Attr.PopoverTargetAction, "hide"); h.AttrT(Attr.AriaLabel, "common.close"); Icon.Write(ref h, Ic.X); h.Close(Tag.Button);
         }
         h.Close(Tag.Div);
     }
 
-    private static void End(ref Html h) { h.Close(Tag.Div); h.Close(Tag.Div); }
+    // What the program finds a choice by: the name of what it sets, and for the one the server chose a mark of that.
+    private static (string, string)[] Set(string setting) => [("setting", setting)];
 
-    // A line that opens another panel, with what is chosen there.
-    private static void Opens(ref Html h, string panel, string text, string? shows)
+    private static OverPick Pick(bool chosen, string value, string textKey) => new(value, textKey) { Chosen = chosen };
+
+    private static OverPicks Picks(string setting, string label, IReadOnlyList<OverPick> picks) =>
+        new("player-" + setting, label, [.. picks.Select(pick => pick with { Data = [.. pick.Data, ("setting", setting), .. pick.Chosen ? [("chosen", "true")] : Array.Empty<(string, string)>()] })]) { Data = [("choices", setting)] };
+
+    // Sound or subtitles come a little later or earlier than the picture, by tenths of a second.
+    private static OverStep Offset(string name, string text) => new(text, "0 ms", "video.earlier", "video.later")
     {
-        h.Open(Tag.Button); h.Class("player__line"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, panel);
-        h.Open(Tag.Span); h.Class("player__name"u8); h.T(text); h.Close(Tag.Span);
-        if (shows is not null) { h.Open(Tag.Span); h.Class("player__value"u8); h.Set(Shows, shows); h.Close(Tag.Span); }
-        Icon.Write(ref h, Ic.Right);
-        h.Close(Tag.Button);
-    }
+        ValueData = [("shows", name + "-offset")], LessData = [("action", name + "-offset"), ("by", "-100")], MoreData = [("action", name + "-offset"), ("by", "100")],
+    };
 
-    private static void Switch(ref Html h, string setting, string text, bool on)
-    {
-        h.Open(Tag.Label); h.Class("player__line"u8);
-        h.Open(Tag.Span); h.Class("player__name"u8); h.T(text); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("switch"u8);
-        h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.Role, "switch"); h.Set(Setting, setting); if (on) h.Flag(Attr.Checked); h.Close(Tag.Input);
-        h.Open(Tag.Span); h.Class("sw"u8); h.Close(Tag.Span);
-        h.Close(Tag.Span);
-        h.Close(Tag.Label);
-    }
-
-    private sealed record Pick(string Key, string? Name, string? TextKey)
-    {
-        public string? Note { get; init; }
-        public string? Language { get; init; }
-        public bool Chosen { get; init; }
-        public bool Off { get; init; }
-        public bool Styled { get; init; }
-        public bool Forced { get; init; }
-    }
-
-    private static void Choices(ref Html h, string setting, IReadOnlyList<Pick> picks)
-    {
-        h.Open(Tag.Div); h.Class("player__lines"u8); h.Set(Attr.Role, "radiogroup"); h.Set(Lines, setting);
-        foreach (var pick in picks)
-        {
-            h.Open(Tag.Label); h.Class("player__line"u8);
-            h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, "player-" + setting); h.Set(Setting, setting); h.Set(Attr.Value, pick.Key);
-            if (pick.Chosen) { h.Flag(Attr.Checked); h.Set(Attr.Data("chosen"), "true"); }
-            if (pick.Off) h.Flag(Attr.Disabled);
-            if (pick.Language is { } language) h.Set(Attr.Data("language"), language);
-            if (pick.Styled) h.Set(Attr.Data("styled"), "true");
-            if (pick.Forced) h.Set(Attr.Data("forced"), "true");
-            h.Close(Tag.Input);
-            if (LanguageFlags.CountryOf(pick.Language) is { } country) new Flag(country) { Width = 22, Label = "" }.Write(ref h);
-            h.Open(Tag.Span); h.Class("player__name"u8); if (pick.Name is { } name) h.Text(name); else h.T(pick.TextKey!); h.Close(Tag.Span);
-            if (pick.Note is { } note) { h.Open(Tag.Span); h.Class("player__value"u8); h.Text(note); h.Close(Tag.Span); }
-            Icon.Write(ref h, Ic.Check, "player__tick");
-            h.Close(Tag.Label);
-        }
-        h.Close(Tag.Div);
-    }
-
-    // Sound or subtitles come a little later or earlier than the picture: tenths of a second, the number between two keys.
-    private static void Offset(ref Html h, string name, string text)
-    {
-        h.Open(Tag.Div); h.Class("player__line player__offset"u8);
-        h.Open(Tag.Span); h.Class("player__name"u8); h.T(text); h.Close(Tag.Span);
-        Step(ref h, "-100", "video.earlier", Ic.Minus);
-        h.Open(Tag.Span); h.Class("player__value"u8); h.Set(Attr.AriaLive, "polite"); h.Set(Shows, name + "-offset"); h.Text("0 ms"); h.Close(Tag.Span);
-        Step(ref h, "100", "video.later", Ic.Plus);
-        h.Close(Tag.Div);
-
-        void Step(ref Html h, string by, string word, string icon)
-        {
-            h.Open(Tag.Button); h.Class("player__key"u8); h.Set(Attr.Type, "button"); h.Set(Act, name + "-offset"); h.Set(Attr.Data("by"), by); h.AttrT(Attr.AriaLabel, word); h.AttrT(Attr.Title, word); Icon.Write(ref h, icon); h.Close(Tag.Button);
-        }
-    }
+    // A part of a panel that only the player has.
+    private delegate void Draw(ref Html h);
+    private sealed class Part(Draw draw) : IComponent { public void Write(ref Html h) => draw(ref h); }
 
     // ---- the words of the data ----
 
-    private static Pick Of(TextSet texts, PlaybackTrackV1 track, int index, string key, bool chosen)
+    private static OverPick Of(TextSet texts, PlaybackTrackV1 track, int index, string key, bool chosen)
     {
         var code = track.LanguageCode ?? track.Language;
         var channels = track.Channels switch { null => null, 1 => "Mono", 2 => "Stereo", 6 => "5.1", 8 => "7.1", { } n => MediaCards.Fill(texts, "video.channels", n) };
         var notes = new[] { track.Title, channels, track.IsForced ? MediaCards.Plain(texts, "video.forced") : null }.Where(note => !string.IsNullOrWhiteSpace(note)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        return new(key, code is null ? MediaCards.Fill(texts, "video.track", index + 1) : TitleHead.Language(texts, code), null)
+        List<(string, string)> data = [];
+        if (code is not null) data.Add(("language", code));
+        if (track.IsStyled) data.Add(("styled", "true"));
+        if (track.IsForced) data.Add(("forced", "true"));
+        return new(key)
         {
-            Note = notes.Length == 0 ? null : string.Join(" · ", notes), Language = code, Chosen = chosen, Off = !track.IsSupported, Styled = track.IsStyled, Forced = track.IsForced,
+            Text = code is null ? MediaCards.Fill(texts, "video.track", index + 1) : TitleHead.Language(texts, code), Note = notes.Length == 0 ? null : string.Join(" · ", notes),
+            Lead = LanguageFlags.CountryOf(code) is { } country ? new Flag(country) { Width = 22, Label = "" } : null, Chosen = chosen, Off = !track.IsSupported, Data = data,
         };
     }
 
