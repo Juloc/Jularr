@@ -191,14 +191,14 @@ public static class MediaCards
     internal static MenuItem? PrimaryLine(LibraryItemV1 x) =>
         x is { PlayAssetId: { } asset, PlayAssetTypeId: { } type } ? MenuItem.Link(KeyWord(type, x.ProgressStateId == ProgressStateType.InProgress), PlayHref(type, asset), IsReading(type) ? Ic.Book : "play") : null;
 
-    private static LinkButton Key(MediaAssetType type, long asset, bool started) => new(PlayHref(type, asset), KeyWord(type, started), ButtonKind.Primary) { IconName = IsReading(type) ? Ic.Book : "play" };
+    internal static LinkButton Key(MediaAssetType type, long asset, bool started) => new(PlayHref(type, asset), KeyWord(type, started), ButtonKind.Primary) { IconName = IsReading(type) ? Ic.Book : "play" };
 
     private static string KeyWord(MediaAssetType type, bool started) => IsReading(type) ? started ? "card.action.continue_reading" : "card.action.read"
         : type == MediaAssetType.Audio ? "card.action.listen" : started ? "card.action.continue_watching" : "card.action.play";
 
     private static bool IsReading(MediaAssetType type) => type is MediaAssetType.Ebook or MediaAssetType.Comic;
 
-    private static string PlayHref(MediaAssetType type, long asset) => (type == MediaAssetType.Game ? "/play/" : IsReading(type) ? "/Read/" : "/Player/") + asset.ToString(CultureInfo.InvariantCulture);
+    internal static string PlayHref(MediaAssetType type, long asset) => (type == MediaAssetType.Game ? "/play/" : IsReading(type) ? "/Read/" : "/Player/") + asset.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>A card of a title of the library, the watchlist or a collection. <paramref name="mixed"/> (several kinds on one page) shows the kind as an icon.
     /// <paramref name="selected"/> not null is the select mode: the card has a check box <c>id</c> with the work's id (ticked when true) in place of the availability tag.
