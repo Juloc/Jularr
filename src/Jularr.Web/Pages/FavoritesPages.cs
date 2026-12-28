@@ -503,7 +503,7 @@ public sealed class FavoriteCollectionDeletePage(BaseSessionBridge bridge, ReadC
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
         try { await delete.ExecuteAsync<UpdateResult>(new CollectionParametersV1(_collection!.Id), default(NoData), c.Ct); }
         catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("collection_not_found", "No such collection.")); }
-        return PageResult.Redirect(FavoritesPageBase.Path, "favorites.collection.deleted");
+        return PageResult.Onward(FavoritesPageBase.Path, "favorites.collection.deleted");      // the page the person came from was the collection; it is gone, and the favourites are the place above it
     }
 
     public override void Define(PageBody page)

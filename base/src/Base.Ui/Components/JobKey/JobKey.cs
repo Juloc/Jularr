@@ -14,6 +14,7 @@ public sealed record JobKeyState
     public string? TextKey { get; private init; }
     public string? Href { get; private init; }
     public bool NewTab { get; private init; }
+    internal string? DeskAddress { get; private init; }
     public int Step { get; private init; }
     public int Of { get; private init; }
     public (string Name, string Value)[] Values { get; private init; } = [];
@@ -28,9 +29,10 @@ public sealed record JobKeyState
     public static JobKeyState Running(int? percent = null, string? textKey = null, int step = 0, int of = 0) =>
         new("running") { Percent = percent is { } p ? Math.Clamp(p, 0, 100) : null, TextKey = textKey, Step = Math.Clamp(step, 0, 999), Of = Math.Clamp(of, 0, 999) };
 
-    /// <summary>The job is done. With <paramref name="href"/> (a path of this server) the key is the link there ("Open"), in the same place; <paramref name="newTab"/> opens it in a new tab.</summary>
-    public static JobKeyState Done(string? textKey = null, string? href = null, bool newTab = false) =>
-        new("done") { TextKey = textKey, NewTab = newTab, Href = href is null ? null : RequestChecks.LocalOrNull(href) ?? throw new ArgumentException("The link of a done job is a path of this server.", nameof(href)) };
+    /// <summary>The job is done. With <paramref name="href"/> (a path of this server) the key is the link there ("Open"), in the same place; <paramref name="newTab"/> opens it in a new tab.
+    /// <paramref name="inDesk"/> is the full address of the app that path leads to: in a window of the desk a plain press opens that app as a window (<see cref="LinkButton.InDesk"/>, decision 1049), everywhere else the link is as before.</summary>
+    public static JobKeyState Done(string? textKey = null, string? href = null, bool newTab = false, string? inDesk = null) =>
+        new("done") { TextKey = textKey, NewTab = newTab, DeskAddress = href is null ? null : inDesk, Href = href is null ? null : RequestChecks.LocalOrNull(href) ?? throw new ArgumentException("The link of a done job is a path of this server.", nameof(href)) };
 
     /// <summary>The change was taken back (the old state runs again): a quiet word, not a fault.</summary>
     public static JobKeyState RolledBack(string? textKey = null) => new("back") { TextKey = textKey };
@@ -112,12 +114,12 @@ public sealed class JobKey(string action, string labelKey) : IComponent
 
     /// <summary>
     /// The key as an action of a page's bar (decision 1027): the same key as anywhere, with the look the bar gives (<paramref name="kind"/>: filled for the main action, else tonal) and the bar's classes. With a <paramref name="place"/>
-    /// it is one of the copies a frame writes of one bar action (top bar, dock, "⋮"): its id is <c>Id-place</c> and <c>data-job</c> names the job, so <c>JobKey.js</c> keeps every copy in step. Without one (the bar in place) the id stays.
+    /// it is one of the copies a frame writes of one bar action (top bar, dock, "⋮"): its id is <c>Id-place</c> and <c>data-job</c> names the job, so <c>JobKey.js</c> keeps every copy in step. Without one (the bar in place) the id stays; <c>data-job</c> is there too, so an answer keeps the bar's classes.
     /// </summary>
     internal void WriteBar(ref Html h, string? place, ButtonKind kind, string classes)
     {
         if (Id is null) throw new InvalidOperationException("A job key in a page's bar has an Id: the frame may write it more than once.");
-        Write(ref h, place is null ? Id : Id + "-" + place, kind is ButtonKind.Quiet or ButtonKind.Outline or ButtonKind.Neutral ? ButtonKind.Tonal : kind, "jk-bar " + classes, place is null ? null : Id);
+        Write(ref h, place is null ? Id : Id + "-" + place, kind is ButtonKind.Quiet or ButtonKind.Outline or ButtonKind.Neutral ? ButtonKind.Tonal : kind, "jk-bar " + classes, Id);          // also the bar in place: an answer's plain key keeps the classes of the bar
     }
 
     private void Write(ref Html h, string? id, ButtonKind kind, string? classes, string? job = null)
@@ -157,7 +159,7 @@ public sealed class JobKey(string action, string labelKey) : IComponent
             h.Close(Tag.Form);
         }
         // the link of a done job stands in the same cell; without one it is there, unseen, so its words count for the width
-        h.Open(Tag.A); ButtonLook.Classes(ref h, kind, false, false); h.Class("jk-link"u8); if (link) { h.Set(Attr.Href, s.Href!); if (s.NewTab) h.NewTab(); }
+        h.Open(Tag.A); ButtonLook.Classes(ref h, kind, false, false); h.Class("jk-link"u8); if (link) { h.Set(Attr.Href, s.Href!); if (s.NewTab) h.NewTab(); if (s.DeskAddress is { } app) DeskLink.Mark(ref h, app); }
         Icon.WriteSmall(ref h, Ic.Right);
         h.Open(Tag.Span); h.Class("jk-text"u8); h.T(OpenKey); h.Close(Tag.Span);
         h.Close(Tag.A);

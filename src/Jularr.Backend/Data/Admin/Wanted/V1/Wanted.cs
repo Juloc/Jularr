@@ -243,7 +243,7 @@ namespace Jularr.Backend.Data.Admin.Wanted.V1
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.HasMedia))]
         public bool HasMedia { get; }
 
-        // The files of a film or series have none of the first languages of its chains; a release that has one replaces them (the feed offers it).
+        // The files of a film or series lack the first language of its chains; a release that has it may come beside them (the feed offers it).
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsLanguageOpen))]
         public bool IsLanguageOpen { get; }
 

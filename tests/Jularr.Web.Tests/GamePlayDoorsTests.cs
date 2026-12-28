@@ -149,7 +149,7 @@ public sealed class GamePlayDoorsTests
 
         var (_, own) = await DownloadsPageTests.GetAsync(host.App, "/play/1?state=" + id, host.Member.Session);
         Assert.Contains("data-start-state=\"" + id + "\"", own);
-        Assert.Contains("<b-back>", own);
+        Assert.Matches("<a[^>]* data-back[^>]*href=\"/title/|<a[^>]*href=\"/title/[^>]* data-back", own);     // Return.js leads it to where the person came from (decision 1061 of base)
         Assert.Contains("href=\"/title/", own);
         Assert.DoesNotContain("href=\"/games/files\"", own);
         var (status, foreign) = await DownloadsPageTests.GetAsync(host.App, "/play/1?state=" + id, host.Admin.Session);

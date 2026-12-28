@@ -25,6 +25,7 @@ namespace Jularr.Backend.Logic.Acquisition
             // source priority; other media retain source priority. Profile rules still decide eligibility.
             var ranked = evaluations
                 .OrderBy(evaluation => profile.IsBook && evaluation.Candidate.IsPart ? 1 : 0)
+                .ThenByDescending(evaluation => CarriesLeadingLanguage(profile, evaluation.Candidate))
                 .ThenByDescending(evaluation => profile.IsVideo ? UpgradePolicy.FirstsCovered(profile, evaluation.Candidate.Languages) : 0)
                 .ThenBy(evaluation => profile.AppliesLanguages ? LanguageTier(profile, evaluation.Candidate) : 0)
                 .ThenBy(evaluation => profile.IsBook && profile.LanguageFallback == LanguageFallbackType.Any
@@ -50,6 +51,10 @@ namespace Jularr.Backend.Logic.Acquisition
             var runnerUp = winner is null ? null : ranked.SkipWhile(evaluation => !ReferenceEquals(evaluation, winner)).Skip(1).FirstOrDefault(evaluation => evaluation.IsSelectable);
             return new SelectionResult(ranked, winner, winner is null ? null : WinnerReason(profile, winner, runnerUp), OutcomeOf(ranked));
         }
+
+        // A video in the first language of the order (the requester's, else the first account's) goes before one without it.
+        private static bool CarriesLeadingLanguage(QualityProfile profile, SelectionCandidate candidate) =>
+            profile.IsVideo && profile.LanguageOrder.Length > 0 && UpgradePolicy.Carries(candidate.Languages, profile.LanguageOrder[0]);
 
         // The step of the language chain a release is in: the first languages, the second ones, then the original language (with subtitles in the chain's languages first, for a
         // video), then another known language and finally an unknown one; the profile's fallback decides what is allowed. A lower step always wins, before source priority and quality.
@@ -147,15 +152,15 @@ namespace Jularr.Backend.Logic.Acquisition
             // A release the library already holds is only taken by hand, as another version.
             if (candidate.IsInstalledRelease)
             {
-                reasons.Add(new SelectionReason(SelectionReasonKind.Quality, "AlreadyInLibrary", candidate.InstalledQuality));
+                reasons.Add(new SelectionReason(SelectionReasonKind.Quality, "AlreadyInLibrary", candidate.Rivals.FirstOrDefault()?.Quality));
                 return new CandidateEvaluation(candidate, SelectionDecision.ManualReview, score, reliability, reasons);
             }
 
-            // What is no upgrade of the present quality is only taken by hand, as another version.
-            if (candidate.InstalledQuality is { } installed && !(candidate.InstalledNeedsReplacement && profile.UpgradeAllowed) && !UpgradePolicy.IsUpgrade(profile, installed, score.QualityKey, false,
-                candidate.InstalledFormatScore, score.FormatScore, candidate.InstalledLanguages, candidate.Languages))
+            // What is no upgrade of the present quality is only taken by hand, as another version; a file with more of the wanted languages stays even when its quality is no longer allowed.
+            if (candidate.Rivals.FirstOrDefault(rival => UpgradePolicy.LosesFirstLanguage(profile, rival.Languages, candidate.Languages) || !(rival.NeedsReplacement && profile.UpgradeAllowed) && !UpgradePolicy.IsUpgrade(profile, rival.Quality, score.QualityKey, false,
+                rival.FormatScore, score.FormatScore, rival.Languages, candidate.Languages)) is { } kept)
             {
-                reasons.Add(new SelectionReason(SelectionReasonKind.Quality, "NotAnUpgrade", installed));
+                reasons.Add(new SelectionReason(SelectionReasonKind.Quality, "NotAnUpgrade", kept.Quality));
                 return new CandidateEvaluation(candidate, SelectionDecision.ManualReview, score, reliability, reasons);
             }
 
@@ -214,6 +219,7 @@ namespace Jularr.Backend.Logic.Acquisition
             }
 
             if (profile.AppliesLanguages && (LanguageTier(profile, winner.Candidate) != LanguageTier(profile, runnerUp.Candidate)
+                || CarriesLeadingLanguage(profile, winner.Candidate) != CarriesLeadingLanguage(profile, runnerUp.Candidate)
                 || profile.IsVideo && UpgradePolicy.FirstsCovered(profile, winner.Candidate.Languages) != UpgradePolicy.FirstsCovered(profile, runnerUp.Candidate.Languages)))
             {
                 return new ReleaseReason("PreferredLanguage");

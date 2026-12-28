@@ -418,7 +418,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         // The new releases a feed showed for one wanted title, judged as a search's would be (profile, languages, blocked releases, formats, upgrades), and the best taken at once.
         // A series or Manga judges each release for the season, episodes or volumes it names; a season pack goes before its episodes. Returns the titles grabbed.
         public async Task<IReadOnlyList<string>> TakeFromFeedAsync(LogicContext context, long wantedItemId, IReadOnlyList<ReleaseOffer> offers, IReadOnlyList<AcquisitionConnectionData> clients,
-            CancellationToken ct)
+            bool secondVersions, CancellationToken ct)
         {
             var target = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadWantedTargetAsync(wantedItemId, token), ct);
             if (target.IsPaused || target.Definition is null)
@@ -450,7 +450,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                         }
 
                         var scope = AcquisitionSelectionLogic.ReadUnitScope(units, parent, start);
-                        if (await TakeBestAsync(context, target, profile, kind, scope, group.Select(item => item.Offer), clients, ct) is { } winner)
+                        if (await TakeBestAsync(context, target, profile, kind, scope, group.Select(item => item.Offer), clients, secondVersions, ct) is { } winner)
                         {
                             grabbed.Add(winner.Offer.Title);
                             units = AcquisitionSelectionLogic.Claim(units, scope, kind, winner.Parsed);
@@ -461,7 +461,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 }
             }
 
-            if (!target.IsDownloading && await TakeBestAsync(context, target, profile, kind, null, offers, clients, ct) is { } taken)
+            if (!target.IsDownloading && await TakeBestAsync(context, target, profile, kind, null, offers, clients, secondVersions, ct) is { } taken)
             {
                 grabbed.Add(taken.Offer.Title);
             }
@@ -471,10 +471,10 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
 
         // The automatic choice among the releases, grabbed; a refused grab (a running download, a limit, no client) leaves the title for the next release.
         private async Task<(ReleaseOffer Offer, ReleaseInfo? Parsed)?> TakeBestAsync(LogicContext context, WantedTargetData target, QualityProfile profile, AcquisitionKind kind, UnitScope? scope,
-            IEnumerable<ReleaseOffer> offers, IReadOnlyList<AcquisitionConnectionData> clients, CancellationToken ct)
+            IEnumerable<ReleaseOffer> offers, IReadOnlyList<AcquisitionConnectionData> clients, bool secondVersions, CancellationToken ct)
         {
             var byIdentity = offers.GroupBy(offer => offer.Identity, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Aggregate(AcquisitionSelectionLogic.Merge), StringComparer.Ordinal);
-            var selection = AcquisitionSelectionLogic.Select(profile, target, kind, scope, byIdentity.Values, automatic: true);
+            var selection = AcquisitionSelectionLogic.Select(profile, target, kind, scope, byIdentity.Values, automatic: true, secondVersions: secondVersions);
             if (selection.Winner is not { } winner)
             {
                 return null;
@@ -497,7 +497,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
 
         // Returns whether the download also went first in its client's queue, when that was asked for.
         public async Task<bool> GrabAsync(LogicContext context, WantedTargetData target, ReleaseOffer offer, string? qualityKey, IReadOnlyList<AcquisitionConnectionData> clients, CancellationToken ct,
-            long? accountId = null, bool automatic = false, bool startsNow = false, IReadOnlyList<string>? languages = null)
+            long? accountId = null, bool automatic = false, bool startsNow = false, IReadOnlyList<string>? languages = null, bool chosenByHand = false)
         {
             // A book is wanted once per language: the grab is for the missing language the release carries (the person chose it by hand: the one its name tags).
             var targetLanguage = target.MissingLanguages.Length == 0 ? null : AcquisitionSelectionLogic.TargetLanguage(target, languages ?? BookReleaseJudge.Parse(offer.Title).Book!.Languages);
@@ -528,7 +528,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 : [];
             var (parent, start, end) = AcquisitionSelectionLogic.ReadCoverage(kind, offer.Title, episodes);
             var grab = new AcquisitionGrabData(target.WantedItemId, offer.ConnectionId <= 0 ? null : offer.ConnectionId, Limit(offer.Identity, 600), Limit(offer.Title, 1000), qualityKey, 0, parent, start, end,
-                requestedByAccountId: accountId) { IndexerFlags = [.. offer.IndexerFlags], RequiresActiveMonitoring = automatic, TargetLanguage = targetLanguage };
+                requestedByAccountId: accountId) { IndexerFlags = [.. offer.IndexerFlags], RequiresActiveMonitoring = automatic, TargetLanguage = targetLanguage, IsChosenByHand = chosenByHand };
             return await SendAsync(context, grab, offer, clients, target.MediaTypeId, target.MediaSubtypeId, ct, startsNow);
         }
 
@@ -582,7 +582,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             var manual = offer.ConnectionId <= 0;
             var grab = new AcquisitionGrabData(reservation.WantedItemId, reservation.IndexerConnectionId, reservation.ReleaseIdentity, reservation.Title, reservation.QualityKey, client.Id,
                 reservation.ParentUnitNumber, reservation.UnitStart, reservation.UnitEnd, reservation.SourceUrl, reservation.RequestedByAccountId)
-                { IndexerFlags = reservation.IndexerFlags, RequiresActiveMonitoring = reservation.RequiresActiveMonitoring, TargetLanguage = reservation.TargetLanguage };
+                { IndexerFlags = reservation.IndexerFlags, RequiresActiveMonitoring = reservation.RequiresActiveMonitoring, TargetLanguage = reservation.TargetLanguage, IsChosenByHand = reservation.IsChosenByHand };
             var operationId = await context.ExecuteBatchAsync(async (ctx, token) =>
             {
                 if (nativePaths is not null) await ctx.RequireDownloadStorageSettingsAsync(nativePaths.Settings, token);
