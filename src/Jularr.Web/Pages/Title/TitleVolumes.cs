@@ -39,7 +39,8 @@ internal static class TitleVolumes
         return chapters.Length == 0 || read == 0 ? null : (int)Math.Clamp(Math.Round(read * 100 / chapters.Length), 1, 100);
     }
 
-    private static string? ReadHref(WorkUnitItemV1 unit) => unit.MediaAssetId is not { } asset ? null : (unit.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic ? "/Read/" : "/Player/") + asset.ToString(Plain);
+    private static string? ReadHref(WorkUnitItemV1 unit) => unit.MediaAssetId is not { } asset ? null : unit.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic
+        ? ReaderPage.AddressOf(asset) : "/Player/" + asset.ToString(Plain);
 
     private static string State(TitleBody t, WorkUnitItemV1 x) => MediaCards.Plain(t.Texts, x.IsUpcoming ? "title.unit.upcoming" : x.MediaStateTypeId == MediaStateType.Requested ? "title.unit.searching" : "title.unit.missing");
 

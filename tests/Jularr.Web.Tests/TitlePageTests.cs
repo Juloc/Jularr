@@ -267,13 +267,13 @@ public sealed class TitlePageTests
         var manga = await Page("/title/601?tab=units");
         Assert.Contains("volume-shelf covers", manga);
         Assert.Contains("Made-Up Kite", manga);
-        Assert.Contains("href=\"/Read/81\"", manga);
+        Assert.Contains("href=\"/reader/81\"", manga);
         Assert.Contains("aria-expanded=\"true\"", manga);
         Assert.Contains("Kapitel 140", manga);
         Assert.Contains("Einzelne Kapitel", manga);
         Assert.Contains("volume-shelf rows", await Page("/title/601?tab=units&view=list"));
         var second = await Page("/title/601?tab=units&band=2");
-        Assert.Contains("href=\"/Read/82\"", second);
+        Assert.Contains("href=\"/reader/82\"", second);
         Assert.Contains("band=-1", second);                 // a second press closes it
         Assert.DoesNotContain("volume-panel", await Page("/title/601?tab=units&band=-1"));
         await DownloadsPageTests.PostAsync(app, TitleMarkPage.Door(601), member, [.. TitleMarkPage.Fields("/title/601", 6012, Base.Ui.EpisodeWord.Read), ("seen", "upto")]);
@@ -290,7 +290,7 @@ public sealed class TitlePageTests
         Assert.Contains("3:41", album);
         // a file without volumes: read it, nothing empty
         var book = await Page("/title/603");
-        Assert.Contains("href=\"/Read/84\"", book);
+        Assert.Contains("href=\"/reader/84\"", book);
         Assert.DoesNotContain("episode-", book);
         Assert.DoesNotContain("tab=units", book);
         // a game that is not here is asked for in its dialog and has no marks
@@ -334,14 +334,14 @@ public sealed class TitlePageTests
         Assert.Contains("href=\"/Player/84\"", Head(play));
         Assert.DoesNotContain("The Only One", play);           // in one piece: nothing to choose
         var book = await Page("/title/604");
-        Assert.Contains("href=\"/Read/86\"", Head(book));      // nothing begun: the text first, as before
+        Assert.Contains("href=\"/reader/86\"", Head(book));      // nothing begun: the text first, as before
         Assert.Contains("The Second Half", book);
 
         await db.ExecAsync("""INSERT INTO "ListeningProgress" ("ProfileId", "WorkId", "WorkEditionId", "PositionMs", "UpdatedAt") SELECT "Id", 604, 14, 1900000, now() FROM "Profiles" """);
         foreach (var tab in new[] { "/title/604", "/title/604?tab=like" })
         {
             var begun = await Page(tab);
-            Assert.True(begun.IndexOf("href=\"/Player/85\"", StringComparison.Ordinal) is >= 0 and var listen && listen < begun.IndexOf("href=\"/Read/86\"", StringComparison.Ordinal), tab);
+            Assert.True(begun.IndexOf("href=\"/Player/85\"", StringComparison.Ordinal) is >= 0 and var listen && listen < begun.IndexOf("href=\"/reader/86\"", StringComparison.Ordinal), tab);
         }
 
         // two recordings begun: the one heard last leads in the head, among the cards and with its chapters
@@ -381,7 +381,7 @@ public sealed class TitlePageTests
         await JularrSchema.ProfilesAsync(db);
         var book = WebUtility.HtmlDecode((await DownloadsPageTests.GetAsync(app, "/title/603", member)).Body);
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(book, "<section class=\"take").Count);
-        Assert.Contains("href=\"/Read/84\"", book);
+        Assert.Contains("href=\"/reader/84\"", book);
         Assert.Contains("class=\"take gone\"", book);          // the other one is not here: its key asks for it
         Assert.Contains("href=\"/title/603/book-request?want=audiobook\"", book);
         var (askedStatus, asked) = await DownloadsPageTests.GetAsync(app, "/title/603/book-request?want=audiobook", member);

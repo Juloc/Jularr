@@ -216,7 +216,7 @@ public sealed class MediaCardsTests
         Assert.Equal(10, play.Progress);
         Assert.NotNull(MediaCards.Item(Item(MediaType.Movie, MediaAssetType.Video, null, null, null, 10, 100, null), De, false, "/title/1").Primary);
         var read = MediaCards.Started(Item(MediaType.Book, MediaAssetType.Ebook, null, null, null, 0, null, 0.5m), De, true, MediaCards.DetailsHref(1), null);
-        Assert.Equal("/Read/9", read.CoverHref);
+        Assert.Equal("/reader/9", read.CoverHref);
         Assert.Equal("book", read.OverlayIcon);
         Assert.True(read.KindAsIcon);
         Assert.Null(read.Genre);

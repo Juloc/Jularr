@@ -5,4 +5,7 @@ public interface IClientFiles
 {
     /// <summary>The address of a built program, named as its source is ("Modules/Player/video.entry.ts").</summary>
     string Url(string entry);
+
+    /// <summary>The addresses of the style sheets a program brings along (the paper of a book).</summary>
+    IReadOnlyList<string> Styles(string entry);
 }

@@ -7,4 +7,5 @@ namespace Jularr.Frontend.OneProgram;
 public sealed class ClientFiles(FrontendAssets assets) : IClientFiles
 {
     public string Url(string entry) => assets.ScriptUrl(entry);
+    public IReadOnlyList<string> Styles(string entry) => assets.StyleUrls(entry);
 }

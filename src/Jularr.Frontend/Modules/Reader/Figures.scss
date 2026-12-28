@@ -28,7 +28,7 @@
         gap: 4px;
         max-width: calc(100% - 24px);
         padding: 4px;
-        border: 1px solid var(--accent-line);
+        border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
         border-radius: var(--radius-panel, 24px);
         background: var(--surface);
     }

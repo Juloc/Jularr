@@ -35,6 +35,8 @@ public static class JularrWebHost
         Schema = Schema,
         Embeddable = true,
         ActionsDock = true,
+        // the voices that read a book aloud and the translation of a book run in the browser as WebAssembly
+        AllowWasm = true,
         AppIcon = AppIdValue,
         Registration = new RegistrationOptions { Role = "member" },
         // The people of the import keep signing in with their old password however late they first come: it counted on this server until then.

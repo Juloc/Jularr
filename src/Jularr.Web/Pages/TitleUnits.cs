@@ -51,6 +51,8 @@ public static class TitleUnits
 
     private static string Id(long id) => id.ToString(CultureInfo.InvariantCulture);
 
+    private static string Place(bool reads, long asset) => reads ? ReaderPage.AddressOf(asset) : "/Player/" + Id(asset);
+
     /// <summary>The page about one unit (a sheet on a phone).</summary>
     public static string SheetHref(TitleUnitContext on, long unit, int? season = null) =>
         TitleUnitPage.AddressOf(on.WorkId, unit) + "?" + (season is { } s ? "season=" + s.ToString(CultureInfo.InvariantCulture) + "&" : "") + (on.MayAsk ? "ask=1&" : "") + "back=" + Uri.EscapeDataString(on.Here);
@@ -97,7 +99,7 @@ public static class TitleUnits
             Facts = file is null ? MediaCards.Plain(texts, "title.unit.missing") : file.DurationMs is > 0 and { } length ? TitleHead.Length(texts, (int)Math.Max(1, length / 60000)) : null,
             State = file is null ? EpisodeState.Missing : file.IsCompleted ? EpisodeState.Seen : EpisodeState.New,
             HereText = here ? MediaCards.Fill(texts, reads ? "title.read_percent" : "title.heard_percent", Math.Clamp(work.ProgressPercent, 0, 100)) : null,
-            PlayHref = file is null ? null : (reads ? "/Read/" : "/Player/") + Id(file.Id),
+            PlayHref = file is null ? null : Place(reads, file.Id),
         };
     }
 
@@ -148,10 +150,10 @@ public static class TitleUnits
             Facts = Join(x.DurationMs is > 0 and { } length ? Clock(length) : null, State(texts, here, x.MediaStateTypeId, x.IsUpcoming)), Aired = x.ReleasedOn is { } date ? day(date) : null,
             State = x.IsCompleted ? EpisodeState.Seen : here ? EpisodeState.New : EpisodeState.Missing, Progress = percent,
             HereText = x.IsCompleted ? null : Here(texts, on, x.MediaAssetId, percent is null ? null : reads ? MediaCards.Fill(texts, "title.read_percent", percent) : MediaCards.LeftText(texts, x.ResumePositionMs, x.DurationMs)),
-            PlayHref = x.MediaAssetId is { } asset ? (reads ? "/Read/" : "/Player/") + Id(asset) : null, SheetHref = SheetHref(on, x.Id),
+            PlayHref = x.MediaAssetId is { } asset ? Place(reads, asset) : null, SheetHref = SheetHref(on, x.Id),
             SeenPost = x.IsUpcoming && !here ? null : Keys(on, x.Id, Word(x.WorkUnitTypeId), upTo: !first && !track),
             Number = title.Length > 0 && x.WorkUnitTypeId != WorkUnitType.Volume ? Number(x.Number) : null,
-            MenuItems = Lines(on, x.Id, here ? (reads ? "/Read/" : "/Player/") + Id(x.MediaAssetId!.Value) : null, Word(x.WorkUnitTypeId), x.IsCompleted, !first && !track, percent is not null, here || !x.IsUpcoming, false, SheetHref(on, x.Id)),
+            MenuItems = Lines(on, x.Id, here ? Place(reads, x.MediaAssetId!.Value) : null, Word(x.WorkUnitTypeId), x.IsCompleted, !first && !track, percent is not null, here || !x.IsUpcoming, false, SheetHref(on, x.Id)),
         };
     }
 
