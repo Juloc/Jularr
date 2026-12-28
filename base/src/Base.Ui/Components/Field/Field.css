@@ -80,11 +80,15 @@
 /* from Components/DatePicker/DatePicker.css */
 .bd-button { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); width: 100%; min-height: var(--input-h); text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
 b-date[data-range] > .input { flex: 1 1 0; min-width: 0; }
+/* the calendar key lies in the end of the (last) text */
+.input.bd-text:not(:has(~ .bd-text)) { padding-right: calc(var(--touch) + var(--s1)); }
+.input.bd-text { font-variant-numeric: tabular-nums; }
+.input.bd-text:read-only { cursor: pointer; }
 
 b-date[data-range] > .bd-button { flex: 1 1 auto; }
 
 /* from Components/Dropdown/Dropdown.css */
-b-dropdown:has(> .dd-button) > select[multiple].dd-native { box-sizing: border-box; height: var(--input-h); overflow: hidden; }
+b-dropdown:has(> .dd-button) > select[multiple] { box-sizing: border-box; height: var(--input-h); overflow: hidden; }
 b-dropdown > .dd-button { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; }
 
 /* from Components/FilterBar/FilterBar.css */
@@ -140,7 +144,7 @@ b-dropdown > .dd-button { position: absolute; inset: 0; width: 100%; height: 100
 .dd.open .dd-button { border-color: transparent; outline: none; background: var(--field); box-shadow: var(--field-focus); }
 
 
-.field.invalid .input { background: var(--field-error-fill); box-shadow: var(--field-error); }
+.field.invalid .input, .bd-type > .input[aria-invalid="true"] { background: var(--field-error-fill); box-shadow: var(--field-error); }
 
 .field.invalid .dd-button { border-color: var(--danger); background: var(--field-error-fill); box-shadow: var(--field-error); }
 
@@ -150,7 +154,7 @@ b-dropdown > .dd-button { position: absolute; inset: 0; width: 100%; height: 100
 .field.invalid .dd-button:focus-visible { box-shadow: var(--field-error-focus); }
 
 
-.field.invalid .input:focus-visible { box-shadow: var(--field-error-focus); }
+.field.invalid .input:focus-visible, .bd-type > .input[aria-invalid="true"]:focus-visible { box-shadow: var(--field-error-focus); }
 
 
 .input { line-height: 1.45; background: var(--field); }
@@ -217,4 +221,11 @@ b-marked.marked-field { display: block; min-width: 0; }
 @media (pointer: coarse) {
   :root:root:root:root :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], .code, .head-field-input), select, textarea, [contenteditable]:not([contenteditable="false"]), .mf-mirror, .dd-button:not(.fb-form *), .bd-button:not(.fb-form *)) { font-size: 1rem; }
   .fb-form .list-bar-search .input::placeholder { font-size: var(--text-s); }
+}
+
+/* the fields of a short entry (EntryFields): digits of one width, and closer edges where two stand beside each other on a phone or the number is beside its slider */
+.score-field .input { font-variant-numeric: tabular-nums; }
+@container entry (max-width: 33.99rem) {
+  .entry-grid :is(.input, .dd-button, .select) { padding-inline: 10px; }
+  .pulled > .input { padding-inline: var(--s2); text-align: center; }
 }
