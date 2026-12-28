@@ -19,9 +19,9 @@
   .episode-grid.pic-side .episode-play { inset: 50% auto auto 50%; translate: -50% -50%; }
 }
 .episode-grid.pic-side :is(.media-corner, .episode-tick) { display: none; }
-/* a row is one link wherever it is pressed: the link of its name lies over all of it, only the keys and the words of what it is about lie above */
-.episode-grid.pic-side .episode-text { position: static; }
-.episode-grid.pic-side .episode-facts { pointer-events: none; }
+/* an episode is one link wherever it is pressed: the link of its name lies over all of it, only the keys and, in a row, the words of what it is about lie above. A touch screen has two goals: the picture plays, the words lead to the details */
+@media (min-width: 600px) and (hover: hover) { .episode-tile .episode-text { position: static; } }
+.episode-tile :is(.episode-facts, .episode-bar) { pointer-events: none; }
 /* the keys of a row are of one kind: only the one under the pointer answers. Under each other beside a large picture, beside each other in a low row; without the room for that the one that changes something stays, the others are in the menu */
 .episode-grid .episode-acts > .btn, .episode-grid .episode-acts > form > .btn { --own: var(--btn-fill); --btn-ink: var(--text); --btn-edge: var(--raised-line); justify-content: center; white-space: nowrap; }
 .episode-grid .episode-acts .btn:is(:hover, :focus-visible) { --own: var(--accent); --btn-ink: var(--on-accent); }
@@ -141,9 +141,12 @@
 .title-keys .btn-split:has(> .split-wrap[open]) > .btn:first-child, .title-keys .btn-split:has(> .split-wrap[open]) > form:first-child .btn { border-radius: 22px 0 0 0; }
 .title-keys .split-wrap[open] > .split-more { border-radius: 0 22px 0 0; }
 .title-keys .split-pop { padding: 0 8px 24px; border-radius: 0; background: none; box-shadow: none; }
-.split-lines { display: grid; padding: 0 6px 6px; border-radius: 0 0 22px 22px; background: var(--fill); box-shadow: 0 10px 14px -6px oklch(0 0 0 / 0.45); }
-.split-lines .btn { width: 100%; justify-content: flex-start; gap: var(--s3); padding-inline: var(--s3); border-radius: 16px; color: var(--ink); }
-.split-lines .btn:is(:hover, :focus-visible) { background: color-mix(in oklab, var(--ink) 14%, transparent); }
+.split-lines { display: grid; border-radius: 0 0 22px 22px; background: var(--fill); box-shadow: 0 10px 14px -6px oklch(0 0 0 / 0.45); }
+/* every part answers the pointer over its whole width as the key itself does */
+.split-lines .btn, .split-lines .btn:hover { --own: var(--fill); --btn-ink: var(--ink); width: 100%; justify-content: flex-start; gap: var(--s3); padding-inline: 18px; border-radius: 0; }
+.split-lines > :last-child, .split-lines > :last-child .btn { border-radius: 0 0 22px 22px; }
+.split-lines .btn:hover { background: var(--over-plate); }
+.title-keys .btn-split:has(> .split-wrap > .go) .split-lines .btn:hover { background: var(--over-filled); }
 @media (forced-colors: active) { .title-keys .split-more { border-inline-start: 1px solid CanvasText; } }
 
 /* what is asked for and looked for now: the turning sign of its episodes in the key */

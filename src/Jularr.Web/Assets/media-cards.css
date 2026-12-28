@@ -32,9 +32,12 @@
 @container (min-width: 600px) { .media-view-panel > .media-view-sort { display: none; } }
 
 
+.media-split .media-pill .media-link::after { top: -4px; }     /* no strip between the two that leads nowhere */
+/* what is started says so in a line over the cover; a press there is a press on the cover */
+.media-card .media-foot { pointer-events: none; }
 /* A row of a list is one link wherever it is pressed; only its keys are something else. */
-.media-item :is(.media-item-cover, .media-item-main, .media-item-side, .media-heart) { pointer-events: none; }
-.media-item :is(.media-link, .media-heart .btn) { pointer-events: auto; }
+.media-item :is(.media-item-cover, .media-item-main, .media-item-side, form) { pointer-events: none; }
+.media-item :is(.media-link, form .btn) { pointer-events: auto; }
 /* under the pointer it answers as a card does: it fills softly with the accent colour, its cover comes nearer; it stays where it is */
 .media-item { transition: background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
 .media-item-title { transition: color var(--dur) var(--ease); }
