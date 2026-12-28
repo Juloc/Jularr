@@ -55,7 +55,7 @@ public sealed partial class TitlePage
     // what is not here is asked for once nothing of the season is left to ask for
     private static MediaAvailability SeasonState(WorkDetailsV1 work, WorkSeasonV1 season) => season.EpisodeCount == 0 ? MediaAvailability.None
         : season.AvailableCount >= season.EpisodeCount ? MediaAvailability.Have
-        : season.EpisodeCount - season.AvailableCount > season.OpenCount ? Asked(work) == AskKey.Searching ? MediaAvailability.Searching : MediaAvailability.Requested
+        : season.EpisodeCount - season.AvailableCount > season.OpenCount ? Asked(work) == Searching ? MediaAvailability.Searching : MediaAvailability.Requested
         : season.AvailableCount > 0 ? MediaAvailability.Partial : MediaAvailability.None;
 
     private string SeasonNote(WorkDetailsV1 work, WorkSeasonV1 season) => SeasonState(work, season) switch

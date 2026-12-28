@@ -57,11 +57,8 @@ public sealed partial class TitlePage
             direct.Add(MenuItem.Post(done ? EpisodeSeen.TextKey(word, undo: true) : (many ? "title.all_" : "title.one_") + word.ToString().ToLowerInvariant(), TitleMarkPage.Door(work.Id), done ? Ic.X : many ? Ic.CheckAll : Ic.Check, false,
                 [.. TitleMarkPage.Fields(here, null, word), (EpisodeSeen.Field, done ? "false" : "true")]));
         }
-        var keys = new HeadKeys(work.CanonicalTitle)
-        {
-            Main = album is { } plays ? plays.Play : main, MainWays = ways, Second = second, Ask = ask, AskWays = ask is null ? [] : [.. asks], Direct = [.. direct], Rest = ask is null ? [.. asks] : [],
-            Manage = _admin ? MenuItem.Link("title.manage", WorkPage.Path + work.Id.ToString(CultureInfo.InvariantCulture), Ic.Sliders) : null,
-        };
+        if (ask is null) direct.AddRange(asks);
+        if (_admin) direct.Add(MenuItem.Link("title.manage", WorkPage.Path + work.Id.ToString(CultureInfo.InvariantCulture), Ic.Sliders));      // always the last one
         return new MediaHero(work.CanonicalTitle, TitleHead.Synopsis(work.Overview))
         {
             Look = MediaHeroLook.Wide,
@@ -69,7 +66,7 @@ public sealed partial class TitlePage
             Byline = TitleHead.Byline(work, _credits, _texts), SquarePoster = work.MediaTypeId == MediaType.Music || _body!.OnlyListens, Heart = FavoriteHearts.Of(work.Id, work.IsWatchlisted, here),
             Tags = [.. TitleHead.Tags(work, Count, _texts)], Availability = ask is { Done: true } && state is MediaAvailability.Requested or MediaAvailability.Searching ? MediaAvailability.None : state, AvailabilityPercent = percent, AvailabilityCount = count, Sync = Sync(),
             Progress = TitleHead.Progress(work, _seasons, _next, _texts, _next is not null || Count > 0),
-            Actions = [keys], SwapParts = [TitleUnits.HeadPart, TitleUnits.ListPart],
+            Primary = album is null ? main : null, PrimaryPost = album?.Play, PrimaryWays = ways, Ask = ask is null ? null : ask with { Ways = [.. asks] }, Actions = second, MenuItems = [.. direct], MenuUnfolds = true, SwapParts = [TitleUnits.HeadPart, TitleUnits.ListPart],
         };
     }
 
@@ -82,8 +79,11 @@ public sealed partial class TitlePage
     /// <summary>Single seasons and episodes of the series can be asked for.</summary>
     internal static bool MayAskParts(WorkDetailsV1 work) => work.MediaTypeId == MediaType.Series && (work.IsRequestable || IsAsked(work) && work.IsRequestPartial);
 
+    /// <summary>The words of a title that is looked for now, as on its cards.</summary>
+    private const string Searching = "media.state.searching";
+
     // what is asked for is looked for as soon as it was allowed, until something of it is on its way
-    private static string Asked(WorkDetailsV1 work) => work is { IsWanted: true, RequestStatusTypeId: AcquisitionRequestStatusType.Approved or AcquisitionRequestStatusType.Searching } ? AskKey.Searching : "title.requested";
+    private static string Asked(WorkDetailsV1 work) => work is { IsWanted: true, RequestStatusTypeId: AcquisitionRequestStatusType.Approved or AcquisitionRequestStatusType.Searching } ? Searching : "title.requested";
 
     // the title itself, or what is missing of it; after the click the key stays and says so, as long as the request runs
     private MediaAsk? Ask(WorkDetailsV1 work, MediaAvailability state, bool alone, string here)
@@ -95,7 +95,7 @@ public sealed partial class TitlePage
         if (!asked && more) return new MediaAsk("title.request_more", "title.requested", false) { Href = TitleRequestWithPage.AddressOf(work.Id) };
         return new MediaAsk(alone ? "title.request" : "title.request_missing", Asked(work), asked)
         {
-            Main = alone,
+            Main = alone, Searching = Asked(work) == Searching,
             // a game is asked for one of its platforms, a book as e-book, audiobook or both: the dialog has them
             Href = work.MediaTypeId == MediaType.Game ? TitleGameRequestPage.AddressOf(work.Id) : _body!.IsBook ? TitleBookRequestPage.AddressOf(work.Id) : null, Post = new MediaPost(TitleRequest.Door(work.Id), TitleRequest.Fields(here)),
         };

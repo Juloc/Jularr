@@ -89,9 +89,9 @@ public sealed class WorkPageTests
         Assert.Contains("/works/501/monitor/" + episode, body);
         Assert.Contains("/works/501/search/" + episode, body);
         Assert.Contains("/admin/wanted/601/search?parentUnitNumber=1&amp;unitNumber=1", body);
-        // both searches are icon buttons of the title head, the season head and both rows (not the table's quiet ones, which a phone hides); monitor of a season stays in its menu
-        Assert.Equal(4, Occurrences(body, "aria-label=\"Automatisch suchen\""));
-        Assert.Equal(4, Occurrences(body, "aria-label=\"Manuell suchen\""));
+        // both searches are icon buttons of the season head and both rows (not the table's quiet ones, which a phone hides) and lines with their words in the list of the page's actions; monitor of a season stays in its menu
+        Assert.Equal(3, Occurrences(body, "aria-label=\"Automatisch suchen\"")); Assert.Contains(">Automatisch suchen</span>", body);
+        Assert.Equal(3, Occurrences(body, "aria-label=\"Manuell suchen\"")); Assert.Contains(">Manuell suchen</span>", body);
         Assert.DoesNotContain("btn sm quiet icon-only", body);
         Assert.Contains("Weitere Aktionen für diese Zeile", body);
 

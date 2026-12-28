@@ -5,7 +5,7 @@ import { askPart } from './c/Swap.js';
 
 const OWN = 'b-menu:has(> details > .menu)';
 const SEASON = 'a.season-tab:not([href*="part="], [href*="kind="])';
-const THING = '.media-card, .media-item, .media-hero, .episode-tile, .title-keys, li, tr';      // what is about one title as a whole, its keys included
+const THING = '.media-card, .media-item, .media-hero, .episode-tile, .title-head, li, tr';      // what is about one title as a whole, its keys included
 const idOf = (address) => /^\/title\/(\d+)$/.exec(new URL(address, location.href).pathname)?.[1];
 const place = document.createElement('div');
 place.className = 'context-place';
@@ -26,13 +26,13 @@ function menuOfPage() {
 // what is meant at a place: a menu that is on the page, or the address of a title's one
 function meant(target) {
   const main = target.closest('main, .shell-head');
-  if (!main || target.closest('.menu, input, textarea, select, [contenteditable]') || !getSelection().isCollapsed) return null;
+  if (!main || target.closest('details[open] > .menu, input, textarea, select, [contenteditable]') || !getSelection().isCollapsed) return null;
   const tab = target.closest(SEASON);
   if (tab) return menuOf(idOf(tab.href), { season: new URL(tab.href).searchParams.get('season') ?? '' });
   const link = target.closest('a[href]');
   const elsewhere = link && !idOf(link.href);
   for (let host = target; host !== main; host = host.parentElement) {
-    const own = host.matches(THING) && !host.matches('.title-keys') ? host.querySelectorAll(OWN) : [];
+    const own = host.matches(THING) && !host.matches('.title-head') ? host.querySelectorAll(OWN) : [];
     if (own.length === 1) return own[0];
     const titles = new Set([...host.querySelectorAll('a[href]'), ...(host.matches('a[href]') ? [host] : [])].map((a) => idOf(a.href)).filter(Boolean));
     if (titles.size === 1 && (!elsewhere || host.matches(THING))) return menuOf([...titles][0]);

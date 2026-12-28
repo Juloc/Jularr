@@ -46,14 +46,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Media card in a calendar", "Two forms for a calendar of releases. Corners = true: the same places on every card, the key of the cover in its lower corner at the start and the heart in the other, both always there. Slim = true: the compact form for a narrow column (a day of a week), a small cover with When and the info line beside it and the title below; where the card is wide the title stands beside the cover too.", typeof(MediaCard))]
+    [Example("Media", "Media card in a calendar", "Corners = true: the key of the cover and the heart in its lower corners, always there. Slim = true: the compact form for a day of a week, with When beside a small cover.", typeof(MediaCard))]
     private static IComponent MediaCalendarCardExample()
     {
         // show
         MediaCard Card(string title, MediaAvailability state, bool slim) => new(title, "/base/catalog") { Slim = slim, Corners = !slim, When = "17:30", Kind = "Series", KindIcon = Ic.Tv, KindAsIcon = true, Year = "S2 \u00b7 E5", Availability = state, CoverHref = "/base/catalog", Heart = new MediaHeart("/base/catalog", true) };
         return new El(Tag.Div,
-            new MediaRow(Card("The Long Harbour", MediaAvailability.Have, false), Card("Paper Lanterns", MediaAvailability.Upcoming, false), Card("Lost Reel", MediaAvailability.Missing, false)) { Title = "Today" },
-            new MediaRow(Card("The Long Harbour", MediaAvailability.Have, true), Card("Paper Lanterns", MediaAvailability.Upcoming, true), Card("Lost Reel", MediaAvailability.Missing, true)) { Title = "A day of the week", Wrap = true }).Class("stack");
+            new MediaRow(Card("The Long Harbour", MediaAvailability.Have, false), Card("Paper Lanterns", MediaAvailability.Upcoming, false)) { Title = "Today" },
+            new MediaRow(Card("The Long Harbour", MediaAvailability.Have, true), Card("Paper Lanterns", MediaAvailability.Upcoming, true)) { Title = "A day of the week", Wrap = true }).Class("stack");
         // end
     }
 
@@ -249,17 +249,18 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Title head", "The head of a title's own page (MediaHero.Look Wide): the picture is the head, the words at the left, the poster raised at the right. The way back is a round key that takes no height, the heart stands at the top right, there is one strong key; the key that asks stays after the click and says so (Ask), a small sign says that another place is in step (Sync).", typeof(MediaHero))]
+    [Example("Media", "Title head", "The head of a title's own page (MediaHero.Look Wide): the picture is the head. There is one strong key; the key that asks stays after the click and says so (Ask); PrimaryWays and Ask.Ways fold out of the arrow of their key, and with MenuUnfolds the lines of its last menu stand as keys where the head is wide; a small sign says that another place is in step (Sync).", typeof(MediaHero))]
     private static IComponent TitleHeadExample()
     {
         // show
-        MediaHero Head(bool asked) => new("The Long Harbour", "A ferry line, one winter and the people who keep it running. The captain counts the days to spring, the cook counts the passengers, and the boy at the rail counts the lights of the coast.")
+        MediaHero Head(bool asked) => new("The Long Harbour", "A ferry line, one winter and the people who keep it running.")
         {
             Look = MediaHeroLook.Wide, Image = "/icon.svg", Poster = "/icon.svg", Back = "/base/catalog", Heart = new MediaHeart("/base/catalog", false),
             Tags = [new MediaTag("Anime"), new MediaTag("2026"), new MediaTag("7.9", Lead: "AniList", IconName: Ic.Star)], Availability = MediaAvailability.Partial, AvailabilityCount = (16, 24),
             Sync = new MediaSync(true, "In step with AniList", "Last compared: today 17:37", "/base/catalog"),
             Progress = new MediaHeroProgress("4 of 24 episodes seen", "Next: S1 E5 \"Thaw\"", 17), Primary = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = "play" },
-            Ask = new MediaAsk("catalog.media.details", "catalog.media.preview", asked) { Post = new MediaPost("/base/catalog") }, MenuItems = MediaMenu(),
+            PrimaryWays = [MenuItem.Link("catalog.media.play", "/base/catalog", Ic.SkipBack)],
+            Ask = new MediaAsk("catalog.media.details", "catalog.media.preview", asked) { Post = new MediaPost("/base/catalog"), Searching = asked, Ways = [MenuItem.Link("catalog.media.details", "/base/catalog", Ic.Clipboard)] }, MenuItems = MediaMenu(), MenuUnfolds = true,
         };
         return new El(Tag.Div, Head(false), Head(true)).Class("stack");
         // end
