@@ -77,13 +77,13 @@ public sealed class CalendarPageTests
         Assert.Contains("day=2026-12-16", week); Assert.Contains("day=2026-12-30", week);
         Assert.Contains("Nur meine", week); Assert.Contains("list=all", week);
 
-        // the day with the three before and after it, in its three drafts; more of them come from the part on both sides
+        // the day with the three before and after it; more of them come from the part on both sides
         var day = await Page("/calendar?view=day");
         Assert.Contains("Heute, Mittwoch, 23. Dezember", day); Assert.Contains("Example Film", day); Assert.Equal(7, Regex.Count(day, "class=\"endless-item[ \"]"));
         Assert.Matches("class=\"endless-item opens\" data-key=\"2026-12-23\"", day);
-        Assert.Contains("data-before=\"/calendar-days?list=mine&amp;form=a&amp;day=2026-12-16\"", day);
-        foreach (var form in new[] { "a", "b", "c" }) Assert.Contains("16:30", await Page("/calendar?view=day&day=2026-12-25&form=" + form));
-        var more = await Page("/calendar-days?list=mine&form=a&day=2026-12-30");
+        Assert.Contains("data-before=\"/calendar-days?list=mine&amp;day=2026-12-16\"", day);
+        Assert.Contains("16:30", await Page("/calendar?view=day&day=2026-12-25"));
+        var more = await Page("/calendar-days?list=mine&day=2026-12-30");
         Assert.Contains("data-key=\"2026-12-27\"", more); Assert.Contains("data-key=\"2027-01-02\"", more); Assert.Contains("day=2027-01-06", more);
         Assert.DoesNotContain("data-after", await Page("/calendar-days?day=2028-12-20"));
 
