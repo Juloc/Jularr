@@ -1,36 +1,46 @@
-// The right click on what stands for a title: a card, a row, a season, an episode (a long press on a phone that says so). An episode has its menu with it ("⋯"), the others' is read when it is asked for (TitleMenu).
-// Shift and the right click stay the browser's own menu.
+// The right click (a long press where the browser says so) wherever something stands for one title: a card, a row, the banner, any place on a title's own page. The menu of a title or a season is read when it is asked for (TitleMenu);
+// what has a menu of its own with it ("⋯") shows that one. Words that are marked, fields and links to somewhere else keep the browser's menu, and so does Shift with the right click.
 import { openMenuAt } from './c/menu-at.js';
 import { askPart } from './c/Swap.js';
 
-const HOSTS = '.episode-tile, .media-card, .media-item, a.season-tab:not([href*="part="], [href*="kind="])';
-const id = (link) => link && /^\/title\/(\d+)$/.exec(new URL(link.href).pathname)?.[1];
+const OWN = 'b-menu:has(> details > .menu)';
+const SEASON = 'a.season-tab:not([href*="part="], [href*="kind="])';
+const THING = '.media-card, .media-item, .media-hero, .episode-tile, .title-keys, li, tr';      // what is about one title as a whole, its keys included
+const idOf = (address) => /^\/title\/(\d+)$/.exec(new URL(address, location.href).pathname)?.[1];
 const place = document.createElement('div');
 place.className = 'context-place';
 let asked = 0;
 
-function address(host) {
-  const link = host.matches('a') ? host : [...host.querySelectorAll('a[href]')].find(id);
-  if (!id(link)) return null;
-  const query = new URLSearchParams({ back: location.pathname + location.search });
-  if (host.matches('a')) query.set('season', new URL(host.href).searchParams.get('season') ?? '');
-  return `/title-menu/${id(link)}?${query}`;
+const menuOf = (id, season) => `/title-menu/${id}?${new URLSearchParams({ back: location.pathname + location.search, ...season })}`;
+
+// what is meant at a place: a menu that is on the page, or the address of a title's one
+function meant(target) {
+  const main = target.closest('main');
+  if (!main || target.closest('.menu, input, textarea, select, [contenteditable]') || !getSelection().isCollapsed) return null;
+  const tab = target.closest(SEASON);
+  if (tab) return menuOf(idOf(tab.href), { season: new URL(tab.href).searchParams.get('season') ?? '' });
+  const link = target.closest('a[href]');
+  const elsewhere = link && !idOf(link.href);
+  for (let host = target; host !== main; host = host.parentElement) {
+    const own = host.matches(THING) && !host.matches('.title-keys') ? host.querySelectorAll(OWN) : [];
+    if (own.length === 1) return own[0];
+    const titles = new Set([...host.querySelectorAll('a[href]'), ...(host.matches('a[href]') ? [host] : [])].map((a) => idOf(a.href)).filter(Boolean));
+    if (titles.size === 1 && (!elsewhere || host.matches(THING))) return menuOf([...titles][0]);
+    if (titles.size > 1) break;
+  }
+  const page = idOf(location.href);
+  return page && !elsewhere ? menuOf(page) : null;
 }
 
-async function open(host, x, y) {
+document.addEventListener('contextmenu', async (event) => {
+  const what = !event.shiftKey && !event.defaultPrevented && event.target instanceof Element && meant(event.target);
+  if (!what) return;
+  event.preventDefault();
   const turn = ++asked;
-  const own = host.matches('.episode-tile') && host.querySelector('b-menu');
-  const menu = own ? own.cloneNode(true) : await askPart(address(host)).catch(() => null);
+  const menu = typeof what === 'string' ? await askPart(what).catch(() => null) : what.cloneNode(true);
   if (turn !== asked || !menu) return;
   place.replaceChildren(menu);
   document.body.append(place);
   const details = place.querySelector('details');
-  if (details?.querySelector('.menu-item')) openMenuAt(details, x, y);
-}
-
-document.addEventListener('contextmenu', (event) => {
-  const host = event.target instanceof Element && !event.target.closest('.menu, input, textarea') && event.target.closest(HOSTS);
-  if (!host || event.shiftKey || !(host.matches('.episode-tile') ? host.querySelector('b-menu') : address(host))) return;
-  event.preventDefault();
-  open(host, event.clientX, event.clientY);
+  if (details?.querySelector('.menu-item')) openMenuAt(details, event.clientX, event.clientY);
 });

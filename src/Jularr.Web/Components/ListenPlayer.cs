@@ -14,6 +14,8 @@ public sealed class ListenPlayer : IComponent
     {
         h.Use("listen-player.css");
         h.Use("listen-player.js");
+        // the bar is what every page has: so a right click on a title opens its menu everywhere
+        h.Use("context.css"); h.Use("context.js"); h.Use("c/Menu.js"); h.Use("c/DialogHost.js");
         h.Open(Tag.Div); h.Class("listen"u8); h.Set(Attr.Data("listen-root"), "");
         // the words the script puts together with the data
         foreach (var name in (ReadOnlySpan<string>)["left", "decimal", "chapter", "minutes", "hours", "to_go", "signed_out", "gone", "waking", "failed", "play", "pause", "chapters_of", "sleep_end", "sleep_left", "chapter_end",
