@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Http;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// DRAFT, never released: lets the owner choose between looks of a part of a page while he clicks through the preview. A page names its parts and how many looks each has:
+/// DRAFT, never released: lets the owner choose between looks of a part of a page while he clicks through the preview. A page names its parts (one name, or one per look with | between) and how many looks each has:
 /// <c>var draft = DraftChoice.Read(c, ("hero", "Kopf", 3), ("tabs", "Reiter", 2)); page.Add(draft.Panel()); if (draft["hero"] == 'b') …</c>.
 /// The choice stands in the address (<c>?d_hero=b</c>) and is kept in a cookie of this device, so it stays from page to page. Goes when he has chosen.
 /// </summary>
@@ -36,7 +36,7 @@ public sealed class DraftChoice
     /// <summary>The panel with one row of chips per part, folded open (or closed, <paramref name="open"/> false: only its line stands there); at the very top of the page.</summary>
     public IComponent Panel(bool open = true) => new FoldCard("draft.title", [.. _parts.Select(part => (IComponent)new Chips("draft.title",
         [.. Enumerable.Range(0, part.Count).Select(i => (char)('a' + i)).Select(letter =>
-            new Chip(_path + "?" + (_query.Length > 0 ? _query + "&" : "") + "d_" + part.Key + "=" + letter, null, _chosen[part.Key] == letter, part.Name + " " + char.ToUpperInvariant(letter)))]))]) { Open = open };
+            new Chip(_path + "?" + (_query.Length > 0 ? _query + "&" : "") + "d_" + part.Key + "=" + letter, null, _chosen[part.Key] == letter, part.Name.Split('|') is { Length: > 1 } names ? names[letter - 'a'] : part.Name + " " + char.ToUpperInvariant(letter)))]))]) { Open = open };
 
     private static char? Letter(string? value, int count) => value is { Length: 1 } && value[0] >= 'a' && value[0] < 'a' + count ? value[0] : null;
 }

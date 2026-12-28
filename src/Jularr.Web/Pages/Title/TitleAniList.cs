@@ -69,7 +69,7 @@ internal sealed record TitleAniListState(WorkAniListV1 Entry, AniListEntry Here,
     }
 }
 
-/// <summary>The AniList tab (DRAFT: three new forms are to come): three plates (status, progress, score) where every press counts at once, and under them the two places beside each other. Not connected (<c>d_konto=b</c> shows it): one invitation.</summary>
+/// <summary>The AniList tab (DRAFT: three new forms are to come): three plates (status, progress, score) where every press counts at once, and under them the two places beside each other. Not connected: one invitation.</summary>
 internal static class TitleAniList
 {
     private static readonly CultureInfo Plain = CultureInfo.InvariantCulture;
@@ -78,7 +78,7 @@ internal static class TitleAniList
     public static IComponent[] Show(TitleBody t)
     {
         var open = TitleHead.AniListHref(t.Work);
-        if (t.AniListState is not { } state || !state.Entry.IsConnected || t.Draft["konto"] == 'b')
+        if (t.AniListState is not { } state || !state.Entry.IsConnected)
             return [new InviteCard(Ic.Link, "title.anilist.invite", "title.anilist.invite_text", new IComponent?[] { new LinkButton(AniListSettingsPage.Path, "title.anilist.connect", true) { IconName = Ic.Link }, open is null ? null : new LinkButton(open, "title.anilist.open", ButtonKind.Neutral) { IconName = "external", NewTab = true } }.OfType<IComponent>().ToArray())];
         if (!state.Entry.IsOnList && !state.Changed)
             return [new InviteCard(Ic.Plus, "title.anilist.not_listed", "title.anilist.not_listed_text", new Form(TitleAniListPage.Door(t.Work.Id), new HiddenField("back", t.Href()), new HiddenField("status", "PLANNING"), Button.Primary("title.anilist.add", Ic.Plus)) { Layout = "", SwapParts = Parts })];

@@ -95,7 +95,7 @@ public sealed partial class TitlePage
     // the quiet sign of the head: said only of a title that is on the person's list and has something to compare
     private MediaSync? Sync()
     {
-        if (_body!.AniListState is not { } place || _draft["konto"] == 'b') return null;
+        if (_body!.AniListState is not { } place) return null;
         // DRAFT: what the person changed on the AniList tab is kept there, so the head reads it from the same place
         if (!place.Changed && place.Entry is not { IsOnList: true, SyncStateId: not null }) return null;
         var entry = place.Entry;
