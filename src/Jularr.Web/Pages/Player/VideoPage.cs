@@ -15,9 +15,6 @@ using Jularr.Backend.Service.User.Playback.V1;
 
 namespace Jularr.Web.Pages;
 
-/// <summary>Where the episodes stand while a video runs: in a panel over the picture, beside it, or under it.</summary>
-public enum VideoForm { Panel, Beside, Under }
-
 /// <summary>
 /// The player of a film or an episode: the whole window is the picture, and everything one can choose lies over it. The server writes all of it; the program (<c>Modules/Player</c>, built by the old host) plays, and finds what it needs by the
 /// <c>data-</c> attributes and the classes <c>player__…</c>. Music and audiobooks play in the bar of the frame, so their files lead to their title.
@@ -33,10 +30,7 @@ public sealed class VideoPage(BaseSessionBridge bridge, ReadPlaybackItemV1 readI
     private string? _title;
     private bool _off;
 
-    public static string AddressOf(long asset, VideoForm form = VideoForm.Panel) =>
-        "/watch/" + asset.ToString(CultureInfo.InvariantCulture) + (form == VideoForm.Panel ? "" : "?form=" + Word(form));
-
-    internal static string Word(VideoForm form) => form switch { VideoForm.Beside => "b", VideoForm.Under => "c", _ => "a" };
+    public static string AddressOf(long asset) => "/watch/" + asset.ToString(CultureInfo.InvariantCulture);
 
     public override async ValueTask Load(PageContext c)
     {
@@ -55,7 +49,6 @@ public sealed class VideoPage(BaseSessionBridge bridge, ReadPlaybackItemV1 readI
                 ? [.. await readEpisodes.ExecuteAsync<BaseDataList<WorkEpisodeV1>>(new ReadWorkEpisodesParametersV1(item.WorkId, (int)season), c.Ct)] : [];
             _view = new VideoView(files.Url("Modules/Player/video.entry.ts"))
             {
-                Form = c.Query("form") switch { "b" => VideoForm.Beside, "c" => VideoForm.Under, _ => VideoForm.Panel },
                 Item = item,
                 Work = await readWork.ExecuteAsync<WorkDetailsV1>(new WorkParametersV1(item.WorkId), c.Ct),
                 Tracks = [.. await readTracks.ExecuteAsync<BaseDataList<PlaybackTrackV1>>(asset, c.Ct)],

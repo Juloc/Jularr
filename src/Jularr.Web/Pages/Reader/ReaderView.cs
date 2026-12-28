@@ -7,8 +7,8 @@ using Jularr.Backend.Data.User.Reading.V1;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// The markup of the reader: the page of the book, a bar over it, the line of the progress under it, and the panels in which one chooses (<see cref="OverPanel"/>). Three looks to choose from (<see cref="Look"/>): a bars above and below, b the contents
-/// beside the book as well, c the book alone, whose bars come when one asks for them. On a phone the book is alone in all three.
+/// The markup of the reader: the page of the book, a bar over it, the line of the progress under it, and the panels in which one chooses (<see cref="OverPanel"/>).
+/// The book has the whole window; the bars lie over it and come when one asks for them, with the mouse or a tap in the middle.
 /// </summary>
 internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
 {
@@ -18,7 +18,6 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
     private static readonly string[] Papers = ["#f7f3ec", "#ffffff", "#f4ecd8", "#3a3a3c", "#141414"];
     private static readonly int[] Minutes = [0, 10, 15, 30, 45, 60];
 
-    public required char Look { get; init; }
     public required ReadingSourceV1 Source { get; init; }
     public required ReadingDocumentV1 Book { get; init; }
     public required IReadOnlyList<ReadingBookmarkV1> Bookmarks { get; init; }
@@ -40,11 +39,10 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         foreach (var sheet in files.Styles(ReaderPage.Program)) { h.Open(Tag.Link); h.Set(Attr.Rel, "stylesheet"); h.Set(Attr.Href, sheet); h.Close(Tag.Link); }
         h.Open(Tag.Main); h.Class("reader-main"u8); h.Set(Attr.Data("program"), files.Url(ReaderPage.Program));
         h.Open(Tag.Div); h.Class("reader"u8);
-        h.Set(Attr.Data("look"), (Text is null && Look == 'b' ? 'a' : Look).ToString()); h.Set(Attr.Data("progress-url"), Api + "/progress"); h.Set(Attr.Data("bookmarks-url"), Api + "/bookmarks"); h.Set(Attr.Data("bookmark-delete-label"), h.Plain("reader.remove"));
+        h.Set(Attr.Data("progress-url"), Api + "/progress"); h.Set(Attr.Data("bookmarks-url"), Api + "/bookmarks"); h.Set(Attr.Data("bookmark-delete-label"), h.Plain("reader.remove"));
         h.Set(Attr.Data("animation-failed"), h.Plain("reader.book_failed"));
         if (Text is { } text) Prose(ref h, text); else Comic(ref h);
         Top(ref h);
-        if (Look == 'b' && Text is not null) Side(ref h);
         Canvas(ref h);
         Foot(ref h);
         Panels(ref h);
@@ -119,16 +117,13 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         h.Open(Tag.H1); h.Class("reader__title"u8); h.Text(Book.Title); h.Close(Tag.H1);
         if (Text?.Section.Title is { Length: > 0 } chapter && chapter != Book.Title) { h.Open(Tag.P); h.Class("reader__chapter"u8); h.Open(Tag.Span); h.Class("truncated__text"u8); h.Text(chapter); h.Close(Tag.Span); h.Close(Tag.P); }
         h.Close(Tag.Div);
-        h.Open(Tag.Div); h.Class("reader__drafts"u8);
-        new Capsule("reader.look", [.. new[] { 'a', 'b', 'c' }.Select(look => new NavLink(Here(look), "reader.look." + look, look == Look))]).Write(ref h);
-        h.Close(Tag.Div);
         h.Close(Tag.Header);
 
         // the keys: in the bar above on a wide page, else a row of their own below
         h.Open(Tag.Nav); h.Class("reader__tools"u8); h.AttrT(Attr.AriaLabel, "reader.tools");
         if (Text is { } text)
         {
-            Tool(ref h, "reader.contents", Ic.List, opens: ContentsId, contents: true);
+            Tool(ref h, "reader.contents", Ic.List, opens: ContentsId);
             Tool(ref h, "reader.speech", Ic.Headphones, data: ("speech-toggle", ""), pressed: true);
             if (Offered(text, h.Texts.Language).Count > 0) Tool(ref h, "reader.language", Ic.Globe, opens: "reader-language", wide: true);
         }
@@ -138,11 +133,9 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         h.Close(Tag.Nav);
     }
 
-    private string Here(char look) => (Text is { } text ? ReaderPage.AddressOf(asset, text.Section.SectionIndex) : ReaderPage.AddressOf(asset) + "?p=" + N(Picture)) + "&d_reader=" + look;
-
-    private static void Tool(ref Html h, string text, string icon, string? opens = null, (string Name, string Value)? data = null, bool pressed = false, bool wide = false, bool contents = false)
+    private static void Tool(ref Html h, string text, string icon, string? opens = null, (string Name, string Value)? data = null, bool pressed = false, bool wide = false)
     {
-        h.Open(Tag.Button); h.Class("reader__tool"u8); if (wide) h.Class("reader__tool--wide"u8); if (contents) h.Class("reader__tool--contents"u8); h.Set(Attr.Type, "button");
+        h.Open(Tag.Button); h.Class("reader__tool"u8); if (wide) h.Class("reader__tool--wide"u8); h.Set(Attr.Type, "button");
         if (opens is not null) h.Set(Attr.PopoverTarget, opens);
         if (data is { } d) h.Set(Attr.Data(d.Name), d.Value);
         if (pressed) h.Set(Attr.AriaPressed, "false");
@@ -251,14 +244,6 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
     }
 
     // ---- the contents ----
-
-    // Beside the book on a wide page, in one of the looks.
-    private void Side(ref Html h)
-    {
-        h.Open(Tag.Aside); h.Class("reader__side"u8); h.AttrT(Attr.AriaLabel, "reader.contents");
-        foreach (var part in Contents(h.Texts)) part.Write(ref h);
-        h.Close(Tag.Aside);
-    }
 
     private List<IComponent> Contents(TextSet texts)
     {

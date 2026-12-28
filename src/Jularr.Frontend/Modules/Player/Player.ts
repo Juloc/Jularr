@@ -229,6 +229,10 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     let leaving = false;
     const settings = player.querySelector<HTMLElement>('#player-settings')!;
     const sidebar = player.querySelector<HTMLElement>('#player-sidebar');
+    // The key only the old page has: this program arranges that page, the new one arranges itself.
+    const theater = player.querySelector<HTMLElement>('[data-action=theater]');
+    // The new page has its episodes beside the picture, the old one in a panel over it.
+    const beside = player.querySelector<HTMLElement>('#player-episodes:not([popover])');
     const narrow = matchMedia('(max-width: 1100px)');
     player.querySelectorAll<HTMLElement>('[data-player-tabs]').forEach(wrapper => {
         const nav = wrapper.querySelector<HTMLElement>('nav')!;
@@ -250,6 +254,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     });
     player.querySelectorAll('[popover]').forEach(panel => panel.addEventListener('toggle', wake));
     player.querySelector('#player-episodes')?.addEventListener('toggle', showCurrent);
+    if (beside) paintBeside();
     showCurrent();
     for (const name of ["audio", "subtitle", "subtitle2", "quality", "fit"]) choices.show(name, choices.selected(name)?.label ?? "");
     showSpeed(preferredSpeed);
@@ -367,7 +372,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
             frame.inserted(host);
             const replacement = host.querySelector<HTMLElement>('.player[data-start-url]:not([data-start-url=""])')!;
             replacement.dataset.mounted = "";
-            replacement.classList.toggle("player--side-off", player.classList.contains("player--side-off"));
+            replacement.classList.toggle("player--side", player.classList.contains("player--side"));
             void start(replacement, true).catch(() => undefined);
         } catch {
             location.assign(href);
@@ -994,13 +999,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     const actions: Record<string, (from?: HTMLElement) => void> = {
         "audio-offset": from => void setAudioOffset(audioOffset + Number(from?.dataset.by)),
         "subtitle-offset": from => setSubtitleOffset(subtitleOffset + Number(from?.dataset.by)),
-        // The list stands beside or under the picture: it goes and comes back, or comes into sight.
-        episodes: () => {
-            const side = player.querySelector<HTMLElement>("#player-episodes:not([popover])");
-            if (!side) return;
-            player.classList.toggle("player--side-off");
-            side.scrollIntoView({ block: "nearest", behavior: "smooth" });
-        },
+        episodes: () => showBeside(!player.classList.contains("player--side")),
         "audio-offset-reset": () => void setAudioOffset(0),
         "subtitle-offset-reset": () => setSubtitleOffset(0),
         airplay: () => (video as AirPlayVideo).webkitShowPlaybackTargetPicker?.(),
@@ -1062,7 +1061,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         if (point) { setSpeed(Number(point.dataset.speed), true); return; }
 
         const episode = target.closest<HTMLAnchorElement>(".player__episodes a[href]");
-        if (episode && player.dataset.form && !(event.ctrlKey || event.metaKey || event.shiftKey)) {
+        if (episode && beside && !(event.ctrlKey || event.metaKey || event.shiftKey)) {
             event.preventDefault();
             const href = episode.getAttribute("href")!;
             if (casting || assetAt(href) === assetOf(player.dataset.startUrl!)) return;
@@ -1630,6 +1629,19 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         setTrackOptions(entry, own);
     }
 
+    // The picture makes room for the episodes and has the whole window again when they go.
+    function showBeside(open: boolean): void {
+        if (!beside) return;
+        player.classList.toggle("player--side", open);
+        paintBeside();
+        if (open) showCurrent();
+        else if (beside.contains(document.activeElement)) player.querySelector<HTMLElement>(".player__options [data-action=episodes]")?.focus();
+    }
+
+    function paintBeside(): void {
+        player.querySelector(".player__options [data-action=episodes]")?.setAttribute("aria-pressed", String(player.classList.contains("player--side")));
+    }
+
     // The list of episodes beside the picture marks the one that plays.
     function markEpisode(assetId: number): void {
         player.querySelectorAll<HTMLElement>(".player__episodes > *").forEach(card => {
@@ -1929,7 +1941,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         player.classList.toggle("player--touch", kind !== "pointer");
         player.classList.toggle("player--phone", kind === "phone");
         // The new page arranges itself.
-        if (kind !== "phone" || player.dataset.form) return;
+        if (kind !== "phone" || !theater) return;
         const top = player.querySelector<HTMLElement>(".player__top");
         const pip = player.querySelector<HTMLElement>("[data-action=pip]");
         if (top && pip) top.insertBefore(pip, top.querySelector("[data-action=close]"));
@@ -1939,9 +1951,9 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
 
     function layout(): void {
         player.classList.toggle('player--fullscreen', document.fullscreenElement === host);
-        if (player.dataset.form) return;
+        if (!theater) return;
         const wide = player.classList.contains('player--theater');
-        player.querySelector('[data-action=theater]')!.setAttribute('aria-pressed', String(wide));
+        theater.setAttribute('aria-pressed', String(wide));
         const overlay = wide || narrow.matches || document.fullscreenElement === host;
         player.querySelector<HTMLElement>('[data-action=episodes]')!.hidden = !sidebar || !overlay;
         if (!sidebar) return;

@@ -26,7 +26,6 @@ internal sealed class VideoView(string program) : IComponent
 
     private static readonly Attr Act = Attr.Data("action"), Role = Attr.Data("role"), Setting = Attr.Data("setting"), Shows = Attr.Data("shows"), Chapter = Attr.Data("chapter");
 
-    public required VideoForm Form { get; init; }
     public required PlaybackItemV1 Item { get; init; }
     public required WorkDetailsV1 Work { get; init; }
     public required IReadOnlyList<PlaybackTrackV1> Tracks { get; init; }
@@ -47,8 +46,8 @@ internal sealed class VideoView(string program) : IComponent
         h.Use("video.css"); h.Use("video.js"); h.Use("kit.js");
         var files = "/api/v1/playback/assets/" + N(Item.MediaAssetId);
         h.Open(Tag.Main); h.Class("player-main"u8); h.Set(Attr.Data("program"), program);
-        h.Open(Tag.Div); h.Class("player"u8); h.Set(Attr.Data("form"), VideoPage.Word(Form));
-        h.Set(Attr.Data("address"), VideoPage.AddressOf(Item.MediaAssetId, Form)); h.Set(Attr.Data("back"), TitlePage.AddressOf(Item.WorkId));
+        h.Open(Tag.Div); h.Class("player"u8);
+        h.Set(Attr.Data("address"), VideoPage.AddressOf(Item.MediaAssetId)); h.Set(Attr.Data("back"), TitlePage.AddressOf(Item.WorkId));
         h.Set(Attr.Data("start-url"), files + "/sessions"); h.Set(Attr.Data("session-url"), "/api/v1/playback/sessions/"); h.Set(Attr.Data("subtitle-url"), files + "/subtitles/");
         h.Set(Attr.Data("trickplay-url"), Previews ? files + "/trickplay" : "");
         h.Set(Attr.Data("preferred-speed"), Speed(Preferences.Speed)); h.Set(Attr.Data("speed-url"), "/api/v1/playback/preferences/speed");
@@ -118,21 +117,10 @@ internal sealed class VideoView(string program) : IComponent
         h.Open(Tag.P); h.Class("player__title"u8); h.Text(Item.CanonicalTitle); h.Close(Tag.P);
         if (Context(h.Texts) is { } context) { h.Open(Tag.P); h.Class("player__context"u8); h.Text(context); h.Close(Tag.P); }
         h.Close(Tag.Div);
-        Drafts(ref h);
         Key(ref h, "airplay", "video.airplay", "airplay", hidden: true);
         Key(ref h, "cast", "video.cast", Ic.Cast, hidden: true);
         Key(ref h, "pip", "video.pip", "picture-in-picture", hidden: true);
         Key(ref h, "settings", "video.settings", Ic.Settings, opens: "player-settings");
-        h.Close(Tag.Div);
-    }
-
-    // The three proposals to choose from; they go once one is chosen.
-    private void Drafts(ref Html h)
-    {
-        if (Episodes.Count == 0) return;
-        var asset = Item.MediaAssetId;
-        h.Open(Tag.Div); h.Class("player__drafts"u8);
-        new Capsule("video.form", [.. Enum.GetValues<VideoForm>().Select(form => new NavLink(VideoPage.AddressOf(asset, form), "video.form." + VideoPage.Word(form), form == Form))]).Write(ref h);
         h.Close(Tag.Div);
     }
 
@@ -160,7 +148,7 @@ internal sealed class VideoView(string program) : IComponent
         h.Open(Tag.Input); h.Class("rng player__volume"u8); h.Set(Attr.Type, "range"); h.Set(Attr.Min, "0"); h.Set(Attr.Max, "1"); h.Set(Attr.Step, "0.05"); h.Set(Attr.Value, "1"); h.Set(Role, "volume"); h.AttrT(Attr.AriaLabel, "video.volume"); h.Close(Tag.Input);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("player__options"u8);
-        if (Episodes.Count > 0) Chip(ref h, "episodes", "video.episodes", Ic.List, Form == VideoForm.Panel ? EpisodesId : null);
+        if (Episodes.Count > 0) Chip(ref h, "episodes", "video.episodes", Ic.List, null, pressed: false);
         if (Chapters.Count > 0) Chip(ref h, "chapters", "video.chapters", "chapters", "player-chapters");
         Chip(ref h, "audio", "video.sound", Ic.Volume, "player-audio");
         if (Subtitles.Any()) Chip(ref h, "subtitles", "video.subtitles", Ic.Subtitles, "player-subtitles");
@@ -296,17 +284,16 @@ internal sealed class VideoView(string program) : IComponent
 
     // ---- the episodes ----
 
-    // What runs and what follows, once: over the picture as a panel, beside it, or under it. A phone held upright always has it under the picture.
+    // What runs and what follows: beside the picture once the key for the episodes asks for it, which makes the picture smaller. A phone held upright always has it under the picture.
     private void Side(ref Html h)
     {
         h.Open(Tag.Aside); h.Class("player__side"u8);
         if (Episodes.Count > 0) { h.Set(Attr.Id, EpisodesId); h.AttrT(Attr.AriaLabel, "video.episodes"); }
-        if (Episodes.Count > 0 && Form == VideoForm.Panel) h.Set(Attr.Popover, "auto");
         Names(ref h);
         if (Episodes.Count > 0)
         {
-            EpisodesHead(ref h, Form == VideoForm.Panel);
-            EpisodeList(ref h, Form == VideoForm.Under ? EpisodeLayout.Tiles : EpisodeLayout.List);
+            EpisodesHead(ref h);
+            EpisodeList(ref h);
         }
         h.Close(Tag.Aside);
     }
@@ -322,11 +309,11 @@ internal sealed class VideoView(string program) : IComponent
         h.Close(Tag.Div);
     }
 
-    private void EpisodeList(ref Html h, EpisodeLayout layout)
+    private void EpisodeList(ref Html h)
     {
         var texts = h.Texts;
         h.Open(Tag.Div); h.Class("player__episodes"u8);
-        new EpisodeGrid([.. Episodes.Select(episode => Card(texts, episode))]) { Layout = layout, Size = layout == EpisodeLayout.List ? 25 : null }.Write(ref h);
+        new EpisodeGrid([.. Episodes.Select(episode => Card(texts, episode))]) { Layout = EpisodeLayout.List, Size = 25 }.Write(ref h);
         h.Close(Tag.Div);
     }
 
@@ -336,7 +323,7 @@ internal sealed class VideoView(string program) : IComponent
         int? minutes = x.RuntimeMinutes ?? (x.DurationMs is > 0 and { } length ? (int)Math.Max(1, Math.Round(length / 60000d)) : null);
         return new EpisodeCard(label, title)
         {
-            Image = MediaCards.Image(x.ImageUrl, PictureWidth), PlayHref = VideoPage.AddressOf(x.MediaAssetId!.Value, Form),
+            Image = MediaCards.Image(x.ImageUrl, PictureWidth), PlayHref = VideoPage.AddressOf(x.MediaAssetId!.Value),
             Facts = MediaCards.LeftText(texts, x.IsCompleted ? null : x.ResumePositionMs, x.DurationMs) ?? (minutes is { } m ? MediaCards.Fill(texts, "title.minutes", m) : null),
             HereText = x.MediaAssetId == Item.MediaAssetId ? MediaCards.Plain(texts, "video.playing") : null,
             State = x.IsCompleted ? EpisodeState.Seen : EpisodeState.New,
@@ -366,9 +353,9 @@ internal sealed class VideoView(string program) : IComponent
         h.Close(Tag.Button);
     }
 
-    private static void Chip(ref Html h, string action, string text, string icon, string? opens, string? shows = null)
+    private static void Chip(ref Html h, string action, string text, string icon, string? opens, string? shows = null, bool? pressed = null)
     {
-        h.Open(Tag.Button); h.Class("player__chip"u8); h.Set(Attr.Type, "button"); h.Set(Act, action); h.AttrT(Attr.Title, text);
+        h.Open(Tag.Button); h.Class("player__chip"u8); h.Set(Attr.Type, "button"); h.Set(Act, action); h.AttrT(Attr.Title, text); if (pressed is { } on) h.Set(Attr.AriaPressed, on ? "true" : "false");
         if (opens is not null) h.Set(Attr.PopoverTarget, opens);
         Icon.Write(ref h, icon);
         h.Open(Tag.Span); if (shows is not null) { h.Set(Shows, shows); h.AttrT(Attr.AriaLabel, text); } h.T(text); h.Close(Tag.Span);
@@ -380,15 +367,11 @@ internal sealed class VideoView(string program) : IComponent
         h.Open(Tag.Button); h.Class("player__word"u8); if (main) h.Class("player__word--main"u8); h.Set(Attr.Type, "button"); h.Set(Act, action); h.T(text); h.Close(Tag.Button);
     }
 
-    // The heading of the episodes, which stand over the picture, beside it or under it.
-    private static void EpisodesHead(ref Html h, bool closes)
+    private static void EpisodesHead(ref Html h)
     {
         h.Open(Tag.Div); h.Class("player__side-head"u8);
         h.Open(Tag.H2); h.T("video.episodes"); h.Close(Tag.H2);
-        if (closes)
-        {
-            h.Open(Tag.Button); h.Class("player__key"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, EpisodesId); h.Set(Attr.PopoverTargetAction, "hide"); h.AttrT(Attr.AriaLabel, "common.close"); Icon.Write(ref h, Ic.X); h.Close(Tag.Button);
-        }
+        Key(ref h, "episodes", "common.close", Ic.X);
         h.Close(Tag.Div);
     }
 
@@ -435,7 +418,7 @@ internal sealed class VideoView(string program) : IComponent
         return Translates && !string.IsNullOrEmpty(wanted) && Subtitles.Any(track => track.IsSupported) && !Subtitles.Any(track => (track.LanguageCode ?? track.Language) == wanted) ? wanted : null;
     }
 
-    private string? Neighbour(long? asset) => asset is { } id ? VideoPage.AddressOf(id, Form) : null;
+    private string? Neighbour(long? asset) => asset is { } id ? VideoPage.AddressOf(id) : null;
 
     private static string N(long value) => value.ToString(CultureInfo.InvariantCulture);
     private static string Speed(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);

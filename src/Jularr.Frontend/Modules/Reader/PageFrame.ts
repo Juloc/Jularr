@@ -36,20 +36,17 @@ export const pageFrame: Frame = {
     noted: reader => { reader.dataset.noted = 'true'; },
     swapped(next, previous) {
         next.dataset.bars = previous.dataset.bars;
-        const side = next.querySelector('.reader__side'), before = previous.querySelector('.reader__side');
-        if (side && before) side.scrollTop = before.scrollTop;
-        // what was looked for shows its places right away, in the column or in the panel
+        // what was looked for shows its places right away
         const sought = next.dataset.query && next.dataset.query !== previous.dataset.query;
-        if (sought && !side?.getClientRects().length) next.querySelector<HTMLElement>('#reader-contents')?.showPopover();
+        if (sought) next.querySelector<HTMLElement>('#reader-contents')?.showPopover();
         else next.querySelector<HTMLElement>('.reader__canvas')?.focus({ preventScroll: true });
     }
 };
 
-// The bars lie over the page on a phone, in full screen and where the book is to stand alone; elsewhere they have their own place and stay.
+// The bars lie over the book and show only when one asks for them.
 function initializeBars(reader: HTMLElement): void {
     const signal = readerLifetime();
     const canvas = reader.querySelector<HTMLElement>('.reader__canvas')!;
-    const alone = () => phone.matches || reader.dataset.look === 'c' || document.fullscreenElement === reader;
     const show = (shown: boolean) => { reader.dataset.bars = shown ? 'shown' : 'hidden'; };
     let inPage = false, covered = false, idle = 0, page = reader.dataset.page;
 
@@ -65,21 +62,21 @@ function initializeBars(reader: HTMLElement): void {
         const bounds = canvas.getBoundingClientRect(), share = (event.clientX - bounds.left) / bounds.width;
         const side = share < .3 ? -1 : share > .7 ? 1 : 0;
         if (side && reader.dataset.mode === 'paged') reader.querySelector<HTMLElement>(`[data-turn="${reader.dataset.direction === 'rtl' ? -side : side}"]`)?.click();
-        else if (alone()) show(reader.dataset.bars !== 'shown');
+        else show(reader.dataset.bars !== 'shown');
     });
     // Reading on puts them away; what is chosen in the bars does not.
     new MutationObserver(() => {
         if (reader.dataset.page === page) return;
         page = reader.dataset.page;
-        if (inPage && alone()) show(false);
+        if (inPage) show(false);
     }).observe(reader, { attributes: true, attributeFilter: ['data-page'] });
-    canvas.addEventListener('scroll', () => { if (inPage && alone() && reader.dataset.mode === 'scroll') show(false); }, { capture: true, passive: true });
+    canvas.addEventListener('scroll', () => { if (inPage && reader.dataset.mode === 'scroll') show(false); }, { capture: true, passive: true });
     // With a mouse they come when it moves and go when it rests.
     reader.addEventListener('pointermove', event => {
-        if (event.pointerType !== 'mouse' || !alone() || event.buttons) return;
+        if (event.pointerType !== 'mouse' || event.buttons) return;
         show(true);
         window.clearTimeout(idle);
-        idle = window.setTimeout(() => { if (alone() && !reader.querySelector(`${panels}, .reader__top:hover, .reader__foot:hover, .reader__tools:hover, .reader__top :focus-visible, .reader__foot :focus-visible, .reader__tools :focus-visible`)) show(false); }, 2500);
+        idle = window.setTimeout(() => { if (!reader.querySelector(`${panels}, .reader__top:hover, .reader__foot:hover, .reader__tools:hover, .reader__top :focus-visible, .reader__foot :focus-visible, .reader__tools :focus-visible`)) show(false); }, 2500);
     });
     reader.addEventListener('focusin', event => { if (!canvas.contains(event.target as Node)) show(true); });
     signal.addEventListener('abort', () => window.clearTimeout(idle));

@@ -1,5 +1,5 @@
-/* The reader (Pages/Reader): the bars above and below the book, the keys in them, the contents beside it. The page of the book itself is Modules/Reader/Paper.scss.
- * On a phone, in full screen and in the look c the book has the whole window and the bars lie over it (data-bars); elsewhere they have their own rows. */
+/* The reader (Pages/Reader): the bars above and below the book, the keys in them, the panels. The page of the book itself is Modules/Reader/Paper.scss.
+ * The book has the whole window; the bars lie over it while data-bars says so. */
 .reader-main { height: 100dvh; overflow: hidden; }
 .reader {
   --over-top: 64px;
@@ -13,8 +13,9 @@
 }
 .reader[data-format="comic"] { --reader-page-fill: none; }
 .reader [hidden] { display: none; }
-.reader__canvas { grid-area: 2 / 1 / 3 / -1; padding: var(--s4) 64px; outline: none; }
+.reader__canvas { grid-area: 1 / 1 / -1 / -1; padding: var(--s4) 64px; outline: none; }
 .reader__top, .reader__foot, .reader__tools { z-index: 2; background: var(--surface-1); transition: opacity 0.15s, visibility 0.15s; }
+.reader:not([data-bars="shown"]) > :is(.reader__top, .reader__foot, .reader__tools) { opacity: 0; visibility: hidden; }
 
 /* ---- above: the way back and where one is ---- */
 .reader__top { grid-area: 1 / 1 / 2 / -1; display: flex; align-items: center; gap: var(--s1); min-height: 56px; padding: 0 var(--s2); }
@@ -22,7 +23,6 @@
 .reader__title, .reader__chapter { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reader__title { font-size: var(--text-m); font-weight: 600; }
 .reader__chapter { color: var(--text-2); font-size: var(--text-s); }
-.reader__drafts { flex: none; width: min-content; min-width: 140px; }
 .reader__key { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-full); background: none; color: inherit; font-size: 19.2px; cursor: pointer; }
 span.reader__key { visibility: hidden; }
 
@@ -68,8 +68,7 @@ span.reader__key { visibility: hidden; }
 .reader [data-color="4"] { --mark: #f472b6; }
 .reader__word, .reader__note > button { min-height: 44px; padding: 0 var(--s2); border: 0; border-radius: var(--r-row); background: none; color: var(--accent-ink); font: inherit; font-weight: 600; cursor: pointer; }
 
-/* ---- in the panels and beside the book ---- */
-.reader__side { display: none; }
+/* ---- in the panels ---- */
 .reader__search { position: relative; display: grid; margin: var(--s1); }
 .reader__search > svg { position: absolute; top: calc(50% - 0.6em); left: 14px; color: var(--text-2); }
 .reader__search > input { width: 100%; min-height: 44px; padding: 0 14px 0 44px; border: 0; border-radius: var(--r-field); background: var(--surface-2); color: inherit; font: inherit; }
@@ -107,22 +106,10 @@ span.reader__key { visibility: hidden; }
   .reader__top { grid-area: 1 / 1; }
   .reader__tools { grid-area: 1 / 2; align-items: center; padding: 0 var(--s2) 0 0; }
   .reader__tool { flex: none; flex-direction: row; gap: 8px; min-height: 44px; padding: 0 12px; font-size: var(--text-m); }
-
-  /* b: the contents stand beside the book */
-  .reader[data-look="b"] { grid-template-columns: 320px minmax(0, 1fr) auto; }
-  .reader[data-look="b"] > .reader__side { grid-area: 2 / 1 / 4 / 2; display: block; overflow-y: auto; padding: var(--s1); background: var(--surface-1); }
-  .reader[data-look="b"] > .reader__top { grid-area: 1 / 1 / 2 / 3; }
-  .reader[data-look="b"] > .reader__tools { grid-area: 1 / 3; }
-  .reader[data-look="b"] > :is(.reader__canvas, .reader__foot, .reader__speech, .reader__notice) { grid-column: 2 / -1; }
-  .reader[data-look="b"] > .reader__tools > .reader__tool--contents { display: none; }
 }
 
-/* ---- the book has the whole window, the bars lie over it ---- */
-.reader:is([data-look="c"], [data-view="fullscreen"]) > .reader__canvas { grid-area: 1 / 1 / -1 / -1; }
-.reader:is([data-look="c"], [data-view="fullscreen"]):not([data-bars="shown"]) > :is(.reader__top, .reader__foot, .reader__tools) { opacity: 0; visibility: hidden; }
 @media (max-width: 699.9px), (max-height: 520px) {
   .reader { --reader-page-width: 100%; --reader-page-height: 100cqh; --reader-page-shape: auto; --over-sheet: 62dvh; }
-  .reader > .reader__canvas { grid-area: 1 / 1 / -1 / -1; padding: 0; }
-  .reader:not([data-bars="shown"]) > :is(.reader__top, .reader__foot, .reader__tools) { opacity: 0; visibility: hidden; }
+  .reader__canvas { padding: 0; }
   .reader__turns { display: none; }
 }

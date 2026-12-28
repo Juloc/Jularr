@@ -61,7 +61,7 @@ public sealed class ReaderPage(BaseSessionBridge bridge, ReadReadingSourceV1 rea
             if (source.HasPdf && book is { ReadingFormatTypeId: ReadingFormatType.Pdf, IsRecommended: false } && wanted != ReadingView.Smart) { c.Redirect(Original(id)); return; }
             _view = new ReaderView(id, files)
             {
-                Source = source, Book = book, Look = DraftChoice.Read(c, ("reader", "Reader", 3))["reader"],
+                Source = source, Book = book,
                 Bookmarks = [.. await readBookmarks.ExecuteAsync<BaseDataList<ReadingBookmarkV1>>(asset, c.Ct)],
                 Page = c.QueryInt("p"),
                 Text = book.ReadingFormatTypeId == ReadingFormatType.Comic ? null : await TextAsync(c, id, source, book),
