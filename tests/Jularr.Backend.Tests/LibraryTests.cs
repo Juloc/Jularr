@@ -315,6 +315,10 @@ namespace Jularr.Backend.Tests
             await ScanAsync(host, rootId);
             Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\" WHERE \"MissingSince\" IS NULL"));
 
+            var filmId = await host.ScalarAsync("SELECT \"Id\" FROM \"StoredFiles\"");
+            using var assigned = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/library/files/" + filmId + "/assignment", new AssignLibraryFileDataV1(null, "Film", null, null, null));
+            Assert.AreEqual(HttpStatusCode.OK, assigned.StatusCode, await assigned.Content.ReadAsStringAsync());
+
             // The NAS drops: only the empty mount point stays. Not online, the scan refuses and no file turns missing.
             Directory.Move(library, library + ".nas");
             Directory.CreateDirectory(library);
@@ -325,6 +329,16 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("storage_not_mounted", await host.ScalarAsync("SELECT \"ErrorKey\" FROM \"Operations\" ORDER BY \"Id\" DESC LIMIT 1"));
             Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\" WHERE \"MissingSince\" IS NOT NULL"));
             Assert.AreEqual(confirmed, await host.ScalarAsync("SELECT \"FilesystemIdentity\" FROM \"StorageMounts\" WHERE \"Id\" = " + mountId));
+
+            // Only the library's own folder turns up empty while the storage still answers: nothing turns missing either.
+            Directory.CreateDirectory(System.IO.Path.Combine(library, "Movies"));
+            await host.Fixture.RunSqlAsync("UPDATE \"LibraryRoots\" SET \"RelativePath\" = 'Movies' WHERE \"Id\" = " + rootId);
+            await ScanAsync(host, rootId);
+            Assert.AreEqual("storage_not_mounted", await host.ScalarAsync("SELECT \"ErrorKey\" FROM \"Operations\" ORDER BY \"Id\" DESC LIMIT 1"));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\" WHERE \"MissingSince\" IS NOT NULL"));
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\""));
+            await host.Fixture.RunSqlAsync("UPDATE \"LibraryRoots\" SET \"RelativePath\" = '' WHERE \"Id\" = " + rootId);
+            Directory.Delete(System.IO.Path.Combine(library, "Movies"));
 
             // Another filesystem than the confirmed one (stray files on the host disk) is no NAS either, also for writes.
             File.WriteAllText(System.IO.Path.Combine(library, "stray.txt"), "host disk");

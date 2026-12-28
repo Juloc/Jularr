@@ -142,7 +142,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 }
 
                 var candidates = new List<StorageFile>();
-                foreach (var file in files)
+                foreach (var file in files.Where(file => !verdict.OtherSeries.Contains(file.RelativePath, StringComparer.Ordinal)))
                 {
                     if (download.MediaTypeId == MediaType.Book && LibraryFileTypes.GetAssetType(file.RelativePath) is MediaAssetType.Ebook or MediaAssetType.Comic)
                     {
@@ -230,7 +230,8 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
 
             var commit = await CommitAsync(context, new ImportCommitRequest(root, download.WorkId, download.GamePlatformId, placements, source, sourceDirectory, files,
                 path => download.MediaTypeId == MediaType.Game ? new ReleaseFact(TextLimit.Cut(Path.GetFileName(path), 500)!, facts.ReleaseGroup, facts.QualityKey, facts.Edition, facts.Revision)
-                    : tags?.GetValueOrDefault(path) is { } heard ? facts with { QualityKey = MusicFileQuality.Of(heard, facts.QualityKey) } : facts,
+                    : tags?.GetValueOrDefault(path) is { } heard ? facts with { QualityKey = MusicFileQuality.Of(heard, facts.QualityKey) }
+                    : mediaType is MediaType.Movie or MediaType.Series && ReleaseFacts.StatedQuality(path, mediaType == MediaType.Movie) is { } stated ? facts with { QualityKey = stated } : facts,
                 download.OperationId, null, mediaType, acquisitionProfile, FinishesDownload: !unmatched,
                 // A pack a person chose keeps its files: only what an automatic choice brought goes again beside a present version.
                 IsFromCollection: mediaType == MediaType.Series && !download.IsChosenByHand && (AcquisitionSelectionLogic.NamesSeveralEpisodes(download.Title)
@@ -594,15 +595,16 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             {
                 var path = StoragePath.Combine(root.RelativePath, file.RelativePath);
 
-                // The source goes after the import, so it must never be the library's file itself: folders on this host compare their paths, other connections the file names.
-                if (source is LocalStorageFiles localSource && library is LocalStorageFiles localLibrary
-                    ? string.Equals(localSource.ResolveFile(sourcePath), localLibrary.ResolveFile(path), StringComparison.OrdinalIgnoreCase)
-                    : string.Equals(StoragePath.Name(sourcePath), StoragePath.Name(path), StringComparison.OrdinalIgnoreCase))
+                // The source goes after the import, so it must never be the library's file itself: one of the same name is taken for it, on this host only when it was
+                // also changed at the same moment (a second connection can lead to the same folder under another path).
+                var isSameName = string.Equals(StoragePath.Name(sourcePath), StoragePath.Name(path), StringComparison.OrdinalIgnoreCase);
+                if (await library.GetAsync(path, ct) is not { IsDirectory: false } present
+                    || isSameName && (source is not LocalStorageFiles || library is not LocalStorageFiles || (await source.GetAsync(sourcePath, ct))?.ModifiedAt == present.ModifiedAt))
                 {
                     continue;
                 }
 
-                if (await library.GetAsync(path, ct) is { IsDirectory: false } && await HasSameContentAsync(source, sourcePath, library, path, ct))
+                if (await HasSameContentAsync(source, sourcePath, library, path, ct))
                 {
                     return file;
                 }

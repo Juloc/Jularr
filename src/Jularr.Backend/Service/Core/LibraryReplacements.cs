@@ -161,12 +161,14 @@ namespace Jularr.Backend.Service.Core
             };
         }
 
-        // An administrator's choice: every other version of the same kind, edition and format goes, whatever its quality.
-        public async Task KeepOnlyAsync(LogicContext context, long mediaAssetId, long accountId, CancellationToken ct)
+        // An administrator's choice: every other version of the same kind, edition and format goes, whatever its quality. False when the one to keep is not in the storage: nothing goes.
+        public async Task<bool> KeepOnlyAsync(LogicContext context, long mediaAssetId, long accountId, CancellationToken ct)
         {
             var (settings, files) = await context.ExecuteBatchAsync(async (ctx, token) =>
                 (await ctx.ReadReplacementSettingsAsync(token), await ctx.ReadReplacedFilesAsync(new ReplacingAssetsData([mediaAssetId], true), token)), ct);
-            await RetireAsync(context, settings, files, ActivityEventType.FileDeleted, accountId, ct);
+            var there = await InStorageAsync(context, files, ct);
+            await RetireAsync(context, settings, there, ActivityEventType.FileDeleted, accountId, ct);
+            return files.Count == there.Count;
         }
 
         // An administrator deletes files: each goes as a replaced file does (deleted or recycled); the unit is missing again and its target is searched at once.

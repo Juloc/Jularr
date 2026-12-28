@@ -58,7 +58,9 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(ImportJudgement.OnlyExtras, Series(["Example.Show.S01E04-trailer.mkv"]).ReasonKey);
 
             // The wrong files among right ones are left behind.
-            Assert.AreEqual(ImportVerdictKind.Clear, Series(["Example.Show.S01E04.1080p.WEB-DL.H264-GRP.mkv", "Other.Show.S01E01.1080p.WEB-DL.H264-GRP.mkv", "Sample/sample.mkv"]).Kind);
+            var mixed = Series(["Example.Show.S01E04.1080p.WEB-DL.H264-GRP.mkv", "Other.Show.S01E01.1080p.WEB-DL.H264-GRP.mkv", "Sample/sample.mkv"]);
+            Assert.AreEqual(ImportVerdictKind.Clear, mixed.Kind);
+            CollectionAssert.AreEqual(new[] { "Other.Show.S01E01.1080p.WEB-DL.H264-GRP.mkv" }, mixed.OtherSeries.ToArray());
         }
 
         [TestMethod]

@@ -40,6 +40,10 @@ namespace Jularr.Backend.Logic.Library
             return new ReleaseFact(TextLimit.Cut(title, 500)!, parsed?.ReleaseGroup, qualityKey ?? parsed?.QualityKey, parsed?.Edition, parsed?.Revision ?? 1);
         }
 
+        // The quality a video's own name states; a pack's title says it only for the files that do not.
+        public static string? StatedQuality(string path, bool movie = false) =>
+            ReleaseParser.TryParse(Path.GetFileNameWithoutExtension(path), out var parsed) && ReleaseQuality.IsStated(parsed) ? ReleaseQuality.GetKey(parsed, movie) : null;
+
         // A scanned file's own name unless its folder says more, as scene folders often do.
         public static ReleaseFact? OfPath(string relativePath, bool movie = false)
         {

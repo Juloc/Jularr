@@ -117,6 +117,25 @@ namespace Jularr.Backend.Logic.Library
             return ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
+        public static async Task<bool> HoldsPresentFilesAsync(this LogicContext ctx, long libraryRootId, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    file."Id"
+                FROM
+                    "StoredFiles" AS file
+                WHERE
+                    file."LibraryRootId" = @Id
+                    AND file."MediaAssetId" IS NOT NULL
+                    AND file."MissingSince" IS NULL
+                LIMIT 1;
+                """;
+            sql.Parameters.Add(new LibraryRootIdData(libraryRootId));
+            return await ctx.ReadSql.ReadOptionalAsync<StoredFileIdData>(sql, ct) is not null;
+        }
+
         public static async Task CompleteStoredFileScanAsync(this LogicContext ctx, StoredFileBatchData data, CancellationToken ct)
         {
             // Unassigned files that vanished have no value.

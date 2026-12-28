@@ -6,6 +6,9 @@ namespace Jularr.Backend.Logic.Acquisition
     // A release's quality under the name Sonarr (series) or Radarr (films, every remux) gives it; books, music and games name their format.
     internal static class ReleaseQuality
     {
+        // A name states its quality when it says both where the video comes from and its resolution.
+        public static bool IsStated(ReleaseInfo release) => release.Source != ReleaseSource.Unknown && release.Resolution is not null;
+
         public static string GetKey(ReleaseInfo release, bool movie = false)
         {
             if (!string.IsNullOrWhiteSpace(release.DocumentFormat))
