@@ -75,11 +75,11 @@ internal sealed class VideoView(string program) : IComponent
         h.Open(Tag.Div); h.Class("player__stage"u8);
         h.Open(Tag.Video); h.Class("player__video"u8); h.Flag(Attr.Playsinline); h.Set(Attr.Preload, "none"); h.Set(Attr.AriaLabel, Item.CanonicalTitle); h.Close(Tag.Video);
         h.Open(Tag.Div); h.Class("player__loading"u8); Hidden(ref h, "loading"); h.Close(Tag.Div);
-        h.Open(Tag.Div); h.Class("player__feedback"u8); Hidden(ref h, "transport-feedback"); Icon.Write(ref h, "play"); Icon.Write(ref h, Ic.Pause); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("player__feedback"u8); Hidden(ref h, "transport-feedback"); Icon.Write(ref h, "play", "player__to-play"); Icon.Write(ref h, Ic.Pause, "player__to-pause"); h.Close(Tag.Div);
         foreach (var side in (ReadOnlySpan<string>)["left", "right"])
         {
             h.Open(Tag.Div); h.Class("player__seek"u8); h.Set(Attr.Data("side"), side); h.Set(Attr.AriaHidden, "true"); h.Flag(Attr.Hidden);
-            Icon.Write(ref h, side == "left" ? "rewind-10" : "forward-30"); h.Open(Tag.Span); h.Set(Role, "seek-text"); h.Close(Tag.Span); h.Close(Tag.Div);
+            Icon.Write(ref h, side == "left" ? "rewind-10" : "forward-30", "player__seek-sign"); h.Open(Tag.Span); h.Set(Role, "seek-text"); h.Close(Tag.Span); h.Close(Tag.Div);
         }
 
         // what a finger does on the picture says so in a pill: how loud, how bright, how fast
@@ -155,7 +155,7 @@ internal sealed class VideoView(string program) : IComponent
         h.Open(Tag.Div); h.Class("player__actions"u8);
         h.Open(Tag.Div); h.Class("player__audio"u8);
         h.Open(Tag.Button); h.Class("player__key"u8); h.Set(Attr.Type, "button"); h.Set(Act, "mute"); h.AttrT(Attr.AriaLabel, "video.mute"); h.AttrT(Attr.Title, "video.mute"); h.Set(Attr.AriaPressed, "false");
-        Icon.Write(ref h, Ic.Volume); Icon.Write(ref h, Ic.VolumeOff);
+        Icon.Write(ref h, Ic.Volume, "player__loud"); Icon.Write(ref h, Ic.VolumeOff, "player__silent");
         h.Close(Tag.Button);
         h.Open(Tag.Input); h.Class("rng player__volume"u8); h.Set(Attr.Type, "range"); h.Set(Attr.Min, "0"); h.Set(Attr.Max, "1"); h.Set(Attr.Step, "0.05"); h.Set(Attr.Value, "1"); h.Set(Role, "volume"); h.AttrT(Attr.AriaLabel, "video.volume"); h.Close(Tag.Input);
         h.Close(Tag.Div);
@@ -387,7 +387,7 @@ internal sealed class VideoView(string program) : IComponent
     {
         h.Open(Tag.Button); h.Class("player__key player__key--main"u8); h.Set(Attr.Type, "button"); h.Set(Act, "toggle"); h.AttrT(Attr.AriaLabel, "video.play");
         h.Set(Attr.Data("label-play"), h.Plain("video.play")); h.Set(Attr.Data("label-pause"), h.Plain("video.pause"));
-        Icon.Write(ref h, "play"); Icon.Write(ref h, Ic.Pause);
+        Icon.Write(ref h, "play", "player__to-play"); Icon.Write(ref h, Ic.Pause, "player__to-pause");
         h.Close(Tag.Button);
     }
 
@@ -421,7 +421,7 @@ internal sealed class VideoView(string program) : IComponent
         if (closes is not null)
         {
             h.Open(Tag.Button); h.Class("player__key"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, closes); h.Set(Attr.PopoverTargetAction, "hide"); h.AttrT(Attr.AriaLabel, "common.close");
-            Icon.Write(ref h, Ic.X); Icon.Write(ref h, Ic.Left);
+            Icon.Write(ref h, Ic.X, "player__close"); Icon.Write(ref h, Ic.Left, "player__back");
             h.Close(Tag.Button);
         }
         h.Close(Tag.Div);
@@ -441,13 +441,13 @@ internal sealed class VideoView(string program) : IComponent
 
     private static void Switch(ref Html h, string setting, string text, bool on)
     {
-        h.Open(Tag.Div); h.Class("player__line"u8);
-        h.Open(Tag.Label); h.Class("switch reverse"u8);
+        h.Open(Tag.Label); h.Class("player__line"u8);
+        h.Open(Tag.Span); h.Class("player__name"u8); h.T(text); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("switch"u8);
         h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.Role, "switch"); h.Set(Setting, setting); if (on) h.Flag(Attr.Checked); h.Close(Tag.Input);
         h.Open(Tag.Span); h.Class("sw"u8); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("switch-text"u8); h.T(text); h.Close(Tag.Span);
+        h.Close(Tag.Span);
         h.Close(Tag.Label);
-        h.Close(Tag.Div);
     }
 
     private sealed record Pick(string Key, string? Name, string? TextKey)
@@ -476,7 +476,7 @@ internal sealed class VideoView(string program) : IComponent
             if (LanguageFlags.CountryOf(pick.Language) is { } country) new Flag(country) { Width = 22, Label = "" }.Write(ref h);
             h.Open(Tag.Span); h.Class("player__name"u8); if (pick.Name is { } name) h.Text(name); else h.T(pick.TextKey!); h.Close(Tag.Span);
             if (pick.Note is { } note) { h.Open(Tag.Span); h.Class("player__value"u8); h.Text(note); h.Close(Tag.Span); }
-            Icon.Write(ref h, Ic.Check);
+            Icon.Write(ref h, Ic.Check, "player__tick");
             h.Close(Tag.Label);
         }
         h.Close(Tag.Div);
