@@ -85,7 +85,7 @@ public sealed class NewPages
             "title" when segments is [_, _, "request"] => Covers,
             "title-menu" or "page-menu" => Covers,
             "admin" or "works" or "works-more" or "downloads" or "activity" or "maintenance" or "vpn" => NewPageAreas.Admin,
-            "calendar" => NewPageAreas.Calendar,
+            "calendar" or "calendar-days" => NewPageAreas.Calendar,
             "discover" or "discover-rows" or "discover-online" => NewPageAreas.Discover,
             "library" or "library-rows" or "games" => NewPageAreas.Library,
             // the play screen is reached from the game files and from a title

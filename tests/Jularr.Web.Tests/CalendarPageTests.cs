@@ -31,7 +31,7 @@ public sealed class CalendarPageTests
     {
         var day = new DateOnly(2026, 12, 27);
         Assert.Equal((new DateOnly(2026, 12, 21), 7), CalendarStep.Read(CalendarView.Week, day));
-        Assert.Equal((new DateOnly(2026, 12, 21), 14), CalendarStep.Read(CalendarView.Day, day));
+        Assert.Equal((day.AddDays(-3), 7), CalendarStep.Read(CalendarView.Day, day));
         Assert.Equal((new DateOnly(2028, 2, 1), 29), CalendarStep.Read(CalendarView.Month, new DateOnly(2028, 2, 10)));
         Assert.Equal(day.AddDays(1), CalendarStep.Move(CalendarView.Day, day, 1));
         Assert.Equal(day.AddDays(-7), CalendarStep.Move(CalendarView.Week, day, -1));
@@ -77,15 +77,15 @@ public sealed class CalendarPageTests
         Assert.Contains("day=2026-12-16", week); Assert.Contains("day=2026-12-30", week);
         Assert.Contains("Nur meine", week); Assert.Contains("list=all", week);
 
-        // the day in its three drafts, below the strip of its week and with the next day that has something
+        // the day with the three before and after it, in its three drafts; more of them come from the part on both sides
         var day = await Page("/calendar?view=day");
-        Assert.Contains("Heute, Mittwoch, 23. Dezember", day); Assert.Contains("Example Film", day); Assert.Contains("rk-strip", day);
-        Assert.Contains("Als Nächstes: ", day); Assert.Contains("/favorites/heart/", day);
-        foreach (var form in new[] { "a", "b", "c" })
-        {
-            var timed = await Page("/calendar?view=day&day=2026-12-25&form=" + form);
-            Assert.Contains("16:30", timed); Assert.Contains("Example Anime", timed);
-        }
+        Assert.Contains("Heute, Mittwoch, 23. Dezember", day); Assert.Contains("Example Film", day); Assert.Equal(7, Regex.Count(day, "class=\"endless-item[ \"]"));
+        Assert.Matches("class=\"endless-item opens\" data-key=\"2026-12-23\"", day);
+        Assert.Contains("data-before=\"/calendar-days?list=mine&amp;form=a&amp;day=2026-12-16\"", day);
+        foreach (var form in new[] { "a", "b", "c" }) Assert.Contains("16:30", await Page("/calendar?view=day&day=2026-12-25&form=" + form));
+        var more = await Page("/calendar-days?list=mine&form=a&day=2026-12-30");
+        Assert.Contains("data-key=\"2026-12-27\"", more); Assert.Contains("data-key=\"2027-01-02\"", more); Assert.Contains("day=2027-01-06", more);
+        Assert.DoesNotContain("data-after", await Page("/calendar-days?day=2028-12-20"));
 
         // the month: each release on its own day, also two without a time on two days
         var month = await Page("/calendar?view=month");
@@ -113,7 +113,7 @@ public sealed class CalendarPageTests
         await db.ExecAsync("INSERT INTO base.user_settings (user_id, key, value) SELECT id, 'zone', '\"Pacific/Auckland\"'::jsonb FROM base.users");
         var there = await Page("/calendar?view=day&day=2026-12-26");
         Assert.Contains("05:30", there); Assert.Contains("Example Anime", there);
-        Assert.Contains("Nichts an diesem Tag", await Page("/calendar?view=day&day=2026-12-25"));
+        Assert.Matches("data-key=\"2026-12-26\".*Example Anime", there); Assert.DoesNotMatch("Example Anime.*data-key=\"2026-12-26\"", there);
         Assert.Contains("Heute, Donnerstag, 24. Dezember", await Page("/calendar?view=day"));
 
         // a person nobody maps to a Jularr account gets the no-account answer and no calendar

@@ -18,7 +18,7 @@ public enum CalendarView { Week, Day, Month }
 
 /// <summary>What the address of the calendar asks for: the view, the chosen day (none: today), the medium (none: every one, as everywhere the place in the menu) and whether titles that are not the person's own show too.
 /// View and "only mine" are kept on this device (<see cref="Cookie"/>), so they stay when one changes the medium in the menu.</summary>
-public sealed record CalendarQuery(CalendarView View, DateOnly? Day, LibraryKind? Kind, bool All, CalendarForm Form = CalendarForm.A)
+public sealed record CalendarQuery(CalendarView View, DateOnly? Day, LibraryKind? Kind, bool All, ReleaseDayForm Form = ReleaseDayForm.Grid)
 {
     /// <summary>How far the calendar goes from today, in days: a day beyond it is not found.</summary>
     public const int Furthest = 730;
@@ -31,7 +31,9 @@ public sealed record CalendarQuery(CalendarView View, DateOnly? Day, LibraryKind
 
     private static CalendarView? ViewOf(string? word) => word is { Length: > 0 } && char.IsAsciiLetter(word[0]) && Enum.TryParse<CalendarView>(word, true, out var view) && Enum.IsDefined(view) ? view : null;
 
-    private static CalendarForm? FormOf(string? word) => word switch { "a" => CalendarForm.A, "b" => CalendarForm.B, "c" => CalendarForm.C, _ => null };
+    // the drafts of the view of a day, until one is chosen
+    private static ReleaseDayForm? FormOf(string? word) => word switch { "a" => ReleaseDayForm.Grid, "b" => ReleaseDayForm.Hours, "c" => ReleaseDayForm.Parts, _ => null };
+    public static string Word(ReleaseDayForm form) => form switch { ReleaseDayForm.Hours => "b", ReleaseDayForm.Parts => "c", _ => "a" };
 
     public static CalendarQuery Read(PageContext c, LibraryKind? kind)
     {
@@ -39,16 +41,21 @@ public sealed record CalendarQuery(CalendarView View, DateOnly? Day, LibraryKind
         return new(ViewOf(c.Query("view")) ?? ViewOf(kept[0]) ?? CalendarView.Week,
             DateOnly.TryParseExact(c.Query("day"), DayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null, kind,
             c.Query("list") is { } list ? list == Everything : kept.Contains(Everything),
-            FormOf(c.Query("form")) ?? FormOf(kept[^1]) ?? CalendarForm.A);
+            FormOf(c.Query("form")) ?? FormOf(kept[^1]) ?? ReleaseDayForm.Grid);
     }
 
     /// <summary>Notes the view and "only mine" on this device: a choice of the look, nothing of the person.</summary>
-    public void Keep(PageContext c) => c.Request.HttpContext.Response.Cookies.Append(Cookie, Word(View) + (All ? "." + Everything : "") + "." + Form.ToString().ToLowerInvariant(),
+    public void Keep(PageContext c) => c.Request.HttpContext.Response.Cookies.Append(Cookie, Word(View) + (All ? "." + Everything : "") + "." + Word(Form),
         new Microsoft.AspNetCore.Http.CookieOptions { Path = "/", HttpOnly = true, SameSite = Microsoft.AspNetCore.Http.SameSiteMode.Lax, Secure = c.Request.IsHttps, MaxAge = TimeSpan.FromDays(365), IsEssential = true });
 
     public string Path => Kind is null ? CalendarPage.Path : CalendarPage.Path + "/" + Kind.Key;
 
     // every address says view and list, because what is kept answers for the one it leaves out
+    /// <summary>The part with the days around <see cref="Day"/>.</summary>
+    public string More => MoreRoute + "?list=" + (All ? Everything : "mine") + "&form=" + Word(Form) + (Kind is null ? "" : "&kind=" + Kind.Key) + (Day is { } day ? "&day=" + Word(day) : "");
+
+    public const string MoreRoute = "/calendar-days";
+
     public string Href => Path + "?view=" + Word(View) + "&list=" + (All ? Everything : "mine") + (Day is { } day ? "&day=" + Word(day) : "");
 
     public bool Shows(MediaType type, MediaSubtype? subtype) => Kind is null || LibraryKind.Of(type, subtype) == Kind;
@@ -59,8 +66,9 @@ public static class CalendarStep
 {
     public static DateOnly MondayOf(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
 
-    /// <summary>The first day that is read and how many: a day is read with its week, for the strip of days above it, and the next one, for the day that follows with something.</summary>
-    public static (DateOnly From, int Days) Read(CalendarView view, DateOnly day) => view == CalendarView.Month ? (new(day.Year, day.Month, 1), DateTime.DaysInMonth(day.Year, day.Month)) : (MondayOf(day), view == CalendarView.Day ? 14 : 7);
+    /// <summary>The first day that is read and how many: a day is read with the three before and after it.</summary>
+    public static (DateOnly From, int Days) Read(CalendarView view, DateOnly day) => view == CalendarView.Month ? (new(day.Year, day.Month, 1), DateTime.DaysInMonth(day.Year, day.Month))
+        : view == CalendarView.Day ? (day.AddDays(-CalendarDayView.Span / 2), CalendarDayView.Span) : (MondayOf(day), 7);
 
     /// <summary>The chosen day one step back or on: a day, a week (the same weekday) or a month (its first day).</summary>
     public static DateOnly Move(CalendarView view, DateOnly day, int by) => view switch { CalendarView.Month => new DateOnly(day.Year, day.Month, 1).AddMonths(by), CalendarView.Day => day.AddDays(by), _ => day.AddDays(7 * by) };
@@ -87,8 +95,8 @@ public sealed record CalendarRelease(CalendarEntryV1 First, CalendarEntryV1 Last
     }
 }
 
-/// <summary>One read of the calendar for a page: the person's time zone, today and now in it, the chosen day and the releases of the shown days (of a day those of its week). It is one call of the service.</summary>
-public sealed record CalendarBoard
+/// <summary>One read of the calendar for a page: the person's time zone, today and now in it, the chosen day and the releases of the shown days. It is one call of the service.</summary>
+public sealed class CalendarBoard
 {
     private ILookup<DateOnly, CalendarRelease> _releases = Array.Empty<CalendarRelease>().ToLookup(r => r.First.Day);
 
@@ -101,10 +109,6 @@ public sealed record CalendarBoard
     }
 
     public CalendarQuery Query { get; }
-
-    /// <summary>The size of the covers and rows of a day, the one of every list.</summary>
-    public int Size { get; init; }
-
     public TextSet Texts { get; }
     public TimeZoneInfo Zone { get; }
     public DateTime Now { get; }
@@ -114,7 +118,7 @@ public sealed record CalendarBoard
     public TimeOnly Clock { get; }
 
     /// <summary>The day the view is about: the day of a day view, the day pressed in a week or month.</summary>
-    public DateOnly Chosen { get; private init; }
+    public DateOnly Chosen { get; }
 
     /// <summary>Reads what <paramref name="query"/> asks for. Null when the request was refused (the context says why).</summary>
     public static async Task<CalendarBoard?> ReadAsync(PageContext c, CalendarQuery query, BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadCalendarV1 read, TextCatalog catalog)
@@ -122,7 +126,7 @@ public sealed record CalendarBoard
         var services = c.Request.HttpContext.RequestServices;
         var zone = services.GetService<Zones>()?.For(c.Caller) ?? TimeZoneInfo.Utc;
         var board = new CalendarBoard(query, catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage), zone, (services.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow());
-        if (Math.Abs((long)board.Chosen.DayNumber - board.Today.DayNumber) > CalendarQuery.Furthest) { c.Fail(Error.NotFound()); return null; }
+        if (!board.Reaches(board.Chosen)) { c.Fail(Error.NotFound()); return null; }
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return null; }
         try
@@ -144,6 +148,9 @@ public sealed record CalendarBoard
         catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); return null; }
     }
 
+    /// <summary>Whether the calendar goes as far as a day.</summary>
+    public bool Reaches(DateOnly day) => Math.Abs((long)day.DayNumber - Today.DayNumber) <= CalendarQuery.Furthest;
+
     // ---- the address and the words ----
 
     /// <summary>The address with <paramref name="day"/> chosen; today names no day.</summary>
@@ -157,13 +164,7 @@ public sealed record CalendarBoard
     public string Title(bool brief)
     {
         if (Query.View == CalendarView.Month) return Month(Chosen.Month, false) + " " + Chosen.Year.ToString(CultureInfo.InvariantCulture);
-        if (Query.View == CalendarView.Day)
-        {
-            var weekday = brief ? Word("fmt.weekday." + (((int)Chosen.DayOfWeek + 6) % 7 + 1).ToString(CultureInfo.InvariantCulture)).TrimEnd('.') : Word("day.wd." + ((int)Chosen.DayOfWeek).ToString(CultureInfo.InvariantCulture));
-            var day = MediaCards.Fill(Texts, "calendar.day_title", weekday, Chosen.Day, Month(Chosen.Month, false)) + Year(Chosen);
-            var before = brief ? null : Chosen == Today ? "calendar.today" : Chosen == Today.AddDays(1) ? "calendar.tomorrow" : null;
-            return before is null ? day : Word(before) + ", " + day;
-        }
+        if (Query.View == CalendarView.Day) return DayTitle(Chosen, brief);
         var first = CalendarStep.MondayOf(Chosen);
         var last = first.AddDays(6);
         // within one month the whole wording fits a phone too
@@ -171,15 +172,17 @@ public sealed record CalendarBoard
             : MediaCards.Fill(Texts, "calendar.range.months", first.Day, Month(first.Month, true), last.Day, Month(last.Month, brief))) + Year(last);
     }
 
+    public string DayTitle(DateOnly day, bool brief)
+    {
+        var weekday = brief ? Word("fmt.weekday." + (((int)day.DayOfWeek + 6) % 7 + 1).ToString(CultureInfo.InvariantCulture)).TrimEnd('.') : Word("day.wd." + ((int)day.DayOfWeek).ToString(CultureInfo.InvariantCulture));
+        var name = MediaCards.Fill(Texts, "calendar.day_title", weekday, day.Day, Month(day.Month, false)) + Year(day);
+        var before = brief ? null : day == Today ? "calendar.today" : day == Today.AddDays(1) ? "calendar.tomorrow" : null;
+        return before is null ? name : Word(before) + ", " + name;
+    }
+
     // ---- the releases ----
 
-    /// <summary>What comes out on a day: without a time first, then by the time, equal ones by their titles.</summary>
-    public IReadOnlyList<CalendarRelease> Of(DateOnly day) => [.. _releases[day].OrderBy(r => r.First.ReleasedAt is not null).ThenBy(r => r.First.ReleasedAt).ThenBy(r => r.First.Title, StringComparer.CurrentCulture)];
-
-    /// <summary>"Tomorrow, Tuesday, 29 December".</summary>
-    public string DayName(DateOnly day) => (this with { Chosen = day }).Title(false);
-
-    public TimeOnly? Time(DateTime? at) => at is { } utc ? TimeOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Zone)) : null;
+    private TimeOnly? Time(DateTime? at) => at is { } utc ? TimeOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Zone)) : null;
 
     private ReleaseCard Card(CalendarRelease release)
     {
@@ -192,7 +195,7 @@ public sealed record CalendarBoard
     }
 
     // the releases of one time of a day stand by their titles; the parts put those without a time first, then by the time
-    private ReleaseDate Date(DateOnly day) => new(day, [.. _releases[day].OrderBy(r => r.First.Title, StringComparer.CurrentCulture).Select(Card)])
+    public ReleaseDate Date(DateOnly day) => new(day, [.. _releases[day].OrderBy(r => r.First.Title, StringComparer.CurrentCulture).Select(Card)])
     {
         Href = (At(day) with { View = CalendarView.Day }).Href, PickHref = At(day).Href,
     };
@@ -200,19 +203,15 @@ public sealed record CalendarBoard
     /// <summary>The week, the day or the month of the page.</summary>
     public IComponent View()
     {
+        if (Query.View == CalendarView.Day) return CalendarDayView.Of(this);
         var (from, days) = CalendarStep.Read(Query.View, Chosen);
         ReleaseDate[] dates = [.. Enumerable.Range(0, days).Select(i => Date(from.AddDays(i)))];
-        return Query.View switch
-        {
-            CalendarView.Month => new ReleaseMonthBoard(dates, Today, Chosen),
-            CalendarView.Day => new CalendarDay(this, dates[..7], dates.Where(d => d.Day > Chosen && d.Releases.Count > 0).Select(d => (DateOnly?)d.Day).FirstOrDefault()),
-            _ => new ReleaseHours(dates, Today, Chosen),
-        };
+        return Query.View == CalendarView.Month ? new ReleaseMonthBoard(dates, Today, Chosen) : new ReleaseHours(dates, Today, Chosen);
     }
 }
 
 /// <summary>
-/// The calendar of releases: a day, a week (the default) or a month (<c>?view=</c>); <c>?day=</c> is the chosen day, whose week or month is shown. One page is one of them, and the arrows are links to the one before and after. The medium is the place in the menu (<c>/calendar/anime</c>), as in the library.
+/// The calendar of releases: a day, a week (the default) or a month (<c>?view=</c>); <c>?day=</c> is the chosen day, whose week or month is shown. One page is one of them, and the arrows are links to the one before and after; the days go on without an end as one scrolls (<see cref="CalendarDayView"/>). The medium is the place in the menu (<c>/calendar/anime</c>), as in the library.
 /// The person's own titles (on the watchlist or requested), or with <c>?list=all</c> everything. A release has a time only where a source names one, shown in the person's zone; a card is one link to the title's page. The look is base's release calendar (<see cref="ReleaseHours"/>).
 /// </summary>
 public abstract class CalendarBase(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadCalendarV1 read, TextCatalog catalog) : Page
@@ -223,7 +222,7 @@ public abstract class CalendarBase(BaseSessionBridge bridge, ReadAuthenticationV
     {
         var query = CalendarQuery.Read(c, kind);
         if (await CalendarBoard.ReadAsync(c, query, bridge, authentication, read, catalog) is not { } board) return;
-        _board = board with { Size = query.View == CalendarView.Day ? await MediaSizes.OfAsync(c) : MediaView.Default };
+        _board = board;
         if (c.Query("view") is not null || c.Query("form") is not null) query.Keep(c);
     }
 
@@ -239,9 +238,12 @@ public abstract class CalendarBase(BaseSessionBridge bridge, ReadAuthenticationV
         page.Add(new CalendarBar((query with { Day = null }).Href, Step(-1), Step(1), _board.Title(false), _board.Title(true), null, Key(query.View))
         {
             Keys = true,
+            For = query.View == CalendarView.Day ? CalendarDayView.Id : null,
             Segments = segments,
             Trailing = new CalendarToggle((query with { All = !query.All }).Href, "calendar.list.mine", Ic.HeartLine, !query.All),
         });
+        if (query.View == CalendarView.Day)
+            page.Add(new Capsule("calendar.form", [.. Enum.GetValues<ReleaseDayForm>().Select(f => new NavLink((query with { Form = f }).Href + "&form=" + CalendarQuery.Word(f), "calendar.form." + CalendarQuery.Word(f), f == query.Form))]));
         page.Add(_board.View());
     }
 }
