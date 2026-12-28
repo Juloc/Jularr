@@ -144,7 +144,7 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
         page.Add(new Form(Path,
             new HiddenField("step", "preview"),
             new FormControl("list", "import.f.list", Form, ControlKind.Multiline, 0, _text).Hint("import.f.list_hint").Required(),
-            new FormSelect("kind", "import.f.kind", Form, kinds, _kind),
+            new FormSelect("kind", "import.f.kind", Form, kinds, _kind) { Dropdown = true },
             new FormSegmented("action", "import.f.action", Form, actions, _action),
             new ActionBar(null, null, Button.Primary("import.preview"))) { Id = "paste" });
         page.Add(new Muted("import.or_file"));

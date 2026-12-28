@@ -98,7 +98,7 @@ public sealed class LanguagesPage(BaseSessionBridge bridge, ReadUiLocalesV1 read
                 h.Num(percent); h.Text(" %");
             }) { End = true, Width = ColumnWidth.Narrow, PhoneText = r => Percent(r.Id).ToString(CultureInfo.InvariantCulture) + " %" },
             new("languages.col.direction", (ref Html h, UiLocaleDetailsV1 r) =>
-                new FormSelect("rtl_" + Id(r), "languages.col.direction", form, [new Choice("0", "languages.ltr"), new Choice("1", "languages.rtl")], r.IsRightToLeft ? "1" : "0") { LabelInside = true }.Write(ref h)) { Width = ColumnWidth.Medium },
+                new FormSelect("rtl_" + Id(r), "languages.col.direction", form, [new Choice("0", "languages.ltr"), new Choice("1", "languages.rtl")], r.IsRightToLeft ? "1" : "0") { Dropdown = true, LabelInside = true }.Write(ref h)) { Width = ColumnWidth.Medium },
             new("languages.col.texts", (ref Html h, UiLocaleDetailsV1 r) =>
             {
                 h.Open(Tag.A); h.Set(Attr.Href, Texts(r.Locale)); h.T("languages.texts"); h.Close(Tag.A);
@@ -151,7 +151,7 @@ public sealed class LanguageNewPage(BaseSessionBridge bridge, CreateUiLocaleV1 c
         [
             new FormControl("code", "languages.f.code", form, ControlKind.Text, 16, "").Required().Raw().Hint("languages.f.code_hint"),
             new FormControl("name", "languages.f.name", form, ControlKind.Text, 60, "").Required(),
-            new FormSelect("rtl", "languages.col.direction", form, [new Choice("0", "languages.ltr"), new Choice("1", "languages.rtl")], "0"),
+            new FormSelect("rtl", "languages.col.direction", form, [new Choice("0", "languages.ltr"), new Choice("1", "languages.rtl")], "0") { Dropdown = true },
         ]) { SubmitKey = "languages.add", SubmitIcon = Ic.Plus });
     }
 }

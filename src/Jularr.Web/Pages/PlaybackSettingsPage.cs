@@ -90,14 +90,14 @@ public sealed class PlaybackSettingsPage(BaseSessionBridge bridge, ReadPlaybackP
         var speeds = Speeds.Select(x => new Choice(x.ToString("0.00", CultureInfo.InvariantCulture), "", Text: x.ToString("0.##", CultureInfo.InvariantCulture) + "×")).ToArray();
         string Number(byte value) => value.ToString(CultureInfo.InvariantCulture);
         page.Add(new Card(null, new Form(Path,
-            new FormSelect("audio", "playback.f.audio", Form, LanguageChoices(p.AudioLanguage, "playback.language.file"), p.AudioLanguage ?? ""),
-            new FormSelect("subtitle_mode", "playback.f.subtitle_mode", Form, modes, Number((byte)p.SubtitleModeTypeId)),
-            new FormSelect("subtitles", "playback.f.subtitles", Form, LanguageChoices(p.SubtitleLanguage, "playback.language.profile"), p.SubtitleLanguage ?? ""),
-            new FormSelect("subtitles2", "playback.f.subtitles2", Form, LanguageChoices(p.SecondSubtitleLanguage, "playback.language.none"), p.SecondSubtitleLanguage ?? ""),
-            new FormSelect("speed", "playback.f.speed", Form, speeds, p.Speed.ToString("0.00", CultureInfo.InvariantCulture)),
+            new FormSelect("audio", "playback.f.audio", Form, LanguageChoices(p.AudioLanguage, "playback.language.file"), p.AudioLanguage ?? "") { Dropdown = true },
+            new FormSelect("subtitle_mode", "playback.f.subtitle_mode", Form, modes, Number((byte)p.SubtitleModeTypeId)) { Dropdown = true },
+            new FormSelect("subtitles", "playback.f.subtitles", Form, LanguageChoices(p.SubtitleLanguage, "playback.language.profile"), p.SubtitleLanguage ?? "") { Dropdown = true },
+            new FormSelect("subtitles2", "playback.f.subtitles2", Form, LanguageChoices(p.SecondSubtitleLanguage, "playback.language.none"), p.SecondSubtitleLanguage ?? "") { Dropdown = true },
+            new FormSelect("speed", "playback.f.speed", Form, speeds, p.Speed.ToString("0.00", CultureInfo.InvariantCulture)) { Dropdown = true },
             new FormSwitch("autoplay", "playback.f.autoplay", Form, p.AutoplayNext),
-            new FormSelect("intro", "playback.f.intro", Form, skips, Number((byte)p.IntroSkipModeTypeId)),
-            new FormSelect("outro", "playback.f.outro", Form, skips, Number((byte)p.OutroSkipModeTypeId)),
+            new FormSelect("intro", "playback.f.intro", Form, skips, Number((byte)p.IntroSkipModeTypeId)) { Dropdown = true },
+            new FormSelect("outro", "playback.f.outro", Form, skips, Number((byte)p.OutroSkipModeTypeId)) { Dropdown = true },
             new FormSwitch("previews", "playback.f.previews", Form, p.AutoplayPreviews),
             new FormSwitch("screen", "playback.f.screen", Form, p.KeepScreenOn),
             new ActionBar(null, null, new Button("common.save", ButtonKind.Primary)))));

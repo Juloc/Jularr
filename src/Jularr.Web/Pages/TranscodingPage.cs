@@ -100,7 +100,7 @@ public sealed class TranscodingPage(BaseSessionBridge bridge, ReadTranscodeSetti
         var children = new List<IComponent>
         {
             new HiddenField("version", settings.Version.ToString(CultureInfo.InvariantCulture)),
-            new FormSelect("acceleration", "transcoding.f.acceleration", Form, accelerations, ((byte)settings.TranscodeAccelerationTypeId).ToString(CultureInfo.InvariantCulture)).Hint("transcoding.f.acceleration_hint"),
+            new FormSelect("acceleration", "transcoding.f.acceleration", Form, accelerations, ((byte)settings.TranscodeAccelerationTypeId).ToString(CultureInfo.InvariantCulture)) { Dropdown = true }.Hint("transcoding.f.acceleration_hint"),
             new FormControl("max", "transcoding.f.max", Form, ControlKind.Number, 0, Value(settings.MaxTranscodes)).Required().Range("1", "64").Hint("transcoding.f.max_hint"),
             new CheckList("ladder", "transcoding.f.ladder", Form, ladder),
             new FormControl("buffer", "transcoding.f.buffer", Form, ControlKind.Number, 0, Value(settings.BufferSeconds)).Required().Range("30", "600").Hint("transcoding.f.buffer_hint"),
