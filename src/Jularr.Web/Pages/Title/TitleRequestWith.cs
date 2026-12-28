@@ -111,24 +111,12 @@ public sealed class TitleRequestWithPage(BaseSessionBridge bridge, ReadWorkV1 re
         {
             fields.Add(new FormSegmented(Extent, "title.request_extent", form, [new Choice(Whole, "title.request_whole", Ic.Layers), new Choice(Parts, "title.request_parts", Ic.CheckAll)], _more ? Parts : Whole));
             fields.Add(new ShownWhen(form, Extent, [Whole], new Hint("title.request_whole_text")));
-            fields.Add(new ShownWhen(form, Extent, [Parts], new SeasonPick(new CheckList(Units, "title.request_seasons", form, [.. _seasons.Select(Row)])), new Hint("title.request_parts_text")));
+            fields.Add(new ShownWhen(form, Extent, [Parts], new CheckList(Units, "title.request_seasons", form, [.. _seasons.Select(Row)]) { Beside = true }, new Hint("title.request_parts_text")));
         }
         if (_platforms.Count > 0) fields.Add(new FormSelect(Platform, "title.platform", form, [.. _platforms.Select(x => new Choice(Id(x.Id), "", Text: x.Name))]) { Dropdown = true });
         fields.Add(new FormSelect(Language, "title.request_language", form, [.. _locales.Select(x => new Choice(Id(x.Id), "", Text: x.Name))], Id(_locale)) { Dropdown = true });
         if (_profiles.Count > 0) fields.Add(new FormSelect(Quality, "title.request_quality", form, [new Choice("", "title.request_quality.usual"), .. _profiles.Select(x => new Choice(Id(x.Id), "", Text: x.Name))], "") { Dropdown = true });
         page.Title("title.request_with").AddDialog(new FormDialog<object>("title.request_with", AddressOf(_id), TitlePage.AddressOf(_id), new object(), _ => [.. fields]) { SubmitKey = "title.request", SubmitIcon = Ic.Plus });
-    }
-}
-
-/// <summary>The seasons to choose from side by side, as many as the dialog has the room for: a long series has dozens.</summary>
-internal sealed class SeasonPick(CheckList seasons) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Use("title-page.css");
-        h.Open(Tag.Div); h.Class("season-pick"u8);
-        seasons.Write(ref h);
-        h.Close(Tag.Div);
     }
 }
 

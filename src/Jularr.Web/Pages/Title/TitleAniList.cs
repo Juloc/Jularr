@@ -169,7 +169,7 @@ internal static class TitleAniList
         {
             // short fields that belong together stand beside each other on a phone: status and score, how far and how often again, begun and finished
             var fields = new EntryGrid(Status(t, s), Total(s), Progress(t, s), Started(s), Finished(s), Repeats(t, s)) { OnPhone = [0, 1, 2, 5, 3, 4] };
-            inner = new ScoreSet(new EntryLayout(fields, Notes(s), s.Categories.Count == 0 ? new Compose((ref Html h) => { }) : new EntryGrid(Categories(s)) { Columns = 4 }, new EntryChecks("title.anilist.f.lists", [.. Lists(s), Private(s)]), Foot(s)));
+            inner = new ScoreSet(new EntryLayout(fields, Notes(s), s.Categories.Count == 0 ? new Compose((ref Html h) => { }) : new EntryGrid(Categories(s)) { Columns = s.Categories.Count == 5 ? 5 : 4 }, new EntryChecks("title.anilist.f.lists", [.. Lists(s), Private(s)]), Foot(s)));
         }
         // what the fields that move each other showed: only one the person changed counts, so a save that follows at once does not take back what the last one moved
         return new PanelCard(new Form(door, new HiddenField("back", t.Href()), new HiddenField("whole", s.Entry.Details is null ? "0" : "1"), new HiddenField("was-status", s.Here.Status),
