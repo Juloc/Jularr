@@ -254,7 +254,7 @@ namespace Jularr.Backend.Service.User.Discover.V1
                     var localIds = items.Select(item => item.WorkId).ToHashSet();
                     items.AddRange((await DiscoverQueries.ItemsAsync(Context, mediaType, works, Auth.ProfileId!.Value, CancellationToken)).Where(item => !localIds.Contains(item.WorkId)));
                 }
-                catch (ServiceUnavailableException exception) when (exception.Code != "tvdb_key_missing" || Data.MediaTypeId is null)
+                catch (ServiceUnavailableException exception) when (!Data.NeedsProvider && (exception.Code != "tvdb_key_missing" || Data.MediaTypeId is null))
                 {
                 }
             }

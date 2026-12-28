@@ -1,6 +1,8 @@
 using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http;
 
 namespace Jularr.Web.Tests;
 
@@ -75,6 +77,73 @@ public sealed class DiscoverPageTests
         var body = await response.Content.ReadAsStringAsync();
         var banner = body[body.IndexOf("class=\"media-bg\"", StringComparison.Ordinal)..];
         Assert.StartsWith(link[1..link.IndexOf('>')], WebUtility.HtmlDecode(banner[(banner.IndexOf("src=\"", StringComparison.Ordinal) + 5)..]));
+        await app.StopAsync();
+    }
+
+    // the catalog of the books answers with two titles, one of them stored already; no other machine is reached
+    private sealed class MadeUpBooks : IHttpMessageHandlerBuilderFilter
+    {
+        public bool Answers = true;
+
+        public Action<HttpMessageHandlerBuilder> Configure(Action<HttpMessageHandlerBuilder> next) => builder => { next(builder); builder.PrimaryHandler = new Handler(this); };
+
+        private sealed class Handler(MadeUpBooks books) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+                books.Answers && request.RequestUri!.Host == "openlibrary.org"
+                    ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("""{"docs":[{"key":"/works/OL921W","title":"Harbour Stored"},{"key":"/works/OL922W","title":"Harbour From Afar"}]}""", System.Text.Encoding.UTF8, "application/json"),
+                    })
+                    : throw new HttpRequestException("no other machine");
+        }
+    }
+
+    [Fact]
+    public async Task ASearchShowsTheOwnTitlesFirstAndTheNetsAnswersInAPartOfTheirOwn()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        var net = new MadeUpBooks();
+        await using var app = await DownloadsPageTests.StartAsync(db, b => b.Services.AddSingleton<IHttpMessageHandlerBuilderFilter>(net));
+        var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
+        await JularrSchema.ProfilesAsync(db);
+        await db.ExecAsync("""
+            UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" IN ('DiscoverCache', 'LocalDiscovery');
+            INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle", "CatalogNamespace", "ImageUrl", "Popularity") VALUES
+                (920, 3, 'Harbour Of My Own', 'openlibrary', 'https://images.example.com/920.jpg', 1), (921, 3, 'Harbour Stored', 'openlibrary', 'https://images.example.com/921.jpg', 9);
+            INSERT INTO "ExternalWorkFeeds" ("Id", "Key", "Namespace", "MediaTypeId", "DiscoverFeedTypeId", "Page", "RefreshedAt") VALUES (1, 'books', 'openlibrary', 3, 1, 1, now());
+            INSERT INTO "ExternalWorkFeedItems" ("FeedId", "Position", "WorkId") VALUES (1, 1, 921);
+            INSERT INTO "WorkTitles" ("WorkId", "Title", "IsManual") VALUES (920, 'Harbour Of My Own', TRUE);
+            INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (920, 'openlibrary', 'OL920W'), (921, 'openlibrary', 'OL921W');
+            INSERT INTO "WorkEditions" ("WorkId") VALUES (920);
+            INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") SELECT 920, 920, "Id" FROM "WorkEditions";
+            INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") VALUES (920, 920, 920, 1);
+            INSERT INTO "StorageMounts" ("Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") VALUES ('Made-Up Mount', 3, '/srv/made-up', FALSE);
+            INSERT INTO "LibraryRoots" ("Id", "Name", "MediaTypeId", "StorageMountId", "RelativePath") SELECT 1, 'Made-Up Books', 3, "Id", 'books' FROM "StorageMounts";
+            INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") VALUES (1, '920.epub', 100, now(), now(), 920);
+            """);
+
+        // the page asks no other machine and says where to go on
+        var (status, page) = await DownloadsPageTests.GetAsync(app, "/discover/buecher?q=harbour", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        int At(string text) => page.IndexOf(text, StringComparison.Ordinal);
+        int[] places = [At("In deiner Bibliothek"), At("Harbour Of My Own"), At("Aus dem Netz"), At("Harbour Stored")];
+        Assert.DoesNotContain(-1, places);
+        Assert.Equal(places.Order(), places);
+        Assert.Contains("data-part=\"/discover-online?kind=buecher&amp;q=harbour\"", page);
+        Assert.DoesNotContain("Harbour From Afar", page);
+
+        // the part brings only what the page does not show; without script it is written with the page
+        var (_, part) = await DownloadsPageTests.GetAsync(app, "/discover-online?kind=buecher&q=harbour", member);
+        Assert.Contains("Harbour From Afar", part);
+        Assert.DoesNotContain("Harbour Stored", part);
+        Assert.DoesNotContain("Harbour Of My Own", part);
+        Assert.Contains("Harbour From Afar", (await DownloadsPageTests.GetAsync(app, "/discover/buecher?q=harbour&net=1", member)).Body);
+
+        // no answer is told as such, never as "no matches"
+        net.Answers = false;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await DownloadsPageTests.GetAsync(app, "/discover-online?kind=buecher&q=other", member)).Status);
         await app.StopAsync();
     }
 
@@ -166,7 +235,13 @@ public sealed class DiscoverPageTests
         Assert.DoesNotContain("hero-carousel", body);
 
         var (_, none) = await DownloadsPageTests.GetAsync(app, "/discover?q=zzzz", member);
-        Assert.Contains("Filter zurücksetzen", none);
+        Assert.DoesNotContain("In deiner Bibliothek", none);
+        Assert.Contains("data-part=\"/discover-online?q=zzzz\"", none);
+
+        // a filter only the library's titles can match asks no other machine
+        var (_, own) = await DownloadsPageTests.GetAsync(app, "/discover?q=zzzz&have=da", member);
+        Assert.Contains("Filter zurücksetzen", own);
+        Assert.DoesNotContain("discover-online", own);
 
         // one letter is no search yet
         var (_, start) = await DownloadsPageTests.GetAsync(app, "/discover?q=a", member);

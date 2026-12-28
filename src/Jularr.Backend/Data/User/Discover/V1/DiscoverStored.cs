@@ -91,7 +91,7 @@ namespace Jularr.Backend.Data.User.Discover.V1
         // Also what a row says about a title (the library's details).
         public bool IncludeDetails { get; }
 
-        // Only these titles of the stored ones; empty for all.
+        // Only these titles, also those in no kept list; empty for all of the lists.
         [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.WorkIds))]
         public long[] WorkIds { get; }
     }

@@ -144,6 +144,28 @@ namespace Jularr.Backend.Logic.Media
 
             var filters = Filters(data);
             var progress = data.ProgressStateId is null ? "" : WorkCardProjection.ProgressJoin;
+            // Named titles need no list: they are read wherever they come from, in the profile's types.
+            if (data.WorkIds.Length > 0 && data.DiscoverFeedTypeId is null)
+            {
+                return $$"""
+                    SELECT
+                        work."Id"
+                    FROM
+                        "Works" AS work
+                        {{progress}}
+                    WHERE
+                        EXISTS (
+                            SELECT 1 FROM jsonb_to_recordset(@Shelves::jsonb) AS shelf ("MediaTypeId" smallint, "MediaSubtypeId" smallint)
+                            WHERE coalesce(work."MediaSubtypeId", 0) = shelf."MediaSubtypeId" AND (work."MediaTypeId" = shelf."MediaTypeId" OR shelf."MediaSubtypeId" <> 0))
+                        {{known}}
+                        {{filters}}
+                    ORDER BY
+                        {{wholeOrder}}
+                    LIMIT @PageSize
+                    OFFSET @Offset
+                    """;
+            }
+
             const string Picked = """work."Id", work."Popularity", work."Rating", work."ReleasedOn", work."CanonicalTitle" """;
             return $$"""
                 SELECT

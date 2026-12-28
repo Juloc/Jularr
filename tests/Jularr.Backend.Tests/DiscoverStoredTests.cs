@@ -76,6 +76,14 @@ namespace Jularr.Backend.Tests
             await Is("602,603,601", new(["movies"], DiscoverFeedType.Top));
             await Is("603", new(["movies"], DiscoverFeedType.New));
 
+            // Named titles come wherever they are kept: 612 is in no list. The profile's types and the filter still hold.
+            await host.Fixture.RunSqlAsync("""INSERT INTO "Works" ("Id", "CatalogNamespace", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle", "Popularity", "GenreIds") VALUES (612, 'anilist', 2, 1, 'In No List', 1, '{1}')""");
+            await Is("610", new(["anime"], query: "kept one"));
+            await Is("", new(["anime"], query: "in no list"));
+            await Is("601,612", new(workIds: [601, 612]));
+            await Is("612", new(["anime"], workIds: [601, 612]));
+            await Is("", new(["anime"], genreIds: [Genre.Fantasy], workIds: [601, 612]));
+
             // What the card shows comes in the same answer.
             var card = (await ReadStoredAsync(host, new(["movies"], query: "alpha"))).Items.Single();
             Assert.AreEqual(("https://img.test/601w.jpg", 1, "de"), (card.BackdropUrl, card.AvailableUnits, card.AudioLanguages.Single()));

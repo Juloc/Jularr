@@ -209,12 +209,16 @@ namespace Jularr.Backend.Data.User.Discover.V1
 
     public sealed class SearchDiscoverDataV1 : BaseData
     {
-        public SearchDiscoverDataV1(string query, MediaType? mediaTypeId = null, int page = 1)
+        public SearchDiscoverDataV1(string query, MediaType? mediaTypeId = null, int page = 1, bool needsProvider = false)
         {
             Query = query;
             MediaTypeId = mediaTypeId;
             Page = page;
+            NeedsProvider = needsProvider;
         }
+
+        // The answer is an error when the provider does not answer, never the local titles alone.
+        public bool NeedsProvider { get; }
 
         [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.Query))]
         public string Query { get; }

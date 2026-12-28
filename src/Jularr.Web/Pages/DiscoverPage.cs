@@ -72,6 +72,30 @@ public sealed record DiscoverQuery(MediaListQuery Query)
     /// <summary>Whether the page is one grid or list: a list, an order, a filter or a search is chosen. Without any it is the start page with its rows.</summary>
     public bool IsGrid => List.Length > 0 || Sort.Length > 0 || Query.Filter.Count > 0 || Search is not null;
 
+    /// <summary>Whether the search also asks the net: then the library's own titles stand first and everything else follows. A filter only the library's titles can match, or a list, needs no other machine.</summary>
+    public bool AsksOnline => Search is not null && List.Length == 0 && Query.Filter is { Have.Length: 0, Sound.Length: 0, Subtitles.Length: 0, ProgressStateId: null };
+
+    /// <summary>The exact title first, then the titles that begin with the words; a chosen order stays.</summary>
+    public IEnumerable<T> Fitting<T>(IEnumerable<T> items) where T : LibraryItemV1 => Search is not { } text || Sort.Length > 0 ? items : items.OrderBy(x =>
+        x.Title.Equals(text, StringComparison.CurrentCultureIgnoreCase) ? 0 : x.Title.StartsWith(text, StringComparison.CurrentCultureIgnoreCase) ? 1 : 2);
+
+    /// <summary>The library's titles this search finds, with the filters it knows.</summary>
+    public ReadLibraryParametersV1 Own()
+    {
+        var f = Query.Filter;
+        return new(Query.Kind?.Type is { } type ? [type] : null, Search, Sort switch { "name" => LibrarySortType.Title, "release" => LibrarySortType.Year, _ => LibrarySortType.RecentlyAdded },
+            pageSize: MediaListQuery.PageSize, mediaSubtypeIds: Query.Kind?.Subtype is { } subtype ? [subtype] : null, releaseYearFrom: f.YearFrom, releaseYearTo: f.YearTo, genres: f.StoredGenres,
+            minimumRating: f.MinimumRating, excludedGenres: f.StoredNotGenres, includeDetails: Query.List);
+    }
+
+    /// <summary>The same address with everything it holds, as the part at <paramref name="route"/> reads it; the medium comes as <c>kind</c>.</summary>
+    public string PartHref(string route)
+    {
+        var href = Query.Href;
+        var fields = href.Contains('?') ? href[(href.IndexOf('?') + 1)..] : "";
+        return route + "?" + (Query.Kind is { } kind ? "kind=" + kind.Key + "&" : "") + fields;
+    }
+
     /// <summary>The same address with this list, order and direction, at the first page.</summary>
     public DiscoverQuery With(string list, string sort, bool reversed)
     {
@@ -94,15 +118,20 @@ public sealed record DiscoverQuery(MediaListQuery Query)
     public string[] ScopesOf(bool mixedStart) => Query.Kind is { } kind ? [Scopes[kind.Key]] : mixedStart ? Mix : [];
 
     /// <summary>The read of the grid's page.</summary>
-    public ReadDiscoverStoredDataV1 Grid()
+    public ReadDiscoverStoredDataV1 Grid() => Read(null);
+
+    /// <summary>These titles, wherever they are kept, as far as the medium and the filter let them through.</summary>
+    public ReadDiscoverStoredDataV1 Only(long[] ids) => Read(ids);
+
+    private ReadDiscoverStoredDataV1 Read(long[]? ids)
     {
         var f = Query.Filter;
         var genres = GenreWords.Parse(f.Genres);
         DiscoverAvailabilityType[]? have = f.Have switch { "da" => [DiscoverAvailabilityType.Available], "mine" => [DiscoverAvailabilityType.MyRequests], _ => null };
         // words that name no genre the catalogs know find nothing
         return new(ScopesOf(false), Lists.Where(l => l.Word == List).Select(l => (DiscoverFeedType?)l.Feed).FirstOrDefault(), genres, GenreWords.Parse(f.NotGenres), f.YearFrom, f.YearTo,
-            f.MinimumRating, have, f.Genres.Length > 0 && genres.Length == 0 ? "\u00a7" : Search, f.Sound, f.Subtitles, f.ProgressStateId, Sorts.First(s => s.Word == Sort).Sort, Reversed,
-            Query.Number, includeDetails: Query.List);
+            f.MinimumRating, have, f.Genres.Length > 0 && genres.Length == 0 ? "\u00a7" : ids is null ? Search : null, f.Sound, f.Subtitles, f.ProgressStateId, Sorts.First(s => s.Word == Sort).Sort, Reversed,
+            ids is null ? Query.Number : 1, includeDetails: Query.List, workIds: ids);
     }
 
     /// <summary>The titles of the page: what was read, cut at the hundredth of the top list.</summary>
@@ -116,18 +145,23 @@ public static class DiscoverEntries
     public const string Id = "discover-titles";
     public const string Route = "/discover-rows";
 
-    public static MediaCard[] Cards(IReadOnlyList<DiscoverStoredItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) => [.. items.Select(x =>
+    /// <summary>The style of a list that goes on while the person uses it.</summary>
+    public static IComponent Style { get; } = new ListStyle();
+
+    private sealed class ListStyle : IComponent { public void Write(ref Html h) => h.Use("discover-list.css"); }
+
+    public static MediaCard[] Cards(IReadOnlyList<LibraryItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) => [.. items.Select(x =>
         MediaCards.Card(x, texts, query.Query.Kind is null, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second), FavoriteHearts.Of(x, query.Query.Here), back: query.Query.Here))];
 
-    public static MediaItem[] Rows(IReadOnlyList<DiscoverStoredItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) => [.. items.Select(x =>
-        MediaCards.Item(x, texts, query.Query.Kind is null, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second), FavoriteHearts.Of(x, query.Query.Here), genres: GenreWords.Of(x.GenreIds), back: query.Query.Here))];
+    public static MediaItem[] Rows(IReadOnlyList<LibraryItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) => [.. items.Select(x =>
+        MediaCards.Item(x, texts, query.Query.Kind is null, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second), FavoriteHearts.Of(x, query.Query.Here), genres: x is DiscoverStoredItemV1 stored ? GenreWords.Of(stored.GenreIds) : null, back: query.Query.Here))];
 
     /// <summary>The titles as entries of a list that is there already (the next page).</summary>
     public static IComponent[] Of(IReadOnlyList<DiscoverStoredItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) =>
         [.. (query.Query.List ? (IEnumerable<IComponent>)Rows(items, query, texts, first, second) : Cards(items, query, texts, first, second)).Select(x => new El(Tag.Li, x))];
 
     /// <summary>The pager to the next page: the page's own address without script, the part that adds it in place with it.</summary>
-    public static Pager Next(DiscoverQuery query, int count) => query.Query.Next(query.MayHaveNext(count) ? MediaListQuery.PageSize : 0, Route, Id);
+    public static Pager Next(DiscoverQuery query, int count) => !query.MayHaveNext(count) && query.AsksOnline ? DiscoverOnline.Next(query) : query.Query.Next(query.MayHaveNext(count) ? MediaListQuery.PageSize : 0, Route, Id);
 }
 
 /// <summary>
@@ -149,7 +183,8 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     private int _read;
     private (string Genre, DiscoverStoredItemV1[] Titles)[] _genreRows = [];
     private IReadOnlyList<ContinueItemV1> _started = [];
-    private IReadOnlyList<LibraryItemV1> _watchlist = [], _recent = [];
+    private IReadOnlyList<LibraryItemV1> _watchlist = [], _recent = [], _own = [];
+    private bool _online;
     private string[] _genres = [], _sound = [], _subtitles = [];
     private string? _first, _second;
     private DraftChoice _draft = null!;
@@ -161,6 +196,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         if (_query.Query.Filter.HasSliderEnds) { c.Redirect(_query.Query.Href); return; }
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         _year = DateTime.UtcNow.Year;
+        _online = c.Query(DiscoverOnline.Field) == "1";
         _draft = DraftChoice.Read(c, ("cont", "Weiter", 3), ("keys", "Banner", 3), ("sign", "Verfügbar", 2));
 
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
@@ -195,9 +231,20 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
     private async Task ReadGridAsync(CancellationToken ct)
     {
-        var read = await ReadStoredAsync(_query.Grid(), ct);
+        var reading = ReadStoredAsync(_query.Grid(), ct);
+        var own = _query is { AsksOnline: true, Query.Number: 1 } ? readLibrary.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(_query.Own(), ct) : null;
+        await Task.WhenAll(reading, own ?? Task.CompletedTask);
+        var read = await reading;
         _read = read.Count;
         _titles = _query.Cut(read);
+        if (own is null) return;
+
+        // what is here stands first, also a title the library knows under another name
+        var found = (await own).Items;
+        var here = found.Select(x => x.Id).ToHashSet();
+        _own = [.. _query.Fitting(found.Concat(_titles.Where(x => x.MediaStateTypeId == MediaStateType.Available && !here.Contains(x.Id))))];
+        here.UnionWith(_own.Select(x => x.Id));
+        _titles = [.. _query.Fitting(_titles.Where(x => !here.Contains(x.Id)))];
     }
 
     private async Task<IReadOnlyList<DiscoverStoredItemV1>> ReadStoredAsync(ReadDiscoverStoredDataV1 data, CancellationToken ct) =>
@@ -311,6 +358,17 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     private void AddGrid(PageBody page)
     {
         var query = _query.Query;
+        page.Add(DiscoverEntries.Style);
+        page.Add(new DraftLook(_draft["cont"], _draft["keys"], _draft["sign"]));
+        if (_query.AsksOnline)
+        {
+            // the answers of the net come last, so nothing that stands already moves
+            if (_own.Count > 0)
+                Titles(_own, "explore.search.own", null, _own.Count >= MediaListQuery.PageSize ? (query with { BasePath = MyLibraryPage.Path, Extra = [] }).Href : null);
+            Titles(_titles, "explore.search.net", DiscoverEntries.Id, null);
+            page.Add(_online ? new Deferred(_query.PartHref(DiscoverOnline.Route), 320) : DiscoverEntries.Next(_query, _read));
+            return;
+        }
         if (_titles.Count == 0 && query.Number == 1)
         {
             page.Add(_query.Search is not null || query.Filter.Count > 0
@@ -319,10 +377,12 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             return;
         }
 
-        page.Add(query.List
-            ? new MediaItemList(DiscoverEntries.Rows(_titles, _query, _texts, _first, _second)) { ListId = DiscoverEntries.Id, Size = query.Size, EagerFirst = MediaListQuery.FirstSeen }
-            : new MediaRow(DiscoverEntries.Cards(_titles, _query, _texts, _first, _second)) { Wrap = true, ListId = DiscoverEntries.Id, Size = query.Size, EagerFirst = MediaListQuery.FirstSeen });
+        Titles(_titles, null, DiscoverEntries.Id, null);
         page.Add(DiscoverEntries.Next(_query, _read));
+
+        void Titles(IReadOnlyList<LibraryItemV1> titles, string? titleKey, string? id, string? allHref) => page.Add(query.List
+            ? new MediaItemList(DiscoverEntries.Rows(titles, _query, _texts, _first, _second)) { TitleKey = titleKey, AllHref = allHref, ListId = id, Size = query.Size, EagerFirst = MediaListQuery.FirstSeen }
+            : new MediaRow(DiscoverEntries.Cards(titles, _query, _texts, _first, _second)) { TitleKey = titleKey, AllHref = allHref, Wrap = true, ListId = id, Size = query.Size, EagerFirst = MediaListQuery.FirstSeen });
     }
 
     private void AddStart(PageBody page)

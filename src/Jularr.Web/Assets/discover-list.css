@@ -1,0 +1,4 @@
+/* The titles that stand stay as they are and can be pressed while more are asked for: the answers of the net may take seconds. */
+#discover-titles[aria-busy="true"] { opacity: 1; cursor: auto; pointer-events: auto; }
+/* A line in place of a title. */
+.media-list > .search-line { grid-column: 1 / -1; }
