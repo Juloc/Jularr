@@ -21,7 +21,12 @@ function scroller(el) {
   return window;
 }
 
+// the smallest cards let this much more of a page into the window than the usual ones
+const REACH = 2.6;
+
 function begin() {
+  // further titles are read when the slider is let go: put into the page in the middle of a move they would hold it up
+  for (const pager of document.querySelectorAll('b-pager')) pager.classList.add('size-wait');
   const now = { rows: new Map(), waiting: new Set(document.querySelectorAll('.media-row')), top: null, probes: {} };
   for (const row of now.waiting) {
     if (!inWindow(row.getBoundingClientRect())) continue;
@@ -31,6 +36,31 @@ function begin() {
     }
   }
   return now;
+}
+
+// a cover that is there keeps its file: with a new width the browser would choose and load another one for every card, in the middle of the move
+const kept = new WeakMap();
+function keepPictures(row) {
+  const all = [];
+  for (const img of row.querySelectorAll('img[srcset]')) if (!kept.has(img) && img.complete && img.naturalWidth) all.push([img, img.clientWidth]);
+  for (const [img, width] of all) if (width) { kept.set(img, width); img.sizes = width + 'px'; }
+}
+
+// an arrow of a row that goes on or off has the browser work out the whole page again (rules with body:has): what base sets during the move is given to it when the slider is let go
+const arrows = new Map();
+function holdArrows(row) {
+  for (const arrow of row.querySelectorAll('.media-arrow')) {
+    if (arrows.has(arrow)) continue;
+    arrows.set(arrow, arrow.disabled);
+    Object.defineProperty(arrow, 'disabled', { configurable: true, get: () => arrows.get(arrow), set: (off) => arrows.set(arrow, off) });
+  }
+}
+function giveArrows() {
+  for (const [arrow, off] of arrows) {
+    delete arrow.disabled;
+    if (arrow.disabled !== off) arrow.disabled = off;
+  }
+  arrows.clear();
 }
 
 // how far the keys and signs stand from the edge: a share of the cover, so it would have them all worked out again with every move
@@ -54,11 +84,19 @@ function probe(row, wrap) {
 function join() {
   const news = [];
   for (const row of live.waiting) {
-    if (!inWindow(row.getBoundingClientRect())) continue;
+    const r = row.getBoundingClientRect();
+    if (r.bottom <= 0 || r.top >= innerHeight * (live.moved ? 1 : 1.6)) continue;
     const list = row.querySelector('.media-list'), pic = list?.querySelector('.media-pic');
     // a top ten (its digits grow too) and the list view take the size itself
     const plain = pic && !list.querySelector('.ranked');
     news.push([row, { list: plain ? list : null, pic, width: pic?.clientWidth ?? 0, gap: pic ? gapOf(list) : '', wrap: list?.parentElement.classList.contains('media-wrap') }]);
+  }
+  for (const [row] of news) {
+    keepPictures(row);
+    holdArrows(row);
+    // what a smaller size lets in is worked out before the first move, not in the middle of it
+    const near = [...row.querySelectorAll('.media-list > li')].filter((li) => { const r = li.getBoundingClientRect(); return r.bottom > -innerHeight && r.top < innerHeight * REACH && r.left < innerWidth * REACH && r.right > 0; });
+    for (const li of near) li.classList.add('near');
   }
   for (const [row, about] of news) {
     live.waiting.delete(row);
@@ -108,8 +146,8 @@ function move(value) {
   if (moved) live.top.box.scrollBy({ top: moved, behavior: 'instant' });
 }
 
-// measured when the finger comes down, so the first step is as quick as the others
-addEventListener('pointerdown', (event) => {
+// got ready when the pointer reaches the slider, at the latest when a finger comes down: so the first step is as quick as the others
+for (const type of ['pointerover', 'pointerdown']) addEventListener(type, (event) => {
   if (live || !(event.target instanceof Element) || !event.target.matches(SLIDER)) return;
   live = begin();
   join();
@@ -127,7 +165,10 @@ addEventListener('input', (event) => {
 function end() {
   cancelAnimationFrame(frame);
   frame = 0;
+  giveArrows();
   for (const { outer } of Object.values(live.probes)) outer.remove();
+  for (const pager of document.querySelectorAll('.size-wait')) pager.classList.remove('size-wait');
+  for (const li of document.querySelectorAll('.media-list > .near')) li.classList.remove('near');
   for (const [row, { list, moves }] of live.rows) {
     row.classList.remove('live');
     for (const name of ['--media-size', '--live-w', '--live-gap']) row.style.removeProperty(name);
@@ -137,9 +178,9 @@ function end() {
   }
 }
 
-// let go without a move: nothing changes, so there is no 'change'
-for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => {
-  if (live && !live.moved) { end(); live = null; }
+// gone again without a move: nothing changes, so there is no 'change'
+for (const type of ['pointerout', 'pointercancel']) addEventListener(type, (event) => {
+  if (live && !live.moved && !event.buttons && event.target instanceof Element && event.target.matches(SLIDER)) { end(); live = null; }
 }, true);
 
 // let go: base's own handler runs between these two and gives the size to the whole page
@@ -152,6 +193,12 @@ addEventListener('change', (event) => {
   if (!live || !(event.target instanceof Element) || !event.target.matches(SLIDER)) return;
   const { top } = live;
   live = null;
+  // base has just asked for files of the new width: a smaller cover keeps the one it has, only a larger one takes a sharper file
+  for (const img of document.querySelectorAll('.media-row img[srcset]')) {
+    const before = kept.get(img), now = parseInt(img.sizes, 10);
+    if (before && now < before) img.sizes = before + 'px';
+    else if (before && now) kept.set(img, now);
+  }
   if (!top) return;
   const moved = top.el.getBoundingClientRect().top - top.at;
   if (moved) top.box.scrollBy({ top: moved, behavior: 'instant' });

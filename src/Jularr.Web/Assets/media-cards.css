@@ -1,13 +1,7 @@
 /* What cards of titles need beyond base's Media.css, on every page that shows them (CardFeel). Stopgap for base. */
 /* A card has two goals: the cover plays or asks for the title, the lower part leads to its details. The part under the pointer answers for itself; the other one stays still. */
-.media-split .media-pill { transition: translate var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
 .media-split .media-pill .media-title { transition: color var(--dur) var(--ease); }
 .media-split .media-pill:has(> .media-title > .media-link:focus-visible) .media-title { color: var(--accent-ink); }
-@media (hover: hover) {
-  .media-split .media-pill:hover { box-shadow: var(--plate), inset 0 0 0 1.5px var(--accent-ink); }
-  .media-split .media-pill:hover .media-title { color: var(--accent-ink); }
-}
-@media (hover: hover) and (prefers-reduced-motion: no-preference) { .media-split .media-pill:hover { translate: 0 -2px; } }
 @media (min-width: 900px) and (hover: hover) and (prefers-reduced-motion: no-preference) {
   .media-card:has(.media-pill:hover) .media-plate > .media-pic { translate: none; }
   .media-card:has(.media-pill:hover) .media-plate > .media-pic > img { scale: none; clip-path: inset(0 round var(--r-card)); }
@@ -32,4 +26,6 @@
 .media-row.size-probe { position: absolute; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 .media-row.size-probe > .media-scroll { content-visibility: visible; }
 /* a card of a sideways row that is out of sight costs nothing */
-@supports (overflow-clip-margin: 24px) { .media-row.live .media-scroll > .media-list > li { content-visibility: auto; contain-intrinsic-block-size: auto 320px; overflow-clip-margin: 24px; } }
+@supports (overflow-clip-margin: 24px) { .media-row.live .media-list > li { content-visibility: auto; contain-intrinsic-block-size: auto 320px; overflow-clip-margin: 24px; } }
+.media-row.live .media-list > li.near, .media-row.live > .media-scroll { content-visibility: visible; }
+.size-wait { display: none; }
