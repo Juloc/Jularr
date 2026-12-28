@@ -32,7 +32,8 @@ public sealed class CalendarPageTests
         var day = new DateOnly(2026, 12, 27);
         Assert.Equal((new DateOnly(2026, 12, 21), 7), CalendarStep.Read(CalendarView.Week, day));
         Assert.Equal((day.AddDays(-3), 7), CalendarStep.Read(CalendarView.Day, day));
-        Assert.Equal((new DateOnly(2028, 2, 1), 29), CalendarStep.Read(CalendarView.Month, new DateOnly(2028, 2, 10)));
+        Assert.Equal((new DateOnly(2028, 1, 31), 35), CalendarStep.Read(CalendarView.Month, new DateOnly(2028, 2, 10)));       // whole weeks, from the last day of January
+        Assert.Equal((new DateOnly(2026, 6, 1), 35), CalendarStep.Read(CalendarView.Month, new DateOnly(2026, 6, 30)));
         Assert.Equal(day.AddDays(1), CalendarStep.Move(CalendarView.Day, day, 1));
         Assert.Equal(day.AddDays(-7), CalendarStep.Move(CalendarView.Week, day, -1));
         Assert.Equal(new DateOnly(2027, 1, 1), CalendarStep.Move(CalendarView.Month, day, 1));

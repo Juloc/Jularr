@@ -61,9 +61,15 @@ public static class CalendarStep
 {
     public static DateOnly MondayOf(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
 
-    /// <summary>The first day that is read and how many: a day is read with the three before and after it.</summary>
-    public static (DateOnly From, int Days) Read(CalendarView view, DateOnly day) => view == CalendarView.Month ? (new(day.Year, day.Month, 1), DateTime.DaysInMonth(day.Year, day.Month))
-        : view == CalendarView.Day ? (day.AddDays(-CalendarDayView.Span / 2), CalendarDayView.Span) : (MondayOf(day), 7);
+    /// <summary>The first day that is read and how many: a day is read with the three before and after it, a month with the days of its neighbours that fill its first and last week.</summary>
+    public static (DateOnly From, int Days) Read(CalendarView view, DateOnly day)
+    {
+        if (view == CalendarView.Day) return (day.AddDays(-CalendarDayView.Span / 2), CalendarDayView.Span);
+        if (view == CalendarView.Week) return (MondayOf(day), 7);
+        var first = new DateOnly(day.Year, day.Month, 1);
+        var from = MondayOf(first);
+        return (from, MondayOf(first.AddMonths(1).AddDays(-1)).AddDays(7).DayNumber - from.DayNumber);
+    }
 
     /// <summary>The chosen day one step back or on: a day, a week (the same weekday) or a month (its first day).</summary>
     public static DateOnly Move(CalendarView view, DateOnly day, int by) => view switch { CalendarView.Month => new DateOnly(day.Year, day.Month, 1).AddMonths(by), CalendarView.Day => day.AddDays(by), _ => day.AddDays(7 * by) };
