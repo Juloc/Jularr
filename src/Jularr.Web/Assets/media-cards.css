@@ -1,0 +1,35 @@
+/* What cards of titles need beyond base's Media.css, on every page that shows them (CardFeel). Stopgap for base. */
+/* A card has two goals: the cover plays or asks for the title, the lower part leads to its details. The part under the pointer answers for itself; the other one stays still. */
+.media-split .media-pill { transition: translate var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.media-split .media-pill .media-title { transition: color var(--dur) var(--ease); }
+.media-split .media-pill:has(> .media-title > .media-link:focus-visible) .media-title { color: var(--accent-ink); }
+@media (hover: hover) {
+  .media-split .media-pill:hover { box-shadow: var(--plate), inset 0 0 0 1.5px var(--accent-ink); }
+  .media-split .media-pill:hover .media-title { color: var(--accent-ink); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { .media-split .media-pill:hover { translate: 0 -2px; } }
+@media (min-width: 900px) and (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .media-card:has(.media-pill:hover) .media-plate > .media-pic { translate: none; }
+  .media-card:has(.media-pill:hover) .media-plate > .media-pic > img { scale: none; clip-path: inset(0 round var(--r-card)); }
+}
+@media (min-width: 600px) { .media-card:not(.corners):has(.media-pill:hover) .media-pic > :is(.media-play, .media-plus) { opacity: 0; } }
+
+/* The list of a title's episodes is one list at every width. */
+.episode-grid.pic-side { grid-template-columns: minmax(0, 1fr) !important; }
+
+/* While the size slider is dragged (size-live.js). The keys and signs on a cover stand in strips that are containers of their own: with a fixed width and edge nothing in them has to be worked out again, the script scales them to the size they will have. */
+.media-row.live :is(.media-pic > :is(.media-play, .media-plus, .media-key), .media-corner, .media-fav) { padding: var(--live-gap); width: var(--live-w); }
+.media-row.live .media-pic > :is(.media-play, .media-plus, .media-key), .media-row.live .media-corner { right: auto; transform-origin: 0 0; }
+.media-row.live .media-pic > :is(.media-play, .media-plus, .media-key) { transform-origin: 0 100%; }
+.media-row.live .media-pic:has(> .media-foot) > :is(.media-play, .media-plus, .media-key) { padding-bottom: calc(var(--live-gap) + var(--s3)); }
+.media-row.live .media-fav { justify-self: end; transform-origin: 100% 0; }
+.media-row.live .media-pic, .media-row.live .media-pic > img { transition: none; }
+.media-row.live .media-pill { container-type: normal; }
+/* a top ten takes the size itself (its digits grow too): it ends at the card, nothing in it reads it */
+.media-row.live .ranked > .media-body > * { --media-size: initial; --size: initial; --card-w: initial; --pair: initial; }
+/* one property of the list moves all its cards (grid-auto-columns), so none of them has to be worked out again */
+.media-row.live .media-scroll > .media-list:not(:has(.ranked)) { display: grid; grid-auto-flow: column; justify-content: start; }
+.media-row.size-probe { position: absolute; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+.media-row.size-probe > .media-scroll { content-visibility: visible; }
+/* a card of a sideways row that is out of sight costs nothing */
+@supports (overflow-clip-margin: 24px) { .media-row.live .media-scroll > .media-list > li { content-visibility: auto; contain-intrinsic-block-size: auto 320px; overflow-clip-margin: 24px; } }

@@ -181,6 +181,7 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
         page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, kind));
         if (_tab == TitleBody.AniList && TitleBody.HasAniList(work)) page.Add(_draft.Panel());
         page.Add(FavoriteHearts.Script);
+        page.Add(CardFeel.Here);
         page.Add(new SwapPart(TitleUnits.HeadPart, Hero(work)));
         var body = _body!;
         var tabs = body.Tabs().ToArray();
