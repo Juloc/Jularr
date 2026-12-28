@@ -394,6 +394,10 @@ b-picture { display: none; }
 .media-view-sort { display: grid; gap: var(--hl-gap); margin-inline: calc(var(--hl-inset) * -1); }
 .media-view-sort > .menu-label { margin: 0 var(--hl-inset); padding: 0; color: inherit; font: 650 var(--text-s)/1.3 var(--font); }     /* as "Size" above it */
 .media-view-sort > .menu-item { padding-inline: var(--s3); }
+/* the slider on its own (MediaSizer): without script it is not there */
+.media-sizer { display: block; }
+.media-sizer > .media-view-size { gap: var(--s2); }
+@media (scripting: none) { .media-sizer { display: none; } }
 .media-view-size { display: flex; align-items: center; gap: var(--s3); color: var(--text-2); }
 .media-view-size > .rng { flex: 1 1 auto; min-width: 0; margin: 0; }
 .media-view-size > .icon { flex: none; }

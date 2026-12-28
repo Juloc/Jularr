@@ -12,22 +12,12 @@ public static class MediaSizes
 {
     internal const string Key = "media.zoom", EpisodeKey = "media.zoom.episodes";
 
-    /// <summary>The size of the episodes of a title, apart from the covers': wide pictures want another one.</summary>
-    internal const string EpisodeCookie = "episode_zoom";
-    internal const string EpisodeField = "episodes";
-
     public static async ValueTask<int> OfEpisodesAsync(PageContext c)
     {
-        if (Read(c.Request.Cookies[EpisodeCookie]) is { } here) return here;
+        if (MediaSizer.EpisodeSizeOf(c) is { } here) return here;
         if (c.Caller is not { } caller) return MediaView.Default;
         var kept = await c.Request.HttpContext.RequestServices.GetRequiredService<SettingsStore>().GetAllAsync(caller.UserId, c.Ct);
         return Read(kept.GetValueOrDefault(EpisodeKey)) ?? MediaView.Default;
-    }
-
-    /// <summary>A size as the two classes base's stylesheet makes a number of (<c>pt-5 po-7</c>: 57), so no style stands in the page.</summary>
-    internal static void Classes(ref Html h, int size)
-    {
-        h.Class("pt-" + (size / 10).ToString(CultureInfo.InvariantCulture)); h.Class("po-" + (size % 10).ToString(CultureInfo.InvariantCulture));
     }
 
     internal static int? Read(string? text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var size) && size <= 100 ? size : null;
@@ -51,7 +41,7 @@ public sealed class MediaSizePage(SettingsStore settings) : Page
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (MediaSizes.Read(form.Get(MediaSizes.EpisodeField)) is { } episodes)
+        if (MediaSizes.Read(form.Get(MediaSizer.EpisodeField)) is { } episodes)
         {
             await settings.SetAsync(c.Caller!.UserId, MediaSizes.EpisodeKey, episodes.ToString(CultureInfo.InvariantCulture), c.Ct);
             return PageResult.Redirect(DiscoverQuery.Route);

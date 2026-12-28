@@ -320,10 +320,14 @@ public sealed class EpisodeGrid(params EpisodeCard[] cards) : IComponent
     /// <summary>The picture is the upright cover (2:3) instead of the still (16:9): volumes, books, albums.</summary>
     public bool Poster { get; init; }
 
+    /// <summary>The size of the pictures, 0 to 100, as the slider beside the switch stands (<see cref="MediaSizer.ForEpisodes"/>); the smaller they are, the fewer words stand beside them, so a row is as high as its picture. Null: the one size of before.</summary>
+    public int? Size { get; init; }
+
     public void Write(ref Html h)
     {
         MediaStyles.Use(ref h);
-        h.Open(Tag.Div); h.Class("episode-wrap"u8);      // the columns follow the room the grid has (a container), not the window
+        MediaView.CheckSize(Size, nameof(Size));
+        h.Open(Tag.Div); h.Class("episode-wrap"u8); if (Size is { } size) { h.Class("sized"u8); PercentClass.Write(ref h, size); }      // the columns follow the room the grid has (a container), not the window
         var rows = Layout == EpisodeLayout.Rows;
         h.Open(Tag.Ul); h.Class("episode-grid"u8); h.Class(rows ? "slim"u8 : Poster ? "posters"u8 : Layout == EpisodeLayout.List ? "pic-side"u8 : "pic-top"u8);     // own words: the kit has .tiles and .list
         foreach (var c in cards) { h.Open(Tag.Li); if (rows) c.WriteRow(ref h); else c.WriteTile(ref h, Poster, !Poster && Layout == EpisodeLayout.List); h.Close(Tag.Li); }
@@ -438,12 +442,16 @@ public sealed class EpisodeHead(Chips? choice, Capsule? view) : IComponent
     /// <summary>The hundreds of a long season with how far the person is in each, under <see cref="Seasons"/>; null for none.</summary>
     public SeasonTabs? Parts { get; init; }
 
+    /// <summary>The size of the pictures (<see cref="MediaSizer.ForEpisodes"/>), beside the switch where there is room; null for none.</summary>
+    public MediaSizer? Sizer { get; init; }
+
     public void Write(ref Html h)
     {
         MediaStyles.Use(ref h); h.Use("c/Episodes.css");
-        if (choice is null && view is null && Blocks is null && Seasons is null && Parts is null) return;
+        if (choice is null && view is null && Sizer is null && Blocks is null && Seasons is null && Parts is null) return;
         h.Open(Tag.Div); h.Class("episode-head"u8);
         if (choice is not null || Blocks is not null || Seasons is not null || Parts is not null) { h.Open(Tag.Div); h.Class("episode-choice"u8); Seasons?.Write(ref h); choice?.Write(ref h); Parts?.Write(ref h); Blocks?.Write(ref h); h.Close(Tag.Div); }
+        Sizer?.Write(ref h);
         view?.Write(ref h);
         h.Close(Tag.Div);
     }

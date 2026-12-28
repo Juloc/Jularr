@@ -50,9 +50,9 @@
 .title-head.wide .btn.title-asked { --own: var(--surface-1); }
 .btn.title-asked .icon { color: var(--ok); stroke-width: 3; }
 .title-head-keys > .btn.title-asked.main { width: 100%; height: 48px; font-size: 1rem; }
-.episode-acts :is(.btn, form) { width: 100%; }
-.episode-acts .btn { --btn-edge: var(--raised-line); height: 32px; min-height: 0; justify-content: flex-start; padding-inline: var(--s3); font-size: var(--text-s); }
-.episode-tile:is(:hover, :focus-within) .episode-acts > a.btn:first-child { --own: var(--accent); --btn-ink: var(--on-accent); --btn-edge: var(--raised); }     /* the row under the pointer: its play key is the strong one */
+.episode-acts .btn { --btn-edge: var(--raised-line); height: 32px; min-height: 0; justify-content: center; white-space: nowrap; padding-inline: var(--s3); font-size: var(--text-s); }
+/* the keys of an episode's row are of one kind: only the one under the pointer answers */
+.episode-acts .btn:is(:hover, :focus-visible) { --own: var(--accent); --btn-ink: var(--on-accent); background: var(--own); }
 .title-head-back a.btn.ghost.icon-only:not(.top-act) { display: grid; place-items: center; width: 40px; height: 40px; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; --btn-ink: var(--on-glass); --btn-edge: var(--raised-glass); background: var(--glass-face); backdrop-filter: var(--glass-back); }
 .title-head-back a.btn.ghost.icon-only:not(.top-act):hover { background: var(--glass-face-on); }
 .title-head-heart > .media-heart { margin: 0; }

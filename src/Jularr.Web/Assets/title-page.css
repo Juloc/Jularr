@@ -1,73 +1,4 @@
 /* What the page of a title needs beyond base's TitleHead.css and Episodes.css. Stopgap for base. */
-/* the size of the episodes, 0 to 100: two classes of the server, --episode-size of the slider wins live */
-.episode-sized { --at: var(--episode-size, calc(var(--pt, 4) * 10 + var(--po, 0))); }
-.episode-head > .episode-size { display: none; }
-/* the size stands at the right beside what it belongs to, also over a short season */
-@media (min-width: 700px) { .episode-head > .episode-size { display: flex; flex: 0 0 9rem; gap: var(--s2); margin-inline-start: auto; } }
-@container (min-width: 560px) {
-  .episode-sized .episode-grid.pic-top { grid-template-columns: repeat(auto-fill, minmax(calc(9.5rem + var(--at) * 0.15rem), 1fr)); justify-content: stretch; }
-  .episode-sized .episode-grid.pic-side .episode-pic { width: calc(5.75rem + var(--at) * 0.17rem); }
-  /* the smaller the picture, the fewer words beside or under it, so a row is as high as its picture (room-0 to room-3, of the size) */
-  .episode-sized:is(.room-0, .room-1) .episode-grid.pic-side .episode-tile { gap: var(--s3); padding: var(--s1); }
-  .episode-sized.room-0 .episode-grid .episode-about, .episode-sized.room-1 .episode-grid.pic-top .episode-about { display: none; }
-  .episode-sized.room-1 .episode-grid.pic-side .episode-about { -webkit-line-clamp: 1; }
-  .episode-sized.room-2 .episode-grid.pic-side .episode-about { -webkit-line-clamp: 2; }
-  .episode-sized.room-0 .episode-grid.pic-top .episode-date { display: none; }
-  .episode-sized.room-0 .episode-grid.pic-top :is(.episode-play, .episode-tick) { scale: 0.75; transform-origin: 100% 100%; }
-  .episode-sized.room-0 .episode-grid.pic-top .episode-play { transform-origin: 0 100%; }
-  /* a row has its keys and its words beside the picture: nothing lies on it but the sign that a press plays */
-  .episode-grid.pic-side .episode-play { inset: 50% auto auto 50%; translate: -50% -50%; }
-}
-.episode-grid.pic-side :is(.media-corner, .episode-tick) { display: none; }
-/* an episode is one link wherever it is pressed: the link of its name lies over all of it, only the keys and, in a row, the words of what it is about lie above. A touch screen has two goals: the picture plays, the words lead to the details */
-@media (min-width: 600px) and (hover: hover) { .episode-tile .episode-text { position: static; } }
-.episode-tile :is(.episode-facts, .episode-bar) { pointer-events: none; }
-/* the keys of a row are of one kind: only the one under the pointer answers. Under each other beside a large picture, beside each other in a low row; without the room for that the one that changes something stays, the others are in the menu */
-.episode-grid .episode-acts > .btn, .episode-grid .episode-acts > form > .btn { --own: var(--btn-fill); --btn-ink: var(--text); --btn-edge: var(--raised-line); justify-content: center; white-space: nowrap; }
-.episode-grid .episode-acts .btn:is(:hover, :focus-visible) { --own: var(--accent); --btn-ink: var(--on-accent); }
-@container (min-width: 820px) {
-  .episode-sized:is(.room-0, .room-1) .episode-grid .episode-acts { display: flex; width: auto; margin-inline-end: var(--s2); }
-  .episode-sized:is(.room-0, .room-1) .episode-grid .episode-acts :is(.btn, form) { width: auto; }
-  .episode-sized:is(.room-0, .room-1) .episode-grid .episode-acts > .btn:is([value="true"], [value="false"]) { min-width: 9.25rem; }     /* its words change, its place does not */
-}
-@container (min-width: 460px) and (max-width: 819.9px) {
-  .episode-sized:is(.room-0, .room-1) .episode-grid.pic-side .episode-acts { display: block; position: relative; z-index: 2; flex: none; width: 9.25rem; }
-  .episode-sized:is(.room-0, .room-1) .episode-grid .episode-acts > :is(a, [value="upto"]) { display: none; }
-  .episode-sized:is(.room-0, .room-1) .episode-grid .episode-tile .episode-menu.episode-menu { display: block; }
-}
-@container (min-width: 460px) and (max-width: 559.9px) {
-  .episode-grid.pic-side .episode-acts { display: block; position: relative; z-index: 2; flex: none; width: 9.25rem; }
-  .episode-grid .episode-acts > :is(a, [value="upto"]) { display: none; }
-}
-/* a row that is seen says so before its words, with the sign the picture of a tile has */
-.episode-grid.pic-side .episode-tile.seen .episode-facts::before { content: "\2713" / ""; flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-inline-end: 6px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font: 700 11px/1 var(--font); }
-/* a tile's name and its facts are one line each: tiles beside each other stay level */
-.episode-grid.pic-top .episode-name { align-items: center; }
-.episode-grid.pic-top .episode-name > strong { overflow: hidden; display: block; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; -webkit-line-clamp: none; }
-.episode-grid.pic-top .episode-facts { overflow: hidden; display: block; text-overflow: ellipsis; white-space: nowrap; }
-
-/* many seasons: the number in the middle of its key, how far one is in it as a line at the foot */
-.season-tabs.many .season-tab { position: relative; min-height: 42px; }
-.season-tabs.many .season-state { position: absolute; bottom: 3px; left: 50%; translate: -50% 0; min-height: 0; }
-.season-tabs.many .season-state .seen-sign { width: 0.75rem; height: 0.75rem; }
-
-/* what is here of a season: a sign at the corner of its plate; one that is not here is faint */
-.season-tab { position: relative; }
-.season-tab.gone > strong { color: var(--text-3); }
-.season-tabs:not(.many) .season-tab:has(.season-mark) > strong { padding-inline-end: 26px; }
-.season-tabs.many .season-tab { min-width: 3.375rem; }
-/* many seasons have a line of their own where the size and the view would leave them no room */
-@media (min-width: 700px) and (max-width: 1239px) { .episode-head:has(.season-tabs.many) { flex-wrap: wrap; } .episode-head > .episode-choice:has(.season-tabs.many) { flex-basis: 100%; } }
-.season-mark { position: absolute; top: 9px; inset-inline-end: 9px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; }
-.season-tabs.many .season-mark { top: 4px; inset-inline-end: 4px; width: 14px; height: 14px; }
-.season-mark > .icon { width: 62%; height: 62%; stroke-width: 3.4; }
-.season-mark.have { background: var(--have); color: var(--on-have); }
-.season-mark.partial { background: conic-gradient(var(--partly) 50%, transparent 0); box-shadow: inset 0 0 0 2px var(--partly); }
-.season-mark.asked { color: var(--text-2); }
-.season-mark.asked > .icon { width: 100%; height: 100%; stroke-width: 2.4; }
-.season-mark.searching { color: var(--info); }
-.season-mark.searching > .icon { width: 50%; height: 50%; }
-
 /* the keyboard's place on a tab: a ring round its word, not round the notch, whose edge the tray cuts */
 .tab-panel:not(.open) > .tabbar > .tabbar-item:focus-visible { outline: none; }
 .tab-panel:not(.open) > .tabbar > .tabbar-item:focus-visible > span { border-radius: var(--r-s); outline: 2px solid var(--accent-ink); outline-offset: 6px; }
@@ -76,18 +7,8 @@
 .cards-head { display: flex; align-items: center; justify-content: flex-end; gap: var(--s3); margin-block-end: var(--s3); }
 .cards-head > .capsule { flex: none; width: auto; min-width: 0; }
 .cards-head > .capsule > .capsule-item { min-width: 2.75rem; }
-.cards-head > b-viewsize { display: none; }
-@media (min-width: 700px) { .cards-head > b-viewsize { display: block; flex: 0 1 11rem; } .cards-head .media-view-size { gap: var(--s2); } }
-
-/* with a mouse an episode has one goal, its words included; how it stands in full is in its menu (right click) */
-@media (min-width: 600px) and (hover: hover) {
-  .episode-grid.pic-side .episode-info { position: static; }
-  .episode-grid.pic-side .episode-info > .episode-more, .episode-acts > [data-dialog] { display: none !important; }
-  .episode-grid.pic-side .episode-info:hover > .episode-about { color: inherit; text-decoration: none; }
-}
-/* an episode under the pointer stays where it is (one that rises leaves the pointer at its lower edge and flickers); the next one says so in words, it has no frame */
-.episode-tile.current { box-shadow: var(--raised); }
-.episode-tile:is(:hover, :focus-within), .episode-tile.current:is(:hover, :focus-within) { translate: none; box-shadow: var(--plate); }
+.cards-head > .media-sizer { flex: 0 1 11rem; }
+@media (max-width: 699px) { .cards-head > .media-sizer { display: none; } }
 
 /* how far the person is: one line, so nothing moves when the title is marked */
 .title-keys .title-head-progress > p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
