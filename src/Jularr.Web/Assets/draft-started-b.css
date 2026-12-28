@@ -1,7 +1,0 @@
-/* DRAFT b: the wide picture */
-.media-row .media-scroll > .media-list:has(> li > .corners) > li { flex-basis: calc(var(--card-w) * 1.75); }
-.media-scroll .corners .media-plate > .media-pic { aspect-ratio: 16 / 9; }
-.media-scroll .corners .media-pic > img { object-position: 50% 25%; }
-.media-scroll .corners .media-plate > .media-pic.notebook { aspect-ratio: 16 / 9; background: oklch(0.25 0.03 285); }     /* no wide picture (a book): its cover whole on a calm ground */
-.media-scroll .corners .media-pic.notebook > img { object-fit: contain; clip-path: none; border-radius: 0; }
-.media-scroll .media-card.corners { --tool: 34px; --tool-gap: var(--s2); }

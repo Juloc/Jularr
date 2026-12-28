@@ -1,4 +1,10 @@
-/* Stopgap for base ReleaseCalendar/MediaCard: the line over a started title ("S1 · F3 · noch 14 Min.") is cut off on a narrow card. continue-cards.js breaks it where it does not fit; these are its two lines. */
-.media-said > span.broken { white-space: pre-line; overflow: visible; overflow-wrap: break-word; }
-.media-said:has(> span.broken) { align-items: flex-start; }
-.media-said:has(> span.broken) > .icon { margin-top: 1px; }
+/* A started title. Its cards are the only ones of a scrolling row with corner keys. The picture carries the key, the heart and a thin bar, no shade and no words. */
+.media-scroll .media-card.corners .media-foot { padding: 0; background: none; height: 100%; pointer-events: none; }
+.media-scroll .media-card.corners .media-foot > .meter-row { inset-inline: var(--s2); bottom: var(--s2); }
+.media-scroll .media-card.corners .media-foot .meter { height: 5px; background: oklch(0 0 0 / 0.55); box-shadow: 0 0 0 1px oklch(1 0 0 / 0.16); }
+.media-scroll .media-card.corners:not(.slim) .media-fav { align-self: start; }
+@media (min-width: 600px) and (hover: hover) { .media-scroll .media-card.corners:not(:hover, :focus-within) .media-fav > .media-heart:not(:has([aria-pressed="true"])) { opacity: 0; } }
+.media-scroll .media-card.corners .media-kind { width: 100%; }
+.media-scroll .media-card.corners .media-kind > .media-yr { display: inline; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-scroll .media-card.corners .media-meta, .media-scroll .media-card.corners .media-kind { flex-wrap: nowrap; }
+.media-scroll .media-card.corners .media-kindic { flex: none; }

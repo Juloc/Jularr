@@ -148,7 +148,7 @@ public static class DiscoverEntries
     /// <summary>What Discover's rows and lists look like beyond base's.</summary>
     public static IComponent Style { get; } = new ListStyle();
 
-    private sealed class ListStyle : IComponent { public void Write(ref Html h) => h.Use("discover-list.css"); }
+    private sealed class ListStyle : IComponent { public void Write(ref Html h) { h.Use("discover-list.css"); h.Use("banner.css"); } }
 
     public static MediaCard[] Cards(IReadOnlyList<LibraryItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) => [.. items.Select(x =>
         MediaCards.Card(x, texts, query.Query.Kind is null, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second), FavoriteHearts.Of(x, query.Query.Here), back: query.Query.Here))];
@@ -188,8 +188,6 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     private bool _online;
     private string[] _genres = [], _sound = [], _subtitles = [];
     private string? _first, _second;
-    private DraftChoice _draft = null!;
-    private Dictionary<long, string?> _wide = [];
 
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
@@ -198,7 +196,6 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         _year = DateTime.UtcNow.Year;
         _online = c.Query(DiscoverOnline.Field) == "1";
-        _draft = DraftChoice.Read(c, ("cont", "Weiter", 3), ("keys", "Banner", 3), ("sign", "Verfügbar", 2));
 
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
@@ -276,8 +273,6 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         _started = [.. (await continuing).Where(x => kind is null || (kind.Type is { } t ? x.MediaTypeId == t && x.MediaSubtypeId is null : x.MediaSubtypeId == kind.Subtype))];
         _watchlist = (await watchlist).Items;
         _recent = (await recent).Items;
-        if (_draft["cont"] == 'b' && _started.Count > 0)
-            _wide = (await ReadStoredAsync(new ReadDiscoverStoredDataV1(includeDetails: true, workIds: [.. _started.Select(x => x.WorkId)]), ct)).ToDictionary(x => x.Id, x => x.BackdropUrl);
     }
 
     // the trending titles, the banner, the rows of a finished title and those of a genre
@@ -366,7 +361,6 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     {
         var query = _query.Query;
         page.Add(DiscoverEntries.Style);
-        page.Add(new DraftLook(_draft["cont"], _draft["keys"], _draft["sign"]));
         if (_query.AsksOnline)
         {
             // the answers of the net come last, so nothing that stands already moves
@@ -403,12 +397,11 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         }
 
         page.Add(DiscoverEntries.Style);
-        page.Add(_draft.Panel());
-        page.Add(new DraftLook(_draft["cont"], _draft["keys"], _draft["sign"]));
+        if (_started.Count > 0) page.Add(ContinueCards.Style);
         if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(x => MediaCards.Hero(x, _texts, MediaCards.DetailsHref(x.Id), _query.Query.Here))]) { Seconds = 8 });
 
         var go = kind?.Key switch { null => "all", "manga" or "lightnovels" or "buecher" => "read", "musik" => "listen", "spiele" => "play", _ => "watch" };
-        Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Started(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), _draft["cont"], _wide.GetValueOrDefault(x.WorkId), FavoriteHearts.Of(x, _query.Query.Here)),
+        Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Started(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, _query.Query.Here)),
             (x, _) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, _query.Query.Here)));
         Because(0);
         Row(page, "explore.top10", _query.ListHref("top"), [.. _titles.Take(Top)], (x, at) => Card(x, mixed, at + 1), (x, at) => Item(x, mixed, at + 1));

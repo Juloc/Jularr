@@ -197,30 +197,16 @@ public static class MediaCards
         };
     }
 
-    /// <summary>A card of a started title: the cover plays or reads it (<c>/Player/</c> or <c>/Read/</c> of the asset), the title leads to the details.</summary>
-    public static MediaCard Card(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs = null, MediaHeart? heart = null)
+    /// <summary>A started title: its cover with the key that goes on (<c>/Player/</c> or <c>/Read/</c> of the asset), the heart and a thin bar; how far the person is stands with the title.</summary>
+    public static MediaCard Started(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart)
     {
         var reading = x.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
         return new MediaCard(x.Title, detailsHref)
         {
-            Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear), Languages = langs,
-            Progress = ContinuePercent(x), Overlay = ContinueText(x, texts), OverlayIcon = reading ? Ic.Book : "play", Heart = heart,
-            CoverHref = (reading ? "/Read/" : "/Player/") + x.MediaAssetId.ToString(CultureInfo.InvariantCulture),
-        };
-    }
-
-    /// <summary>DRAFT: a started title in three looks. The picture stays free, how far the person is stands with the title. 'a' the cover, 'b' the wide picture (<paramref name="wide"/>, else the cover), 'c' a low tile with a small cover.</summary>
-    public static MediaCard Started(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, char look, string? wide, MediaHeart? heart)
-    {
-        var reading = x.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
-        var picture = look == 'b' && Image(wide) is not null ? wide : x.PosterUrl;
-        var width = look == 'b' ? BannerWidth : PosterWidth;
-        return new MediaCard(x.Title, detailsHref)
-        {
-            Image = Image(picture, width), Sources = Sources(picture, width), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = true,
+            Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = true,
             // on the narrow cover the bar already says that the time is what is left
-            Year = look == 'a' ? ContinueText(x, texts)?.Replace(" \u00b7 noch ", " \u00b7 ", StringComparison.Ordinal).Replace(" left", "", StringComparison.Ordinal) : ContinueText(x, texts),
-            Progress = ContinuePercent(x), OverlayIcon = reading ? Ic.Book : "play", Heart = heart, Corners = true, Slim = look == 'c', Shape = look == 'b' && Image(wide) is null ? MediaShape.Notebook : MediaShape.Poster,
+            Year = ContinueText(x, texts)?.Replace(" \u00b7 noch ", " \u00b7 ", StringComparison.Ordinal).Replace(" left", "", StringComparison.Ordinal),
+            Progress = ContinuePercent(x), OverlayIcon = reading ? Ic.Book : "play", Heart = heart, Corners = true,
             CoverHref = (reading ? "/Read/" : "/Player/") + x.MediaAssetId.ToString(CultureInfo.InvariantCulture),
         };
     }

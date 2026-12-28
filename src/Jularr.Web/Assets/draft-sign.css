@@ -1,3 +1,0 @@
-/* DRAFT: the sign of what is there always says its word ("Verfügbar", "6 / 12"), not on hover only */
-.media-card .media-mark { max-width: none; }
-.media-card .media-mark > .media-mark-words { display: block; max-width: 14rem; padding-inline-end: 0.75em; opacity: 1; }
