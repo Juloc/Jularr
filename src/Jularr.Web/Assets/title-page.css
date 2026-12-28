@@ -168,3 +168,7 @@ a.ani-line:hover > strong { text-decoration: underline; text-underline-offset: 3
 
 /* the request of single seasons: as many side by side as the dialog has the room for */
 .season-pick .check-rows { max-height: 21rem; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr)); }
+/* the next episodes fill the row at every width */
+@media (min-width: 600px) { .next-episodes .episode-grid.pic-top { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); } }
+/* three groups of facts stand in one row where they fit, instead of two and one */
+@media (min-width: 600px) { .fact-groups.as-sheet:has(> :nth-child(3):last-child) { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); } }
