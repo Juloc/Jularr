@@ -1,0 +1,8 @@
+/* DRAFT A: the name takes the accent colour and a small arrow comes in at the end of the second line. Nothing else moves. */
+.media-split .media-pill::after { content: ""; position: absolute; inset-inline-end: 14px; bottom: 1.05em; width: 7px; height: 7px; border: solid var(--accent-ink); border-width: 2px 2px 0 0; rotate: 45deg; opacity: 0; translate: -6px 0; transition: opacity var(--dur) var(--ease), translate var(--dur) var(--ease); pointer-events: none; }
+.media-split .media-pill:dir(rtl)::after { rotate: 225deg; }
+@media (hover: hover) {
+  .media-split .media-pill:hover .media-title { color: var(--accent-ink); }
+  .media-split .media-pill:hover > .media-meta { padding-inline-end: 16px; }
+  .media-split .media-pill:hover::after { opacity: 1; translate: 0 0; }
+}

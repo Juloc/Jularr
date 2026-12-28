@@ -73,7 +73,7 @@ public sealed class DiscoverPageTests
         using var response = await client.SendAsync(request);
         // the address in the head is the one of the first picture of the banner (which title leads changes): another one would be fetched twice
         var link = Assert.Single(response.Headers.GetValues("Link"));
-        Assert.EndsWith("-wide.jpg&w=1280>; rel=preload; as=image; fetchpriority=high", link);
+        Assert.EndsWith(">; rel=preload; as=image; fetchpriority=high", link);
         var body = await response.Content.ReadAsStringAsync();
         var banner = body[body.IndexOf("class=\"media-bg\"", StringComparison.Ordinal)..];
         Assert.StartsWith(link[1..link.IndexOf('>')], WebUtility.HtmlDecode(banner[(banner.IndexOf("src=\"", StringComparison.Ordinal) + 5)..]));

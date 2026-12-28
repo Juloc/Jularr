@@ -92,8 +92,11 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
     private TextSet _texts = TextSet.Empty;
     private int _year;
 
+    private DraftChoice _feel = null!;
+
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
+        _feel = CardFeel.Draft(c);
         _query = MediaListQuery.Read(c, MyLibraryPage.Path, kind, MediaFilterParts.All, await MediaSizes.OfAsync(c), hereIsDefault: true);
         if (_query.Filter.HasSliderEnds) { c.Redirect(_query.Href); return; }
         _year = DateTime.UtcNow.Year;
@@ -106,6 +109,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
     {
         var titles = _titles!;
         MediaPages.Head(page, "mylibrary.title", MyLibraryPage.Path, _query.Kind, _texts);
+        page.Add(_feel.Panel());
 
         page.Add(new MediaListBar(_query.Path, "mylibrary.lists")
         {
@@ -145,7 +149,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
             ? new MediaItemList(titles.Rows(_texts, _query)) { ListId = LibraryRows.ListId, Size = _query.Size, EagerFirst = first }
             : new MediaRow(titles.Cards(_texts, _query)) { Wrap = true, ListId = LibraryRows.ListId, TitleKey = name, Size = _query.Size, EagerFirst = first });
         page.Add(FavoriteHearts.Script);
-        page.Add(CardFeel.Here);
+        page.Add(CardFeel.Of(_feel["karte"]));
         page.Add(_query.Next(titles.Items.Count, LibraryRows.Route, LibraryRows.ListId));
     }
 }
