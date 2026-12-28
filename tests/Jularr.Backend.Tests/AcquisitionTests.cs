@@ -3042,6 +3042,15 @@ namespace Jularr.Backend.Tests
                 new Jularr.Backend.Data.Admin.Library.V1.ProtectLibraryFileDataV1(true));
             Assert.AreEqual(HttpStatusCode.OK, protectedNew.StatusCode, await protectedNew.Content.ReadAsStringAsync());
             Assert.AreEqual(true, await host.ScalarAsync("SELECT asset.\"IsProtected\" FROM \"MediaAssets\" AS asset JOIN \"StoredFiles\" AS file ON file.\"MediaAssetId\" = asset.\"Id\" WHERE file.\"Id\" = " + newFile));
+            // Is the one to keep not in the storage, nothing goes.
+            var versions = Directory.GetFiles(library).Length;
+            var chosen = Path.Combine(library, "Example Movie (2020) [WEBDL-1080p].mkv");
+            File.Move(chosen, chosen + ".away");
+            using var gone = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/library/files/" + newFile + "/keep-only");
+            Assert.AreNotEqual(HttpStatusCode.OK, gone.StatusCode);
+            Assert.AreEqual(versions, Directory.GetFiles(library).Length);
+            File.Move(chosen + ".away", chosen);
+
             using var kept = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/library/files/" + newFile + "/keep-only");
             Assert.AreEqual(HttpStatusCode.OK, kept.StatusCode, await kept.Content.ReadAsStringAsync());
             Assert.AreEqual(1, Directory.GetFiles(library).Length);

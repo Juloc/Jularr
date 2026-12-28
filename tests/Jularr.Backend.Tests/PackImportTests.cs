@@ -32,6 +32,8 @@ namespace Jularr.Backend.Tests
             // The size the database has, when the storage holds another; NotThere: the storage has no file.
             public long? RecordedSize { get; init; }
             public bool NotThere { get; init; }
+            // The size of the picture as the file itself says.
+            public (int Width, int Height)? Picture { get; init; }
             public string?[] SubtitleTracks { get; init; } = [];
             public string[] Beside { get; init; } = [];
             // The index of a sound track and its title.
@@ -100,6 +102,16 @@ namespace Jularr.Backend.Tests
             await CaseAsync([new("old", [1], Web, "ger")], [new("pack", [1], BluRay, "ger") { DurationMs = 2_160_000 }], "pack");
         }
 
+        // A name that promises at least the same resolution over a much smaller picture: both stay. An honest lower name is the profile's choice.
+        [TestMethod]
+        public async Task SmallerPictureUnderABetterName_BothStay()
+        {
+            await CaseAsync([new("old", [1], Web, "ger") { Picture = (1920, 800) }], [new("pack", [1], BluRay, "ger") { Picture = (1280, 720) }], "old", "pack");
+            await CaseAsync([new("old", [1], Web, "ger") { Picture = (1920, 1080) }], [new("pack", [1], BluRay, "ger") { Picture = (1920, 800) }], "pack");
+            await CaseAsync([new("old", [1], Web, "ger") { Picture = (1280, 720) }], [new("pack", [1], BluRay, "ger") { Picture = (1920, 1080) }], "pack");
+            await CaseAsync([new("old", [1], Web, "ger") { Picture = (1920, 1080) }], [new("pack", [1], BluRay, "ger")], "pack");
+        }
+
         // The file that takes the place is looked up in the storage: it is there with its recorded size.
         [TestMethod]
         public async Task StayingFile_NotInStorageOrOfAnotherSize_NothingGoes()
@@ -158,6 +170,18 @@ namespace Jularr.Backend.Tests
                 new NamingSet(new Dictionary<(MediaType, MediaSubtype?), string> { [(MediaType.Series, null)] = "{Title}/{Title} S{Season:00}E{Episode:00}" }), null, episodes: units);
 
             CollectionAssert.AreEquivalent(new[] { "Title.S01E01.mkv", "Title.S01E02.mkv" }, plan.Select(placement => placement.SourcePath).ToArray());
+        }
+
+        [TestMethod]
+        public void FileOfAPackThatStatesItsOwnQuality_IsNamedByIt()
+        {
+            var files = new[] { "Title.S01E01.720p.HDTV.x264-GRP.mkv", "Title.S01E02.mkv" };
+            var units = new[] { new TargetUnit(1, 1, 1, false), new TargetUnit(2, 1, 2, false) };
+            var plan = ImportPlacementLogic.Plan(MediaType.Series, null, "Title", 2020, "Bluray-1080p", [.. files.Select(file => new StorageFile(file, 100, DateTime.UnixEpoch))],
+                new NamingSet(new Dictionary<(MediaType, MediaSubtype?), string> { [(MediaType.Series, null)] = "{Title}/{Title} S{Season:00}E{Episode:00} [{Quality}]" }), null, episodes: units);
+
+            CollectionAssert.AreEqual(new[] { "Title/Title S01E01 [HDTV-720p]", "Title/Title S01E02 [Bluray-1080p]" },
+                plan.OrderBy(placement => placement.SourcePath, StringComparer.Ordinal).Select(placement => placement.TargetStem).ToArray());
         }
 
         [DataTestMethod]
@@ -228,6 +252,11 @@ namespace Jularr.Backend.Tests
                     var language = video.Sound[index] is { } named ? "'" + named + "'" : "NULL";
                     var title = video.Titles.FirstOrDefault(item => item.Track == index).Title is { } text ? "'" + text.Replace("'", "''") + "'" : "NULL";
                     await host.Fixture.RunSqlAsync($"""INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "Title", "IsDefault", "IsForced") VALUES ({id}, {index + 1}, 2, {language}, {title}, FALSE, FALSE);""");
+                }
+
+                if (video.Picture is { } picture)
+                {
+                    await host.Fixture.RunSqlAsync($"""INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Width", "Height", "IsDefault", "IsForced") VALUES ({id}, 0, 1, {picture.Width}, {picture.Height}, TRUE, FALSE);""");
                 }
 
                 for (var index = 0; index < video.SubtitleTracks.Length; index++)

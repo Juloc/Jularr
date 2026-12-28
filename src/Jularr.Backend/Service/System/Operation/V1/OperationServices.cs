@@ -289,6 +289,14 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 return new UpdateResult(false);
             }
 
+            // An empty folder that held files is far more likely a missing mount or share than a library somebody emptied: nothing turns missing and is searched again.
+            if (processed == 0 && await Context.ExecuteBatchAsync((ctx, ct) => ctx.HoldsPresentFilesAsync(root.Id, ct), CancellationToken))
+            {
+                await Context.ExecuteBatchAsync((ctx, ct) => ctx.UpdateOperationAsync(new OperationProgressData(Parameters.OperationId, 0, OperationStatusType.Failed, "storage_not_mounted"), ct),
+                    CancellationToken);
+                return new UpdateResult(false);
+            }
+
             await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 await ctx.CompleteStoredFileScanAsync(new StoredFileBatchData(root.Id, seenAt, "[]"), ct);

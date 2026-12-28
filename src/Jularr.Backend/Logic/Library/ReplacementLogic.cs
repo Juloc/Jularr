@@ -220,6 +220,7 @@ namespace Jularr.Backend.Logic.Library
                     'Audio', coalesce((SELECT jsonb_agg(track."Language") FROM "MediaTracks" AS track WHERE track."StoredFileId" = heard."Id" AND track."MediaTrackTypeId" = 2), '[]'),
                     'MainAudio', coalesce((SELECT jsonb_agg(track."Language") FROM "MediaTracks" AS track WHERE track."StoredFileId" = heard."Id" AND track."MediaTrackTypeId" = 2
                         AND coalesce(track."Title", '') !~* '(commentary|kommentar|audio[ ._-]?description|descriptive|hörfassung|audiodeskription)'), '[]'),
+                    'Pixels', (SELECT max(track."Width"::bigint * track."Height") FROM "MediaTracks" AS track WHERE track."StoredFileId" = heard."Id" AND track."MediaTrackTypeId" = 1),
                     'Subtitles', heard."SubtitleLanguageCodes",
                     'SubtitleTracks', coalesce((SELECT jsonb_agg(track."Language") FROM "MediaTracks" AS track WHERE track."StoredFileId" = heard."Id" AND track."MediaTrackTypeId" = 3 AND NOT track."IsForced"), '[]'),
                     'SizeBytes', heard."SizeBytes", 'DurationMs', heard."DurationMs", 'Release', heard."ReleaseName",
@@ -633,6 +634,12 @@ namespace Jularr.Backend.Logic.Library
                 return false;
             }
 
+            // A name can promise more than its picture holds: under a quality of at least the same resolution, a much smaller picture does not take the place of a larger one.
+            if (Lines(file.NewQualityKey) >= Lines(file.EarlierQualityKey) && kept.Min(video => video.Pixels) * 3 < gone.Max(video => video.Pixels) * 2)
+            {
+                return false;
+            }
+
             if (gone.Concat(kept).Any(video => video.DurationMs is null) || kept.Min(video => video.DurationMs!.Value) * 10 < gone.Max(video => video.DurationMs!.Value) * 9)
             {
                 return false;
@@ -640,6 +647,12 @@ namespace Jularr.Backend.Logic.Library
 
             return !gone.Concat(kept).Any(NamesMoreThanRecorded) && UnknownSubtitles(goes) <= UnknownSubtitles(stays);
         }
+
+        // The resolution a quality's key ends with, as in "WEBDL-1080p"; 0 without one.
+        private static int Lines(string? qualityKey) => qualityKey is not null && QualityLines().Match(qualityKey) is { Success: true } match ? int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
+
+        [GeneratedRegex(@"-(\d{3,4})p$")]
+        private static partial Regex QualityLines();
 
         // The videos of the version that would stay, as the storage must hold them.
         public static IReadOnlyList<(long StorageMountId, string Path, long SizeBytes)> StayingVideos(ReplacedFileData file) =>
@@ -720,7 +733,7 @@ namespace Jularr.Backend.Logic.Library
 
         private sealed record TrackedFile(string RelativePath, bool IsSubtitle, bool IsProbed, string?[] Audio, string[] Subtitles, string?[]? MainAudio = null,
             string?[]? SubtitleTracks = null, long SizeBytes = 0, long? DurationMs = null, string? Release = null, long StorageMountId = 0, string RootPath = "",
-            TrackedImport[]? Imports = null, TrackedUnit[]? Units = null);
+            TrackedImport[]? Imports = null, TrackedUnit[]? Units = null, long? Pixels = null);
 
         private sealed record TrackedImport(string At, long? ReleaseId);
 

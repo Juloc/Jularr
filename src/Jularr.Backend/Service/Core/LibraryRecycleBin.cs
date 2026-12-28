@@ -68,6 +68,13 @@ namespace Jularr.Backend.Service.Core
                         await from.CopyToAsync(to, 1024 * 1024, ct);
                     }
 
+                    var length = (await library.GetAsync(source, ct))?.SizeBytes;
+                    if (length is null || (await folder.Files.GetAsync(target, ct))?.SizeBytes != length)
+                    {
+                        await folder.Files.DeleteFileAsync(target, ct);
+                        throw new IOException("The copy in the recycle folder is not complete.");
+                    }
+
                     await library.DeleteFileAsync(source, ct);
                 }
 

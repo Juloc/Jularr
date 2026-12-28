@@ -93,7 +93,7 @@ namespace Jularr.Backend.Logic.Acquisition
                 if (videos.MaxBy(video => video.SizeBytes) is { } feature)
                 {
                     AddGroup(placements, files, feature, NamingPattern.Apply(patterns.Pattern(MediaType.Movie, subtype),
-                        Values(MediaType.Movie, subtype, title, year, feature, patterns, known) with { Quality = qualityKey, ReleaseGroup = facts?.ReleaseGroup, Edition = facts?.Edition, Revision = facts?.Revision ?? 1 }), null, null, null);
+                        Values(MediaType.Movie, subtype, title, year, feature, patterns, known) with { Quality = ReleaseFacts.StatedQuality(feature.RelativePath, movie: true) ?? qualityKey, ReleaseGroup = facts?.ReleaseGroup, Edition = facts?.Edition, Revision = facts?.Revision ?? 1 }), null, null, null);
                 }
 
                 return placements;
@@ -114,7 +114,7 @@ namespace Jularr.Backend.Logic.Acquisition
                 AddGroup(placements, files, video, NamingPattern.Apply(patterns.Pattern(MediaType.Series, subtype, parsed.AirDate is not null),
                     Values(MediaType.Series, subtype, title, year, video, patterns, known) with
                     {
-                        Season = season, Episode = episode, EpisodeNumbers = Enumerable.Range(episode, end - episode + 1).Select(number => (decimal)number).ToArray(), Quality = qualityKey, ReleaseGroup = facts?.ReleaseGroup ?? parsed.ReleaseGroup, Edition = facts?.Edition, Revision = facts?.Revision ?? 1,
+                        Season = season, Episode = episode, EpisodeNumbers = Enumerable.Range(episode, end - episode + 1).Select(number => (decimal)number).ToArray(), Quality = ReleaseFacts.StatedQuality(video.RelativePath) ?? qualityKey, ReleaseGroup = facts?.ReleaseGroup ?? parsed.ReleaseGroup, Edition = facts?.Edition, Revision = facts?.Revision ?? 1,
                         AbsoluteNumbers = AbsoluteNumbers(episodes ?? [], season, episode, end),
                         EpisodeTitle = unit?.Title,
                         Absolute = unit?.Absolute,
