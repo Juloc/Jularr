@@ -139,7 +139,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     ReadDiscoverTasteV1 readTaste, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog) : Page
 {
     public const string Route = DiscoverQuery.Route;
-    private const int Heroes = 4, Top = 10, RowLength = 20;
+    private const int Heroes = 8, Top = 10, RowLength = 20, BannerPool = 10, FewestOfGenre = 4;
     private const string SheetId = "filter";
 
     private DiscoverQuery _query = null!;
@@ -147,10 +147,13 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     private int _year;
     private IReadOnlyList<DiscoverStoredItemV1> _hero = [], _titles = [];
     private int _read;
+    private (string Genre, DiscoverStoredItemV1[] Titles)[] _genreRows = [];
     private IReadOnlyList<ContinueItemV1> _started = [];
     private IReadOnlyList<LibraryItemV1> _watchlist = [], _recent = [];
     private string[] _genres = [], _sound = [], _subtitles = [];
     private string? _first, _second;
+    private DraftChoice _draft = null!;
+    private Dictionary<long, string?> _wide = [];
 
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
@@ -158,6 +161,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         if (_query.Query.Filter.HasSliderEnds) { c.Redirect(_query.Query.Href); return; }
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         _year = DateTime.UtcNow.Year;
+        _draft = DraftChoice.Read(c, ("cont", "Weiter", 3), ("keys", "Banner", 3), ("sign", "Verfügbar", 2));
 
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
@@ -167,7 +171,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             if (who.ProfileId is not { } id) { c.Fail(Error.Forbidden("no_account")); return; }
             // the reads need nothing of each other and each has its own connection, so the page waits for the slowest one and not for all of them in a row
             await Task.WhenAll(ReadLanguagesAsync(id, c.Ct), ReadTitlesAsync(c.Ct));
-            if (_hero.Count > 0) MediaCards.Preload(c.Request.HttpContext, [MediaCards.Image(_hero[0].BackdropUrl, MediaCards.BannerWidth)]);
+            if (_hero.Count > 0) MediaCards.Preload(c.Request.HttpContext, [MediaCards.BannerPicture(_hero[0])]);
         }
         // an account without its one profile cannot use the user services: the same answer as no account
         catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
@@ -224,27 +228,54 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         _started = [.. (await continuing).Where(x => kind is null || (kind.Type is { } t ? x.MediaTypeId == t && x.MediaSubtypeId is null : x.MediaSubtypeId == kind.Subtype))];
         _watchlist = (await watchlist).Items;
         _recent = (await recent).Items;
+        if (_draft["cont"] == 'b' && _started.Count > 0)
+            _wide = (await ReadStoredAsync(new ReadDiscoverStoredDataV1(includeDetails: true, workIds: [.. _started.Select(x => x.WorkId)]), ct)).ToDictionary(x => x.Id, x => x.BackdropUrl);
     }
 
-    // the trending titles and the banner
+    // the trending titles, the banner and the rows of a genre
     private async Task ReadBannerAsync(CancellationToken ct)
     {
+        var kind = _query.Query.Kind;
         var scopes = _query.ScopesOf(true);
+        var bannerScopes = kind is null ? DiscoverQuery.AllScopes : scopes;
         var trending = ReadStoredAsync(new ReadDiscoverStoredDataV1(scopes, DiscoverFeedType.Trending, includeDetails: true), ct);
-        var fitting = readTaste.ExecuteAsync<BaseDataList<DiscoverTasteShelfV1>>(new ReadDiscoverTasteDataV1(_query.Query.Kind is null ? DiscoverQuery.AllScopes : scopes), ct);
+        var fitting = readTaste.ExecuteAsync<BaseDataList<DiscoverTasteShelfV1>>(new ReadDiscoverTasteDataV1(bannerScopes), ct);
         await Task.WhenAll(trending, fitting);
         _titles = await trending;
-
-        // the titles that fit the person lead the banner, else the trending ones; only a title with a backdrop is shown there
         var taste = await fitting;
-        var own = taste.Where(s => s.GenreId is null).SelectMany(s => s.Items.Where(x => MediaCards.Image(x.BackdropUrl) is not null).Take(Heroes).Select((x, at) => (At: at, x.WorkId)))
-            .OrderBy(x => x.At).Select(x => x.WorkId).Distinct().Take(Heroes).ToArray();
-        var known = _titles.ToDictionary(x => x.Id);
-        var missing = own.Where(workId => !known.ContainsKey(workId)).ToArray();
-        if (missing.Length > 0)
-            foreach (var x in await ReadStoredAsync(new ReadDiscoverStoredDataV1(includeDetails: true, workIds: missing), ct)) known[x.Id] = x;
-        _hero = [.. own.Where(known.ContainsKey).Select(workId => known[workId]).Concat(_titles).Where(x => MediaCards.Image(x.BackdropUrl) is not null).DistinctBy(x => x.Id).Take(Heroes)];
+
+        // what fits the person, else what is trending in that medium: one title of every medium, then a second one, so the banner has nearly always something of each
+        var perScope = kind is null ? 2 : Heroes;
+        var fits = taste.Where(s => s.GenreId is null).GroupBy(s => s.ScopeSlug).ToDictionary(g => g.Key, g => g.SelectMany(Ids).Distinct().Take(BannerPool).ToArray());
+        var bare = bannerScopes.Where(slug => fits.GetValueOrDefault(slug) is not { Length: > 0 }).ToArray();
+        var instead = await Task.WhenAll(bare.Select(async slug => (Slug: slug,
+            Titles: kind is not null ? _titles : await ReadStoredAsync(new ReadDiscoverStoredDataV1([slug], DiscoverFeedType.Trending, includeDetails: true), ct))));
+        // another choice every few minutes; coming back from a title shows the same one
+        var random = new Random((int)(DateTime.UtcNow.Ticks / TimeSpan.FromMinutes(10).Ticks));
+        var picks = bannerScopes.Select(slug => (fits.GetValueOrDefault(slug) is { Length: > 0 } own ? own : [.. instead.First(x => x.Slug == slug).Titles.Take(BannerPool).Select(x => x.Id)])
+            .OrderBy(_ => random.Next()).ToArray()).Where(ids => ids.Length > 0).OrderBy(_ => random.Next()).ToArray();
+
+        var rows = taste.Where(s => s.GenreId is not null).GroupBy(s => s.GenreId!.Value)
+            .Select(g => (Genre: g.Key, Ids: Mixed([.. g.Select(shelf => Ids(shelf).ToArray())]).Distinct().Take(RowLength).ToArray())).Where(row => row.Ids.Length >= FewestOfGenre).ToArray();
+
+        var known = _titles.Concat(instead.SelectMany(x => x.Titles)).DistinctBy(x => x.Id).ToDictionary(x => x.Id);
+        var missing = picks.SelectMany(ids => ids).Concat(rows.SelectMany(row => row.Ids)).Where(id => !known.ContainsKey(id)).Distinct().ToArray();
+        foreach (var part in await Task.WhenAll(missing.Chunk(MediaListQuery.PageSize).Select(ids => ReadStoredAsync(new ReadDiscoverStoredDataV1(includeDetails: true, workIds: ids), ct))))
+            foreach (var x in part) known[x.Id] = x;
+
+        // a title without any picture is no banner
+        var usable = Mixed([.. picks.Select(ids => Known(ids).Where(MediaCards.HasBanner).ToArray())]).DistinctBy(x => x.Id).ToArray();
+        // with few media the banner takes more of each
+        _hero = [.. usable.Take(Math.Max(Heroes, picks.Length * perScope))];
+        _genreRows = [.. rows.Select(row => (GenreWords.Of(row.Genre), Known(row.Ids))).Where(row => row.Item2.Length >= FewestOfGenre)];
+
+        DiscoverStoredItemV1[] Known(long[] ids) => [.. ids.Select(id => known.GetValueOrDefault(id)).OfType<DiscoverStoredItemV1>()];
     }
+
+    private static IEnumerable<long> Ids(DiscoverTasteShelfV1 shelf) => shelf.Items.Select(x => x.WorkId).Concat(shelf.CatalogItems.Select(x => x.WorkId));
+
+    // the first of each list, then the second of each
+    private static IEnumerable<T> Mixed<T>(T[][] lists) => lists.SelectMany(list => list.Select((x, at) => (At: at, Item: x))).OrderBy(x => x.At).Select(x => x.Item);
 
     public override void Define(PageBody page)
     {
@@ -304,27 +335,30 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             return;
         }
 
+        page.Add(_draft.Panel());
+        page.Add(new DraftLook(_draft["cont"], _draft["keys"], _draft["sign"]));
         if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(x => MediaCards.Hero(x, _texts, MediaCards.DetailsHref(x.Id), _query.Query.Here))]) { Seconds = 8 });
 
         var go = kind?.Key switch { null => "all", "manga" or "lightnovels" or "buecher" => "read", "musik" => "listen", "spiele" => "play", _ => "watch" };
-        if (_started.Count > 0) page.Add(ContinueCards.Fit);
-        Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), heart: FavoriteHearts.Of(x, _query.Query.Here)),
+        Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Started(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), _draft["cont"], _wide.GetValueOrDefault(x.WorkId), FavoriteHearts.Of(x, _query.Query.Here)),
             (x, _) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, _query.Query.Here)));
         Row(page, "explore.top10", _query.ListHref("top"), [.. _titles.Take(Top)], (x, at) => Card(x, mixed, at + 1), (x, at) => Item(x, mixed, at + 1));
         Row(page, "explore.watchlist", "/favorites", _watchlist, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
         Row(page, "explore.recent", kind is null ? MyLibraryPage.Path : MyLibraryPage.Path + "/" + kind.Key, _recent, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
         Row(page, "explore.trending", _query.ListHref("trend"), [.. _titles.Take(RowLength)], (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
+        foreach (var (genre, titles) in _genreRows)
+            Row(page, null, _query.Query.FilterHref(_query.Query.Filter.Cleared with { Genres = [genre] }), titles, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed), GenreWords.Shown(_texts, genre));
     }
 
     private int _rows;
 
-    private void Row<T>(PageBody page, string titleKey, string? allHref, IReadOnlyList<T> titles, Func<T, int, MediaCard> card, Func<T, int, MediaItem> item)
+    private void Row<T>(PageBody page, string? titleKey, string? allHref, IReadOnlyList<T> titles, Func<T, int, MediaCard> card, Func<T, int, MediaItem> item, string? title = null)
     {
         if (titles.Count == 0) return;
         // the row under the banner is seen when the page opens
         var first = _rows++ == 0 ? MediaListQuery.FirstSeen : 0;
-        if (_query.Query.List) page.Add(new MediaItemList([.. titles.Take(4).Select(item)]) { TitleKey = titleKey, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first });
-        else page.Add(new MediaRow([.. titles.Select(card)]) { TitleKey = titleKey, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first });
+        if (_query.Query.List) page.Add(new MediaItemList([.. titles.Take(4).Select(item)]) { TitleKey = titleKey, Title = title, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first });
+        else page.Add(new MediaRow([.. titles.Select(card)]) { TitleKey = titleKey, Title = title, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first });
     }
 
     private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, _first, _second);

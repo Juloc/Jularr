@@ -1,0 +1,2 @@
+/* A banner of a title without a wide picture (a book, an album, a game): its cover lies large and soft behind the words, as in the head of the title's page. Stopgap: base has this ground for a details head only. */
+.media-hero.compact > .media-bg > img[src$="#ground"] { inset: -14%; width: 128%; height: 128%; filter: blur(46px) saturate(1.5) brightness(0.85); }

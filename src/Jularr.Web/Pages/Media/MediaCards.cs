@@ -40,6 +40,7 @@ public static class MediaCards
     // a card is at most about 230 px wide: 500 px stay sharp on a phone's display, and a page of 48 covers never loads the originals
     internal const int PosterWidth = 500;
     internal const int BannerWidth = 1280;
+    private const int GroundWidth = 250;
 
     /// <summary>How many genres a row or the banner names.</summary>
     internal const int MostGenres = 2;
@@ -208,6 +209,22 @@ public static class MediaCards
         };
     }
 
+    /// <summary>DRAFT: a started title in three looks. The picture stays free, how far the person is stands with the title. 'a' the cover, 'b' the wide picture (<paramref name="wide"/>, else the cover), 'c' a low tile with a small cover.</summary>
+    public static MediaCard Started(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, char look, string? wide, MediaHeart? heart)
+    {
+        var reading = x.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
+        var picture = look == 'b' && Image(wide) is not null ? wide : x.PosterUrl;
+        var width = look == 'b' ? BannerWidth : PosterWidth;
+        return new MediaCard(x.Title, detailsHref)
+        {
+            Image = Image(picture, width), Sources = Sources(picture, width), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = true,
+            // on the narrow cover the bar already says that the time is what is left
+            Year = look == 'a' ? ContinueText(x, texts)?.Replace(" \u00b7 noch ", " \u00b7 ", StringComparison.Ordinal).Replace(" left", "", StringComparison.Ordinal) : ContinueText(x, texts),
+            Progress = ContinuePercent(x), OverlayIcon = reading ? Ic.Book : "play", Heart = heart, Corners = true, Slim = look == 'c', Shape = look == 'b' && Image(wide) is null ? MediaShape.Notebook : MediaShape.Poster,
+            CoverHref = (reading ? "/Read/" : "/Player/") + x.MediaAssetId.ToString(CultureInfo.InvariantCulture),
+        };
+    }
+
     /// <summary>A card of a title its catalog recommends: whether it is here, asked for or can be requested.</summary>
     public static MediaCard Card(DiscoverItemV1 x, TextSet texts) => new(x.Title, DetailsHref(x.WorkId))
     {
@@ -250,12 +267,18 @@ public static class MediaCards
             ? new PostButton(TitleRequest.Door(x.Id), "card.action.request") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Plus, Fields = TitleRequest.Fields(back) } : null;
         return new MediaHero(x.Title, Short(TitleHead.Synopsis(x.Overview), BannerText))
         {
-            Compact = true, Image = Image(x.BackdropUrl, BannerWidth), Sources = Sources(x.BackdropUrl, BannerWidth), Poster = Image(x.PosterUrl, PosterWidth), PosterSources = Sources(x.PosterUrl, PosterWidth), Rating = Rating(x, texts),
+            Compact = true, Image = BannerPicture(x), Sources = Sources(x.BackdropUrl, BannerWidth), Poster = Image(x.PosterUrl, PosterWidth), PosterSources = Sources(x.PosterUrl, PosterWidth), Rating = Rating(x, texts),
             Facts = [.. new[] { KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), Year(x.ReleaseYear) }.OfType<string>(), .. GenreWords.Shown(texts, x.Genres ?? GenreWords.Of(x.GenreIds)).Take(MostGenres)],
             Primary = main ?? (ask is null ? new LinkButton(detailsHref, "explore.details", ButtonKind.Primary) : null), PrimaryPost = ask,
             Secondary = main is null && ask is null ? null : new LinkButton(detailsHref, "explore.details", ButtonKind.Neutral),
         };
     }
+
+    /// <summary>Whether a title can stand in the banner: it has a wide picture or at least a cover.</summary>
+    public static bool HasBanner(DiscoverStoredItemV1 x) => BannerPicture(x) is not null;
+
+    /// <summary>The picture behind a banner's words: the wide one, else the smallest copy of the cover (a book, an album, a game), which <c>Assets/banner.css</c> draws large and soft.</summary>
+    public static string? BannerPicture(DiscoverStoredItemV1 x) => Image(x.BackdropUrl, BannerWidth) ?? (Image(x.PosterUrl, GroundWidth) is { } cover ? cover + "#ground" : null);
 
     /// <summary>The start of a text in whole words: up to the last sentence that fits when that is more than two thirds of it, else cut with "…".</summary>
     public static string Short(string text, int longest)
