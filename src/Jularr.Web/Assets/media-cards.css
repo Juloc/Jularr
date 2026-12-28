@@ -35,6 +35,16 @@
 /* A row of a list is one link wherever it is pressed; only its keys are something else. */
 .media-item :is(.media-item-cover, .media-item-main, .media-item-side, .media-heart) { pointer-events: none; }
 .media-item :is(.media-link, .media-heart .btn) { pointer-events: auto; }
+/* under the pointer it answers as a card does: it fills softly with the accent colour, its cover comes nearer; it stays where it is */
+.media-item { transition: background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.media-item-title { transition: color var(--dur) var(--ease); }
+.media-item-cover img { transition: scale var(--dur) var(--ease); }
+@media (hover: hover) {
+  .media-item:hover { box-shadow: var(--plate); }
+  .media-item:has(> .media-item-main .media-link:hover) { background-color: color-mix(in oklab, var(--accent) 9%, var(--surface)); }
+  .media-item:has(> .media-item-main .media-link:hover) .media-item-title { color: var(--accent-ink); }
+  .media-item:has(> .media-item-main .media-link:hover) .media-item-cover img { scale: 1.06; }
+}
 /* The smaller the rows, the fewer words they have, so a row is as high as its cover: below --size 20 no description, below 50 one line of it, below 15 no words beside the progress. */
 .media-item { padding-block: clamp(4px, var(--size) * 0.4px, var(--s2)); }
 .media-item > .media-item-main { gap: 2px; }

@@ -129,13 +129,21 @@
 /* a series that is here in part has two keys with an arrow: the quiet ones stand together on a line of their own, not the last one alone */
 @container title-keys (min-width: 760px) and (max-width: 1239px) { .title-keys .title-head-second:has(> .key-ask .split-more)::before { content: ""; order: 1; flex-basis: 100%; margin-top: calc(-1 * var(--s2)); } .title-keys .title-head-second:has(> .key-ask .split-more) > :not(.key-main, .key-ask) { order: 2; } }
 @container title-keys (min-width: 1240px) { .title-keys .key-rest { display: block; } .title-keys .row-more.wide { display: none; } }
-/* folded out: a menu that hangs at its key, as wide as it. Base opens the list over everything and 8px wider at both sides: that is the room of its shadow */
+/* a key, its arrow and what it folds out are ONE shape of one colour: the seam is a short soft line, gone while it is open, and no half has an edge of its own there. Base opens the list over everything and 8px wider at both sides: that is the room of its shadow */
+.title-keys .btn-split { --fill: var(--btn-fill); --ink: var(--text); }
+.title-keys .btn-split:has(> .split-wrap > .go) { --fill: var(--accent); --ink: var(--on-accent); }
+.title-keys .btn-split .title-asked { --own: var(--fill); --btn-ink: var(--ink); --btn-edge: var(--raised); }
+.title-keys .split-wrap > .btn.split-more { box-shadow: var(--btn-edge); }
+.title-keys .split-wrap > .split-more::before { content: ""; position: absolute; inset: 28% auto 28% 0; width: 1px; background: currentColor; opacity: 0.22; }
+.title-keys .split-wrap[open] > .split-more::before { content: none; }
 .title-keys .btn-split:has(> .split-wrap[open]) { box-shadow: none; }
+.title-keys .btn-split:has(> .split-wrap[open]) :is(.btn, .split-more) { --btn-edge: 0 0 transparent; }
 .title-keys .btn-split:has(> .split-wrap[open]) > .btn:first-child, .title-keys .btn-split:has(> .split-wrap[open]) > form:first-child .btn { border-radius: 22px 0 0 0; }
 .title-keys .split-wrap[open] > .split-more { border-radius: 0 22px 0 0; }
 .title-keys .split-pop { padding: 0 8px 24px; border-radius: 0; background: none; box-shadow: none; }
-.split-lines { display: grid; padding: 6px; border-radius: 0 0 22px 22px; background: var(--surface); box-shadow: 0 10px 14px -6px oklch(0 0 0 / 0.45); }
-.split-lines .btn { width: 100%; justify-content: flex-start; gap: var(--s3); padding-inline: var(--s3); border-radius: 16px; color: var(--text); }
+.split-lines { display: grid; padding: 0 6px 6px; border-radius: 0 0 22px 22px; background: var(--fill); box-shadow: 0 10px 14px -6px oklch(0 0 0 / 0.45); }
+.split-lines .btn { width: 100%; justify-content: flex-start; gap: var(--s3); padding-inline: var(--s3); border-radius: 16px; color: var(--ink); }
+.split-lines .btn:is(:hover, :focus-visible) { background: color-mix(in oklab, var(--ink) 14%, transparent); }
 @media (forced-colors: active) { .title-keys .split-more { border-inline-start: 1px solid CanvasText; } }
 
 /* what is asked for and looked for now: the turning sign of its episodes in the key */
