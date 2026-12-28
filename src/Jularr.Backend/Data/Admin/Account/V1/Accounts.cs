@@ -30,8 +30,9 @@ namespace Jularr.Backend.Data.Admin.Account.V1
     public sealed class AccountDetailsV1 : BaseResponse
     {
         public AccountDetailsV1(long id, string username, string? email, string displayName, AccountRoleType accountRoleTypeId, bool isEnabled, DateTime? emailVerifiedAt, DateTime updatedAt,
-            bool mayConfirmSources = false, bool transcodingPriority = false)
+            bool mayConfirmSources = false, bool transcodingPriority = false, bool mayDownload = true)
         {
+            MayDownload = mayDownload;
             MayConfirmSources = mayConfirmSources;
             TranscodingPriority = transcodingPriority;
             Id = id;
@@ -75,12 +76,17 @@ namespace Jularr.Backend.Data.Admin.Account.V1
         // A conversion of this account may stop the newest one of an account without priority when the server is full.
         [DataField(typeof(AccountFields), nameof(AccountFields.TranscodingPriority))]
         public bool TranscodingPriority { get; }
+
+        // May keep films and episodes on a device for watching without a network.
+        [DataField(typeof(AccountFields), nameof(AccountFields.MayDownload))]
+        public bool MayDownload { get; }
     }
 
     public sealed class UpdateAccountDataV1 : BaseData
     {
-        public UpdateAccountDataV1(string displayName, AccountRoleType accountRoleTypeId, bool isEnabled, bool? mayConfirmSources = null, bool? transcodingPriority = null)
+        public UpdateAccountDataV1(string displayName, AccountRoleType accountRoleTypeId, bool isEnabled, bool? mayConfirmSources = null, bool? transcodingPriority = null, bool? mayDownload = null)
         {
+            MayDownload = mayDownload;
             MayConfirmSources = mayConfirmSources;
             TranscodingPriority = transcodingPriority;
             DisplayName = displayName;
@@ -103,13 +109,17 @@ namespace Jularr.Backend.Data.Admin.Account.V1
 
         [DataField(typeof(AccountFields), nameof(AccountFields.TranscodingPriority), false)]
         public bool? TranscodingPriority { get; }
+
+        [DataField(typeof(AccountFields), nameof(AccountFields.MayDownload), false)]
+        public bool? MayDownload { get; }
     }
 
-    // Only the account's two switches (Jularr's card on base's person page): the name, role and state are base's and are not touched.
+    // Only the account's switches (Jularr's card on base's person page): the name, role and state are base's and are not touched.
     public sealed class UpdateAccountFlagsDataV1 : BaseData
     {
-        public UpdateAccountFlagsDataV1(bool mayConfirmSources, bool transcodingPriority)
+        public UpdateAccountFlagsDataV1(bool mayConfirmSources, bool transcodingPriority, bool? mayDownload = null)
         {
+            MayDownload = mayDownload;
             MayConfirmSources = mayConfirmSources;
             TranscodingPriority = transcodingPriority;
         }
@@ -119,5 +129,9 @@ namespace Jularr.Backend.Data.Admin.Account.V1
 
         [DataField(typeof(AccountFields), nameof(AccountFields.TranscodingPriority))]
         public bool TranscodingPriority { get; }
+
+        // Empty keeps the current switch.
+        [DataField(typeof(AccountFields), nameof(AccountFields.MayDownload), false)]
+        public bool? MayDownload { get; }
     }
 }

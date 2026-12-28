@@ -13124,6 +13124,10 @@
    "Playback ended because the server needed the capacity. Try again at a lower quality.",
    "Die Wiedergabe wurde beendet, weil der Server die Kapazität brauchte. Versuche es mit niedrigerer Qualität."
   ],
+  "errors.offline_not_allowed": [
+   "Downloading to devices is switched off for this account.",
+   "Für diesen Account ist das Herunterladen aufs Gerät ausgeschaltet."
+  ],
   "errors.playback_file_missing": [
    "The file is no longer in the library folder. Scan the library again.",
    "Die Datei liegt nicht mehr im Bibliotheksordner. Lies die Bibliothek neu ein."
@@ -13271,6 +13275,14 @@
   "hint.AccountFields.TranscodingPriority.info": [
    "When the server is full, this account's conversion stops the newest one of an account without priority.",
    "Ist der Server voll, beendet die Umwandlung dieses Kontos die neueste eines Kontos ohne Vorrang."
+  ],
+  "admin.accounts.mayDownload": [
+   "May download to devices",
+   "Darf aufs Gerät herunterladen"
+  ],
+  "hint.AccountFields.MayDownload.info": [
+   "Films and episodes can be kept on a phone and watched without internet.",
+   "Filme und Folgen aufs Handy laden und ohne Internet ansehen."
   ],
   "operation.type.TranscodeBenchmark": [
    "Transcoding benchmark",

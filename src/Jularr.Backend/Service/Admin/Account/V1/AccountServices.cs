@@ -34,7 +34,8 @@ namespace Jularr.Backend.Service.Admin.Account.V1
                     account."EmailVerifiedAt",
                     account."UpdatedAt",
                     account."MayConfirmSources",
-                    account."TranscodingPriority"
+                    account."TranscodingPriority",
+                    account."MayDownload"
                 FROM
                     "Accounts" AS account
                 ORDER BY
@@ -71,7 +72,8 @@ namespace Jularr.Backend.Service.Admin.Account.V1
                     account."EmailVerifiedAt",
                     account."UpdatedAt",
                     account."MayConfirmSources",
-                    account."TranscodingPriority"
+                    account."TranscodingPriority",
+                    account."MayDownload"
                 FROM
                     "Accounts" AS account
                 WHERE
@@ -102,7 +104,7 @@ namespace Jularr.Backend.Service.Admin.Account.V1
         protected override async Task<IServiceOutput> OnUpdate()
         {
             // Complete account replacement.
-            var data = new AccountUpdateData(Parameters.AccountId, Data.DisplayName, Data.AccountRoleTypeId, Data.IsEnabled, Data.MayConfirmSources, Data.TranscodingPriority);
+            var data = new AccountUpdateData(Parameters.AccountId, Data.DisplayName, Data.AccountRoleTypeId, Data.IsEnabled, Data.MayConfirmSources, Data.TranscodingPriority, Data.MayDownload);
             var before = _signIn.IsBase ? await Context.ReadAccountStateAsync(Parameters.AccountId, CancellationToken) : null;
             _change = null;
             await Context.UpdateAccountAsync(data, CancellationToken);
@@ -133,7 +135,7 @@ namespace Jularr.Backend.Service.Admin.Account.V1
 
         protected override async Task<IServiceOutput> OnUpdate()
         {
-            await Context.UpdateAccountFlagsAsync(new AccountFlagsData(Parameters.AccountId, Data.MayConfirmSources, Data.TranscodingPriority), CancellationToken);
+            await Context.UpdateAccountFlagsAsync(new AccountFlagsData(Parameters.AccountId, Data.MayConfirmSources, Data.TranscodingPriority, Data.MayDownload), CancellationToken);
             return new UpdateResult(true);
         }
     }

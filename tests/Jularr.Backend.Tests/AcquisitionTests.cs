@@ -2389,8 +2389,8 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "WorkEditions" ("Id", "WorkId") SELECT 900, "Id" FROM "Works";
                 INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") SELECT version, "Id", 900 FROM "Works", unnest(ARRAY[901, 902, 903]) AS version;
                 INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") SELECT asset, "Id", asset, 1 FROM "Works", unnest(ARRAY[901, 902, 903]) AS asset;
-                INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId", "QualityKey", "ReleaseName", "ProbedAt")
-                    SELECT item."Id", root."Id", 'Example Movie (2020)/' || item."Name" || '.mkv', 1, '2020-01-01Z', now(), item."Id", item."Quality", 'Example.Movie.2020.' || item."Name", now()
+                INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId", "QualityKey", "ReleaseName", "ProbedAt", "DurationMs")
+                    SELECT item."Id", root."Id", 'Example Movie (2020)/' || item."Name" || '.mkv', 1, '2020-01-01Z', now(), item."Id", item."Quality", 'Example.Movie.2020.' || item."Name", now(), 7200000
                     FROM "LibraryRoots" AS root, (VALUES (901, 'Indonesian', 'WEBDL-720p'), (902, 'Japanese', 'WEBDL-720p'), (903, 'German', 'WEBDL-1080p')) AS item("Id", "Name", "Quality")
                     WHERE root."RelativePath" = 'Movies';
                 INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced")
@@ -3017,6 +3017,7 @@ namespace Jularr.Backend.Tests
             var candidate = (await searched.Content.ReadFromJsonAsync<BaseDataList<WantedReleaseCandidateV1>>())!.First();
             using var grabbed = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/wanted/" + wantedId + "/grab", new GrabWantedReleaseDataV1(candidate.CandidateId));
             Assert.AreEqual(HttpStatusCode.OK, grabbed.StatusCode, await grabbed.Content.ReadAsStringAsync());
+            Assert.AreEqual(true, await host.ScalarAsync("SELECT \"IsChosenByHand\" FROM \"AcquisitionReleases\""));
             var completed = Path.Combine(downloads.Path, Feature);
             Directory.CreateDirectory(completed);
             File.WriteAllText(Path.Combine(completed, Feature + ".mkv"), new string('x', 4096));
@@ -3224,7 +3225,13 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task Series_TmdbImportSeasonPackAndEpisodes_CompleteOnlyWhenAllAiredEpisodesExist()
+        public Task Series_TmdbImportSeasonPackAndEpisodes_CompleteOnlyWhenAllAiredEpisodesExist() => SeriesPackAndEpisodesAsync(chosenByHand: false);
+
+        // A pack a person picked is not marked as an automatic import's: its files are never removed beside present ones.
+        [TestMethod]
+        public Task Series_SeasonPackChosenByHand_IsNotMarkedAsAnAutomaticPack() => SeriesPackAndEpisodesAsync(chosenByHand: true);
+
+        private static async Task SeriesPackAndEpisodesAsync(bool chosenByHand)
         {
             using var storage = new TemporaryDirectory();
             using var downloads = new TemporaryDirectory();
@@ -3314,11 +3321,21 @@ namespace Jularr.Backend.Tests
             }
 
             usenet.History = """{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_1","name":"Pack","status":"Completed","storage":"/downloads/Example.Show.S01.1080p.WEB-DL.H264-GRP"}]}}""";
+
+            // The searches that ran by themselves marked nothing; a person's pick does.
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionReleases\" WHERE \"IsChosenByHand\""));
+            if (chosenByHand)
+            {
+                await host.Fixture.RunSqlAsync("UPDATE \"AcquisitionReleases\" SET \"IsChosenByHand\" = TRUE WHERE \"UnitStart\" IS NULL");
+            }
+
             await RunAsync<MonitorDownloadsV1>(host);
             Assert.IsTrue(File.Exists(Path.Combine(storage.Path, "1", "Movies", "Example Show", "Season 01", "Example Show - S01E03 [WEBDL-1080p].mkv")));
             Assert.AreEqual(3L, await host.ScalarAsync("SELECT count(*) FROM \"MediaAssets\" WHERE \"WorkUnitId\" IS NOT NULL"));
             Assert.AreEqual(6L, await host.ScalarAsync("SELECT count(*) FROM \"WorkUnits\" WHERE \"WorkUnitTypeId\" = 2"));
             Assert.AreEqual((short)4, await host.ScalarAsync("SELECT \"AcquisitionRequestStatusTypeId\" FROM \"AcquisitionRequests\""));
+            // Its videos wait for their comparison as a pack's.
+            Assert.AreEqual(chosenByHand ? 0L : 3L, await host.ScalarAsync("SELECT count(*) FROM \"PendingReplacements\" WHERE \"IsFromCollection\""));
 
             var single = Path.Combine(downloads.Path, "Example.Show.S02E01.1080p.WEB-DL.H264-GRP");
             Directory.CreateDirectory(single);
@@ -3326,6 +3343,7 @@ namespace Jularr.Backend.Tests
             usenet.History = """{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_2","name":"Episode","status":"Completed","storage":"/downloads/Example.Show.S02E01.1080p.WEB-DL.H264-GRP"}]}}""";
             await RunAsync<MonitorDownloadsV1>(host);
             Assert.AreEqual((short)6, await host.ScalarAsync("SELECT \"AcquisitionRequestStatusTypeId\" FROM \"AcquisitionRequests\""));
+            Assert.AreEqual(chosenByHand ? 4L : 1L, await host.ScalarAsync("SELECT count(*) FROM \"PendingReplacements\" WHERE NOT \"IsFromCollection\""));
             using var wantedRead = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/wanted/600");
             Assert.IsTrue((await wantedRead.Content.ReadFromJsonAsync<WantedDetailsV1>())!.HasMedia);
 
@@ -5413,7 +5431,7 @@ namespace Jularr.Backend.Tests
             }
 
             await host.Fixture.RunSqlAsync("""
-                UPDATE "StoredFiles" SET "ModifiedAt" = '2020-01-01Z', "ProbedAt" = now() WHERE "MediaAssetId" IS NOT NULL;
+                UPDATE "StoredFiles" SET "ModifiedAt" = '2020-01-01Z', "ProbedAt" = now(), "DurationMs" = 7200000 WHERE "MediaAssetId" IS NOT NULL;
                 INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced")
                     SELECT "Id", 1, 2, 'ger', TRUE, FALSE FROM "StoredFiles" WHERE "MediaAssetId" IS NOT NULL AND NOT "IsSubtitle";
                 """);

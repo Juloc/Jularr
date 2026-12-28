@@ -64,6 +64,12 @@ namespace Jularr.Backend.Logic.Acquisition
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex SeasonEpisodeRegex();
 
+        // A further episode mark right behind the numbering, as in S01E01E02E03, S01E01-E02-E03, S01E01.E02 and S01E01-S01E02. After a dot or space two digits are needed.
+        [GeneratedRegex(
+            @"\G(?:E(?<episode>\d{1,4})|\s*-\s*(?:S(?<season>\d{1,3}))?E(?<episode>\d{1,4})|[._ ]E(?<episode>\d{2,4}))(?!\d)(?:v\d+)?",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex FurtherEpisodeRegex();
+
         [GeneratedRegex(
             @"(?<![A-Za-z0-9])(?:S(?<season>\d{1,3})|Season[ ._-]*(?<seasonWord>\d{1,3}))(?=\s|[._\-\[(]|$)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -270,6 +276,15 @@ namespace Jularr.Backend.Logic.Acquisition
                 episodeStart = ParseInt(seasonEpisode.Groups["start"].Value);
                 episodeEnd = ParseOptionalInt(seasonEpisode.Groups["end"].Value) ?? episodeStart;
                 version = ParseOptionalInt(seasonEpisode.Groups["version"].Value) ?? version;
+
+                // Only rising numbers of the same season lengthen the range.
+                for (var further = FurtherEpisodeRegex().Match(rawTitle, seasonEpisode.Index + seasonEpisode.Length);
+                    episodeEnd >= episodeStart && further.Success && (!further.Groups["season"].Success || ParseInt(further.Groups["season"].Value) == seasonNumber)
+                        && ParseInt(further.Groups["episode"].Value) > episodeEnd;
+                    further = FurtherEpisodeRegex().Match(rawTitle, further.Index + further.Length))
+                {
+                    episodeEnd = ParseInt(further.Groups["episode"].Value);
+                }
 
                 AddEvidence(evidence, "season", seasonNumber, seasonEpisode.Value);
                 AddEvidence(evidence, "episodeRange", FormatRange(episodeStart, episodeEnd), seasonEpisode.Value);
