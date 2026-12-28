@@ -69,7 +69,7 @@ test('player planning network failure displays the localized status', async () =
         removeAttribute() {},
         querySelectorAll: () => [],
         querySelector: selector => selector === '[data-role=status]' ? status : selector === '[data-status=failed]' ? { textContent: 'Localized failure' }
-            : selector === '#player-sidebar' ? null : { dataset: {}, addEventListener() {}, setAttribute() {} }
+            : selector.startsWith('#player-') || selector === '.player__episodes' ? null : { dataset: {}, addEventListener() {}, setAttribute() {} }
     };
     const choices = {};
     runInNewContext(ts.transpileModule(readFileSync(new URL('../Modules/Player/Choices.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: choices });
