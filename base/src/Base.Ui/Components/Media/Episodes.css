@@ -5,8 +5,7 @@
 .episode-grid.pic-side { grid-template-columns: minmax(0, 1fr); }     /* List: ONE column at every width */
 .episode-grid.posters { grid-template-columns: repeat(3, minmax(0, 1fr)); }     /* covers: 3 on a phone */
 .episode-grid > li { display: grid; min-width: 0; }     /* the tiles of ONE row are equally high; one long title does not stretch the others */
-.episode-tile { position: relative; display: flex; flex-direction: column; gap: var(--s2); min-width: 0; padding: var(--s1); padding-block-end: var(--s2); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--raised); scroll-margin-top: calc(var(--head-h) + 4.5rem); transition: translate var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
-.episode-tile.current { box-shadow: var(--raised-current); }
+.episode-tile { position: relative; display: flex; flex-direction: column; gap: var(--s2); min-width: 0; padding: var(--s1); padding-block-end: var(--s2); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--raised); scroll-margin-top: calc(var(--head-h) + 4.5rem); transition: box-shadow var(--dur) var(--ease); }
 .episode-tile.missing > .episode-pic > .media-pic > :is(img, .icon) { opacity: 0.45; }     /* not there: the picture is faint, the words stay as they read */
 .episode-pic { position: relative; flex: none; }
 .episode-pic > .media-pic, .episode-pic > .media-pic::after { border-radius: var(--r-m); }
@@ -56,16 +55,15 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 .episode-tile .media-corner { --tool-gap: var(--s2); }
 .episode-tile .media-mark { --mark: 1.625rem; font-size: 0.75rem; }
 @media (min-width: 600px) {     /* the rule is the width, as for the keys of a media card: a browser that reports no hover has them too */
-  /* a computer: the tile answers the pointer and the keyboard: it lifts, the play key comes and fills, the labelled keys stand in one line along the upper edge of the picture, so its middle stays free. Nothing empty stands there otherwise */
-  .episode-tile:is(:hover, :focus-within) { translate: 0 -3px; box-shadow: var(--plate); }
+  /* a computer: the tile answers the pointer and the keyboard: it stays where it is (one that rises leaves the pointer at its lower edge and flickers), the play key comes and fills, the labelled keys stand in one line along the upper edge of the picture, so its middle stays free. Nothing empty stands there otherwise */
+  .episode-tile:is(:hover, :focus-within) { box-shadow: var(--plate); }
   .episode-tile:is(:hover, :focus-within) .media-mark-words { max-width: 14rem; padding-inline-end: 0.75em; opacity: 1; }
-  .episode-tile.current:is(:hover, :focus-within) { box-shadow: var(--raised-current), var(--plate); }
   .episode-play, .episode-keys, button.seen-sign.open { opacity: 0; }
   .episode-tile:is(:hover, :focus-within) :is(.episode-play, .episode-keys, button.seen-sign.open) { opacity: 1; }
   .episode-pic:hover > .episode-play, .episode-tile:has(.episode-link:is(:hover, :focus-visible)) .episode-play { --own: var(--accent); color: var(--on-accent); scale: 1.08; }
   .episode-tile:has(.episode-pic-link:hover) .episode-link, .episode-link:hover { color: var(--accent-ink); }
 }
-@media (prefers-reduced-motion: reduce) { .episode-tile:is(:hover, :focus-within) { translate: none; } .episode-play { scale: none !important; } }
+@media (prefers-reduced-motion: reduce) { .episode-play { scale: none !important; } }
 /* the link stretched over the tile lies under the keys, and inside its row the text stays below it */
 @container (min-width: 560px) {
   .episode-grid.pic-top { grid-template-columns: repeat(auto-fill, 15.5rem); justify-content: start; gap: var(--s3); }     /* a tile has ONE width (the owner, 23 Dec): a wider window shows more of them */
@@ -127,7 +125,7 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 .season-row { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .season-track { position: relative; min-width: 0; border-radius: calc(var(--r-l) + 4px); background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
 .season-tabs { display: flex; align-items: stretch; gap: 2px; min-width: 0; padding: 4px 4px 6px; border-radius: inherit; scroll-padding-inline: 52px; }     /* a season that is brought into view (by the keyboard) never ends under the key at the end */
-.season-tab { flex: none; display: grid; align-content: center; gap: 3px; min-width: 7.25rem; min-height: 50px; padding: var(--s1) var(--s3); border-radius: var(--r-l); color: var(--text-2); text-decoration: none; }
+.season-tab { position: relative; flex: none; display: grid; align-content: center; gap: 3px; min-width: 7.25rem; min-height: 50px; padding: var(--s1) var(--s3); border-radius: var(--r-l); color: var(--text-2); text-decoration: none; }
 .season-tab > strong { color: var(--text); font: 600 var(--text-s)/1.25 var(--font); white-space: nowrap; }
 .season-tab[aria-current] { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); }
 .season-tab[aria-current] > strong { color: var(--accent-ink); }
@@ -137,26 +135,36 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 .season-state .meter-row { flex: 1 1 3rem; min-width: 3rem; }
 .season-state .meter { height: 5px; }
 .season-word { flex: none; color: var(--text-2); font: 600 var(--text-s)/1.2 var(--font); }
-.season-tabs.many .season-tab { min-width: 2.875rem; padding-inline: 6px; justify-items: center; }
+.season-tabs.many .season-tab { min-width: 3.375rem; min-height: 42px; padding-inline: 6px; justify-items: center; }
 .season-tabs.many .season-tab > strong { font-size: var(--text-m); }
-.season-tabs.many .season-state { width: 1.75rem; justify-content: center; }
+.season-tabs.many .season-state { position: absolute; bottom: 3px; left: 50%; translate: -50% 0; width: 1.75rem; min-height: 0; justify-content: center; }
+.season-tabs.many .season-state .seen-sign { width: 0.75rem; height: 0.75rem; }
 .season-tabs.many .season-state .meter-row { flex: 1 1 auto; min-width: 0; }
-.season-track > .media-arrow { position: absolute; z-index: 1; top: 50%; translate: 0 -50%; }
-.season-track > .media-arrow[data-step="-1"] { inset-inline-start: 6px; }
-.season-track > .media-arrow[data-step="1"] { inset-inline-end: 6px; }
-@media (min-width: 780px) { .season-tabs.swipe.more-left { --fade-l: 88px; } .season-tabs.swipe.more-right { --fade-r: 88px; } }     /* nothing is read under the key at the end */
-b-seasons { display: none; }
+/* what is there of a season: a sign at the corner of its plate; one that is not there is faint */
+.season-tab.gone > strong { color: var(--text-3); }
+.season-tabs:not(.many) .season-tab:has(.season-mark) > strong { padding-inline-end: 26px; }
+.season-mark { position: absolute; top: 9px; inset-inline-end: 9px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; }
+.season-mark > .icon { width: 62%; height: 62%; stroke-width: 3.4; }
+.season-mark.have { background: var(--have); color: var(--on-have); }
+.season-mark.partial { background: conic-gradient(var(--partly) 50%, transparent 0); box-shadow: inset 0 0 0 2px var(--partly); }
+.season-mark.asked { color: var(--text-2); }
+.season-mark.asked > .icon { width: 100%; height: 100%; stroke-width: 2.4; }
+.season-mark.searching { color: var(--info); }
+.season-mark.searching > .icon { width: 50%; height: 50%; }
+.season-mark.searching::before { content: ""; position: absolute; inset: 0; border: 2px solid color-mix(in oklab, currentColor 26%, transparent); border-block-start-color: currentColor; border-radius: 50%; animation: media-spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .season-mark.searching::before { animation: none; } }
+/* many seasons: the number in the middle of its key, how far one is in it as a line at the foot */
+.season-tabs.many .season-mark { top: 4px; inset-inline-end: 4px; width: 14px; height: 14px; }
 .episode-choice .season-row + .season-row .season-tab { min-height: 42px; }
 /* the switch of the view as two signs, beside the seasons at every width */
 .episode-head > .capsule.icons { align-self: center; padding: 3px; -webkit-mask-image: none; mask-image: none; }
 .episode-head > .capsule.icons > .capsule-item { width: 42px; height: 38px; min-height: 38px; padding: 0; }
 .episode-head > .capsule.icons .icon { width: 18px; height: 18px; }
-@media (max-width: 599px) { .season-tabs.swipe:not(.more-right) { --fade-r: 0px; } .season-word { display: none; } .season-tab { min-width: 6.25rem; padding-inline: var(--s2); } .season-track > .media-arrow { display: none; } }
+@media (max-width: 599px) { .season-tabs.swipe:not(.more-right) { --fade-r: 0px; } .season-word { display: none; } .season-tab { min-width: 6.25rem; padding-inline: var(--s2); } }
 /* a slim row (EpisodeLayout.Rows): a track, a chapter. A small raised card like a row of the explorer table; two columns where there is room, read down and then across like the back of a record */
 .episode-grid.slim { display: block; }
 .episode-grid.slim > li { display: block; break-inside: avoid; padding-block-end: 5px; }
 .episode-row { position: relative; display: flex; align-items: center; gap: var(--s3); min-height: 50px; padding-inline: var(--s3); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--raised-small); color: var(--text-2); font-size: var(--text-s); scroll-margin-top: calc(var(--head-h) + 4.5rem); transition: box-shadow var(--dur) var(--ease); }
-.episode-row.current { box-shadow: var(--raised-current); }
 .episode-row.missing { opacity: 0.65; }
 .episode-row > .episode-text { flex: 1 1 auto; position: static; gap: 0; padding: 0; }
 .episode-row > .episode-text > strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--text-m)/1.35 var(--font); }
@@ -175,7 +183,6 @@ b-seasons { display: none; }
 .episode-row > .episode-bar .meter { height: 3px; }
 @media (hover: hover) {
   .episode-row:not(.missing):is(:hover, :focus-within) { box-shadow: var(--raised); }
-  .episode-row.current:is(:hover, :focus-within) { box-shadow: var(--raised-current); }
   .episode-row:not(.missing):is(:hover, :focus-within) > .episode-no { --own: var(--accent); background: var(--own); color: var(--on-accent); box-shadow: var(--raised-small); }
   .episode-row:not(.missing):is(:hover, :focus-within) > .episode-no > b { opacity: 0; }
   .episode-row:not(.missing):is(:hover, :focus-within) > .episode-no > .icon { opacity: 1; }

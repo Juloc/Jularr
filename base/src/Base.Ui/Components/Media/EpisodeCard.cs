@@ -116,7 +116,7 @@ public sealed class EpisodeCard(string label, string title) : IComponent
     /// <summary>The tile form on a touch screen: the page about this episode (what it is about, its actions), opened as a sheet over the page. The picture still plays, the words lead here; a computer does not draw the link, the tile has the words and the keys there.</summary>
     public string? SheetHref { get; init; }
 
-    /// <summary>The tile form: the episode the person is at. The words of the page ("15 min left"), written in the accent in the place of <see cref="Facts"/>; the tile gets an accent outline.</summary>
+    /// <summary>The tile form: the episode the person is at. The words of the page ("15 min left"), written in the accent in the place of <see cref="Facts"/>; that alone says it, the tile has no frame.</summary>
     public string? HereText { get; init; }
 
     /// <summary>What the episode is about, in a few sentences: two lines in a tile, three in a row; a phone does not show it (it stands on the page of <see cref="SheetHref"/>).</summary>
@@ -310,7 +310,7 @@ public sealed class EpisodeCard(string label, string title) : IComponent
 /// <summary>
 /// A grid of <see cref="EpisodeCard"/> tiles. <see cref="EpisodeLayout.Tiles"/>: a large picture on top (four to six to a row on a computer, 2 on a phone), under it number and title, length and date, two lines of what it is about; <see cref="EpisodeLayout.List"/>: the picture (220 px) at the left,
 /// 1 to a row at every width, with three lines of it. The tiles of one row are equally high. With <see cref="Poster"/> (volumes, books, albums) the tiles are upright covers, 3 to a row on a phone up to 8 wide.
-/// The same cards as in a <see cref="RowList"/> (the list form stays for other pages); here each is the tile form with its keys, and the current one (<see cref="EpisodeCard.HereText"/>) has an accent outline.
+/// The same cards as in a <see cref="RowList"/> (the list form stays for other pages); here each is the tile form with its keys, and the current one (<see cref="EpisodeCard.HereText"/>) says so in the accent.
 /// </summary>
 public sealed class EpisodeGrid(params EpisodeCard[] cards) : IComponent
 {
@@ -348,7 +348,11 @@ internal static class SeenSign
 /// One season of a <see cref="SeasonTabs"/>: where it leads, its name, and how far the person is: <paramref name="Done"/> of <paramref name="Of"/>. <paramref name="Short"/> is the name when there are many ("12"); <paramref name="Note"/> is said of one not begun
 /// in the place of "New" ("13 episodes", "not here yet").
 /// </summary>
-public sealed record SeasonTab(string Href, string Name, bool Current, int Done, int Of, string? Short = null, string? Note = null);
+public sealed record SeasonTab(string Href, string Name, bool Current, int Done, int Of, string? Short = null, string? Note = null)
+{
+    /// <summary>What is there of the season, as a small round sign at the corner of its plate: all of it, a part, looked for, loading, asked for; <see cref="MediaAvailability.Missing"/>, <see cref="MediaAvailability.Requestable"/> and <see cref="MediaAvailability.Upcoming"/> make the name faint instead. None: nothing is said.</summary>
+    public MediaAvailability Availability { get; init; }
+}
 
 /// <summary>
 /// The second level under the tabs of a title: a small plate for each season (or the volumes and the chapters, or the hundreds of a long season) with its name and how far the person is in it: the sign and "Seen", "3 / 12" with a thin bar, or "New". The chosen one is the
@@ -366,7 +370,6 @@ public sealed class SeasonTabs(string labelKey, params SeasonTab[] items) : ICom
     {
         MediaStyles.Use(ref h); h.Use("c/Episodes.css"); h.Use("c/Swipe.js");
         var many = items.Length > Many && items.All(x => x.Short is not null);
-        h.Use("c/SeasonTabs.js");
         h.Open(Tag.Div); h.Class("season-row"u8); if (many) h.Class("many"u8);
         if (many) { h.Open(Tag.Span); h.Class("season-word"u8); h.Set(Attr.AriaHidden, "true"); h.T(labelKey); h.Close(Tag.Span); }
         h.Open(Tag.Div); h.Class("season-track"u8);
@@ -376,12 +379,13 @@ public sealed class SeasonTabs(string labelKey, params SeasonTab[] items) : ICom
             if (x.Done < 0 || x.Of < 0 || x.Done > x.Of) throw new ArgumentOutOfRangeException(nameof(items), "How far a season is seen is 0 to its episodes.");
             var done = x.Of > 0 && x.Done == x.Of;
             var begun = !done && x.Done > 0;
-            h.Open(Tag.A); h.Class("season-tab"u8); if (done) h.Class("done"u8); if (begun) h.Class("begun"u8); h.Set(Attr.Href, x.Href); if (x.Current) h.Set(Attr.AriaCurrent, "true");
+            h.Open(Tag.A); h.Class("season-tab"u8); if (done) h.Class("done"u8); if (begun) h.Class("begun"u8); if (x.Availability is MediaAvailability.Missing or MediaAvailability.Requestable or MediaAvailability.Upcoming) h.Class("gone"u8); h.Set(Attr.Href, x.Href); if (x.Current) h.Set(Attr.AriaCurrent, "true");
             if (many) h.Set(Attr.Title, x.Name);
             h.Open(Tag.Strong);
             if (many) { h.Open(Tag.Span); h.Class("sr-only"u8); h.Text(x.Name); h.Close(Tag.Span); h.Open(Tag.Span); h.Set(Attr.AriaHidden, "true"); h.Text(x.Short!); h.Close(Tag.Span); }
             else h.Text(x.Name);
             h.Close(Tag.Strong);
+            Mark(ref h, x.Availability);
             h.Open(Tag.Span); h.Class("season-state"u8);
             if (done) { SeenSign.Write(ref h, Word, "small", silent: true); h.Open(Tag.Span); if (many) h.Class("sr-only"u8); h.T(EpisodeSeen.TextKey(Word)); h.Close(Tag.Span); }
             else if (begun)
@@ -395,12 +399,26 @@ public sealed class SeasonTabs(string labelKey, params SeasonTab[] items) : ICom
         }
         h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);
         h.Close(Tag.Nav);
-        // for a mouse: a key at each end where more follows, shown by the script; the row swipes and follows the wheel all the same
-        MediaRow.WriteArrow(ref h, "media.row.previous", Ic.Left, "-1");
-        MediaRow.WriteArrow(ref h, "media.row.next", Ic.Right, "1");
-        h.Open(Tag.BSeasons); h.Close(Tag.BSeasons);
+        new RowEnds("media.row.previous", "media.row.next").Write(ref h);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
+    }
+
+    private static void Mark(ref Html h, MediaAvailability state)
+    {
+        var (sign, say, icon) = state switch
+        {
+            MediaAvailability.Have => ("have", "media.avail.have", Ic.Check),
+            MediaAvailability.Partial => ("partial", "media.avail.part", (string?)null),
+            MediaAvailability.Searching => ("searching", "media.avail.searching", Ic.Search),
+            MediaAvailability.Downloading => ("searching", "media.avail.downloading", Ic.ArrowDown),
+            MediaAvailability.Requested => ("asked", "media.avail.requested", Ic.Clock),
+            _ => (null, "", null),
+        };
+        if (sign is null) return;
+        h.Open(Tag.Span); h.Class("season-mark"u8); h.Class(sign); h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, say); h.AttrT(Attr.Title, say);
+        if (icon is not null) Icon.WriteSmall(ref h, icon);
+        h.Close(Tag.Span);
     }
 }
 
