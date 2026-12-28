@@ -23,10 +23,10 @@ public sealed partial class TitlePage
         var game = work.MediaTypeId == MediaType.Game;
         var album = TitleAlbum.HeadKeys(work, _units, here);      // an album plays through the person's queue
         var trailer = work.TrailerKey is { Length: > 0 } key ? "https://www.youtube.com/watch?v=" + Uri.EscapeDataString(key) : null;
-        var started = work.ProgressStateId != ProgressStateType.NotStarted;
+        var going = work.ProgressStateId == ProgressStateType.InProgress;
 
-        // one strong key; on a phone the trailer stands beside it only while nothing is begun
-        var early = album is null && trailer is not null && !started;
+        // one strong key; on a phone the trailer stands beside it unless one is in the middle of the title, so marking it moves nothing
+        var early = album is null && trailer is not null && !going;
         IComponent[] second = album is { } music ? [music.Shuffle] : early ? [new LinkButton(trailer!, "title.trailer", ButtonKind.Neutral) { IconName = Ic.Film, NewTab = true }] : [];
 
         // a book whose recording was begun goes on with listening; reading is the second key
@@ -38,11 +38,28 @@ public sealed partial class TitlePage
         }
         else if (_body.OnlyListens) main = new LinkButton(TitleAudiobook.Href(_body.Audiobooks[0].MediaAssetId), "title.listen", true) { IconName = Ic.Headphones };
 
-        // everything else is a line of "More"
-        var more = new List<MenuItem>(6);
+        // everything else is a line of "More"; first what a wide head has as the arrow of a key: another way to do what the key does
+        var more = new List<MenuItem>(8);
+        var arrows = new List<IComponent>(2);
         var ask = Ask(work, state, main is null && album is null, here);
-        if (ask is { Done: false }) more.Add(MenuItem.Link("title.request_with", TitleRequestWithPage.AddressOf(work.Id), Ic.Clipboard, dialog: true));      // beside the key that asks at once
-        if (trailer is not null && started) more.Add(MenuItem.Link("title.trailer", trailer, Ic.Film) with { NewTab = true });
+        // the place in the one file that is open now, not the progress of the whole title
+        if (_next is { Started: true } begun && !game)
+        {
+            more.Add(MenuItem.Post("title.restart", TitleMarkPage.Door(work.Id), Ic.SkipBack, false, [.. TitleMarkPage.Fields(here, begun.UnitId, EpisodeWord.Seen), ("restart", begun.Href)]));
+            arrows.Add(new KeyArrow([more[^1]], ofAsk: false));
+        }
+        var asks = new List<MenuItem>(2);
+        if (ask is { Done: false }) asks.Add(MenuItem.Link("title.request_with", TitleRequestWithPage.AddressOf(work.Id), Ic.Clipboard, dialog: true));
+        if (IsAsked(work)) asks.Add(MenuItem.Post("title.withdraw", TitleRequest.UndoAddress(work.Id, work.RequestId!.Value, here), Ic.X));
+        // only what is looked for can be searched: the server refuses every other title
+        if (_admin && work.IsWanted && state is (MediaAvailability.Partial or MediaAvailability.Searching or MediaAvailability.Requested or MediaAvailability.Missing)) asks.Add(MenuItem.Post("title.search", WorkActions.SearchStart(work.Id) + "0", Ic.Search, false, ("back", here)));
+        if (ask is not null && asks.Count > 0)
+        {
+            more.AddRange(asks);
+            arrows.Add(new KeyArrow([.. asks], ofAsk: !ask.Main));
+        }
+        var ways = more.Count;
+        if (trailer is not null && !early) more.Add(MenuItem.Link("title.trailer", trailer, Ic.Film) with { NewTab = true });
         if (!game && (_next is not null || Count > 0))
         {
             var done = work.ProgressStateId == ProgressStateType.Finished;
@@ -51,23 +68,23 @@ public sealed partial class TitlePage
             more.Add(MenuItem.Post(done ? EpisodeSeen.TextKey(word, undo: true) : (many ? "title.all_" : "title.one_") + word.ToString().ToLowerInvariant(), TitleMarkPage.Door(work.Id), done ? Ic.X : many ? Ic.CheckAll : Ic.Check, false,
                 [.. TitleMarkPage.Fields(here, null, word), (EpisodeSeen.Field, done ? "false" : "true")]));
         }
-        var manage = MenuItem.Link("title.manage", WorkPage.Path + work.Id.ToString(CultureInfo.InvariantCulture), Ic.Sliders);
-        if (_admin) more.Add(manage);
         _direct = more.Count;
-        // the place in the one file that is open now, not the progress of the whole title
-        if (_next is { Started: true } begun && !game) more.Add(MenuItem.Post("title.restart", TitleMarkPage.Door(work.Id), Ic.SkipBack, false, [.. TitleMarkPage.Fields(here, begun.UnitId, EpisodeWord.Seen), ("restart", begun.Href)]));
-        if (IsAsked(work)) more.Add(MenuItem.Post("title.withdraw", TitleRequest.UndoAddress(work.Id, work.RequestId!.Value, here), Ic.X));
-        // only what is looked for can be searched: the server refuses every other title
-        if (_admin && work.IsWanted && state is (MediaAvailability.Partial or MediaAvailability.Searching or MediaAvailability.Requested or MediaAvailability.Missing)) more.Add(MenuItem.Post("title.search", WorkActions.SearchStart(work.Id) + "0", Ic.Search, false, ("back", here)));
+        if (ask is null) more.AddRange(asks);
 
-        IComponent[] keys = [new DirectKeys([.. more.Take(_direct).Select(Key)]), new DirectKeys([.. more.Skip(_direct).Select(Key)], rest: true)];
+        IComponent[] keys = [.. arrows, new DirectKeys([.. more.Take(_direct).Skip(ways).Select(Key)]), new DirectKeys([.. more.Skip(_direct).Select(Key)], "rest")];
+        // the way to the administration is the last key and the last line
+        if (_admin)
+        {
+            more.Add(MenuItem.Link("title.manage", WorkPage.Path + work.Id.ToString(CultureInfo.InvariantCulture), Ic.Sliders));
+            keys = [.. keys, new DirectKeys([Key(more[^1])], "manage")];
+        }
         return new MediaHero(work.CanonicalTitle, TitleHead.Synopsis(work.Overview))
         {
             Look = MediaHeroLook.Wide,
             Image = MediaCards.Image(work.BackdropUrl ?? _body!.ArtistPicture), Sources = MediaCards.Sources(work.BackdropUrl, MediaCards.BannerWidth), Poster = MediaCards.Image(work.PosterUrl, MediaCards.PosterWidth), PosterSources = MediaCards.Sources(work.PosterUrl, MediaCards.PosterWidth),
             Byline = TitleHead.Byline(work, _credits, _texts), SquarePoster = work.MediaTypeId == MediaType.Music || _body!.OnlyListens, Heart = FavoriteHearts.Of(work.Id, work.IsWatchlisted, here),
             Tags = [.. TitleHead.Tags(work, Count, _texts)], Availability = state, AvailabilityPercent = percent, AvailabilityCount = count, Sync = Sync(),
-            Progress = TitleHead.Progress(work, _seasons, _next, _texts),
+            Progress = TitleHead.Progress(work, _seasons, _next, _texts, _next is not null || Count > 0),
             Primary = album is null ? main : null, PrimaryPost = album?.Play, Actions = [.. second, .. keys], Ask = ask, MenuItems = [.. more], SwapParts = [TitleUnits.HeadPart, TitleUnits.ListPart],
         };
     }

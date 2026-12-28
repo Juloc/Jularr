@@ -58,13 +58,14 @@ public sealed class TitlePageTests
         Assert.Contains("class=\"episode-tile current\" id=\"u9012\"", body);
         Assert.Contains("<b class=\"episode-here\">Noch 15 Min.</b>", body);
         Assert.Contains("class=\"episode-tile missing\" id=\"u9013\"", body);
-        Assert.Contains("nicht verfügbar", WebUtility.HtmlDecode(body));
+        Assert.Contains("Nicht verfügbar", WebUtility.HtmlDecode(body));
         Assert.Contains("href=\"/title/501/unit/9012?season=1", body);
         Assert.Contains("2 / 3", WebUtility.HtmlDecode(body).Replace("\u00a0", " ").Replace("2 von 3", "2 / 3"));
         Assert.DoesNotContain("href=\"/Details/501\"", body);
-        // one strong key, the one that asks for the missing rest and "More"; the others are lines of the menu. The heart is a round key of its own
+        // one strong key with its arrow on a wide head, the one that asks for the missing rest and "More"; the others are lines of the menu. The heart is a round key of its own
         var head = body[body.IndexOf("title-head-keys", StringComparison.Ordinal)..body.IndexOf("</section>", StringComparison.Ordinal)];
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(head, "class=\"btn go"));
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(head, "class=\"btn go").Count);
+        Assert.Contains("class=\"title-arrow\"", head);
         Assert.Contains("action=\"/title/501/request\"", head);
         Assert.Contains("action=\"/favorites/heart/501\"", body);
         Assert.Contains("own-heading", body);                                   // a phone's bar has the way back and the medium
@@ -90,11 +91,11 @@ public sealed class TitlePageTests
         Assert.Matches("Nichts Ähnliches gefunden|class=\"media-row ", (await DownloadsPageTests.GetAsync(app, "/title/501?tab=like", member)).Body);
         Assert.DoesNotContain("<style", body);
 
-        // another person has not started it: plain play from the first episode, no progress; an address of another host is not the way back
+        // another person has not started it: plain play from the first episode, nothing seen yet; an address of another host is not the way back
         var (_, fresh) = await DownloadsPageTests.GetAsync(app, "/title/501?tab=units&from=https%3A%2F%2Fexample.com", admin);
         Assert.Contains("href=\"/Player/71\"", fresh);
         Assert.DoesNotContain("Weiterschauen", fresh);
-        Assert.DoesNotContain("Folgen gesehen", fresh);
+        Assert.Contains("0 von 3 Folgen gesehen", WebUtility.HtmlDecode(fresh).Replace("\u00a0", " "));
         Assert.DoesNotContain("href=\"https://example.com", fresh);      // the draft panel repeats the page's own query, which leads nowhere
         // a title that is not looked for has no search: the server would refuse it. One that is has it, for the title and for the missing episode alone
         Assert.DoesNotContain("/works/501/search/", fresh);

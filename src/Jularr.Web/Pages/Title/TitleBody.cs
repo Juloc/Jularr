@@ -213,7 +213,7 @@ internal sealed class TitleBody
     {
         Units => TitleVolumes.Shelf(this),
         People => [TitlePeople.All(this)],
-        Similar => [TitleSimilar.Of(Work.Id)],
+        Similar => [new TitleCardsHead(new Capsule("title.view", new NavLink(Href(list: false), "title.view.tiles", !List, "grid"), new NavLink(Href(list: true), "title.view.list", List, Ic.List)) { IconsOnly = true }, Size), TitleSimilar.Of(Work.Id, List)],
         AniList => Draft["anilist"] == 'b' ? TitleAniListForm.Show(this) : TitleAniList.Show(this),
         Series => [Shelf(SeriesTitles)],
         More => OtherTitles.Count == 0 ? [new EmptyState(Ic.Music, "title.more_none") { Compact = true }] : [Shelf(OtherTitles)],

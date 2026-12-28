@@ -25,6 +25,10 @@ internal static class TitleShelf
     public static MediaCard Card(LibraryItemV1 x, TextSet texts, ReadProfileResultV1? profile, string back) =>
         MediaCards.Card(x, texts, true, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, profile?.FirstContentLanguage, profile?.SecondContentLanguage), FavoriteHearts.Of(x, back), back: back);
 
+    public static MediaItem Row(LibraryItemV1 x, TextSet texts, ReadProfileResultV1? profile, string back) =>
+        MediaCards.Item(x, texts, true, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, profile?.FirstContentLanguage, profile?.SecondContentLanguage), FavoriteHearts.Of(x, back),
+            genres: x is DiscoverStoredItemV1 stored ? GenreWords.Of(stored.GenreIds) : null, back: back);
+
     /// <summary>The profile whose languages the flags show; null when there is none or no right to it.</summary>
     public static async Task<ReadProfileResultV1?> ProfileAsync(ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, CancellationToken ct)
     {
@@ -51,16 +55,18 @@ public sealed class TitleSimilar(BaseSessionBridge bridge, IHttpContextAccessor 
     private TextSet _texts = TextSet.Empty;
     private string _back = "/";
     private int _size;
+    private bool _list;
 
     public static string AddressOf(long id) => Route + id.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>The tab: the grid, written with the page.</summary>
-    public static Deferred Of(long id) => new(AddressOf(id), 560, 520) { Uses = ["c/MediaBack.js", "c/MediaRow.js", "c/MediaHeart.css"] };
+    /// <summary>The tab: the grid or the list, written with the page.</summary>
+    public static Deferred Of(long id, bool list = false) => new(AddressOf(id) + (list ? "?view=list" : ""), 560, 520) { Uses = ["c/MediaBack.js", "c/MediaRow.js", "c/MediaHeart.css"] };
 
     public override async ValueTask Load(PageContext c)
     {
         if (!TitlePage.TryId(c.Route("id"), out var id)) { c.Fail(Error.NotFound("title_not_found", "No such title.")); return; }
-        _back = TitlePage.AddressOf(id) + "?tab=" + TitleBody.Similar;
+        _list = c.Query("view") == "list";
+        _back = TitlePage.AddressOf(id) + "?tab=" + TitleBody.Similar + (_list ? "&view=list" : "");
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         _size = await MediaSizes.OfAsync(c);      // as the person set the covers on Discover
         // written into the page, c.Request is base's own copy of the request; the services read the caller of the one that came in, so the session is entered there
@@ -94,5 +100,6 @@ public sealed class TitleSimilar(BaseSessionBridge bridge, IHttpContextAccessor 
     }
 
     public override IComponent Define() => _titles.Count == 0 ? new EmptyState(Ic.Spark, "title.similar_none") { Compact = true }
+        : _list ? new MediaItemList([.. _titles.Select(x => TitleShelf.Row(x, _texts, _profile, _back))]) { Size = _size, EagerFirst = 8 }
         : new MediaRow([.. _titles.Select(x => TitleShelf.Card(x, _texts, _profile, _back))]) { Wrap = true, Size = _size, EagerFirst = 8 };
 }

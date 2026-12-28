@@ -109,10 +109,10 @@ public static class TitleUnits
         return new EpisodeCard(label, title)
         {
             Id = "u" + Id(x.Id), Image = MediaCards.Image(x.ImageUrl, StillWidth) ?? on.Picture,
-            Facts = Join(minutes is { } m ? MediaCards.Fill(texts, "title.minutes", m) : null, State(texts, here, x.MediaStateTypeId, x.IsUpcoming)), Aired = x.ReleasedOn is { } date ? day(date) : null,
+            Facts = minutes is { } m ? MediaCards.Fill(texts, "title.minutes", m) : null, Aired = x.ReleasedOn is { } date ? day(date) : null,
             Summary = TitleHead.Synopsis(x.Overview) is { Length: > 0 } about ? about : null,
             State = x.IsCompleted ? EpisodeState.Seen : here ? EpisodeState.New : EpisodeState.Missing,
-            Availability = here ? MediaAvailability.Have : x.IsUpcoming ? MediaAvailability.Upcoming : x.MediaStateTypeId == MediaStateType.Requested ? MediaAvailability.Searching : MediaAvailability.None,      // what is not there says so in its words, as a card has no sign for it either
+            Availability = here ? MediaAvailability.Have : x.IsUpcoming ? MediaAvailability.Upcoming : x.MediaStateTypeId == MediaStateType.Requested ? MediaAvailability.Searching : MediaAvailability.Missing,
             Languages = MediaCards.Spoken(x.AudioLanguages, x.SubtitleLanguages, on.First, on.Second, texts.Language),
             Progress = Percent(x.ResumePositionMs, x.DurationMs, x.IsCompleted), HereText = x.IsCompleted ? null : Here(texts, on, x.MediaAssetId, MediaCards.LeftText(texts, x.ResumePositionMs, x.DurationMs)),
             PlayHref = x.MediaAssetId is { } asset ? "/Player/" + Id(asset) : null, SheetHref = SheetHref(on, x.Id, x.SeasonNumber),

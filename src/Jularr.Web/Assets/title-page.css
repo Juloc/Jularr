@@ -5,29 +5,88 @@
 @media (min-width: 700px) { .episode-head > .episode-size { display: flex; flex: 0 1 11rem; gap: var(--s2); } }
 @container (min-width: 560px) {
   .episode-sized .episode-grid.pic-top { grid-template-columns: repeat(auto-fill, minmax(calc(9.5rem + var(--at) * 0.15rem), 1fr)); justify-content: stretch; }
-  .episode-sized .episode-grid.pic-side .episode-pic { width: calc(7.75rem + var(--at) * 0.15rem); }
+  .episode-sized .episode-grid.pic-side .episode-pic { width: calc(5.75rem + var(--at) * 0.17rem); }
+  /* the smaller the picture, the fewer words beside or under it, so a row is as high as its picture (room-0 to room-3, of the size) */
+  .episode-sized:is(.room-0, .room-1) .episode-grid.pic-side .episode-tile { gap: var(--s3); padding: var(--s1); }
+  .episode-sized:is(.room-0, .room-1) .episode-grid.pic-side .episode-acts { display: none; }
+  .episode-sized:is(.room-0, .room-1) .episode-grid.pic-side .episode-tile:has(.episode-acts) .episode-menu { display: block; margin: 0 var(--s1); }
+  .episode-sized.room-0 .episode-grid .episode-about, .episode-sized.room-1 .episode-grid.pic-top .episode-about { display: none; }
+  .episode-sized.room-1 .episode-grid.pic-side .episode-about { -webkit-line-clamp: 1; }
+  .episode-sized.room-2 .episode-grid.pic-side .episode-about { -webkit-line-clamp: 2; }
+  .episode-sized.room-0 .episode-grid.pic-top .episode-date { display: none; }
+  .episode-sized.room-0 .episode-grid :is(.episode-play, .episode-tick) { scale: 0.75; transform-origin: 100% 100%; }
+  .episode-sized.room-0 .episode-grid .episode-play { transform-origin: 0 100%; }
 }
+/* a tile's name and its facts are one line each: tiles beside each other stay level */
+.episode-grid.pic-top .episode-name { align-items: center; }
+.episode-grid.pic-top .episode-name > strong { overflow: hidden; display: block; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; -webkit-line-clamp: none; }
+.episode-grid.pic-top .episode-facts { overflow: hidden; display: block; text-overflow: ellipsis; white-space: nowrap; }
+
+/* many seasons: the number in the middle of its key, how far one is in it as a line at the foot */
+.season-tabs.many .season-tab { position: relative; min-height: 42px; }
+.season-tabs.many .season-state { position: absolute; bottom: 3px; left: 50%; translate: -50% 0; min-height: 0; }
+.season-tabs.many .season-state .seen-sign { width: 0.75rem; height: 0.75rem; }
+
+/* the keyboard's place on a tab: a ring round its word, not round the notch, whose edge the tray cuts */
+.tab-panel:not(.open) > .tabbar > .tabbar-item:focus-visible { outline: none; }
+.tab-panel:not(.open) > .tabbar > .tabbar-item:focus-visible > span { border-radius: var(--r-s); outline: 2px solid var(--accent-ink); outline-offset: 6px; }
+
+/* the line over the similar titles */
+.cards-head { display: flex; align-items: center; justify-content: flex-end; gap: var(--s3); margin-block-end: var(--s3); }
+.cards-head > .capsule { flex: none; width: auto; min-width: 0; }
+.cards-head > .capsule > .capsule-item { min-width: 2.75rem; }
+.cards-head > b-viewsize { display: none; }
+@media (min-width: 700px) { .cards-head > b-viewsize { display: block; flex: 0 1 11rem; } .cards-head .media-view-size { gap: var(--s2); } }
+
 /* the words of what an episode is about lead to its page: they answer the pointer without a line under them */
 .episode-grid.pic-side .episode-info:hover > .episode-about { text-decoration: none; }
 
-/* the keys of the head: a wide one shows the first lines of "More" as keys, a narrow one keeps them there */
+/* how far the person is: one line, so nothing moves when the title is marked */
+.title-keys .title-head-progress > p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* the keys of the head: a wide one shows the first lines of "More" as keys or behind the arrow of one, and the last one; a narrow one keeps them there */
 .title-keys { container: title-keys / inline-size; }
-.title-direct { display: none; }
-.title-head-second:not(:has(> :not(.title-direct))) { display: none; }
+.title-direct, .title-arrow { display: none; }
+.title-head-second:not(:has(> :not(.title-direct, .title-arrow))) { display: none; }
+/* what does not fit beside the strong key goes under it */
+.title-keys .title-head-keys { flex-wrap: wrap; }
 @container title-keys (min-width: 760px) {
   .title-keys .title-head.wide > .title-head-body { grid-template-columns: minmax(0, 1fr); }
   .title-keys .title-head-name { max-width: 42rem; }
-  .title-keys .title-head-keys { flex-wrap: wrap; }
   .title-keys .title-head-second { display: contents; }
   .title-keys .title-direct:not(.rest) { display: contents; }
   .title-keys .title-direct :is(.btn, form) { width: auto; }
   .title-keys .title-head-second:has(> .title-direct > a[target]) > a[target] { display: none; }      /* the trailer once */
+  /* the strong key, what is missing, the quiet ones, the administration, "More" */
+  .title-keys .title-arrow { display: block; order: 1; }
+  .title-keys .title-head-second > :last-child:not(.title-direct, .title-arrow) { order: 2; }
+  .title-keys .title-arrow.of-ask { order: 3; }
+  .title-keys .title-direct > *, .title-keys .title-head-second > a[target] { order: 4; }
+  .title-keys .title-direct.manage > * { order: 6; }
+  .title-keys .row-more { order: 7; }
+  /* the marks change the words of two keys: both keep a width that holds most of them, so what is pressed stays under the pointer */
+  .title-keys .title-head-keys > :first-child:not(.row-more, .title-head-second) { min-width: 14.5rem; }
+  .title-keys.main-split .title-head-keys > :first-child { min-width: 12rem; }
+  .title-keys .title-head-keys > :first-child .btn { width: 100%; }
+  .title-keys .title-direct > form:has([name="seen"]) .btn { min-width: 9.5rem; }
+  /* a key and its arrow are one shape with a seam */
+  .title-keys .title-arrow { margin-inline-start: calc(1px - var(--s2)); }
+  .title-keys .title-arrow summary.btn { width: 2.5rem; min-width: 0; padding: 0; border-start-start-radius: 0; border-end-start-radius: 0; }
+  .title-keys .title-arrow summary.btn .icon { width: 1.125rem; height: 1.125rem; }
+  .title-keys.main-split .title-head-keys > :first-child:is(.btn), .title-keys.main-split .title-head-keys > :first-child .btn,
+  .title-keys.ask-split .title-head-second > :last-child:is(.btn), .title-keys.ask-split .title-head-second > :last-child:not(.title-direct, .title-arrow) .btn { border-start-end-radius: 0; border-end-end-radius: 0; }
+  /* what the head shows itself is not in "More" again */
   .title-keys.all-direct .row-more { display: none; }
-  .title-keys.direct-1 .row-more .menu > :nth-child(-n+1 of .menu-item, form), .title-keys.direct-2 .row-more .menu > :nth-child(-n+2 of .menu-item, form), .title-keys.direct-3 .row-more .menu > :nth-child(-n+3 of .menu-item, form), .title-keys.direct-4 .row-more .menu > :nth-child(-n+4 of .menu-item, form) { display: none; }
+  .title-keys.direct-1 .row-more .menu > :nth-child(-n+1 of .menu-item, form), .title-keys.direct-2 .row-more .menu > :nth-child(-n+2 of .menu-item, form), .title-keys.direct-3 .row-more .menu > :nth-child(-n+3 of .menu-item, form), .title-keys.direct-4 .row-more .menu > :nth-child(-n+4 of .menu-item, form), .title-keys.direct-5 .row-more .menu > :nth-child(-n+5 of .menu-item, form),
+  .title-keys.manages .row-more .menu > :nth-last-child(1 of .menu-item, form) { display: none; }
 }
+
+/* a series that is here in part has two keys with an arrow: the quiet ones stand together on a line of their own, not the last one alone */
+@container title-keys (min-width: 760px) and (max-width: 1239px) { .title-keys.ask-split .title-head-keys::before { content: ""; order: 4; flex-basis: 100%; margin-top: calc(-1 * var(--s2)); } }
 
 @container title-keys (min-width: 1240px) {
   .title-keys .title-direct.rest { display: contents; }
+  .title-keys .title-direct.rest > * { order: 5; }
   .title-keys .row-more { display: none; }
 }
 

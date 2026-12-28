@@ -6,7 +6,11 @@ const lists = () => document.querySelectorAll('.episode-sized');
 
 function apply(value) {
   frame = 0;
-  for (const list of lists()) list.style.setProperty('--episode-size', value);
+  const room = value < 15 ? 0 : value < 40 ? 1 : value < 70 ? 2 : 3;      // as SizedEpisodes writes it
+  for (const list of lists()) {
+    list.style.setProperty('--episode-size', value);
+    for (let i = 0; i < 4; i++) list.classList.toggle('room-' + i, i === room);
+  }
   if (!hold) return;
   const moved = hold.el.getBoundingClientRect().top - hold.top;      // the episode at the top of the window stays there
   if (moved) hold.box.scrollBy({ top: moved, behavior: 'instant' });
