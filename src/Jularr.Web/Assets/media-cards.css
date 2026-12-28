@@ -31,21 +31,34 @@
 /* the sort stands in the view's panel only where the bar has no room for its own key (base says so before it shows it, so its rule never counts) */
 @container (min-width: 600px) { .media-view-panel > .media-view-sort { display: none; } }
 
-/* the menu of the right click: only its list is seen */
-.context-place > b-menu > details > summary { display: none; }
 
-/* A row of the list says in words what its keys do. They are of one kind and only the one under the pointer answers; under each other in a high row, beside each other in a low one (the width of their column follows the size). */
+/* A row of a list is one link wherever it is pressed; only its keys are something else. */
+.media-item :is(.media-item-cover, .media-item-main, .media-item-side, .media-heart) { pointer-events: none; }
+.media-item :is(.media-link, .media-heart .btn) { pointer-events: auto; }
+/* The smaller the rows, the fewer words they have, so a row is as high as its cover: below --size 20 no description, below 50 one line of it, below 15 no words beside the progress. */
+.media-item { padding-block: clamp(4px, var(--size) * 0.4px, var(--s2)); }
+.media-item > .media-item-main { gap: 2px; }
+.media-item-text { max-height: clamp(0px, (var(--size) - 19) * 1lh, 2lh); -webkit-line-clamp: clamp(1, var(--size) - 48, 2); }
+.media-item-prog { margin-block-start: 2px; }
+.media-item-prog > span { max-height: clamp(0px, (var(--size) - 14) * 1lh, 1lh); }
+/* The keys say in words what they do. They are of one kind and only the one under the pointer answers. Under each other in a high row, beside each other in a low one; in a narrow list the heart is a round key beside the other. */
 .media-item .media-state.askable { display: none; }     /* its key says it */
+.media-item > .media-item-acts { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 6px; }
+.media-item-acts > .media-item-gap { display: none; }
+.media-item-acts > .media-heart { order: 1; margin: 0; }
 @container media-items (min-width: 460px) {
-  .media-item > .media-item-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; width: 10rem; }
-  .media-item-acts > :is(a, form) { flex: 0 0 10rem; }
-  .media-item-acts > .media-item-gap { display: none; }
-  .media-item-acts > .media-heart { order: 1; margin: 0; }
-  .media-item .media-item-acts :is(a, button).btn.icon-only:not(.top-act) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 34px; --own: var(--btn-fill); --btn-ink: var(--text); --btn-edge: var(--raised-line); border-radius: var(--r-btn); font-size: var(--text-s); }
+  .media-item .media-item-acts :is(a, button).btn.icon-only:not(.top-act) { --own: var(--btn-fill); --btn-ink: var(--text); --btn-edge: var(--raised-line); }
   .media-item .media-item-acts :is(a, button).btn.icon-only:not(.top-act):is(:hover, :focus-visible) { --own: var(--accent); --btn-ink: var(--on-accent); }
   .media-item .media-item-acts :is(a, button).btn.icon-only:not(.top-act) .icon { width: 18px; height: 18px; }
-  .media-item-acts :is(a, button).btn.icon-only::after { content: attr(title); position: static; order: 1; }
-  .media-item-acts > .media-heart > .btn.icon-only::after { content: "Favourite"; }
+  .media-item-acts > :is(a, form:not(.media-heart)) { flex: 0 0 10rem; }
+  .media-item .media-item-acts > a.btn.icon-only, .media-item .media-item-acts > form:not(.media-heart) > .btn.icon-only { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 34px; border-radius: var(--r-btn); font-size: var(--text-s); }
+  .media-item-acts > a.btn.icon-only::after, .media-item-acts > form:not(.media-heart) > .btn.icon-only::after { content: attr(title); position: static; order: 1; }
+}
+@container media-items (max-width: 639.9px) { .media-item-side:not(:has(> :not(.have, .askable))) { display: none; } }     /* a key that plays says that it is here */
+@container media-items (min-width: 640px) {
+  .media-item > .media-item-acts { flex-wrap: wrap; width: clamp(10rem, (20 - var(--size)) * 50rem, 20.5rem); }
+  .media-item .media-item-acts > .media-heart { flex: 0 0 10rem; }
+  .media-item .media-item-acts > .media-heart > .btn.icon-only { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 34px; border-radius: var(--r-btn); font-size: var(--text-s); }
+  .media-item-acts > .media-heart > .btn.icon-only::after { content: "Favourite"; position: static; order: 1; }
   .media-item-acts > .media-heart > .btn.icon-only:lang(de)::after { content: "Favorit"; }
 }
-@container media-items (min-width: 640px) { .media-item > .media-item-acts { width: clamp(10rem, (20 - var(--size)) * 50rem, 20.5rem); } }

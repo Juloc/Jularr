@@ -248,13 +248,17 @@ public static class MediaCards
         var started = x.ProgressStateId == ProgressStateType.InProgress;
         var main = selected is null ? Primary(x) : null;
         var asks = selected is null && main is null && back is not null && availability == MediaAvailability.Requestable;
+        var genre = string.Join(", ", GenreWords.Shown(texts, x.Genres ?? genres ?? []).Take(MostGenres)) is { Length: > 0 } named ? named : null;
+        string[] facts = count is null ? Facts(x, texts) : [];
+        // a sign alone in its line says little: with nothing else known the kind is a word
+        var said = x.ReleaseYear is not null || genre is not null || Rating(x, texts) is not null || facts.Length > 0;
         return new MediaItem(x.Title, detailsHref)
         {
-            Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
+            Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed && said, Year = Year(x.ReleaseYear),
             Rating = Rating(x, texts),
-            Rank = rank, Genre = string.Join(", ", GenreWords.Shown(texts, x.Genres ?? genres ?? []).Take(MostGenres)) is { Length: > 0 } named ? named : null, Text = TitleHead.Synopsis(x.Overview) is { Length: > 0 } text ? text : null,
+            Rank = rank, Genre = genre, Text = TitleHead.Synopsis(x.Overview) is { Length: > 0 } text ? text : null,
             // "6 of 12" on the tag has said how much there is
-            Facts = count is null ? Facts(x, texts) : [], Primary = main,
+            Facts = facts, Primary = main,
             PrimaryPost = asks ? new MediaPost(TitleRequest.Door(x.Id), TitleRequest.Fields(back!)) : null, PrimaryPostKey = asks ? "card.action.request" : null, PrimaryPostIcon = asks ? Ic.Plus : null,
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = started ? Math.Clamp(x.ProgressPercent, 0, 100) : null,
