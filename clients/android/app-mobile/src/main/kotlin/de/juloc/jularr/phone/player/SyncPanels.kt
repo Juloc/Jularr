@@ -35,7 +35,7 @@ internal fun SyncPanel(binding: PlayerBinding) {
         phoneString(R.string.mobile_player_less), phoneString(R.string.mobile_player_more),
         binding.choices::tempo,
     )
-    PanelRow(phoneString(R.string.mobile_player_two_points), { binding.screen.open(PlayerPanel.TWO_POINT) }, icon = PlayerIcons.Sync)
+    PanelRow(phoneString(R.string.mobile_player_two_points), { binding.screen.open(PlayerPanel.TWO_POINT) }, icon = PlayerIcons.Sync, opens = true)
     PanelDivider()
     Row(
         Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp),

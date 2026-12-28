@@ -14,11 +14,12 @@ import de.juloc.jularr.core.app.player.Neighbours
 import de.juloc.jularr.core.model.ClientMediaSegment
 import java.io.IOException
 
-internal enum class PlayerError { OFFLINE, STORAGE, OTHER }
+internal enum class PlayerError { OFFLINE, STORAGE, MISSING, OTHER }
 
-/** What a failed session start means to the viewer: no answer, the storage, or anything else. */
+/** What a failed session start means to the viewer: no answer, the storage, a file that is gone, or anything else. */
 internal fun playerErrorOf(failure: Exception): PlayerError = when {
     failure is AppApiException && failure.code.startsWith("storage_") -> PlayerError.STORAGE
+    failure is AppApiException && failure.code == "playback_file_missing" -> PlayerError.MISSING
     failure is IOException && failure !is AppApiException -> PlayerError.OFFLINE
     else -> PlayerError.OTHER
 }
@@ -60,6 +61,9 @@ internal class PlayerState(val assetId: Long) {
     var speedApplied = false
 
     var cue by mutableStateOf("")
+    /** The first part of the chosen track is on its way; a failure to say once. */
+    var subtitleLoading by mutableStateOf(false)
+    var subtitleFailed by mutableStateOf(false)
     var videoRatio by mutableStateOf(16f / 9f)
 
     var skip by mutableStateOf<ClientMediaSegment?>(null)

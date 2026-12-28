@@ -43,7 +43,7 @@ class DetailsRepository(
         val opened = ask { api.openWork(workId) }
         if (opened is Answer.Ok && opened.value) return send(DetailsPart.HeadFailed(LoadError.Unavailable))
         if (opened is Answer.Failed) return send(DetailsPart.HeadFailed(opened.error))
-        launch { people(workId)?.let { send(it) } }
+        launch { send(people(workId)) }
         if (rights().canRelate) launch { related(workId)?.let { send(it) } }
         val head = head(workId)
         send(head)
@@ -58,6 +58,16 @@ class DetailsRepository(
         val head = head(workId)
         val files = if (head is DetailsPart.Head) refreshFiles(workId, head.head.kind) else emptyList()
         (listOfNotNull(head, wanted.await()) + files).fold(DetailsState(canPlay = rights().canPlay)) { s, p -> s.with(p) }
+    }
+
+    /** Only what asking for a title needs, for a card's menu: the rules are the same as on its page. */
+    suspend fun toRequest(workId: Long): DetailsState = coroutineScope {
+        if (!rights().canRequest) return@coroutineScope DetailsState()
+        val wanted = async { wantedLanguages() }
+        val offered = async { locales() }
+        val opened = ask { api.openWork(workId) }
+        val head = if (opened is Answer.Ok && !opened.value) head(workId) else null
+        listOfNotNull(head, wanted.await(), offered.await()).fold(DetailsState(canRequest = true)) { s, p -> s.with(p) }
     }
 
     /** What changes while the viewer was elsewhere: where they stopped, and the files. */
@@ -131,13 +141,13 @@ class DetailsRepository(
         )
     }.valueOrNull()
 
-    private suspend fun people(workId: Long): DetailsPart? = ask {
+    suspend fun people(workId: Long): DetailsPart = ask<DetailsPart> {
         DetailsPart.People(
             api.credits(workId).distinctBy { it.personId }.map {
                 DetailsPerson(it.personId, it.name, it.credit?.takeIf { line -> line.isNotBlank() }, it.imageUrl, it.personRoleId)
             },
         )
-    }.valueOrNull()
+    }.valueOrNull() ?: DetailsPart.PeopleFailed
 
     private suspend fun related(workId: Long): DetailsPart? = ask {
         DetailsPart.Related(

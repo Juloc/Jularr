@@ -27,7 +27,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import de.juloc.jularr.core.app.home.HomeCard
+import de.juloc.jularr.core.app.media.TagPlace
 import de.juloc.jularr.phone.ui.CardDimens
+import de.juloc.jularr.phone.ui.CoverLook
+import de.juloc.jularr.phone.ui.SeeCovers
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PosterCard
 import de.juloc.jularr.phone.ui.Spinner
@@ -60,7 +63,10 @@ internal fun TitleGridView(
     actions: CardActions,
     modifier: Modifier = Modifier,
     header: (LazyGridScope.() -> Unit)? = null,
+    tag: TagPlace = TagPlace.BOTH,
+    heart: Boolean = true,
 ) {
+    SeeCovers(remember(cards) { cards.map { it.fact } })
     val nearEnd by remember(state) {
         derivedStateOf {
             val last = state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -88,6 +94,7 @@ internal fun TitleGridView(
                     onPlay = { actions.play(card) }, onDetails = { actions.details(card) },
                     onMenu = { actions.menu(card, subtitle) },
                     playsOnTap = card.inLibrary, size = null,
+                    look = CoverLook(card.workId, tag, heart, card.units),
                 )
             }
         }

@@ -75,8 +75,9 @@ public sealed class PersonPage(BaseSessionBridge bridge, ReadPersonV1 read, Read
     {
         if (_person is not { } person) { page.Title("person.title"); return; }
         page.TitleOf(person.Name).Back(_back);
-        page.WithoutHead();
-        page.Add(new PersonHead(person.Name, MediaCards.Image(person.ImageUrl, 500), new Text(MediaCards.Fill(_texts, _works.Count == 1 ? "person.one_title" : "person.titles", _works.Count))) { Back = _back });
+        // the name stands in the page: the one way back is the arrow before the heading (a phone: in its bar)
+        page.HeadInPage(MediaCards.Plain(_texts, "person.title"));
+        page.Add(new PersonHead(person.Name, MediaCards.Image(person.ImageUrl, 500), new Text(MediaCards.Fill(_texts, _works.Count == 1 ? "person.one_title" : "person.titles", _works.Count))));
         page.Add(FavoriteHearts.Script);
         page.Add(_works.Count == 0 ? new EmptyState(Ic.Film, "person.none") { Compact = true } : new MediaRow([.. _works.Select(x => TitleShelf.Card(x, _texts, _profile, AddressOf(person.Id)))]) { Wrap = true, Size = _size, EagerFirst = 8 });
     }

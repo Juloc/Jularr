@@ -57,7 +57,7 @@ object AudioSyncMath {
      * Each point says which audio time belongs to its video time: (v - offset) * tempo. The line through both gives the tempo
      * and offset that hold for the whole film.
      */
-    fun twoPoint(first: SyncPoint, second: SyncPoint): TwoPointResult {
+    fun twoPoint(first: SyncPoint, second: SyncPoint, maxOffsetMs: Int = MAX_OFFSET_MS): TwoPointResult {
         val distance = second.videoMs - first.videoMs
         if (abs(distance) < MIN_POINT_DISTANCE_MS) return TwoPointResult.TooClose
         val firstAudio = (first.videoMs - first.sync.offsetMs) * first.sync.tempo
@@ -65,11 +65,16 @@ object AudioSyncMath {
         val tempo = ((secondAudio - firstAudio) / distance * 1_000_000).roundToLong() / 1_000_000.0
         if (tempo < MIN_TEMPO || tempo > MAX_TEMPO) return TwoPointResult.DoesNotFit
         val offset = (first.videoMs - firstAudio / tempo).roundToInt()
-        if (abs(offset) > MAX_OFFSET_MS) return TwoPointResult.DoesNotFit
+        if (abs(offset) > maxOffsetMs) return TwoPointResult.DoesNotFit
         return TwoPointResult.Matched(AudioSync(offset, tempo))
     }
 
-    fun offsetText(offsetMs: Int): String = (if (offsetMs > 0) "+" else if (offsetMs < 0) "\u2212" else "") + "${abs(offsetMs)} ms"
+    /** "+200 ms", and from a full second on in seconds, "−7,36 s". */
+    fun offsetText(offsetMs: Int, locale: Locale = TvTexts.locale): String {
+        val sign = if (offsetMs > 0) "+" else if (offsetMs < 0) "\u2212" else ""
+        val size = abs(offsetMs)
+        return sign + if (size < 1_000) "$size ms" else String.format(locale, "%.2f s", size / 1_000.0)
+    }
 
     /** The tempo as the change in percent, "−4,1 %". */
     fun tempoText(tempo: Double, locale: Locale = TvTexts.locale): String {

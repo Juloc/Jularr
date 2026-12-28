@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -259,7 +259,7 @@ private fun HeroText(
                 val done = remembered[(card.target as? HomeTarget.Work)?.workId] == true
                 HeroButton(
                     tvString(if (done) R.string.tv_home_hero_remembered else R.string.tv_home_hero_remember),
-                    if (done) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    if (done) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                     { act(actions.onRemember) }, Modifier, state, next, onFocused,
                 )
             }

@@ -19,10 +19,11 @@ import de.juloc.jularr.phone.player.PlayerLauncher
 import de.juloc.jularr.phone.session.CurrentAccount
 import de.juloc.jularr.phone.session.TitleEvent
 import de.juloc.jularr.phone.ui.CardMenuSheet
+import de.juloc.jularr.phone.ui.PhoneIcons
 import de.juloc.jularr.phone.ui.ToastLine
 import de.juloc.jularr.phone.ui.phoneString
 
-/** What lies over every page: the card menu, the line that something failed, and the way into the player and details. */
+/** What lies over every page: the card menu, the line that says how an action went, and the way into the player and details. */
 @Composable
 internal fun TitleOverlays(account: CurrentAccount, onDetails: (Long) -> Unit) {
     val titles = account.titles
@@ -39,6 +40,7 @@ internal fun TitleOverlays(account: CurrentAccount, onDetails: (Long) -> Unit) {
     val menu = titles.menu
     if (menu != null) {
         val remembered by titles.remembered.collectAsState()
+        val loadable = titles.loadable
         CardMenuSheet(
             title = menu,
             remembered = remembered[menu.workId],
@@ -47,13 +49,15 @@ internal fun TitleOverlays(account: CurrentAccount, onDetails: (Long) -> Unit) {
             onPlay = { titles.play(menu.workId, menu.assetId) },
             onDetails = { titles.openDetails(menu.workId) },
             onRemember = { titles.toggleRemembered(menu.workId) },
+            onLoad = loadable?.let { { titles.load(it) } },
         )
     }
-    if (titles.failed) {
+    if (titles.failed || titles.asked) {
         Box(Modifier.fillMaxSize()) {
             ToastLine(
-                phoneString(R.string.mobile_action_failed),
+                phoneString(if (titles.failed) R.string.mobile_action_failed else R.string.mobile_mark_requested),
                 Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 64.dp),
+                icon = if (titles.failed) PhoneIcons.Error else PhoneIcons.Check,
             )
         }
     }

@@ -11,6 +11,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
     <PackageReference Include="MSTest.TestAdapter" Version="4.5.2" />
     <PackageReference Include="MSTest.TestFramework" Version="4.5.2" />
+    <ProjectReference Include="../../base/src/Base.Web/Base.Web.csproj" />
     <ProjectReference Include="../../src/Jularr.Backend/Jularr.Backend.csproj" />
     <ProjectReference Include="../../src/Jularr.Frontend/Jularr.Frontend.csproj" />
     <ProjectReference Include="../../src/Jularr.Workers/Jularr.Workers.csproj" />

@@ -6,7 +6,13 @@ enum class PlayerKey { LEFT, RIGHT, UP, DOWN, OK, PLAY_PAUSE, PLAY, PAUSE }
 /** What the remote is on while the controls show; the order of the bottom row is the order here. */
 enum class PlayerFocus { BACK, SKIP, BAR, PREVIOUS, PLAY, NEXT, AUDIO, SUBTITLES, SETTINGS }
 
-enum class PanelId { AUDIO, SUBTITLES, SETTINGS, SYNC, TEMPO, TWO_POINT, QUALITY, SPEED, STYLE, SKIP, NEXT_EPISODE, FORMAT }
+enum class PanelId {
+    AUDIO, SUBTITLES, SETTINGS, SYNC, TEMPO, TWO_POINT, QUALITY, SPEED, SKIP, NEXT_EPISODE, FORMAT,
+    APPEARANCE, SECOND, SUBTITLE_SYNC, SUBTITLE_TEMPO, SUBTITLE_TWO_POINT, SEARCH, SEARCH_RESULTS;
+
+    /** Beside these the picture stays readable, for what they change is a subtitle on it. */
+    val isAboutSubtitles: Boolean get() = this == SUBTITLES || this >= APPEARANCE
+}
 
 /** A panel on top of the stack; [row] below zero means "the ticked row, else the first". */
 data class PanelPage(val id: PanelId, val row: Int = -1)

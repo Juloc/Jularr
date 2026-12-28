@@ -13,7 +13,9 @@ internal object PhoneIcons {
     val Home by lazy { icon("home", "M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z") }
     val Search by lazy { icon("search", circle(11f, 11f, 6.5f), "M16 16l4.5 4.5") }
     val Library by lazy { icon("library", box(4f, 4f, 4f, 16f, 1f), box(10f, 4f, 4f, 16f, 1f), "M17 5l3.5 14.5") }
-    val Watchlist by lazy { icon("watchlist", "M6.5 4h11v16L12 16l-5.5 4z") }
+    private const val HEART = "M12 19.5C7 16 3.8 12.9 3.8 9.4A4.4 4.4 0 0 1 12 7.2A4.4 4.4 0 0 1 20.2 9.4C20.2 12.9 17 16 12 19.5z"
+    val Heart by lazy { icon("heart", HEART) }
+    val HeartFilled by lazy { icon("heart-filled", HEART, filled = HEART) }
     val Back by lazy { icon("back", "M15 5l-7 7 7 7") }
     val Down by lazy { icon("down", "M6 9l6 6 6-6") }
     val Up by lazy { icon("up", "M6 15l6-6 6 6") }
@@ -52,13 +54,20 @@ internal object PhoneIcons {
     val Keyboard by lazy { icon("keyboard", box(2.5f, 6f, 19f, 12.5f, 2.5f), "M6 10h.2M10 10h.2M14 10h.2M18 10h.2M8 14.7h8") }
     val More by lazy { icon("more", filled = circle(12f, 5.5f, 1.8f) + circle(12f, 12f, 1.8f) + circle(12f, 18.5f, 1.8f)) }
 
-    private fun circle(x: Float, y: Float, r: Float) = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"
+    /** Two sliders: the filters of a list. */
+    val Filter by lazy { icon("filter", "M4 7h9M17 7h3M4 17h3M11 17h9", circle(15f, 7f, 2f), circle(9f, 17f, 2f)) }
+    val All by lazy { icon("all", "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z") }
+    val Film by lazy { icon("film", box(3f, 4f, 18f, 16f, 2f), "M8 4v16M16 4v16M3 9h5M3 15h5M16 9h5M16 15h5") }
+    val Series by lazy { icon("series", box(3f, 7f, 18f, 13f, 2f), "M8 2l4 5 4-5") }
+    val Star by lazy { icon("star", "M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.7 9.6 9z") }
 
-    private fun box(x: Float, y: Float, width: Float, height: Float, r: Float) =
+    internal fun circle(x: Float, y: Float, r: Float) = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"
+
+    internal fun box(x: Float, y: Float, width: Float, height: Float, r: Float) =
         "M${x + r} ${y}h${width - 2 * r}a$r $r 0 0 1 $r ${r}v${height - 2 * r}a$r $r 0 0 1 ${-r} ${r}" +
             "h${-(width - 2 * r)}a$r $r 0 0 1 ${-r} ${-r}v${-(height - 2 * r)}a$r $r 0 0 1 $r ${-r}z"
 
-    private fun icon(name: String, vararg strokes: String, filled: String? = null): ImageVector {
+    internal fun icon(name: String, vararg strokes: String, filled: String? = null): ImageVector {
         val builder = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
         strokes.forEach {
             builder.addPath(

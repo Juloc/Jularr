@@ -24,4 +24,16 @@ object TvV1PlaybackExtrasRoutes {
         require(Regex("^(s(0|[1-9][0-9]*)|f[1-9][0-9]*)$").matches(key)) { "Invalid subtitle track key." }
         return "${asset(assetId)}/subtitles/$key"
     }
+
+    fun styledSubtitle(assetId: Long, key: String): String = "${subtitle(assetId, key)}?styled=true"
+    fun subtitlePictures(assetId: Long, key: String): String = "${subtitle(assetId, key)}/pictures"
+    fun subtitleSync(assetId: Long, key: String): String = "${subtitle(assetId, key)}/sync"
+    fun subtitleChoice(assetId: Long): String = "${asset(assetId)}/subtitle-choice"
+    fun subtitleSearch(assetId: Long): String = "${asset(assetId)}/subtitle-search"
+    fun subtitleDownloads(assetId: Long): String = "${asset(assetId)}/subtitle-downloads"
+    fun fonts(assetId: Long): String = "${asset(assetId)}/fonts"
+    fun font(assetId: Long, index: Int): String {
+        require(index >= 0)
+        return "${fonts(assetId)}/$index"
+    }
 }

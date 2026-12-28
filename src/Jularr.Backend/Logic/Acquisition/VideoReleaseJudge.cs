@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text.RegularExpressions;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Logic.Acquisition;
@@ -87,35 +88,41 @@ namespace Jularr.Backend.Logic.Acquisition
         [GeneratedRegex(@"(?<![A-Za-z])(?<!WEB[ ._-])(?:DL|MULTI(?![ ._-]?SUBS?))(?![A-Za-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex DualAudio();
 
-        [GeneratedRegex(@"(?<![A-Za-z])(?:(?<language>GER(?:MAN)?|DEU|ENG(?:LISH)?|FRE(?:NCH)?|SPA(?:NISH)?|ITA(?:LIAN)?|JAP(?:ANESE)?|JPN|KOR(?:EAN)?|RUS(?:SIAN)?|POR(?:TUGUESE)?|DUT(?:CH)?|POL(?:ISH)?|CHI(?:NESE)?)[ ._-]?(?:SUBS?|SUBBED|SUBTITLES?)|(?:SUBS?|SUBBED|SUBTITLES?)[ ._-]?(?<language2>GER(?:MAN)?|DEU|ENG(?:LISH)?|FRE(?:NCH)?|SPA(?:NISH)?|ITA(?:LIAN)?|JAP(?:ANESE)?|JPN|KOR(?:EAN)?|RUS(?:SIAN)?|POR(?:TUGUESE)?|DUT(?:CH)?|POL(?:ISH)?|CHI(?:NESE)?)|(?<multi>MULTI[ ._-]?SUBS?)|(?<vostfr>VOSTFR))(?![A-Za-z])",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-        private static partial Regex SubtitleTag();
+        // The words a subtitle tag names its language by.
+        private static readonly FrozenDictionary<string, string> SubtitleWords = new Dictionary<string, string>
+        {
+            ["GER"] = "DE", ["GERMAN"] = "DE", ["DEU"] = "DE", ["ENG"] = "EN", ["ENGLISH"] = "EN", ["FRE"] = "FR", ["FRENCH"] = "FR", ["SPA"] = "ES", ["SPANISH"] = "ES",
+            ["ITA"] = "IT", ["ITALIAN"] = "IT", ["JAP"] = "JA", ["JAPANESE"] = "JA", ["JPN"] = "JA", ["KOR"] = "KO", ["KOREAN"] = "KO", ["RUS"] = "RU", ["RUSSIAN"] = "RU",
+            ["POR"] = "PT", ["PORTUGUESE"] = "PT", ["BRAZILIAN"] = "PT", ["PTBR"] = "PT", ["DUT"] = "NL", ["DUTCH"] = "NL", ["POL"] = "PL", ["POLISH"] = "PL",
+            ["CHI"] = "ZH", ["CHINESE"] = "ZH", ["IND"] = "ID", ["INDO"] = "ID", ["INDONESIAN"] = "ID", ["TUR"] = "TR", ["TURKISH"] = "TR", ["HINDI"] = "HI",
+            ["SWE"] = "SV", ["SWEDISH"] = "SV", ["DANISH"] = "DA", ["NORWEGIAN"] = "NO", ["FINNISH"] = "FI", ["CZECH"] = "CS", ["HUN"] = "HU", ["HUNGARIAN"] = "HU",
+            ["GREEK"] = "EL", ["ARABIC"] = "AR", ["HEBREW"] = "HE", ["THAI"] = "TH", ["VIETNAMESE"] = "VI", ["UKR"] = "UK", ["UKRAINIAN"] = "UK"
+        }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
+        private static readonly Regex SubtitleTag = BuildSubtitleTag();
+
+        // "<language>.SUB" or "SUB.<language>"; in "Korean.Sub.Indo" the sub word belongs to the Indonesian behind it.
+        private static Regex BuildSubtitleTag()
+        {
+            var words = string.Join('|', SubtitleWords.Keys.OrderByDescending(word => word.Length)).Replace("PTBR", "PT[ ._-]?BR", StringComparison.Ordinal);
+            const string sub = "(?:SUBS?|SUBBED|SUBTITLES?)";
+            const string indonesianNext = "(?![ ._-]?IND(?:O(?:NESIAN)?)?(?![A-Za-z]))";
+            return new Regex($@"(?<![A-Za-z])(?:(?<language>{words})[ ._-]?{sub}{indonesianNext}|{sub}[ ._-]?(?<language2>{words})|(?<multi>MULTI[ ._-]?SUBS?)|(?<vostfr>VOSTFR))(?![A-Za-z])",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+        }
 
         // A name without its subtitle tags: "German.Subbed" and "VOSTFR" are no audio language.
-        internal static string WithoutSubtitleTags(string name) => SubtitleTag().Replace(name, " ");
+        internal static string WithoutSubtitleTags(string name) => SubtitleTag.Replace(name, " ");
 
         // The subtitles a name states: the bracketed language groups of a media-info style name and the scene tags (GerSub, German.Subbed, ENGSUB, VOSTFR; "*" for MULTi.SUBS).
         internal static IReadOnlyList<string> SubtitleLanguages(ReleaseInfo parsed)
         {
             var languages = parsed.SubtitleLanguages.Select(language => language.ToUpperInvariant()).ToList();
-            foreach (Match match in SubtitleTag().Matches(parsed.RawTitle))
+            foreach (Match match in SubtitleTag.Matches(parsed.RawTitle))
             {
-                var code = match.Groups["vostfr"].Success ? "FR" : match.Groups["multi"].Success ? "*" : (match.Groups["language"].Success ? match.Groups["language"].Value : match.Groups["language2"].Value).ToUpperInvariant() switch
-                {
-                    "GER" or "GERMAN" or "DEU" => "DE",
-                    "ENG" or "ENGLISH" => "EN",
-                    "FRE" or "FRENCH" => "FR",
-                    "SPA" or "SPANISH" => "ES",
-                    "ITA" or "ITALIAN" => "IT",
-                    "JAP" or "JAPANESE" or "JPN" => "JA",
-                    "KOR" or "KOREAN" => "KO",
-                    "RUS" or "RUSSIAN" => "RU",
-                    "POR" or "PORTUGUESE" => "PT",
-                    "DUT" or "DUTCH" => "NL",
-                    "POL" or "POLISH" => "PL",
-                    "CHI" or "CHINESE" => "ZH",
-                    _ => null
-                };
+                var word = match.Groups["language"].Success ? match.Groups["language"].Value : match.Groups["language2"].Value;
+                var code = match.Groups["vostfr"].Success ? "FR" : match.Groups["multi"].Success ? "*"
+                    : SubtitleWords.GetValueOrDefault(string.Concat(word.Where(char.IsAsciiLetter)));
                 if (code is not null && !languages.Contains(code)) languages.Add(code);
             }
 

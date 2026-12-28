@@ -28,9 +28,11 @@ namespace Jularr.Integrations.Logic.OpenLibrary
 
         // Works by subjects (all must match), first publication years and language (MARC code, such as ger), twenty a page; most read first unless newest is asked for.
         public async Task<IReadOnlyList<OpenLibraryResult>> SearchFilteredAsync(IReadOnlyList<string> subjects, int? yearFrom, int? yearTo, string? language, bool newest, int page,
-            CancellationToken ct)
+            CancellationToken ct, IReadOnlyList<string>? excludedSubjects = null)
         {
-            var terms = subjects.Select(subject => "subject:\"" + subject.Replace("\"", "", StringComparison.Ordinal) + "\"").ToList();
+            static string Subject(string subject) => "subject:\"" + subject.Replace("\"", "", StringComparison.Ordinal) + "\"";
+            var terms = subjects.Select(Subject).ToList();
+            terms.AddRange((excludedSubjects ?? []).Select(subject => "-" + Subject(subject)));
             if (yearFrom is not null || yearTo is not null)
             {
                 terms.Add("first_publish_year:[" + (yearFrom?.ToString(CultureInfo.InvariantCulture) ?? "*") + " TO " + (yearTo?.ToString(CultureInfo.InvariantCulture) ?? "*") + "]");

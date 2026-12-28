@@ -12,6 +12,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
 {
     /// <summary>Every Jularr TV signed in to this account: the targets of the phone remote.</summary>
     [ServiceEndpoint("GET", "/api/v1/remote/tvs", RateLimit = ServiceApi.RemoteRateLimit)]
+    [SentByItself]
     public sealed class ReadRemoteTvsV1 : UserService<RemoteParametersV1>
     {
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<BaseDataList<RemoteTvV1>>()];
@@ -47,6 +48,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
 
     /// <summary>The TV's state: at once when its revision is not the one the phone holds, else when it changes or after the wait.</summary>
     [ServiceEndpoint("GET", "/api/v1/remote/tvs/{tvId:guid}/state", RateLimit = ServiceApi.RemoteRateLimit)]
+    [SentByItself]
     public sealed class ReadRemoteStateV1 : UserService<RemoteStateParametersV1>
     {
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -96,6 +98,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
     /// The one call of an open TV app: it lists the TV as open, waits for work and hands out each command and the next "Play on TV" launch once.
     /// </summary>
     [ServiceEndpoint("POST", "/api/v1/remote/next", RateLimit = ServiceApi.RemoteRateLimit)]
+    [SentByItself]
     public sealed class TakeRemoteNextV1 : UserService<RemoteParametersV1, RemoteNextDataV1>
     {
         // While it waits the TV is marked open again this often: below the window of the old launch list.
@@ -152,6 +155,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
     }
 
     [ServiceEndpoint("PUT", "/api/v1/remote/state", RateLimit = ServiceApi.RemoteRateLimit)]
+    [SentByItself]
     public sealed class ReportRemoteStateV1 : UserService<RemoteParametersV1, RemoteStateDataV1>
     {
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

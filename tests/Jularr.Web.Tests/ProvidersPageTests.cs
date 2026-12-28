@@ -45,6 +45,9 @@ public sealed class ProvidersPageTests
         Assert.Contains("TMDB", body);
         Assert.Contains("MusicBrainz", body);
         Assert.Contains("Schlüssel fehlt", body);
+        Assert.Contains("fanart.tv", body);
+        Assert.Contains("Bilder von Künstlern", body);
+        Assert.Contains("Projekt-API-Schlüssel", body);
         Assert.DoesNotContain("Plex", body);
         Assert.Contains("href=\"/admin/integrations/servers\"", body);
         Assert.Contains("href=\"/admin/integrations/catalog\"", body);

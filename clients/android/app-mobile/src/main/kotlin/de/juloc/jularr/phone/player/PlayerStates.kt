@@ -37,6 +37,7 @@ internal fun PlayerStates(binding: PlayerBinding, phase: PlayerPhase, landscape:
                     when (phase.error) {
                         PlayerError.OFFLINE -> R.string.mobile_player_error_offline
                         PlayerError.STORAGE -> R.string.mobile_player_error_storage
+                        PlayerError.MISSING -> R.string.mobile_player_error_missing
                         PlayerError.OTHER -> R.string.mobile_player_error_other
                     },
                 ),

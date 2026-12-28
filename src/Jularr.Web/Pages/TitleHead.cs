@@ -67,7 +67,11 @@ public static partial class TitleHead
     }
 
     /// <summary>A language in the words of the person's own ("Japanisch"), else as it calls itself, else its code.</summary>
-    public static string Language(TextSet texts, string code) => texts.Has("langname." + code.ToLowerInvariant()) ? MediaCards.Plain(texts, "langname." + code.ToLowerInvariant()) : LanguageLabel.Name(code) ?? code;
+    public static string Language(TextSet texts, string code)
+    {
+        var known = LanguageLabel.TwoLetter(code) ?? code.ToLowerInvariant();
+        return texts.Has("langname." + known) ? MediaCards.Plain(texts, "langname." + known) : LanguageLabel.Name(known) ?? code;
+    }
 
     /// <summary>The summary without what a catalog adds for itself: a closing "(Source: ...)" or "[Written by ...]".</summary>
     public static string Synopsis(string? overview) => overview is null ? "" : CatalogNote().Replace(overview, "").Trim();

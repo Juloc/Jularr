@@ -149,7 +149,7 @@ namespace Jularr.Backend.Tests
             await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true);
             await host.Fixture.RunSqlAsync("""
                 INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (10, 6, 'Album');
-                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number", "Title", "DiscNumber") VALUES (101, 10, 5, 1, 'Opening Song', 1), (102, 10, 5, 2, 'Lost Song', 1), (103, 10, 5, 3, 'Far Song', 2);
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number", "Title", "DiscNumber") VALUES (101, 10, 5, 1, 'Opening Song', 1), (104, 10, 5, 1001, 'Kept Song', 2), (102, 10, 5, 2, 'Lost Song', 1), (103, 10, 5, 3, 'Far Song', 2);
                 INSERT INTO "WorkEditions" ("Id", "WorkId") VALUES (1, 10);
                 INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (1, 10, 1);
                 INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") VALUES (1, 10, 1, 101, 2);
@@ -160,7 +160,7 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId", "MissingSince") VALUES ({rootId}, 'Album/01.flac', 1, now(), now(), 1, NULL);
                 """);
 
-            // The tracks the metadata names and no file is here for, in their order on the discs.
+            // The tracks the metadata names and no file is here for, in their order on the discs; a song kept behind the edition is not missing.
             using var read = await host.SendAsync(HttpMethod.Get, "/api/v1/works/10/missing-tracks");
             Assert.AreEqual(HttpStatusCode.OK, read.StatusCode, await read.Content.ReadAsStringAsync());
             var missing = (await read.Content.ReadFromJsonAsync<BaseDataList<Jularr.Backend.Data.User.Media.V1.WorkMissingTrackV1>>())!;
@@ -228,6 +228,81 @@ namespace Jularr.Backend.Tests
             CollectionAssert.AreEquivalent(new[] { "01-01 - Opening {mbid-" + Album + "}.flac", "01-02 - Middle Song {mbid-" + Album + "}.flac", "02-01 - Closing {mbid-" + Album + "}.flac" }, Directory.GetFiles(folder).Select(Path.GetFileName).ToArray());
             Assert.AreEqual(3L, await host.ScalarAsync("SELECT count(*) FROM \"MediaAssets\" WHERE \"WorkUnitId\" IS NOT NULL AND \"MediaAssetTypeId\" = 2"));
             Assert.AreEqual((short)6, await host.ScalarAsync("SELECT \"AcquisitionRequestStatusTypeId\" FROM \"AcquisitionRequests\""));
+        }
+
+        [TestMethod]
+        public async Task Music_AnImportedAlbum_IsJudgedByItsFiles_AndIsNotWantedAgain()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var sources = new FakeMusicSources();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, sources);
+            await host.Fixture.RunSqlAsync("""UPDATE "AcquisitionProfiles" SET "Definition" = "Definition" || '{"UpgradeAllowed":true,"UpgradeCutoffQuality":"FLAC"}' WHERE "Name" = 'Music'""");
+            using var imported = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/metadata", new ImportMetadataWorkDataV1(MediaType.Music, Album));
+            Assert.AreEqual(HttpStatusCode.OK, imported.StatusCode, await imported.Content.ReadAsStringAsync());
+            var workId = (await imported.Content.ReadFromJsonAsync<WorkDetailsV1>())!.Id;
+            var locale = (long)(await host.ScalarAsync("SELECT min(\"Id\")::bigint FROM \"UiLocales\""))!;
+            using var requested = await host.SendAsync(HttpMethod.Post, $"/api/v1/works/{workId}/requests", new CreateRequestDataV1(locale));
+            Assert.AreEqual(HttpStatusCode.OK, requested.StatusCode, await requested.Content.ReadAsStringAsync());
+            await RunAsync<SearchDueWantedV1>(host);
+            Assert.AreEqual(1, sources.Grabbed.Count);
+
+            var job = Directory.CreateDirectory(Path.Combine(downloads.Path, "Example Artist - Example Album")).FullName;
+            foreach (var (name, title, track) in new[] { ("01.flac", "Opening", 1u), ("02.flac", "Middle Song", 2u), ("03.flac", "Closing", 3u) })
+            {
+                WriteTaggedFlac(Path.Combine(job, name), title, track, Album);
+            }
+
+            sources.History = """{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_1","name":"Album","status":"Completed","storage":"/downloads/Example Artist - Example Album"}]}}""";
+            await RunAsync<MonitorDownloadsV1>(host);
+            await LibraryTests.ScanAsync(host, (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"LibraryRoots\""))!);
+            const string Qualities = """SELECT string_agg(coalesce("AudioCodec", '-') || ' ' || "QualityKey", ', ') FROM "StoredFiles" """;
+            Assert.AreEqual("flac FLAC, flac FLAC, flac FLAC", await host.ScalarAsync(Qualities));
+            const string Wanted = """SELECT count(*) FROM "WantedBelowCutoff" """;
+            const string Due = """UPDATE "WantedItems" SET "NextSearchAt" = NULL, "PeriodicSearchAt" = NULL""";
+            Assert.AreEqual(0L, await host.ScalarAsync(Wanted));
+            await host.Fixture.RunSqlAsync(Due);
+            await RunAsync<SearchDueWantedV1>(host);
+            Assert.AreEqual(1, sources.Grabbed.Count);
+
+            // Asking for more than the files have wants the album, but never the release they came from.
+            await host.Fixture.RunSqlAsync("""UPDATE "AcquisitionProfiles" SET "Definition" = "Definition" || '{"UpgradeCutoffQuality":"FLAC-24"}' WHERE "Name" = 'Music'""");
+            Assert.AreNotEqual(0L, await host.ScalarAsync(Wanted));
+            await host.Fixture.RunSqlAsync(Due);
+            await RunAsync<SearchDueWantedV1>(host);
+            Assert.AreEqual(1, sources.Grabbed.Count);
+        }
+
+        [TestMethod]
+        public async Task Music_Import_DoesNotExpectASongKeptBehindTheEdition()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var sources = new FakeMusicSources();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, sources);
+            using var imported = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/metadata", new ImportMetadataWorkDataV1(MediaType.Music, Album));
+            var work = (await imported.Content.ReadFromJsonAsync<WorkDetailsV1>())!;
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number", "Title", "DiscNumber") VALUES (900, {work.Id}, 5, 1001, 'Kept', 2);
+                INSERT INTO "MusicLikes" ("ProfileId", "WorkId", "WorkUnitId") SELECT "Id", {work.Id}, 900 FROM "Profiles" LIMIT 1;
+                """);
+            var locale = (long)(await host.ScalarAsync("SELECT min(\"Id\")::bigint FROM \"UiLocales\""))!;
+            using var requested = await host.SendAsync(HttpMethod.Post, $"/api/v1/works/{work.Id}/requests", new CreateRequestDataV1(locale));
+            Assert.AreEqual(HttpStatusCode.OK, requested.StatusCode, await requested.Content.ReadAsStringAsync());
+            await RunAsync<SearchDueWantedV1>(host);
+
+            // Files that name no song are the edition's songs in order: as many as the edition has, without the kept one.
+            var job = Directory.CreateDirectory(Path.Combine(downloads.Path, "Example Artist - Example Album")).FullName;
+            foreach (var (name, size) in new[] { ("x.flac", 3000), ("y.flac", 3100), ("z.flac", 3200) })
+            {
+                File.WriteAllBytes(Path.Combine(job, name), new byte[size]);
+            }
+
+            sources.History = """{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_1","name":"Album","status":"Completed","storage":"/downloads/Example Artist - Example Album"}]}}""";
+            await RunAsync<MonitorDownloadsV1>(host);
+            Assert.AreEqual(3L, await host.ScalarAsync("SELECT count(*) FROM \"MediaAssets\" WHERE \"WorkUnitId\" IS NOT NULL AND \"WorkUnitId\" <> 900"));
+            Assert.AreEqual((short)6, await host.ScalarAsync("SELECT \"AcquisitionRequestStatusTypeId\" FROM \"AcquisitionRequests\""));
+            Assert.AreEqual((short)1, await host.ScalarAsync($"SELECT \"WorkListStatusId\" FROM \"WorkListEntries\" WHERE \"Id\" = {work.Id}"));
         }
 
         [TestMethod]

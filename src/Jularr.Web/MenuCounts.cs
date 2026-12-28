@@ -10,7 +10,7 @@ namespace Jularr.Web;
 /// <see cref="Fresh"/> starts one read in the background and the kept numbers are given at once: a page never waits, and nothing is read while nobody is in the administration.
 /// </summary>
 // both are red, base's look for "needs a look"; the calm numbers of the agreed menu (wanted titles, open downloads, libraries) use base's quiet count, which comes with the base that has the menu's headings
-public sealed class MenuCounts(Func<CancellationToken, Task<MenuNumbers>> read, TimeProvider time, ILogger<MenuCounts> log) : IMenuBadges
+public sealed class MenuCounts(Func<CancellationToken, Task<MenuNumbers>> read, TimeProvider time, ILogger<MenuCounts> log, Action? changed = null) : IMenuBadges
 {
     public static readonly TimeSpan Fresh = TimeSpan.FromSeconds(30);
 
@@ -36,7 +36,10 @@ public sealed class MenuCounts(Func<CancellationToken, Task<MenuNumbers>> read, 
         try
         {
             using var stop = new CancellationTokenSource(Longest);
-            _numbers = await read(stop.Token);
+            var before = _numbers;
+            var numbers = await read(stop.Token);
+            _numbers = numbers;
+            if (numbers != before) changed?.Invoke();      // the pages that are open take the new numbers without a reload (MenuCountsLive, decision 1040 of base)
         }
         catch (Exception e) when (e is not OutOfMemoryException) { log.LogWarning(e, "The numbers of the menu could not be read; the last ones stay."); }
         finally

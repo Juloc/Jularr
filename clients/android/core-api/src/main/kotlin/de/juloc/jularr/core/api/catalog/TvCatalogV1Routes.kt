@@ -45,6 +45,12 @@ object TvCatalogV1Routes {
     }
     fun availability(workId: Long, page: Int, pageSize: Int): String =
         "${work(workId)}/availability${pageQuery(page, pageSize)}"
+    /** The server takes at most 500 ids a call. */
+    fun libraryStates(workIds: List<Long>): String {
+        require(workIds.size in 1..MAX_LIBRARY_STATES) { "Ask about 1 to $MAX_LIBRARY_STATES titles." }
+        return "$Library/availability?" + workIds.joinToString("&") { "workIds=${positiveId(it)}" }
+    }
+    const val MAX_LIBRARY_STATES = 500
     fun continueItem(workId: Long): String = "$Continue/${positiveId(workId)}"
     fun watchlistItem(workId: Long): String = "$Watchlist/${positiveId(workId)}"
 
@@ -67,7 +73,9 @@ object TvCatalogV1Routes {
     fun watchlistFiltered(
         page: Int, pageSize: Int, filters: TvCatalogV1Filters, sortTypeId: Int? = null,
     ): String {
-        require(filters.genres.isEmpty()) { "The watchlist endpoint does not filter by genre." }
+        require(filters.genres.isEmpty() && filters.excludedGenres.isEmpty() && filters.minimumRating == null) {
+            "The watchlist endpoint does not filter by genre or rating."
+        }
         return watchlist(page, pageSize, sortTypeId) + filterQuery(filters)
     }
 
@@ -78,6 +86,8 @@ object TvCatalogV1Routes {
         filters.releaseYearTo?.let { append("&releaseYearTo=").append(it) }
         filters.progressStateId?.let { append("&progressStateId=").append(it) }
         filters.genres.forEach { append(optionalQuery("genres", it)) }
+        filters.excludedGenres.forEach { append(optionalQuery("excludedGenres", it)) }
+        filters.minimumRating?.let { append("&minimumRating=").append(it) }
     }
 
     private fun positiveId(id: Long): Long {

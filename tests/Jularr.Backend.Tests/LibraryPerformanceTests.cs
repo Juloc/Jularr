@@ -644,32 +644,22 @@ namespace Jularr.Backend.Tests
 
         private async Task ExplainShelfAsync(Host host, CommandLog commands, ExternalWorkShelfData shelf, string name)
         {
-            Assert.IsNotNull(commands.Last);
-            var sql = (string)commands.Last.Single(pair => pair.Key == "CommandText").Value!;
             var today = DateOnly.FromDateTime(host.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
-            var query = new ExternalWorkShelfQueryData([shelf], 101, today);
-            // Npgsql logs positional SQL. Recover the slots from their clauses so this explains the actual executed statement.
-            var values = new Dictionary<int, object>();
-            foreach (var (pattern, value) in new (string, object)[]
-            {
-                (@"jsonb_to_recordset\(\$(\d+)", query.Shelves), (@"LIMIT \$(\d+)", ExternalWorkLogic.ShelfSize), (@"LIMIT \$(\d+)\)\)\)", ExternalWorkLogic.TasteCandidates),
-                (@"OFFSET \$(\d+)", query.Offset), ("\"Votes\" >= \\$(\\d+)", ExternalWorkLogic.TopVotes),
-                (@"BETWEEN \$(\d+)", today.AddDays(-ExternalWorkLogic.NewWithinDays)), (@"BETWEEN \$\d+ AND \$(\d+)", today),
-                (@"<= \$(\d+)", today.AddDays(ExternalWorkLogic.UpcomingWithinDays)), ("\"ProfileId\" = \\$(\\d+)", query.ProfileId)
-            })
-            {
-                var match = Regex.Match(sql, pattern);
-                Assert.IsTrue(match.Success, pattern);
-                values.Add(int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), value);
-            }
+            var statement = ExternalWorkLogic.ShelfStatement(new ExternalWorkShelfQueryData([shelf], 101, today));
+
+            // Npgsql logs positional SQL; apart from the parameter slots it must be the statement explained here.
+            Assert.IsNotNull(commands.Last);
+            var executed = (string)commands.Last.Single(pair => pair.Key == "CommandText").Value!;
+            static string Shape(string sql) => Regex.Replace(sql, @"\$\d+|@[A-Za-z]\w*", "?").Trim().TrimEnd(';').TrimEnd();
+            Assert.AreEqual(Shape(statement.Statement), Shape(executed));
             await using var connection = await host.Fixture.Database.OpenConnectionAsync();
             await using var transaction = await connection.BeginTransactionAsync();
             foreach (var jit in new[] { "on", "off" })
             {
                 await using var configure = new NpgsqlCommand("SET LOCAL jit = " + jit, connection, transaction);
                 await configure.ExecuteNonQueryAsync();
-                await using var explain = new NpgsqlCommand("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + sql, connection, transaction);
-                foreach (var value in values.OrderBy(pair => pair.Key)) explain.Parameters.Add(new NpgsqlParameter { Value = value.Value });
+                await using var explain = new NpgsqlCommand("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + statement.Statement, connection, transaction);
+                explain.Parameters.AddRange(SqlExecutor.Bind(statement));
                 var plan = (string)(await explain.ExecuteScalarAsync())!;
                 var path = Path.Combine(TestContext.TestResultsDirectory!, name + "-jit-" + jit + ".json");
                 await File.WriteAllTextAsync(path, plan);

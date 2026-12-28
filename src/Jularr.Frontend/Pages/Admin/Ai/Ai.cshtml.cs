@@ -2,6 +2,7 @@ using System.Globalization;
 using Jularr.Backend.Data.Admin.Ai.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Service.Admin.Ai.V1;
+using Jularr.Backend.Service.Core;
 using Jularr.Frontend.Framework;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
@@ -10,6 +11,7 @@ namespace Jularr.Frontend.Pages.Admin.Ai
 {
     // The instance's one Codex connection as a card: its state, and Connect with the address and code while a login waits, Cancel, Disconnect. Once connected, the plan's usage
     // and the Owner's choices (model, effort, fallback, token limits) follow as cards.
+    [SentByItself("Card", "Activity")]
     public sealed class AiModel(ReadCodexConnectionV1 read, StartCodexLoginV1 start, CancelCodexLoginV1 cancel, LogoutCodexV1 logout, ReadCodexCatalogV1 readCatalog, ReadCodexSettingsV1 readSettings, ReadCodexActivityV1 readActivity,
         SaveCodexSettingsV1 saveSettings, FrontendAssets assets, IAntiforgery antiforgery, UiText texts) : JularrPage
     {
@@ -39,7 +41,7 @@ namespace Jularr.Frontend.Pages.Admin.Ai
                 cards.Add(SettingsCard(_catalog, _settings, csrf));
             }
 
-            page.Content.Add(new CardGrid([.. cards]));
+            page.Content.Add(new FeatureGrid([.. cards]));
             page.Content.Add(Modal.Confirm(assets, DisconnectDialog, "admin.ai.disconnectTitle", "admin.ai.disconnect", Address + "?handler=Logout", csrf, new CodexConnectionParametersV1()));
         }
 

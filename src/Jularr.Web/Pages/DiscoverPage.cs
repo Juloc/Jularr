@@ -307,6 +307,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(x => MediaCards.Hero(x, _texts, MediaCards.DetailsHref(x.Id), _query.Query.Here))]) { Seconds = 8 });
 
         var go = kind?.Key switch { null => "all", "manga" or "lightnovels" or "buecher" => "read", "musik" => "listen", "spiele" => "play", _ => "watch" };
+        if (_started.Count > 0) page.Add(ContinueCards.Fit);
         Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), heart: FavoriteHearts.Of(x, _query.Query.Here)),
             (x, _) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, _query.Query.Here)));
         Row(page, "explore.top10", _query.ListHref("top"), [.. _titles.Take(Top)], (x, at) => Card(x, mixed, at + 1), (x, at) => Item(x, mixed, at + 1));

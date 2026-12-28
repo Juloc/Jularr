@@ -92,6 +92,7 @@ private fun Choices(binding: PlayerBinding) {
             if (subtitle != null) Flag(subtitle) else ChipIcon(PhoneIcons.Subtitles)
         }
         Chip(TimeText.speed(state.speed, playerLocale()), { screen.open(PlayerPanel.SPEED) }, fill = soft) { ChipIcon(PlayerIcons.Speed) }
+        Chip(qualityText(state), { screen.open(PlayerPanel.QUALITY) }, fill = soft) { ChipIcon(PhoneIcons.Versions) }
         if (state.chapters.isNotEmpty()) {
             Chip(
                 null, { screen.open(PlayerPanel.CHAPTERS) }, fill = soft, label = phoneString(R.string.mobile_player_chapters),

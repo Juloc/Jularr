@@ -23,8 +23,11 @@ android {
 
 dependencies {
     api(project(":core-model"))
+    // Cue and Player are part of what the subtitle classes give and take.
+    api(libs.androidx.media3.common)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.session)
+    implementation(libs.androidx.media3.extractor)
     testImplementation(libs.junit)
 }

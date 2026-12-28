@@ -91,6 +91,29 @@ class HttpTvV1PlaybackExtrasClientTest {
         }
     }
 
+    @Test fun aSubtitlePartNamesItsEndAndAWholeTrackHasNone() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val queries = mutableListOf<String>()
+        server.createContext("/api/v1/playback/assets/9002/subtitles/s3") { exchange ->
+            synchronized(queries) { queries.add(exchange.requestURI.query) }
+            if (exchange.requestURI.query == "positionMs=90000") exchange.responseHeaders.add("Jularr-Subtitle-Until", "420000")
+            exchange.reply(200, "WEBVTT\n", "text/vtt; charset=utf-8")
+        }
+        server.start()
+        try {
+            val api = HttpTvV1PlaybackExtrasClient("http://127.0.0.1:${server.address.port}", DeviceTokenStore("token"))
+            runBlocking {
+                assertEquals(420_000L, api.subtitlePart(9002, "s3", 90_000).untilMs)
+                val whole = api.subtitlePart(9002, "s3", -5)
+                assertNull(whole.untilMs)
+                assertEquals("WEBVTT\n", whole.value)
+            }
+            assertEquals(listOf("positionMs=90000", "positionMs=0"), queries)
+        } finally {
+            server.stop(0)
+        }
+    }
+
     @Test fun unsupportedAssetAndUnsafeKeysCannotBeReplacedWithFakeData() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/api/v1/playback/assets/9002/trickplay") {

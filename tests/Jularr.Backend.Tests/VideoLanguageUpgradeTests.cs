@@ -71,6 +71,30 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("Example.Movie.2020.German.1080p.BluRay.H264-FFF", Select(target, German, "Example.Movie.2020.German.1080p.BluRay.H264-FFF").Winner!.Candidate.Parsed!.RawTitle);
         }
 
+        // A season pack that was imported but had no file for an episode is not the answer for that episode: taken again, it would bring the others a second time.
+        [TestMethod]
+        public void ImportedPackWithoutTheMissingEpisode_IsNotTakenAgain()
+        {
+            const string pack = "Example.Show.S01.1080p.WEB-DL.H264-GRP";
+            var installed = File(pack).Replace("\"WorkUnitId\":null", "\"WorkUnitId\":11", StringComparison.Ordinal);
+            var units = new[] { new UnitStateData(11, 1, 1, true, true, false, null, null, false), new UnitStateData(12, 1, 2, true, false, false, null, null, false) };
+            SelectionResult Search(string files, params string[] imported)
+            {
+                var target = new WantedTargetData(1, 1, MediaType.Series, null, "Example Show", 2020, [], 1, "Series", Definition, [], false, true, false, 0, [], [], null, null, null, files,
+                    importedReleaseIdentities: imported);
+                return AcquisitionSelectionLogic.Select(AcquisitionSelectionLogic.ReadProfile(target), target, AcquisitionKind.Tv, AcquisitionSelectionLogic.ReadUnitScope(units, 1, 2), [Offer(pack)], automatic: true);
+            }
+
+            var identity = Offer(pack).Identity;
+            var taken = Search(installed, identity);
+            Assert.IsNull(taken.Winner);
+            Assert.AreEqual("AlreadyInLibrary", Row(taken, pack).Reasons[^1].Code);
+
+            // Never imported, or imported with no file of it left, it can be taken.
+            Assert.IsNotNull(Search(installed).Winner);
+            Assert.IsNotNull(Search("[]", identity).Winner);
+        }
+
         [TestMethod]
         public void FileInTheFirstLanguage_IsNeverReplacedByABetterQualityInAnotherLanguage()
         {

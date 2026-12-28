@@ -30,7 +30,11 @@ namespace Jularr.Backend.Logic.Acquisition
         [GeneratedRegex(@"\bv0\b", RegexOptions.IgnoreCase)]
         private static partial Regex VariableV0();
 
-        public static ReleaseJudgement<MusicIdentityMatch> Judge(IReadOnlyList<string> titles, string? artist, ReleaseOffer offer)
+        [GeneratedRegex(@"\b(\d{1,3})[\s._-]*(tracks|songs)\b", RegexOptions.IgnoreCase)]
+        private static partial Regex NamedSongs();
+
+        // The album's year and number of songs, where they are known: the name's own are weighed against them.
+        public static ReleaseJudgement<MusicIdentityMatch> Judge(IReadOnlyList<string> titles, string? artist, ReleaseOffer offer, int? year = null, int songCount = 0)
         {
             if (offer.DownloadUri is null)
             {
@@ -64,12 +68,33 @@ namespace Jularr.Backend.Logic.Acquisition
 
             // Edition and sequel words outside the matched names point to another release.
             var edition = words.Where((word, index) => Editions.Contains(word) && !Inside(index, match.Album) && !Inside(index, match.Artist)).Distinct().ToArray();
-            return edition.Length > 0
-                ? Result(MusicIdentityMatch.AmbiguousTitle, ReleaseIdentityEvidence.Ambiguous("OtherEdition", string.Join(' ', edition)))
-                : Result(MusicIdentityMatch.Matches, offer.Stages.Contains("id") ? ReleaseIdentityEvidence.Exact("MatchesArtistAndAlbum") : ReleaseIdentityEvidence.Strong("MatchesArtistAndAlbum"));
-
-            ReleaseJudgement<MusicIdentityMatch> Result(MusicIdentityMatch result, ReleaseIdentityEvidence evidence) => new(result, parsed, evidence, SelectionCoverage.Single, null)
+            if (edition.Length > 0)
             {
+                return Result(MusicIdentityMatch.AmbiguousTitle, ReleaseIdentityEvidence.Ambiguous("OtherEdition", string.Join(' ', edition)));
+            }
+
+            // No copy of an album is older than the album; a later year may be a reissue. Fewer than half the songs is another release.
+            var years = words.Where((word, index) => ReleaseWords.YearToken().IsMatch(word) && !Inside(index, match.Album) && !Inside(index, match.Artist))
+                .Select(word => int.Parse(word, CultureInfo.InvariantCulture)).ToArray();
+            if (year is { } released && years.Length > 0 && years.All(named => named < released - 1))
+            {
+                return Result(MusicIdentityMatch.AmbiguousTitle, ReleaseIdentityEvidence.Ambiguous("OtherEdition", string.Join('/', years)));
+            }
+
+            int? songs = NamedSongs().Match(offer.Title) is { Success: true } counted ? int.Parse(counted.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+            if (songs is { } few && few * 2 < songCount)
+            {
+                return Result(MusicIdentityMatch.AmbiguousTitle, ReleaseIdentityEvidence.Ambiguous("OtherEdition", few.ToString(CultureInfo.InvariantCulture)));
+            }
+
+            var points = new List<ScorePoint>();
+            if (year is { } same && years.Contains(same)) points.Add(new ScorePoint("TitleMatches", null, 5));
+            if (songCount > 0 && songs == songCount) points.Add(new ScorePoint("TitleMatches", null, 5));
+            return Result(MusicIdentityMatch.Matches, offer.Stages.Contains("id") ? ReleaseIdentityEvidence.Exact("MatchesArtistAndAlbum") : ReleaseIdentityEvidence.Strong("MatchesArtistAndAlbum"), points);
+
+            ReleaseJudgement<MusicIdentityMatch> Result(MusicIdentityMatch result, ReleaseIdentityEvidence evidence, IReadOnlyList<ScorePoint>? weighed = null) => new(result, parsed, evidence, SelectionCoverage.Single, null)
+            {
+                Points = weighed ?? [],
                 Rejection = offer.IsAudiobook ? new SelectionReason(SelectionReasonKind.Profile, "AudiobookNotWanted") : null
             };
         }
@@ -81,6 +106,7 @@ namespace Jularr.Backend.Logic.Acquisition
             var format = tokens.Contains("flac") ? HighResolution().IsMatch(title) ? "FLAC-24" : "FLAC"
                 : tokens.Contains("alac") ? "ALAC"
                 : tokens.Contains("mp3") ? Bitrate320().IsMatch(title) ? "MP3-320" : VariableV0().IsMatch(title) ? "MP3-V0" : "MP3"
+                : tokens.Contains("opus") ? "OPUS"
                 : tokens.Contains("aac") || tokens.Contains("m4a") ? "AAC"
                 : UnknownFormat;
             var name = string.Join(' ', ReleaseWords.Tokens(title).Where(token => !ReleaseWords.YearToken().IsMatch(token)));

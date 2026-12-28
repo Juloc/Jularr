@@ -23,10 +23,10 @@ public sealed class ProvidersPage(BaseSessionBridge bridge, ReadProvidersV1 read
     private const string FormId = "providers-form";
 
     // The cards follow this order: films and series first, then books, music, games. Only these are metadata providers; the media servers have their own page.
-    private static readonly string[] Order = ["tmdb", "tvdb", "anilist", "syosetu", "openlibrary", "musicbrainz", "igdb", "hardcover", "acoustid"];
+    private static readonly string[] Order = ["tmdb", "tvdb", "anilist", "syosetu", "openlibrary", "musicbrainz", "igdb", "hardcover", "acoustid", "fanarttv"];
 
     // Providers that take a key (IGDB and AniList add the application's public id).
-    private static readonly string[] KeyProviders = ["tmdb", "tvdb", "igdb", "anilist", "hardcover", "acoustid"];
+    private static readonly string[] KeyProviders = ["tmdb", "tvdb", "igdb", "anilist", "hardcover", "acoustid", "fanarttv"];
     private static readonly string[] IdProviders = ["igdb", "anilist"];
 
     private IReadOnlyList<ProviderDetailsV1> _providers = [];

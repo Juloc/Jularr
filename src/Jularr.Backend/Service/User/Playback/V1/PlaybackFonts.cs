@@ -42,6 +42,10 @@ namespace Jularr.Backend.Service.User.Playback.V1
 
                 await extractions.FontsAsync(cacheKey, stop => TakeOutAsync(files, path, folder, names, stop)).WaitAsync(ct);
             }
+            else
+            {
+                SubtitleCache.Used(names);
+            }
 
             return JsonSerializer.Deserialize<Dictionary<int, string>>(await File.ReadAllTextAsync(names, ct)) ?? [];
         }

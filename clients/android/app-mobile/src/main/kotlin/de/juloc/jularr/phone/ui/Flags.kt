@@ -43,6 +43,23 @@ internal fun flagOf(language: String): Int? = when (LanguageCode.of(language)) {
     "uk" -> R.drawable.flag_ua
     "hi" -> R.drawable.flag_in
     "ar" -> R.drawable.flag_sa
+    "sk" -> R.drawable.flag_sk
+    "hu" -> R.drawable.flag_hu
+    "ro" -> R.drawable.flag_ro
+    "bg" -> R.drawable.flag_bg
+    "el" -> R.drawable.flag_gr
+    "he" -> R.drawable.flag_il
+    "th" -> R.drawable.flag_th
+    "vi" -> R.drawable.flag_vn
+    "id" -> R.drawable.flag_id
+    "ms" -> R.drawable.flag_my
+    "hr" -> R.drawable.flag_hr
+    "sr" -> R.drawable.flag_rs
+    "sl" -> R.drawable.flag_si
+    "et" -> R.drawable.flag_ee
+    "lv" -> R.drawable.flag_lv
+    "lt" -> R.drawable.flag_lt
+    "is" -> R.drawable.flag_is
     else -> null
 }
 

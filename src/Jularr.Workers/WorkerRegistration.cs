@@ -21,6 +21,7 @@ namespace Jularr.Workers
             services.AddHostedService<MaintenanceWorker>();
             services.AddHostedService<TrickplayWorker>();
             services.AddHostedService<SubtitleWorker>();
+            services.AddHostedService<SubtitlePreparationWorker>();
             services.AddHostedService<RecognitionWorker>();
             services.AddHostedService<DerivationWorker>();
             services.AddHostedService<TranslationWorker>();

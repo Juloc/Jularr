@@ -55,9 +55,9 @@ internal class SearchViewModel(
     var listScroll = LazyListState()
         private set
 
-    val grid = TitleGrid(scope) { page ->
+    val grid: TitleGrid = TitleGrid(scope) { page ->
         val now = mutable.value
-        when (val answer = repository.page(now.asked, now.filters, page, now.genres)) {
+        when (val answer = repository.page(now.asked, now.filters, page, now.genres) { grid.show(it) }) {
             is Answer.Failed -> answer
             is Answer.Ok -> {
                 if (page == 1) mutable.value = mutable.value.copy(onlyOwn = answer.value.onlyOwn)

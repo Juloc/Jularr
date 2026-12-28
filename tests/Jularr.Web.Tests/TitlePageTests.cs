@@ -85,8 +85,9 @@ public sealed class TitlePageTests
         Assert.Contains("next-episodes", over);
         Assert.Contains("<h2>Weiterschauen</h2>", over);
         Assert.Contains("fact-groups", over);
-        Assert.DoesNotContain("/title-similar/501", over);
-        Assert.Contains("/title-similar/501", (await DownloadsPageTests.GetAsync(app, "/title/501?tab=like", member)).Body);
+        Assert.DoesNotContain("Nichts Ähnliches gefunden", over);
+        // base writes a deferred part with the page (decision 878): the tab holds the titles themselves, or says that there are none
+        Assert.Matches("Nichts Ähnliches gefunden|class=\"media-row ", (await DownloadsPageTests.GetAsync(app, "/title/501?tab=like", member)).Body);
         Assert.DoesNotContain("<style", body);
 
         // another person has not started it: plain play from the first episode, no progress; an address of another host is not the way back

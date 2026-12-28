@@ -11,6 +11,7 @@ sealed interface DetailsPart {
     data class Editions(val editions: List<DetailsEdition>) : DetailsPart
     data class Resume(val resume: DetailsResume?) : DetailsPart
     data class People(val people: List<DetailsPerson>) : DetailsPart
+    data object PeopleFailed : DetailsPart
     data class Related(val related: List<DetailsRelated>) : DetailsPart
     data class Locales(val locales: List<DetailsLocale>) : DetailsPart
     data class SetLanguages(val languages: Languages) : DetailsPart
@@ -24,7 +25,9 @@ fun DetailsState.with(part: DetailsPart): DetailsState = when (part) {
     is DetailsPart.Seasons -> copy(seasons = part.seasons)
     is DetailsPart.Editions -> copy(editions = part.editions)
     is DetailsPart.Resume -> copy(resume = part.resume)
-    is DetailsPart.People -> copy(people = part.people)
+    is DetailsPart.People -> copy(people = part.people, peopleFailed = false)
+    // Known people stay.
+    DetailsPart.PeopleFailed -> if (people == null) copy(peopleFailed = true) else this
     is DetailsPart.Related -> copy(related = part.related)
     is DetailsPart.Locales -> copy(locales = part.locales)
     is DetailsPart.SetLanguages -> copy(languages = part.languages)

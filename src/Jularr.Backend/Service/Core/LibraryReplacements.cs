@@ -3,6 +3,7 @@ using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Storage;
 using Jularr.Integrations.Data.Nas;
@@ -24,11 +25,25 @@ namespace Jularr.Backend.Service.Core
             _logger = logger;
         }
 
-        // After an import; without a profile nothing is known to be better.
+        // After an import; without a profile nothing is known to be better. A new video's tracks are not read yet: it waits for ReplaceProbedAsync.
         public async Task ReplaceAsync(LogicContext context, IReadOnlyList<long> newMediaAssetIds, QualityProfile? profile, CancellationToken ct)
         {
             if (newMediaAssetIds.Count == 0 || profile is null)
             {
+                return;
+            }
+
+            if (profile.IsVideo)
+            {
+                await context.ExecuteBatchAsync(async (ctx, token) =>
+                {
+                    if (!(await ctx.ReadReplacementSettingsAsync(token)).KeepsReleases)
+                    {
+                        await ctx.AddPendingReplacementsAsync(new ReplacingAssetsData([.. newMediaAssetIds], false), token);
+                    }
+
+                    return true;
+                }, ct);
                 return;
             }
 
@@ -37,6 +52,33 @@ namespace Jularr.Backend.Service.Core
             if (!settings.KeepsReleases)
             {
                 await RetireAsync(context, settings, files.Where(file => ReplacementLogic.IsBetter(profile, file)).ToArray(), ActivityEventType.Upgraded, null, ct);
+            }
+        }
+
+        // After a scan has analysed a library: its waiting imports are compared once, by the profile and language chains of their wish and the household's languages. Only they are looked at.
+        public async Task ReplaceProbedAsync(LogicContext context, long libraryRootId, CancellationToken ct)
+        {
+            var waiting = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadProbedReplacementsAsync(new LibraryRootIdData(libraryRootId), token), ct);
+            if (waiting.Count == 0)
+            {
+                return;
+            }
+
+            var household = (await context.ExecuteBatchAsync((ctx, token) => ctx.ReadHouseholdLanguagesAsync(token), ct))
+                .Select(person => (person.FirstLanguage!, person.SecondLanguage)).ToArray();
+            foreach (var item in waiting)
+            {
+                var (settings, target, files) = await context.ExecuteBatchAsync(async (ctx, token) =>
+                    (await ctx.ReadReplacementSettingsAsync(token), item.WantedItemId is { } wish ? await ctx.ReadWantedTargetAsync(wish, token) : null,
+                        await ctx.ReadReplacedFilesAsync(new ReplacingAssetsData([item.MediaAssetId], false), token)), ct);
+                if (!settings.KeepsReleases && target?.Definition is not null)
+                {
+                    var profile = AcquisitionSelectionLogic.ReadProfile(target);
+                    var chains = AcquisitionSelectionLogic.Chains(target);
+                    await RetireAsync(context, settings, files.Where(file => ReplacementLogic.Replaces(profile, chains, household, file)).ToArray(), ActivityEventType.Upgraded, null, ct);
+                }
+
+                await context.ExecuteBatchAsync((ctx, token) => ctx.ForgetPendingReplacementAsync(new MediaAssetIdData(item.MediaAssetId), token), ct);
             }
         }
 
@@ -55,7 +97,7 @@ namespace Jularr.Backend.Service.Core
         {
             var (settings, files) = await context.ExecuteBatchAsync(async (ctx, token) =>
                 (await ctx.ReadReplacementSettingsAsync(token), await ctx.ReadDeletableFilesAsync(new DeletableFilesQueryData([.. storedFileIds]), token)), ct);
-            var (gone, kept) = await MoveOutAsync(context, settings, files.Select(file => new FileToRetire(file.StoredFileId, null, file.StorageMountId, file.RootPath, file.RelativePath, file.IsMissing)), ct);
+            var (gone, kept) = await MoveOutAsync(context, settings, files.Select(file => new FileToRetire(file.StoredFileId, null, file.StorageMountId, file.RootPath, file.RelativePath, file.IsMissing, file.SetAssetId)), ct);
             if (gone.Count > 0)
             {
                 var chosen = files.Where(file => file.IsMedia || storedFileIds.Contains(file.StoredFileId)).Select(file => file.StoredFileId).ToHashSet();
@@ -112,9 +154,17 @@ namespace Jularr.Backend.Service.Core
                 return files;
             }
 
+            // Once a file of a game's set stays, its other files are left alone too.
+            var keptSets = new Dictionary<long, FileKeptReason>();
             foreach (var file in files)
             {
                 ct.ThrowIfCancellationRequested();
+                if (file.SetAssetId is { } set && keptSets.TryGetValue(set, out var reason))
+                {
+                    kept.Add(reason);
+                    continue;
+                }
+
                 if (file.IsMissing)
                 {
                     retired.Add(new RetiredFile(file.StoredFileId, file.NewMediaAssetId, null, null, null));
@@ -135,12 +185,14 @@ namespace Jularr.Backend.Service.Core
                     else
                     {
                         kept.Add(recycled.KeptReason ?? FileKeptReason.Other);
+                        if (file.SetAssetId is { } stays) keptSets[stays] = kept[^1];
                     }
                 }
                 catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
                 {
                     // The library or the recycle folder cannot be opened.
                     kept.Add(LibraryRecycleBin.Kept(_logger, source, exception));
+                    if (file.SetAssetId is { } stays) keptSets[stays] = kept[^1];
                 }
             }
 
@@ -153,7 +205,7 @@ namespace Jularr.Backend.Service.Core
                 reasons.Count == 0 ? null : reasons.GroupBy(reason => reason).OrderByDescending(group => group.Count()).ThenBy(group => group.Key).First().Key;
         }
 
-        private sealed record FileToRetire(long StoredFileId, long? NewMediaAssetId, long StorageMountId, string RootPath, string RelativePath, bool IsMissing);
+        private sealed record FileToRetire(long StoredFileId, long? NewMediaAssetId, long StorageMountId, string RootPath, string RelativePath, bool IsMissing, long? SetAssetId = null);
 
         private sealed record RetiredFile(long StoredFileId, long? NewMediaAssetId, long? StorageMountId, string? FolderPath, string? RecycledPath);
     }

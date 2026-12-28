@@ -54,7 +54,8 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                     "WorkIdentityMatches" AS match
                     JOIN "Works" AS work ON work."Id" = match."WorkId"
                 WHERE
-                    match."IdentityMatchStatusTypeId" = 2
+                    match."Namespace" = 'anilist'
+                    AND match."IdentityMatchStatusTypeId" = 2
                     AND (cardinality(@MediaTypeIds::smallint[]) + cardinality(@MediaSubtypeIds::smallint[]) = 0
                         OR work."MediaSubtypeId" IS NULL AND work."MediaTypeId" = ANY(@MediaTypeIds::smallint[])
                         OR work."MediaSubtypeId" = ANY(@MediaSubtypeIds::smallint[]))

@@ -47,6 +47,7 @@ internal fun DetailsRoute(account: CurrentAccount, workId: Long, onBack: () -> U
             onSeason = model::chooseSeason,
             onLocale = model::chooseLocale,
             onPerson = onPerson,
+            onRetryPeople = model::retryPeople,
             onRelatedPlay = { related: DetailsRelated ->
                 if (related.available) titles.play(related.workId) else titles.openDetails(related.workId)
             },

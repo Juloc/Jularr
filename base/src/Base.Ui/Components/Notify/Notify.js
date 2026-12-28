@@ -1,18 +1,25 @@
 // <b-notify data-stream data-toast>: the notifications of the shell (decision 399, SHELL-05). The server wrote the bells with their numbers, the page of the notifications and the line in the centre of the desk, so without this script
 // the page is that state and the count is current at the next page. With it the element follows the person's live stream (stream.js: one connection per address) for the event "notify" whose data is {"id":n,"unread":m}: it keeps the
 // numbers of the bells current, asks the base's part for the toast of the new notification (the marker header, this origin only) and shows it in its own region, and refills the centre (data-src, the list the page shows) when it is open
-// and when it opens. Everything shown is markup the server wrote, put in by the one fragment function (SEC-05); no text of a person is made here.
+// and when it opens. The event "menu" (no data) says that the numbers of the menu changed (decision 1040): the badges are asked of the base's part once for a burst, not while the page is hidden. Everything shown is markup the server wrote, put in by the one fragment function (SEC-05); no text of a person is made here.
 import { fragment, styled } from './dom.js';
 import { subscribe, framed } from './stream.js';
+import { syncMenuBadges } from './Swap.js';
+import { gathered } from './MenuCountsPlan.js';
 
 const LIMIT_MS = 15000;
 const MOST_TOASTS = 3;          // more at once would cover the page; the older ones are taken away first
 const SHOWN_MS = 7000;
 const SHOWN_WITH_LINK_MS = 12000;
+const SHOWN_WITH_ANSWERS_MS = 21000;
+const AGAIN_MS = 2000;          // a toast under the pointer or with the focus stays, and an error until it is closed
 
 class BNotify extends HTMLElement {
   #off = null;
   #offActivity = null;
+  #offMenu = null;
+  #menu = null;
+  #menuRun = null;
   #run = new Set();
   #panel = null;
   #panelRun = null;
@@ -25,7 +32,14 @@ class BNotify extends HTMLElement {
     if (!framed()) {
       this.#off = subscribe(this.dataset.stream, 'notify', this.#told);
       this.#offActivity = subscribe(this.dataset.stream, 'activity', this.#changed);
+      this.#menu = gathered({ run: () => this.#badges(), hidden: () => document.hidden, later: (fn, ms) => setTimeout(fn, ms), cancel: (timer) => clearTimeout(timer), random: Math.random });
+      this.#offMenu = subscribe(this.dataset.stream, 'menu', this.#menu.signal);
+      document.addEventListener('visibilitychange', this.#menu.shown);
+    } else if (document.querySelector('[data-np="tray"]')) {
+      // the page of the notifications in a window follows as the bells follow (through the desk's one connection, decision 1055): only its list is asked for again, when something changed
+      this.#off = subscribe(this.dataset.stream, 'notify', this.#listChanged);
     }
+    this.addEventListener('submit', this.#submit);        // the buttons of a toast
     document.addEventListener('click', this.#card);
     const body = document.querySelector('.notice-panel[data-src]');
     this.#panel = body?.closest('[popover]') ?? null;
@@ -36,6 +50,10 @@ class BNotify extends HTMLElement {
   disconnectedCallback() {
     if (this.#off) { this.#off(); this.#off = null; }
     if (this.#offActivity) { this.#offActivity(); this.#offActivity = null; }
+    if (this.#offMenu) { this.#offMenu(); this.#offMenu = null; }
+    if (this.#menu) { document.removeEventListener('visibilitychange', this.#menu.shown); this.#menu.stop(); this.#menu = null; }
+    this.#menuRun?.abort();
+    this.removeEventListener('submit', this.#submit);
     document.removeEventListener('click', this.#card);
     clearTimeout(this.#timer);
     this.#profileRun?.abort();
@@ -56,6 +74,32 @@ class BNotify extends HTMLElement {
     else if (event.id > this.#seen) this.#toast(event.id);
     this.#seen = Math.max(this.#seen, event.id);
   };
+
+  #listChanged = () => {
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(async () => {
+      this.#profileRun?.abort();
+      const control = new AbortController();
+      this.#profileRun = control;
+      try { await this.#tray(control); } catch { /* the list stays as it is until the next change */ }
+      if (this.#profileRun === control) this.#profileRun = null;
+    }, 150);
+  };
+
+  // the badges of the menu as they are now, for this person (a page without a menu of places asks for nothing)
+  async #badges() {
+    if (!this.dataset.menu || !document.querySelector('nav a[data-nav]')) return;
+    const control = new AbortController();
+    this.#menuRun = control;
+    try {
+      const markup = await this.#get(this.dataset.menu, null, control);
+      if (markup !== null && !control.signal.aborted) syncMenuBadges(fragment(markup), new Set((this.dataset.ownBadges ?? '').split(' ')));
+    } catch {
+      // the numbers stay as they are until the next change
+    } finally {
+      if (this.#menuRun === control) this.#menuRun = null;
+    }
+  }
 
   // the profile (the sign at the avatar, the line under the name, the number at the bell, what runs in the popover): the server writes it, so when the live channel says that what runs or the notifications changed the part is asked for it
   // once (a burst of events is one ask) and the places are swapped in place. A ring that stays a ring only moves its arc, so its turn is not restarted at every percent.
@@ -101,6 +145,7 @@ class BNotify extends HTMLElement {
 
   // a click on an unread notice marks it read (the form of "Mark all read" carries the session's token; a link still opens, a card with none only changes)
   #card = (e) => {
+    if (e.target instanceof Element && e.target.closest('form')) return;           // a button of the notice answers it itself
     const card = e.target instanceof Element ? e.target.closest('.np-card[data-id]') : null;
     const form = document.getElementById('read-all');
     if (!card || !(form instanceof HTMLFormElement)) return;
@@ -163,7 +208,7 @@ class BNotify extends HTMLElement {
     const address = new URL(path, location.href);
     if (address.origin !== location.origin) return null;           // a part comes from this server only
     if (id !== null) address.searchParams.set('id', String(id));
-    else address.searchParams.set('next', location.pathname + location.search);
+    address.searchParams.set('next', location.pathname + location.search);
     const answer = await fetch(address, {
       credentials: 'same-origin',
       headers: { 'X-Base-Part': '1', Accept: 'text/html' },
@@ -185,11 +230,54 @@ class BNotify extends HTMLElement {
       if (!toast) return;
       while (this.children.length >= MOST_TOASTS) this.firstElementChild.remove();
       this.append(piece);
-      setTimeout(() => toast.remove(), toast.querySelector('a') ? SHOWN_WITH_LINK_MS : SHOWN_MS);
+      this.#later(toast, toast.querySelector('form') ? SHOWN_WITH_ANSWERS_MS : toast.querySelector('a') ? SHOWN_WITH_LINK_MS : SHOWN_MS);
     } catch {
       // a toast that fails is only a toast that is missing: the bell has the number and the page has the line
     } finally {
       this.#run.delete(control);
+    }
+  }
+
+  // the page's notice: in the region, or inside the open centre (which lies over every region of the page)
+  #tell(hint, open) {
+    const list = open ? this.#panel.querySelector('.notice-panel[data-src]') : null;
+    if (list) {
+      this.#panel.querySelector(':scope > .toast')?.remove();
+      hint.classList.add('still');
+      list.before(hint);
+    } else this.append(hint);
+    this.#later(hint, hint.querySelector('a, form') ? SHOWN_WITH_LINK_MS : SHOWN_MS);
+  }
+
+  // a line that goes away by itself is taken away when the stylesheet has faded it (that waits under the pointer and the focus, so the ring and the end agree); one that stands still has its own time
+  #later(toast, ms) {
+    if (toast.classList.contains('danger')) return;
+    if (toast.matches('.hint:not(.still)')) {
+      toast.addEventListener('animationend', (e) => { if (e.target === toast && e.animationName === 'hint-away') toast.remove(); });
+      return;
+    }
+    setTimeout(() => {
+      if (toast.matches(':hover, :focus-within')) this.#later(toast, AGAIN_MS);
+      else toast.remove();
+    }, ms);
+  }
+
+  // a button of a notice with script: the post goes from here and the person stays as they are (a window of the desk is not loaded again). The answer is a redirect back to this page, whose notice (the hint of the app's page) is taken
+  // from it and shown here. Anything else (a form shown again, a question, a refusal) changed nothing: the form is then sent as a browser sends it, so the person sees what the page says.
+  async #answer(form, address) {
+    const buttons = form.parentElement.querySelectorAll('button');
+    for (const b of buttons) b.disabled = true;
+    try {
+      const answer = await fetch(address, { method: 'POST', body: new URLSearchParams(new FormData(form)), credentials: 'same-origin', headers: { Accept: 'text/html' }, signal: AbortSignal.timeout(LIMIT_MS) });
+      if (!answer.ok || !answer.redirected) { form.submit(); return; }
+      const hint = fragment(await answer.text()).querySelector('.toast.hint:not(.has-answers)');
+      form.closest('.toast')?.remove();
+      const open = this.#panel?.matches(':popover-open');
+      if (hint) this.#tell(hint, open);
+      if (open) await this.#fill();
+      this.#changed();
+    } catch {
+      for (const b of buttons) b.disabled = false;          // no answer: the buttons stay, the person presses again
     }
   }
 
@@ -205,6 +293,8 @@ class BNotify extends HTMLElement {
     const address = new URL(form.action, location.href);
     if (address.origin !== location.origin) return;
     e.preventDefault();
+    if (form.querySelector('input[name="_notice"]')) { await this.#answer(form, address); return; }
+    if (form.closest('b-notify')) { HTMLFormElement.prototype.submit.call(form); return; }
     const body = this.#panel?.querySelector('.notice-panel[data-src]');
     body?.setAttribute('aria-busy', 'true');
     try {
@@ -228,7 +318,10 @@ class BNotify extends HTMLElement {
     try {
       const markup = await this.#get(body.dataset.src, null, control);
       if (markup === null || this.#panelRun !== control) return;
+      const top = body.querySelector('.notice-list')?.scrollTop ?? 0;          // a card taken away: the list stays where the person was
       body.replaceChildren(fragment(markup));
+      const list = body.querySelector('.notice-list');
+      if (list) list.scrollTop = top;
       this.#counts(body.querySelectorAll('.notice-item.unread').length);
     } catch {
       // a failed ask keeps what is shown: the link under it leads to the page

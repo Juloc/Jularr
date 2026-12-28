@@ -86,5 +86,9 @@ namespace Jularr.Integrations.Data.Igdb
     }
 
     // Discover's narrowing of IGDB's games: each genre a set of IGDB's genre ids.
-    internal sealed record IgdbDiscoverQuery(IReadOnlyList<IReadOnlyList<int>> Genres, IReadOnlyList<int> Platforms, int? YearFrom, int? YearTo, IgdbDiscoverSort Sort);
+    internal sealed record IgdbDiscoverQuery(IReadOnlyList<IReadOnlyList<int>> Genres, IReadOnlyList<int> Platforms, int? YearFrom, int? YearTo, IgdbDiscoverSort Sort)
+    {
+        // A game of none of these genres.
+        public IReadOnlyList<int> ExcludedGenres { get; init; } = [];
+    }
 }

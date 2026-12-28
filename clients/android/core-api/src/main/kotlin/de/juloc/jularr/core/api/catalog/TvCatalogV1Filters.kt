@@ -14,6 +14,10 @@ data class TvCatalogV1Filters(
     val progressStateId: Int? = null,
     /** Library only: a title needs one of these genre names. */
     val genres: List<String> = emptyList(),
+    /** Library only: a title with one of these genre names is left out. */
+    val excludedGenres: List<String> = emptyList(),
+    /** Library only: on the cards' scale of ten; a title without a rating is left out. */
+    val minimumRating: Double? = null,
 ) {
     init {
         require(mediaTypeIds.all { it > 0 } && mediaSubtypeIds.all { it > 0 }) {
@@ -23,5 +27,6 @@ data class TvCatalogV1Filters(
         require(releaseYearTo == null || releaseYearTo > 0)
         require(releaseYearFrom == null || releaseYearTo == null || releaseYearFrom <= releaseYearTo)
         require(progressStateId == null || progressStateId in 1..3)
+        require(minimumRating == null || minimumRating in 0.0..10.0)
     }
 }

@@ -29,10 +29,10 @@ public sealed record ReleaseCard(string Title, string Href) : IComponent
     // the view of a day says the time beside its cards, so they leave it out
     internal void Write(ref Html h, bool time, bool lazy = false)
     {
-        h.Open(Tag.A); h.Class("rc-card"u8); h.Set(Attr.Href, Href);
+        h.Open(Tag.A); h.Class("rk-card"u8); h.Set(Attr.Href, Href);
         ReleaseParts.Picture(ref h, Image, KindIcon, lazy);
-        h.Open(Tag.Span); h.Class("rc-words"u8);
-        h.Open(Tag.B); h.Class("rc-title"u8); h.Text(Title); h.Close(Tag.B);
+        h.Open(Tag.Span); h.Class("rk-words"u8);
+        h.Open(Tag.B); h.Class("rk-title"u8); h.Text(Title); h.Close(Tag.B);
         Under(ref h, time);
         h.Close(Tag.Span);
         h.Close(Tag.A);
@@ -41,16 +41,16 @@ public sealed record ReleaseCard(string Title, string Href) : IComponent
     // the sign of the state, the time and what comes out: the second line of the card and of the month's tile
     internal void Under(ref Html h, bool time)
     {
-        h.Open(Tag.Span); h.Class("rc-under"u8);
+        h.Open(Tag.Span); h.Class("rk-under"u8);
         if (State != MediaAvailability.None)
         {
             var (cls, icon, _) = MediaState.Look(State);
-            h.Open(Tag.Span); h.Class("rc-sign"u8); h.Class(cls); h.Set(Attr.Role, "img"); MediaState.Name(ref h, State, null, null);
+            h.Open(Tag.Span); h.Class("rk-sign"u8); h.Class(cls); h.Set(Attr.Role, "img"); MediaState.Name(ref h, State, null, null);
             MediaCard.WriteSign(ref h, State, icon, null, null);
             h.Close(Tag.Span);
         }
         if (time && Time is { } at) ReleaseParts.Time(ref h, at);
-        if (Line is not null) { h.Open(Tag.Span); h.Class("rc-line"u8); h.Text(Line); h.Close(Tag.Span); }
+        if (Line is not null) { h.Open(Tag.Span); h.Class("rk-line"u8); h.Text(Line); h.Close(Tag.Span); }
         h.Close(Tag.Span);
     }
 }
@@ -75,7 +75,7 @@ internal static class ReleaseParts
     private static readonly string[] Months = [.. Enumerable.Range(0, 13).Select(i => "day.mon." + i.ToString(CultureInfo.InvariantCulture))];
 
     /// <summary>The classes of the columns of a grid, from 1.</summary>
-    public static readonly string[] Columns = [.. Enumerable.Range(0, 9).Select(i => "rc-c" + i.ToString(CultureInfo.InvariantCulture))];
+    public static readonly string[] Columns = [.. Enumerable.Range(0, 9).Select(i => "rk-c" + i.ToString(CultureInfo.InvariantCulture))];
 
     public static void Use(ref Html h) => h.Use("c/ReleaseCalendar.css");
 
@@ -92,12 +92,12 @@ internal static class ReleaseParts
 
     public static void Time(ref Html h, TimeOnly at)
     {
-        h.Open(Tag.B); h.Class("rc-time"u8); h.Text(Clock(at)); h.Close(Tag.B);
+        h.Open(Tag.B); h.Class("rk-time"u8); h.Text(Clock(at)); h.Close(Tag.B);
     }
 
     public static void Picture(ref Html h, string? image, string kindIcon, bool lazy)
     {
-        h.Open(Tag.Span); h.Class("rc-pic"u8);
+        h.Open(Tag.Span); h.Class("rk-pic"u8);
         if (image is null) Icon.WriteSmall(ref h, kindIcon);
         else
         {
@@ -109,7 +109,7 @@ internal static class ReleaseParts
 
     public static void Number(ref Html h, DateOnly day, bool today)
     {
-        h.Open(Tag.Span); h.Class("rc-nr"u8); if (today) h.Class("today"u8); h.Number(day.Day); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("rk-nr"u8); if (today) h.Class("today"u8); h.Number(day.Day); h.Close(Tag.Span);
     }
 
     /// <summary>"Today, Wednesday, 23 December", "Tomorrow, ...", else the day without a word before it.</summary>
@@ -121,11 +121,11 @@ internal static class ReleaseParts
 
     public static void None(ref Html h, string key, string? cls = null)
     {
-        h.Open(Tag.P); h.Class("rc-none"u8); if (cls is not null) h.Class(cls); h.T(key); h.Close(Tag.P);
+        h.Open(Tag.P); h.Class("rk-none"u8); if (cls is not null) h.Class(cls); h.T(key); h.Close(Tag.P);
     }
 
     public static void More(ref Html h, int more, string href)
     {
-        h.Open(Tag.A); h.Class("rc-more"u8); h.Set(Attr.Href, href); h.T("releases.more", ("n", more)); h.Close(Tag.A);
+        h.Open(Tag.A); h.Class("rk-more"u8); h.Set(Attr.Href, href); h.T("releases.more", ("n", more)); h.Close(Tag.A);
     }
 }

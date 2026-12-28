@@ -40,6 +40,9 @@ class HttpTvCatalogV1Client(
         return (0 until genres.length()).map(genres::getString)
     }
 
+    override suspend fun libraryStates(workIds: List<Long>): List<TvLibraryStateV1> =
+        readArray(TvCatalogV1Routes.libraryStates(workIds)).objects { libraryState() }
+
     override suspend fun continueWatching(): List<TvContinueItemV1> =
         readArray(TvCatalogV1Routes.Continue).objects { continueItem() }
 

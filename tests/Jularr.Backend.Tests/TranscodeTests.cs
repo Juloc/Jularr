@@ -47,6 +47,18 @@ namespace Jularr.Backend.Tests
             """;
 
         [TestMethod]
+        [DataRow(100, true, null, DisplayName = "What the player needs is not read yet")]
+        [DataRow(100, false, null, DisplayName = "Reads on while there is time")]
+        [DataRow(200, false, null, DisplayName = "Reads on although the player has enough")]
+        [DataRow(200, true, 3765, DisplayName = "Out of time: as far as it came")]
+        [DataRow(396, false, 3960, DisplayName = "The window is full")]
+        public void SubtitleWindow_InTheMiddleOfAFilm_StopsByItsOwnProgress(int progress, bool budgetSpent, int? reach)
+        {
+            var stop = MediaTranscoder.WindowStop(TimeSpan.FromSeconds(3570), TimeSpan.FromSeconds(390), TimeSpan.FromSeconds(3690), budgetSpent, TimeSpan.FromSeconds(progress));
+            Assert.AreEqual(reach, (int?)stop?.TotalSeconds);
+        }
+
+        [TestMethod]
         [DataRow(null, 4)]
         [DataRow(360, 1)]
         [DataRow(480, 1)]

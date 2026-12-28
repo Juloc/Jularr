@@ -845,17 +845,6 @@ function start(root) {
     });
 
     root.addEventListener('sorted', event => moveSong(Number(event.detail.key), event.detail.before === null ? null : Number(event.detail.before)));
-    // Stopgap for base's SortableList (C-14): until it tells a script-filled list with "sorted", the player reads after a move where the row stands now.
-    // Once base sends the event the queue already has that order here and nothing is sent twice.
-    const readMove = event => {
-        if (event.type === 'keydown' && event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-        const row = event.target.closest?.('.sort-grip')?.closest('.queue .sort-row');
-        if (!row) return;
-        const id = Number(row.dataset.key), next = row.nextElementSibling?.dataset.key, before = next ? Number(next) : null;
-        const songs = state.queue.items, stands = songs[songs.findIndex(entry => entry.itemId === id) + 1]?.itemId ?? null;
-        if (stands !== before) moveSong(id, before);
-    };
-    for (const type of ['pointerup', 'pointercancel', 'keydown']) root.addEventListener(type, readMove);
     root.addEventListener('pointerdown', event => { if (event.target.matches?.('input[data-act="seek"]')) event.target.dataset.held = '1'; });
     root.addEventListener('input', event => {
         const input = event.target;

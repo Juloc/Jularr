@@ -23,7 +23,8 @@ namespace Jularr.Backend.Service.User.Library.V1
                     work."Id",
                     acquisition."AvailabilityStateId",
                     availability."AvailableUnits",
-                    availability."MonitoredUnits"
+                    availability."MonitoredUnits",
+                    EXISTS (SELECT 1 FROM "WatchlistEntries" AS entry WHERE entry."ProfileId" = @ProfileId AND entry."WorkId" = work."Id") AS "IsWatchlisted"
                 FROM
                     unnest(@WorkIds::bigint[]) AS picked("Id")
                     JOIN "Works" AS work ON work."Id" = picked."Id"

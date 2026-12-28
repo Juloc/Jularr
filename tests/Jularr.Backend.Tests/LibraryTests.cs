@@ -916,6 +916,19 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(2L, await host.ScalarAsync("""SELECT count(*) FROM "StoredFiles" WHERE "MediaAssetId" IS NOT NULL """));
             Assert.AreEqual(1L, await host.ScalarAsync("""SELECT count(*) FROM "MediaAssetAdditionalUnits" """));
             Assert.AreEqual(2L, await host.ScalarAsync("""SELECT count(DISTINCT "WorkUnitId") FROM "MediaAssetUnitCoverage" """));
+
+            // The double file may replace the single episode, never the other way round: episode 2 would be gone, even when the administrator keeps only one version.
+            var single = (long)(await host.ScalarAsync("""SELECT "MediaAssetId" FROM "StoredFiles" WHERE "RelativePath" LIKE '%S01E01.mkv'"""))!;
+            var both = (long)(await host.ScalarAsync("""SELECT "MediaAssetId" FROM "StoredFiles" WHERE "RelativePath" LIKE '%S01E01-E02.mkv'"""))!;
+            await host.Fixture.RunSqlAsync("""UPDATE "StorageMounts" SET "IsReadOnly" = FALSE;""");
+            await using var sql = new SqlContext(host.Fixture.Database);
+            await sql.BeginAsync(SqlAccessMode.ReadOnly);
+            var context = new LogicContext(sql);
+            foreach (var isConfirmed in new[] { false, true })
+            {
+                Assert.AreEqual(0, (await context.ReadReplacedFilesAsync(new ReplacingAssetsData([single], isConfirmed), default)).Count);
+                Assert.AreEqual(1, (await context.ReadReplacedFilesAsync(new ReplacingAssetsData([both], isConfirmed), default)).Count);
+            }
         }
 
         [TestMethod]

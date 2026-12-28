@@ -60,7 +60,7 @@ namespace Jularr.Backend.Logic.Acquisition
         // Episodes are a series' units, volumes a book's; a manga's chapters come apart. A book's files that are not placed are added to unplaced with their reason.
         public static IReadOnlyList<ImportPlacementData> Plan(MediaType mediaType, MediaSubtype? subtype, string title, int? year, string? qualityKey, IReadOnlyList<StorageFile> files,
             NamingSet patterns, ReleaseFact? facts, string? author = null, int trackCount = 0, string? platform = null, IReadOnlyList<TargetUnit>? episodes = null,
-            IReadOnlyDictionary<string, AudioTags>? tags = null, NamingValues? known = null, ICollection<UnplacedFile>? unplaced = null, IReadOnlyList<TargetUnit>? chapters = null)
+            IReadOnlyDictionary<string, AudioTags>? tags = null, NamingValues? known = null, ICollection<UnplacedFile>? unplaced = null, IReadOnlyList<TargetUnit>? chapters = null, IReadOnlyDictionary<string, string>? gameSheets = null)
         {
             if (mediaType == MediaType.Book)
             {
@@ -82,7 +82,7 @@ namespace Jularr.Backend.Logic.Acquisition
 
             if (mediaType == MediaType.Game)
             {
-                return PlanGame(title, year, platform, files, patterns, known);
+                return PlanGame(title, year, platform, files, patterns, known, sheets: gameSheets);
             }
 
             var videos = files.Where(file => LibraryFileTypes.GetAssetType(file.RelativePath) == MediaAssetType.Video && !MediaPathParser.IsSample(file.RelativePath)).ToArray();
@@ -141,12 +141,12 @@ namespace Jularr.Backend.Logic.Acquisition
         // and subtitles named like a video follow it. A book's Season is its volume and Episode a manga's chapter, whose volume is the Season or else the one the Work gives the chapter.
         public static IReadOnlyList<ImportPlacementData> PlanChosen(MediaType mediaType, MediaSubtype? subtype, string title, int? year, IReadOnlyList<StorageFile> files,
             IReadOnlyList<(string Path, int? Season, int? Episode)> choices, NamingSet patterns, IReadOnlyList<TargetUnit> episodes, IReadOnlyDictionary<string, string>? qualities = null, NamingValues? known = null,
-            IReadOnlyList<TargetUnit>? chapters = null, string? platform = null)
+            IReadOnlyList<TargetUnit>? chapters = null, string? platform = null, IReadOnlyDictionary<string, string>? gameSheets = null)
         {
             // A game's chosen files are one release; the platform names what it is placed below.
             if (mediaType == MediaType.Game)
             {
-                return PlanGame(title, year, platform ?? known?.Platform, files, patterns, known, [.. choices.Select(choice => choice.Path)]);
+                return PlanGame(title, year, platform ?? known?.Platform, files, patterns, known, [.. choices.Select(choice => choice.Path)], gameSheets);
             }
 
             var placements = new List<ImportPlacementData>();
@@ -474,7 +474,7 @@ namespace Jularr.Backend.Logic.Acquisition
 
         // A game keeps its release's files below its platform. By itself the whole download is the release; chosen by hand it is what lies in the chosen files' common folder.
         private static IReadOnlyList<ImportPlacementData> PlanGame(string title, int? year, string? platform, IReadOnlyList<StorageFile> files, NamingSet patterns, NamingValues? known,
-            IReadOnlyList<string>? chosen = null)
+            IReadOnlyList<string>? chosen = null, IReadOnlyDictionary<string, string>? sheets = null)
         {
             var release = files.Where(file => !IsReleaseNoise(file.RelativePath)).ToArray();
             var root = "";
@@ -494,9 +494,22 @@ namespace Jularr.Backend.Logic.Acquisition
                 release = [.. release.Where(file => file.RelativePath.StartsWith(root, StringComparison.Ordinal))];
             }
 
+            // Of a set of files the one that is started is the game, whichever file is the largest. A sheet or playlist alone is no candidate, so their starts join.
+            var sets = GameFileSet.Find([.. release.Select(file => file.RelativePath)], sheets);
+            if (chosen is null && !isPc)
+            {
+                candidates = [.. candidates.Union(release.Where(file => sets.Any(set => set.Start == file.RelativePath)))];
+            }
+
             if (MainFile(candidates, isPc) is not { } main)
             {
                 return [];
+            }
+
+            var fileSet = sets.FirstOrDefault(set => set.Contains(main.RelativePath));
+            if (fileSet is not null)
+            {
+                main = release.Single(file => file.RelativePath == fileSet.Start);
             }
 
             // Relative paths inside a multi-file release may be referenced by cue sheets, playlists or installers.
@@ -516,7 +529,12 @@ namespace Jularr.Backend.Logic.Acquisition
                     return [];
                 }
 
-                placements.Add(new ImportPlacementData(placements.Count, file.RelativePath, stem, extension, ReferenceEquals(file, main), null, null, null));
+                var part = fileSet?.Files.FirstOrDefault(item => item.Path == file.RelativePath);
+                placements.Add(new ImportPlacementData(placements.Count, file.RelativePath, stem, extension, ReferenceEquals(file, main), null, null, null)
+                {
+                    IsSetFile = part is not null,
+                    PartNumber = part?.PartNumber
+                });
             }
 
             return placements;

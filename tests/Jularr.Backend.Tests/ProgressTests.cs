@@ -6,6 +6,7 @@ using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Playback;
 using Jularr.Backend.Data.User.Discover.V1;
 using Jularr.Backend.Data.User.Media.V1;
+using Jularr.Backend.Data.User.Playback.V1;
 using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 
 namespace Jularr.Backend.Tests
@@ -141,6 +142,33 @@ namespace Jularr.Backend.Tests
             await ChangeAsync(host, game, ProgressAction.Unwatched, null);
             Assert.AreEqual(90000L, await host.ScalarAsync("SELECT \"PositionMs\" FROM \"MediaProgress\""));
             Assert.AreEqual(false, await host.ScalarAsync("SELECT \"IsCompleted\" FROM \"MediaProgress\""));
+        }
+
+        [TestMethod]
+        public async Task Progress_AFinishedGame_IsMarkedOnTheRowOfItsPlayTime()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            const string row = "SELECT concat_ws(' ', \"IsCompleted\"::text, (\"CompletedAt\" IS NOT NULL)::text, \"ProgressPositionTypeId\"::text, \"PositionMs\"::text) FROM \"MediaProgress\"";
+
+            // Played: the mark is set and taken away, the play time and the last play stay as they were.
+            var played = await CreateWorkAsync(host, MediaType.Game, "Played");
+            await host.Fixture.RunSqlAsync($"INSERT INTO \"MediaProgress\" (\"ProfileId\", \"WorkId\", \"ProgressPositionTypeId\", \"PositionMs\", \"UpdatedAt\") VALUES ({ProfileSql}, {played}, 3, 90000, TIMESTAMPTZ '2026-01-02 10:00:00+00')");
+            var playedAt = await host.ScalarAsync("SELECT \"UpdatedAt\" FROM \"MediaProgress\"");
+            await ChangeAsync(host, played, ProgressAction.Watched, null);
+            Assert.AreEqual("true true 3 90000", await host.ScalarAsync(row));
+            Assert.AreEqual(playedAt, await host.ScalarAsync("SELECT \"UpdatedAt\" FROM \"MediaProgress\""));
+            await ChangeAsync(host, played, ProgressAction.Unwatched, null);
+            Assert.AreEqual("false false 3 90000", await host.ScalarAsync(row));
+            Assert.AreEqual(playedAt, await host.ScalarAsync("SELECT \"UpdatedAt\" FROM \"MediaProgress\""));
+
+            // Never played: the mark makes the row, without play time.
+            await host.Fixture.RunSqlAsync("DELETE FROM \"MediaProgress\"");
+            var fresh = await CreateWorkAsync(host, MediaType.Game, "Fresh");
+            await ChangeAsync(host, fresh, ProgressAction.Watched, null);
+            Assert.AreEqual("true true 3 0", await host.ScalarAsync(row));
+            await ChangeAsync(host, fresh, ProgressAction.Unwatched, null);
+            Assert.AreEqual("false false 3 0", await host.ScalarAsync(row));
         }
 
         [TestMethod]
@@ -388,6 +416,170 @@ namespace Jularr.Backend.Tests
             var list = (await seasons.Content.ReadFromJsonAsync<BaseDataList<WorkSeasonV1>>())!;
             Assert.AreEqual(unit["season1"], list.Single(item => item.SeasonNumber == 1).Id);
             Assert.AreEqual(0, list.Single(item => item.SeasonNumber == 1).WatchedCount);
+        }
+
+        [TestMethod]
+        public async Task SeveralFiles_OfAnEpisode_ThePreferredAudioLanguageIsPlayed()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (show, unit) = await CreateSeriesAsync(host);
+            await AddFilesAsync(host, show, unit["1x1"]);
+            var (oldest, _, german) = await AddThreeFilesAsync(host, show, unit["1x2"]);
+            await AddFilesAsync(host, show, unit["1x3"]);
+            var first = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x1"]}"))!;
+            var last = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x3"]}"))!;
+            await FinishAsync(host, show, unit["1x1"], 1);
+
+            // Without a preference the oldest file stays the one.
+            Assert.AreEqual((oldest, oldest, oldest, oldest), await ChosenAsync(host, show, unit["1x2"], first, last));
+
+            // The files spell German "ger", the preference "de": the newest file has it.
+            await host.Fixture.RunSqlAsync($"INSERT INTO \"ProfilePlaybackPreferences\" (\"ProfileId\", \"AudioLanguage\") SELECT {ProfileSql}, 'de'");
+            Assert.AreEqual((german, german, german, german), await ChosenAsync(host, show, unit["1x2"], first, last));
+        }
+
+        [TestMethod]
+        public async Task SeveralFiles_OfAnEpisode_WithoutAPreferredAudioTheContentLanguagesChoose_SoundBeforeSubtitles()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (show, unit) = await CreateSeriesAsync(host);
+            await AddFilesAsync(host, show, unit["1x1"]);
+            var (oldest, middle, german) = await AddThreeFilesAsync(host, show, unit["1x2"]);
+            await AddFilesAsync(host, show, unit["1x3"]);
+            var first = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x1"]}"))!;
+            var last = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x3"]}"))!;
+            await FinishAsync(host, show, unit["1x1"], 1);
+
+            // A forced subtitle file does not count, the other one beside the middle (Japanese only) file does.
+            await AddSubtitleFileAsync(host, show, oldest, "continue/oldest.id.forced.srt");
+            await AddSubtitleFileAsync(host, show, middle, "continue/middle.id.srt");
+
+            await SetContentLanguagesAsync(host, "de", null);
+            Assert.AreEqual((german, german, german, german), await ChosenAsync(host, show, unit["1x2"], first, last), "German sound");
+            await SetContentLanguagesAsync(host, "id", null);
+            Assert.AreEqual((middle, middle, middle, middle), await ChosenAsync(host, show, unit["1x2"], first, last), "Indonesian subtitle file");
+            await SetContentLanguagesAsync(host, "id", "de");
+            Assert.AreEqual((german, german, german, german), await ChosenAsync(host, show, unit["1x2"], first, last), "sound in the second language before subtitles");
+
+            // The preferred audio of the player comes before the content languages.
+            await SetContentLanguagesAsync(host, "de", null);
+            await host.Fixture.RunSqlAsync($"INSERT INTO \"ProfilePlaybackPreferences\" (\"ProfileId\", \"AudioLanguage\") SELECT {ProfileSql}, 'fr'");
+            Assert.AreEqual((oldest, oldest, oldest, oldest), await ChosenAsync(host, show, unit["1x2"], first, last), "preferred audio");
+
+            // An embedded track counts like a file beside it, a forced one does not.
+            await host.Fixture.RunSqlAsync("DELETE FROM \"ProfilePlaybackPreferences\"");
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced")
+                SELECT "Id", 8, 3, 'tha', FALSE, "MediaAssetId" = {middle} FROM "StoredFiles" WHERE "MediaAssetId" IN ({middle}, {german}) AND "RelativePath" LIKE '%.mkv'
+                """);
+            await SetContentLanguagesAsync(host, "th", null);
+            Assert.AreEqual((german, german, german, german), await ChosenAsync(host, show, unit["1x2"], first, last), "embedded subtitles");
+        }
+
+        [TestMethod]
+        public async Task NextAndPrevious_FollowTheLanguagesBeforeTheWatchedVersion_AndKeepItWhereBothHaveThem()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (show, unit) = await CreateSeriesAsync(host);
+
+            // Episode two also exists in a German version; its file is the older one, so only the watched version puts the Japanese one first.
+            await AddFilesAsync(host, show, unit["1x1"]);
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "WorkVersions" ("WorkId", "WorkEditionId") SELECT "WorkId", "Id" FROM "WorkEditions" WHERE "WorkId" = {show};
+                INSERT INTO "MediaAssets" ("WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId")
+                SELECT {show}, max("Id"), {unit["1x2"]}, 1 FROM "WorkVersions" WHERE "WorkId" = {show};
+                INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt")
+                SELECT root."Id", 'continue/german.mkv', 1000, now(), asset."Id", now()
+                FROM "LibraryRoots" AS root, "MediaAssets" AS asset WHERE root."Name" = 'Continue {show}' AND asset."WorkUnitId" = {unit["1x2"]};
+                """);
+            var german = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x2"]}"))!;
+            await AddFilesAsync(host, show, unit["1x2"], unit["1x3"]);
+            var watched = (long)(await host.ScalarAsync($"SELECT max(\"Id\") FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x2"]}"))!;
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced")
+                SELECT "Id", 0, 2, CASE WHEN "MediaAssetId" = {german} THEN 'ger' ELSE 'jpn' END, TRUE, FALSE FROM "StoredFiles";
+                """);
+            var first = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x1"]}"))!;
+            var last = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x3"]}"))!;
+
+            Assert.AreEqual((watched, watched), await AroundAsync(host, first, last), "no language set");
+            await SetContentLanguagesAsync(host, "de", null);
+            Assert.AreEqual((german, german), await AroundAsync(host, first, last), "German sound");
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced")
+                SELECT "Id", 1, 2, 'ger', FALSE, FALSE FROM "StoredFiles" WHERE "MediaAssetId" = {watched};
+                """);
+            Assert.AreEqual((watched, watched), await AroundAsync(host, first, last), "both German");
+        }
+
+        // The next episode after one asset and the previous one before another, as the player names them.
+        private static async Task<(long Next, long Previous)> AroundAsync(Host host, long assetBefore, long assetAfter)
+        {
+            var before = await host.SendAsync(HttpMethod.Get, "/api/v1/playback/assets/" + assetBefore);
+            var after = await host.SendAsync(HttpMethod.Get, "/api/v1/playback/assets/" + assetAfter);
+            using (before)
+            using (after)
+            {
+                return ((await before.Content.ReadFromJsonAsync<PlaybackItemV1>())!.NextMediaAssetId!.Value,
+                    (await after.Content.ReadFromJsonAsync<PlaybackItemV1>())!.PreviousMediaAssetId!.Value);
+            }
+        }
+
+        private static Task SetContentLanguagesAsync(Host host, string first, string? second) => host.Fixture.RunSqlAsync(
+            $"UPDATE \"Profiles\" SET \"FirstContentLanguage\" = '{first}', \"SecondContentLanguage\" = {(second is null ? "NULL" : "'" + second + "'")} WHERE \"Id\" = {ProfileSql}");
+
+        private static Task AddSubtitleFileAsync(Host host, long show, long assetId, string path) => host.Fixture.RunSqlAsync($"""
+            INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt")
+            SELECT "Id", '{path}', 10, now(), {assetId}, now() FROM "LibraryRoots" WHERE "Name" = 'Continue {show}'
+            """);
+
+        // The file of an episode as the episode list, the continue row and the player's next and previous episode name it.
+        private static async Task<(long Listed, long Continued, long Next, long Previous)> ChosenAsync(Host host, long show, long unitId, long assetBefore, long assetAfter)
+        {
+            using var listed = await host.SendAsync(HttpMethod.Get, "/api/v1/works/" + show + "/seasons/1/episodes");
+            var episodes = (await listed.Content.ReadFromJsonAsync<BaseDataList<WorkEpisodeV1>>())!;
+            var before = await PlayedAsync(assetBefore);
+            var after = await PlayedAsync(assetAfter);
+            return (episodes.Single(episode => episode.Id == unitId).MediaAssetId!.Value, (await ContinueAsync(host, show))!.MediaAssetId, before.NextMediaAssetId!.Value,
+                after.PreviousMediaAssetId!.Value);
+
+            async Task<PlaybackItemV1> PlayedAsync(long assetId)
+            {
+                using var played = await host.SendAsync(HttpMethod.Get, "/api/v1/playback/assets/" + assetId);
+                return (await played.Content.ReadFromJsonAsync<PlaybackItemV1>())!;
+            }
+        }
+
+        // Three files of one episode, each a version of its own: Japanese and French (the oldest), Japanese, then Japanese, German and English.
+        private static async Task<(long Oldest, long Middle, long German)> AddThreeFilesAsync(Host host, long show, long unitId)
+        {
+            await host.Fixture.RunSqlAsync($"""
+                DO $$
+                DECLARE root bigint; edition bigint; version bigint; asset bigint; stored bigint; languages text;
+                BEGIN
+                    SELECT "Id" INTO root FROM "LibraryRoots" WHERE "Name" = 'Continue {show}';
+                    SELECT "Id" INTO edition FROM "WorkEditions" WHERE "WorkId" = {show};
+                    FOREACH languages IN ARRAY ARRAY['jpn,fre', 'jpn', 'jpn,ger,eng'] LOOP
+                        INSERT INTO "WorkVersions" ("WorkId", "WorkEditionId") VALUES ({show}, edition) RETURNING "Id" INTO version;
+                        INSERT INTO "MediaAssets" ("WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") VALUES ({show}, version, {unitId}, 1) RETURNING "Id" INTO asset;
+                        INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt")
+                        VALUES (root, 'continue/' || languages || '.mkv', 1000, now(), asset, now()) RETURNING "Id" INTO stored;
+                        INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced")
+                        SELECT stored, track.number::integer, 2, track.code, track.number = 1, FALSE
+                        FROM unnest(string_to_array(languages, ',')) WITH ORDINALITY AS track (code, number);
+                    END LOOP;
+                END $$;
+                """);
+            var ids = new long[3];
+            for (var index = 0; index < ids.Length; index++)
+            {
+                ids[index] = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unitId} ORDER BY \"Id\" OFFSET {index} LIMIT 1"))!;
+            }
+
+            return (ids[0], ids[1], ids[2]);
         }
 
         private static string ProfileSql => "(SELECT \"ActiveProfileId\" FROM \"AccountSessions\" WHERE \"ActiveProfileId\" IS NOT NULL ORDER BY \"CreatedAt\" DESC LIMIT 1)";

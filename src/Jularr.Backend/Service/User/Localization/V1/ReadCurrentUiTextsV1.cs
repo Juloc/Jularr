@@ -28,13 +28,7 @@ namespace Jularr.Backend.Service.User.Localization.V1
         protected override async Task<IServiceOutput> OnRead()
         {
             var pack = await ReadForProfileAsync(Context, _cache, Auth.ProfileId ?? throw new KeyNotFoundException("Choose a profile first."), CancellationToken);
-            if (Parameters.Prefix is not { } prefix)
-            {
-                return pack;
-            }
-
-            return new ReadUiTextsResultV1(pack.UiLocaleId, pack.Locale, pack.IsRightToLeft, pack.Version,
-                pack.Texts.Where(text => text.Key.StartsWith(prefix, StringComparison.Ordinal)).ToDictionary(StringComparer.Ordinal));
+            return ReadUiTextsV1.WithPrefix(pack, Parameters.Prefix);
         }
 
         /// <summary>The whole language pack of a profile's language, from the shared cache.</summary>

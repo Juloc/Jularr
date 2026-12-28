@@ -179,7 +179,7 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
         // the banner is the head and the name stands once; a phone's bar has the way back and says where one is
         page.HeadInPage(MediaCards.Plain(_texts, kind?.TextKey ?? "mylibrary.all")).Back(_back);
         page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, kind));
-        if (TitleBody.HasAniList(work)) page.Add(_draft.Panel());
+        if (_tab == TitleBody.AniList && TitleBody.HasAniList(work)) page.Add(_draft.Panel());
         page.Add(FavoriteHearts.Script);
         page.Add(new SwapPart(TitleUnits.HeadPart, Hero(work)));
         var body = _body!;

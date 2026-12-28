@@ -9,23 +9,23 @@ public sealed class ReleaseMonthBoard(IReadOnlyList<ReleaseDate> month, DateOnly
     public const int Most = 3;
 
     // how much comes out on a day against the fullest day of the month, as the strength of its key's colour
-    private static readonly string[] Depths = ["rc-q1", "rc-q2", "rc-q3", "rc-q4"];
+    private static readonly string[] Depths = ["rk-q1", "rk-q2", "rk-q3", "rk-q4"];
 
 
     public void Write(ref Html h)
     {
         ReleaseParts.Use(ref h);
-        h.Open(Tag.Div); h.Class("rc"u8); h.Class("rc-month"u8);
+        h.Open(Tag.Div); h.Class("rk"u8); h.Class("rk-month"u8);
         h.Use("c/ReleaseDays.js"); h.Open(Tag.BReleaseDays);
-        h.Open(Tag.Div); h.Class("rc-stick"u8);
-        h.Open(Tag.Div); h.Class("rc-mon"u8);
+        h.Open(Tag.Div); h.Class("rk-stick"u8);
+        h.Open(Tag.Div); h.Class("rk-mon"u8);
         var monday = month[0].Day.AddDays(1 - ReleaseParts.Weekday(month[0].Day));
-        for (var i = 0; i < 7; i++) { h.Open(Tag.Span); h.Class("rc-wd"u8); h.Set(Attr.AriaHidden, "true"); ReleaseParts.ShortWeekdayWord(ref h, monday.AddDays(i)); h.Close(Tag.Span); }
+        for (var i = 0; i < 7; i++) { h.Open(Tag.Span); h.Class("rk-wd"u8); h.Set(Attr.AriaHidden, "true"); ReleaseParts.ShortWeekdayWord(ref h, monday.AddDays(i)); h.Close(Tag.Span); }
         foreach (var d in month) Cell(ref h, d);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
         if (month.All(d => d.Releases.Count == 0)) ReleaseParts.None(ref h, "releases.none_month");
-        h.Open(Tag.Div); h.Class("rc-phone"u8);
+        h.Open(Tag.Div); h.Class("rk-phone"u8);
         ReleaseDaysList.Write(ref h, month, today, small: false, empty: false);
         h.Close(Tag.Div);
         h.Close(Tag.BReleaseDays);
@@ -37,26 +37,26 @@ public sealed class ReleaseMonthBoard(IReadOnlyList<ReleaseDate> month, DateOnly
         var cards = d.Ordered();
         var isToday = d.Day == today;
         var most = month.Max(m => m.Releases.Count);
-        h.Open(Tag.Section); h.Class("rc-ta"u8); if (isToday) h.Class("today"u8); if (d.Day.Day == 1) h.Class(ReleaseParts.Columns[ReleaseParts.Weekday(d.Day)]);
+        h.Open(Tag.Section); h.Class("rk-ta"u8); if (isToday) h.Class("today"u8); if (d.Day.Day == 1) h.Class(ReleaseParts.Columns[ReleaseParts.Weekday(d.Day)]);
 
-        h.Open(Tag.A); h.Class("rc-k"u8); h.Set(Attr.Href, d.Href); if (isToday) h.Set(Attr.AriaCurrent, "date");
+        h.Open(Tag.A); h.Class("rk-k"u8); h.Set(Attr.Href, d.Href); if (isToday) h.Set(Attr.AriaCurrent, "date");
         ReleaseParts.Number(ref h, d.Day, isToday);
         if (cards.Count > Most) { h.Open(Tag.Small); h.T("releases.more", ("n", cards.Count - Most)); h.Close(Tag.Small); }
         h.Close(Tag.A);
 
         foreach (var c in cards.Take(Most))
         {
-            h.Open(Tag.A); h.Class("rc-tz"u8); h.Set(Attr.Href, c.Href); h.Set(Attr.Title, c.Title);
+            h.Open(Tag.A); h.Class("rk-tz"u8); h.Set(Attr.Href, c.Href); h.Set(Attr.Title, c.Title);
             ReleaseParts.Picture(ref h, c.Image, c.KindIcon, lazy: true);
-            h.Open(Tag.Span); h.Class("rc-words"u8);
-            h.Open(Tag.B); h.Class("rc-name"u8); h.Text(c.Title); h.Close(Tag.B);
+            h.Open(Tag.Span); h.Class("rk-words"u8);
+            h.Open(Tag.B); h.Class("rk-name"u8); h.Text(c.Title); h.Close(Tag.B);
             c.Under(ref h, time: true);
             h.Close(Tag.Span);
             h.Close(Tag.A);
         }
 
         // the key of a phone; a month without any release has nowhere to go
-        h.Open(Tag.A); h.Class("rc-pick"u8); if (cards.Count > 0) h.Class(Depths[(cards.Count * Depths.Length + most - 1) / most - 1]);
+        h.Open(Tag.A); h.Class("rk-pick"u8); if (cards.Count > 0) h.Class(Depths[(cards.Count * Depths.Length + most - 1) / most - 1]);
         if (ReleaseDaysList.Target(month, d.Day) is { } to) h.Set(Attr.Href, ReleaseDaysList.Anchor(to));
         if (d.Day == chosen) h.Set(Attr.AriaCurrent, "date");
         ReleaseParts.Number(ref h, d.Day, false);

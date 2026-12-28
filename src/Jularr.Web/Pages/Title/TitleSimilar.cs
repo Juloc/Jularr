@@ -15,6 +15,7 @@ using Jularr.Backend.Service.Public.Authentication.V1;
 using Jularr.Backend.Service.User.Discover.V1;
 using Jularr.Backend.Service.User.Media.V1;
 using Jularr.Backend.Service.User.Profile.V1;
+using Microsoft.AspNetCore.Http;
 
 namespace Jularr.Web.Pages;
 
@@ -36,11 +37,11 @@ internal static class TitleShelf
 }
 
 /// <summary>
-/// The titles like this one, right after the page (base's Deferred): what the title's catalog recommends, else the most popular stored titles of the same kind and first genre, filled up with the most popular of the kind when those are few. The recommended ones are read again from the stored titles,
+/// The titles like this one, a part of its own that base writes with the page (Deferred, decision 878): what the title's catalog recommends, else the most popular stored titles of the same kind and first genre, filled up with the most popular of the kind when those are few. The recommended ones are read again from the stored titles,
 /// so every card says the same as in the library. A title with none of either says so.
 /// </summary>
 [Part(Route + "{id}", Base.Service.Permissions.Session), Budget(Calls = 8, Trips = 32, Kb = 120)]
-public sealed class TitleSimilar(BaseSessionBridge bridge, ReadWorkV1 read, ReadWorkRecommendationsV1 readRecommended, ReadDiscoverStoredV1 readStored, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, TextCatalog catalog) : Part
+public sealed class TitleSimilar(BaseSessionBridge bridge, IHttpContextAccessor request, ReadWorkV1 read, ReadWorkRecommendationsV1 readRecommended, ReadDiscoverStoredV1 readStored, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, TextCatalog catalog) : Part
 {
     public const string Route = "/title-similar/";
     private const int Most = 40, Few = 14;
@@ -53,7 +54,7 @@ public sealed class TitleSimilar(BaseSessionBridge bridge, ReadWorkV1 read, Read
 
     public static string AddressOf(long id) => Route + id.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>The tab: the grid takes the place of a skeleton that is about as high as its first rows.</summary>
+    /// <summary>The tab: the grid, written with the page.</summary>
     public static Deferred Of(long id) => new(AddressOf(id), 560, 520) { Uses = ["c/MediaBack.js", "c/MediaRow.js", "c/MediaHeart.css"] };
 
     public override async ValueTask Load(PageContext c)
@@ -62,7 +63,8 @@ public sealed class TitleSimilar(BaseSessionBridge bridge, ReadWorkV1 read, Read
         _back = TitlePage.AddressOf(id) + "?tab=" + TitleBody.Similar;
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         _size = await MediaSizes.OfAsync(c);      // as the person set the covers on Discover
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+        // written into the page, c.Request is base's own copy of the request; the services read the caller of the one that came in, so the session is entered there
+        await using var scope = await bridge.EnterAsync(request.HttpContext ?? c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         var title = new WorkParametersV1(id);
         try

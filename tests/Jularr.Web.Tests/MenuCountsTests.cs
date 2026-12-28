@@ -21,7 +21,8 @@ public sealed class MenuCountsTests
     {
         var clock = new Clock();
         var reads = 0;
-        var counts = new MenuCounts(_ => Task.FromResult(new MenuNumbers(++reads, 5)), clock, NullLogger<MenuCounts>.Instance);
+        var told = 0;
+        var counts = new MenuCounts(_ => Task.FromResult(new MenuNumbers(Math.Min(++reads, 2), 5)), clock, NullLogger<MenuCounts>.Instance, () => told++);
 
         Assert.True(counts.For(At(WantedPage.Path), null!).IsNone);
         Assert.Equal(0, reads);                                             // a place without a number asks for nothing
@@ -35,6 +36,13 @@ public sealed class MenuCountsTests
         Assert.Equal(1, counts.For(At(ActivityPage.Path), null!).Count);    // the kept number at once, the new one after the read
         await counts.Reading;
         Assert.Equal(2, counts.For(At(ActivityPage.Path), null!).Count);
+        Assert.Equal(2, told);                                              // the open pages are told that a number changed
+
+        clock.Now += MenuCounts.Fresh;
+        counts.For(At(ActivityPage.Path), null!);
+        await counts.Reading;
+        Assert.Equal(3, reads);
+        Assert.Equal(2, told);                                              // and not when it is the same
     }
 
     [Fact]

@@ -31,7 +31,7 @@ import de.juloc.jularr.core.app.media.CardMark
 import de.juloc.jularr.core.app.texts.Texts
 import java.util.Locale
 
-/** The pill in the top left corner of a poster; searching and loading dim the poster and show in its middle. */
+/** A request's pill in the top left corner of a poster; searching and loading dim the poster and show in its middle. */
 @Composable
 internal fun BoxScope.CardMarkView(mark: CardMark) {
     when (mark) {
@@ -97,7 +97,7 @@ internal fun CardMarkPill(mark: CardMark, modifier: Modifier = Modifier, onPictu
 }
 
 @Composable
-private fun markDescription(mark: CardMark): String {
+internal fun markDescription(mark: CardMark): String {
     val texts by Texts.current.collectAsState()
     fun name(code: String) = Locale.forLanguageTag(code).getDisplayLanguage(texts.locale).ifBlank { code }
     return when (mark) {

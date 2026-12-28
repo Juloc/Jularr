@@ -163,6 +163,9 @@ namespace Jularr.Integrations.Data.Tmdb
     {
         public TmdbDiscoverSort Sort { get; init; } = TmdbDiscoverSort.Popularity;
         public IReadOnlyList<int> GenreIds { get; init; } = [];
+        public IReadOnlyList<int> ExcludedGenreIds { get; init; } = [];
+        // At least this average vote out of ten.
+        public decimal? MinimumRating { get; init; }
         // Years of the first release, both included.
         public int? YearFrom { get; init; }
         public int? YearTo { get; init; }

@@ -119,6 +119,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
 
     /// <summary>The open TV app asks every few seconds; asking lists it as a target and hands it the next launch once.</summary>
     [ServiceEndpoint("POST", "/api/v1/playback/launches/next", RateLimit = "companion-read")]
+    [SentByItself]
     public sealed class TakeNextTvLaunchV1 : UserService<NextTvLaunchParametersV1, NoData>
     {
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Create;

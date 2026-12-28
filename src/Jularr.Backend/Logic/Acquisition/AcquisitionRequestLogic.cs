@@ -106,7 +106,7 @@ namespace Jularr.Backend.Logic.Acquisition
             }
 
             data = new AcquisitionRequestCreationData(data.WorkId, data.RequestedByProfileId, data.RequestedByAccountId, data.UiLocaleId, data.GamePlatformId, data.AcquisitionProfileId,
-                data.IsOwner, asksEbook, asksAudiobook);
+                data.IsOwner, asksEbook, asksAudiobook, data.ContentLanguage, asksAudiobook ? data.AudioEditionFormatId : null);
 
             // Repeated submissions share intent; new ones follow the account's request rule.
             var policy = await ctx.ReadRequestPolicyAsync(data, ct);
@@ -140,6 +140,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     "AcquisitionProfileId",
                     "IsEbookWanted",
                     "IsAudiobookWanted",
+                    "AudioEditionFormatId",
                     "ContentLanguage"
                 )
                 VALUES (
@@ -151,8 +152,9 @@ namespace Jularr.Backend.Logic.Acquisition
                     @AcquisitionProfileId,
                     @IsEbookWanted,
                     @IsAudiobookWanted,
+                    @AudioEditionFormatId,
                     -- A film or series is searched in the requester's audio language first, where they chose one.
-                    (
+                    COALESCE(@ContentLanguage, (
                         SELECT
                             preference."AudioLanguage"
                         FROM
@@ -160,7 +162,7 @@ namespace Jularr.Backend.Logic.Acquisition
                             JOIN "Works" AS work ON work."Id" = @WorkId AND work."MediaTypeId" IN (1, 2)
                         WHERE
                             preference."ProfileId" = @RequestedByProfileId
-                    )
+                    ))
                 )
                 ON CONFLICT ("RequestedByProfileId", "WorkId", "UiLocaleId", "GamePlatformId", "IsEbookWanted", "IsAudiobookWanted")
                     WHERE "AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5) AND "RequestedByProfileId" IS NOT NULL

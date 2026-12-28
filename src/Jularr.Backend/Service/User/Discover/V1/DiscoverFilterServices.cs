@@ -46,10 +46,16 @@ namespace Jularr.Backend.Service.User.Discover.V1
             }
 
             var sort = Data.DiscoverSortId ?? DiscoverSort.Popularity;
-            if (!options.Sorts.Contains(sort) || Data.GenreIds.Any(genre => !options.GenreIds.Contains(genre)) || Data.CatalogFormatIds.Any(format => !options.CatalogFormatIds.Contains(format))
+            if (!options.Sorts.Contains(sort) || Data.GenreIds.Any(genre => !options.GenreIds.Contains(genre))
+                || Data.ExcludedGenreIds.Any(genre => !options.GenreIds.Contains(genre)) || Data.CatalogFormatIds.Any(format => !options.CatalogFormatIds.Contains(format))
                 || Data.CountryCode is { } country && !options.CountryCodes.Contains(country) || Data.LanguageCode is { } language && !options.LanguageCodes.Contains(language))
             {
                 throw new DataValidationException(nameof(ReadDiscoverFilteredDataV1.ScopeSlug), "unknown_catalog_value");
+            }
+
+            if (Data.ExcludedGenreIds.Intersect(Data.GenreIds).Any())
+            {
+                throw new DataValidationException(nameof(ReadDiscoverFilteredDataV1.ExcludedGenreIds), "unknown_catalog_value");
             }
 
             var catalog = DiscoverScopes.Namespace(scope);
@@ -87,10 +93,17 @@ namespace Jularr.Backend.Service.User.Discover.V1
                 return new DiscoverFilteredV1(new([]), Data.GermanDub ? new([.. items.Where(item => item.HasGermanDub)]) : items);
             }
 
+            // Books, games and albums carry no rating on their cards, so a minimum leaves none of them.
+            if (Data.MinimumRating is not null && scope.MediaTypeId is MediaType.Book or MediaType.Game or MediaType.Music)
+            {
+                return new DiscoverFilteredV1(new([]), new([]));
+            }
+
             if (scope.MediaTypeId == MediaType.Book)
             {
                 var books = await _catalog.ReadFilteredBooksAsync(Context, DiscoverFilterScopes.BookSubjectsOf(Data.GenreIds), Data.YearFrom, Data.YearTo, Data.LanguageCode,
-                    sort == DiscoverSort.Released, Data.Page, CancellationToken);
+                    sort == DiscoverSort.Released, Data.Page, CancellationToken,
+                    DiscoverFilterScopes.BookSubjectsOf(Data.ExcludedGenreIds));
                 return new DiscoverFilteredV1(new([]), await DiscoverQueries.CatalogItemsAsync(Context, books, profileId, CancellationToken));
             }
 
@@ -102,7 +115,8 @@ namespace Jularr.Backend.Service.User.Discover.V1
 
             if (scope.MediaTypeId == MediaType.Music)
             {
-                var albums = await _catalog.ReadFilteredMusicAsync(Context, DiscoverFilterScopes.MusicTagsOf(Data.GenreIds), Data.YearFrom, Data.YearTo, Data.Page, CancellationToken);
+                var albums = await _catalog.ReadFilteredMusicAsync(Context, DiscoverFilterScopes.MusicTagsOf(Data.GenreIds), Data.YearFrom, Data.YearTo, Data.Page, CancellationToken,
+                    DiscoverFilterScopes.MusicTagsOf(Data.ExcludedGenreIds));
                 return new DiscoverFilteredV1(new([]), await DiscoverQueries.CatalogItemsAsync(Context, albums, profileId, CancellationToken));
             }
 

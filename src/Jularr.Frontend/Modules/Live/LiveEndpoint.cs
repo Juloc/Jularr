@@ -23,7 +23,8 @@ namespace Jularr.Frontend.Modules.Live
 
         public static IEndpointRouteBuilder MapJularrLive(this IEndpointRouteBuilder endpoints)
         {
-            endpoints.MapGet("/live/events", StreamAsync).RequireAuthorization();
+            // The stream reads again after every change, background jobs included, and reconnects by itself.
+            endpoints.MapGet("/live/events", StreamAsync).RequireAuthorization().WithMetadata(new SentByItselfAttribute());
             return endpoints;
         }
 

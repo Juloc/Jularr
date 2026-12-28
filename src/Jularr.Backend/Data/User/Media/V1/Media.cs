@@ -151,11 +151,13 @@ namespace Jularr.Backend.Data.User.Media.V1
     // A platform a game can be requested for.
     public sealed class GamePlatformV1 : BaseResponse
     {
-        public GamePlatformV1(long id, string name, string? abbreviation)
+        public GamePlatformV1(long id, string name, string? abbreviation, bool isAvailable, bool isRequested)
         {
             Id = id;
             Name = name;
             Abbreviation = abbreviation;
+            IsAvailable = isAvailable;
+            IsRequested = isRequested;
         }
 
         [DataField(typeof(GamePlatformFields), nameof(GamePlatformFields.Id))]
@@ -166,6 +168,14 @@ namespace Jularr.Backend.Data.User.Media.V1
 
         [DataField(typeof(GamePlatformFields), nameof(GamePlatformFields.Abbreviation))]
         public string? Abbreviation { get; }
+
+        // A file of the game for this platform is here.
+        [DataField(typeof(GamePlatformFields), nameof(GamePlatformFields.IsAvailable))]
+        public bool IsAvailable { get; }
+
+        // The person has a running request for this platform.
+        [DataField(typeof(GamePlatformFields), nameof(GamePlatformFields.IsRequested))]
+        public bool IsRequested { get; }
     }
 
     public sealed class WorkDetailsV1 : BaseResponse

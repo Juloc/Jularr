@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import de.juloc.jularr.phone.account.AccountsScreen
@@ -14,7 +16,9 @@ import de.juloc.jularr.phone.connect.ConnectScreen
 import de.juloc.jularr.phone.connect.SignInScreen
 import de.juloc.jularr.phone.nav.Shell
 import de.juloc.jularr.phone.ui.ArtworkServer
+import de.juloc.jularr.phone.ui.Covers
 import de.juloc.jularr.phone.ui.LocalArtworkServer
+import de.juloc.jularr.phone.ui.LocalCovers
 import de.juloc.jularr.phone.ui.Phone
 
 @Composable
@@ -41,7 +45,12 @@ internal fun PhoneApp(model: AppViewModel, onOpenBrowser: (origin: String, code:
             }
             Stage.Ready -> model.session.current?.let { account ->
                 val server = remember(account) { ArtworkServer(account.origin) { account.tokens.current } }
-                CompositionLocalProvider(LocalArtworkServer provides server) {
+                val units by account.covers.units.collectAsState()
+                val favourites by account.titles.remembered.collectAsState()
+                val covers = Covers(
+                    units, favourites, account.rights.canRemember, account.titles::tapHeart, account.covers::see,
+                )
+                CompositionLocalProvider(LocalArtworkServer provides server, LocalCovers provides covers) {
                     Shell(account, onSwitchAccount = model::switchAccount, onSignOut = model::signOut, onReload = model.session::reload)
                 }
             }

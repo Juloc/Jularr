@@ -63,5 +63,8 @@ internal object PlayerDimens {
     val SubtitleBottomWithControls = 140.dp
     const val SubtitleSmallSp = 20
     const val SubtitleMediumSp = 26
-    const val SubtitleLargeSp = 34
+    const val SubtitleLargeSp = 32
+    const val SubtitleHugeSp = 40
+    val SubtitleBottomRaised = 72.dp
+    val SubtitleBottomHigh = 120.dp
 }

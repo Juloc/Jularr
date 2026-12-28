@@ -12,9 +12,14 @@ data class TvDiscoverFilterQueryV1(
     val countryCode: String? = null,
     val yearFrom: Int? = null,
     val yearTo: Int? = null,
+    /** None of these genres. */
+    val excludedGenreIds: List<Int> = emptyList(),
+    /** On the cards' scale of ten; a title without a rating is left out. */
+    val minimumRating: Double? = null,
 ) {
     init {
         require(scopeSlug.isNotBlank() && page > 0)
+        require(minimumRating == null || minimumRating in 0.0..10.0)
     }
 
     internal fun toJson(): JSONObject = JSONObject().put("scopeSlug", scopeSlug).put("page", page).apply {
@@ -23,6 +28,8 @@ data class TvDiscoverFilterQueryV1(
         if (countryCode != null) put("countryCode", countryCode)
         if (yearFrom != null) put("yearFrom", yearFrom)
         if (yearTo != null) put("yearTo", yearTo)
+        if (excludedGenreIds.isNotEmpty()) put("excludedGenreIds", JSONArray(excludedGenreIds))
+        if (minimumRating != null) put("minimumRating", minimumRating)
     }
 }
 

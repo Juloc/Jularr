@@ -8,6 +8,8 @@ namespace Jularr.Backend.Service.Core
         public string TranscodeCachePath { get; set; } = Path.Combine(Directory.Exists("/data") ? "/data" : Path.GetTempPath(), "jularr-transcode");
         // The temporary cache stays bounded even when FFmpeg is left running by a player.
         public long MaxTranscodeCacheBytes { get; set; } = 2L * 1024 * 1024 * 1024;
+        // Subtitles and fonts beside it, so a full set of them never blocks a conversion.
+        public long MaxSubtitleCacheBytes { get; set; } = 2L * 1024 * 1024 * 1024;
         public long TranscodeCacheFreeSpaceReserveBytes { get; set; } = 1024L * 1024 * 1024;
         public int MaxTranscodes { get; set; } = 2;
 

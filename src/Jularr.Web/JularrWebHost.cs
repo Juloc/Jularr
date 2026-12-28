@@ -92,7 +92,7 @@ public static class JularrWebHost
         builder.Services.AddScoped<IPersonCard, Pages.PersonJularrCard>();
         builder.Services.AddScoped<Pages.FavoriteReads>();
         builder.Services.AddSingleton<IRegistrationHook, JoinHook>();
-        builder.Services.AddSingleton<IMenuBadges>(sp => new MenuCounts(ct => MenuCountsData.ReadAsync(configuration["BASE_DB"]!, ct), TimeProvider.System, sp.GetRequiredService<ILogger<MenuCounts>>()));
+        builder.Services.AddSingleton<IMenuBadges>(sp => new MenuCounts(ct => MenuCountsData.ReadAsync(configuration["BASE_DB"]!, ct), TimeProvider.System, sp.GetRequiredService<ILogger<MenuCounts>>(), sp.GetRequiredService<MenuCountsLive>().Changed));
     }
 
     /// <summary>

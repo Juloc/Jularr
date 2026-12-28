@@ -5,6 +5,7 @@ namespace Jularr.Backend.Data.Enums.Media
         RecentlyAdded = 1,
         Title = 2,
         Year = 3,
-        Progress = 4
+        Progress = 4,
+        Rating = 5
     }
 }

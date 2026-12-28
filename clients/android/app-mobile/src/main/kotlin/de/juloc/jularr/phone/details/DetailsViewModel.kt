@@ -70,6 +70,11 @@ internal class DetailsViewModel(
         }
     }
 
+    fun retryPeople() {
+        mutable.update { it.copy(peopleFailed = false) }
+        scope.launch { apply(repository.people(workId)) }
+    }
+
     fun chooseSeason(number: Int) = mutable.update { it.copy(chosenSeason = number) }
 
     fun chooseLocale(id: Long) = mutable.update { it.copy(chosenLocale = id) }

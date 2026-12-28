@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -32,6 +34,9 @@ import de.juloc.jularr.phone.ui.ThemeChoice
 import de.juloc.jularr.phone.ui.ThemeMode
 import de.juloc.jularr.phone.ui.phoneString
 
+/** The running picture shows through the side panel. */
+private const val SHEET_ALPHA = 0.82f
+
 /** The open panel: at the side in landscape, from the bottom in portrait. */
 @Composable
 internal fun PanelHost(binding: PlayerBinding, landscape: Boolean) {
@@ -45,7 +50,7 @@ internal fun PanelHost(binding: PlayerBinding, landscape: Boolean) {
         }
         return
     }
-    PhoneTheme(ThemeChoice.look.copy(mode = ThemeMode.DARK)) {
+    PhoneTheme(ThemeChoice.look.copy(mode = ThemeMode.DARK), seeThrough = panel != PlayerPanel.CHAPTERS) {
         if (panel == PlayerPanel.CHAPTERS) ChapterOverlay(binding, dismiss) else SidePanel(dismiss) { PanelContent(binding, panel, true) }
     }
 }
@@ -55,13 +60,14 @@ private fun SidePanel(onDismiss: () -> Unit, content: @Composable ColumnScope.()
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } }) {
         Box(
             Modifier.align(Alignment.CenterEnd).fillMaxHeight()
-                .clip(RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp)).background(Phone.colors.sheet)
+                .clip(RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp)).background(Phone.colors.sheet.copy(alpha = SHEET_ALPHA))
                 // Taps inside the panel stay in it.
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
             CompositionLocalProvider(LocalContentColor provides Phone.colors.text) {
                 Column(
-                    Modifier.windowInsetsPadding(WindowInsets.displayCutout).width(372.dp).verticalScroll(rememberScrollState())
+                    // Only the cutout at this edge; the one at the far edge would leave an empty strip inside.
+                    Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End)).width(372.dp).verticalScroll(rememberScrollState())
                         .padding(horizontal = 18.dp, vertical = 22.dp),
                     content = content,
                 )

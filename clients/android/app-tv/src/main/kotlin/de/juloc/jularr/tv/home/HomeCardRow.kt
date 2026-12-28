@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
@@ -80,6 +81,13 @@ internal fun HomeCardRow(
         rowState.scrollToItem(restoreIndex)
         withFrameNanos { }
         runCatching { restoreRequester.requestFocus() }
+    }
+    // The list keeps the card in view when one comes before it. A row that stood at its start stays there, so that the title watched last is seen.
+    val firstKey = row.cards.firstOrNull()?.key
+    val seenFirstKey = remember { arrayOf(firstKey) }
+    SideEffect {
+        if (seenFirstKey[0] != firstKey && restoreIndex <= 0 && !rowState.canScrollBackward) rowState.requestScrollToItem(0)
+        seenFirstKey[0] = firstKey
     }
     LoadMoreNearEnd(rowState, row.cards.size, onLoadMore)
     val measurer = rememberTextMeasurer()

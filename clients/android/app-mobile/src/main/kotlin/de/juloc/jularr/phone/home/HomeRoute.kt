@@ -11,6 +11,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import de.juloc.jularr.core.app.home.HomeTarget
 import de.juloc.jularr.phone.session.CurrentAccount
 import de.juloc.jularr.phone.session.MenuTitle
+import de.juloc.jularr.phone.ui.SeeCovers
 
 /** Connects the Home screen with the account: its state, the title actions and the refresh on return to the front. */
 @Composable
@@ -32,7 +33,10 @@ internal fun HomeRoute(account: CurrentAccount, letter: String, onAccount: () ->
             onAccount = onAccount,
             onSearch = onSearch,
             onRetry = model::retry,
-            onRefresh = model::refresh,
+            onRefresh = {
+                model.refresh()
+                account.covers.refresh()
+            },
             onMore = model::loadMore,
             onPlay = { titles.play(it.workId, (it.target as? HomeTarget.Resume)?.mediaAssetId) },
             onDetails = { titles.openDetails(it.workId) },
@@ -50,5 +54,6 @@ internal fun HomeRoute(account: CurrentAccount, letter: String, onAccount: () ->
             onHeroShown = { titles.loadRemembered(it.workId) },
         )
     }
+    SeeCovers(remember(state.rows) { state.rows.flatMap { row -> row.cards.map { it.fact } } })
     HomeScreen(state, HomeAccount(letter, account.colorIndex), remembered, account.rights.canRemember, callbacks)
 }

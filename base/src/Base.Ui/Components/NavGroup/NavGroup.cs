@@ -44,7 +44,7 @@ internal static class NavGroups
 /// <summary>
 /// One foldable group of the side menu (decision 876, the owner's look B): the head (icon, name, a chevron) and the places under it, which stand without icons in a list of their own (with their icons for a place or a head with <see cref="Place.ShowIcon"/>). The group of the current page is written OPEN and its head does not close it;
 /// every other group is written closed. Written by the shell from the places that name a head in <see cref="Place.Under"/>; the catalogue shows it. Without script a closed head is a link to the group's first place, so every place can be reached; with script
-/// (<c>c/NavGroup.js</c>, linked only by a page that has a group) a click on a head opens or closes its group. The closed head of a group with <see cref="Place.KeepsPlace"/> stays a link (decision 942).
+/// (<c>c/NavGroup.js</c>, linked only by a page that has a group) a click on a head opens or closes its group. The closed head of a group with <see cref="Place.KeepsPlace"/> stays a link (decision 1018).
 /// </summary>
 public sealed class NavGroupView(Place head, IReadOnlyList<Place> places, Place? current, string id, Func<Place, MenuBadge>? badge = null) : IComponent
 {

@@ -251,9 +251,9 @@ namespace Jularr.Backend.Service.Core
 
         // Open Library's books of a filter page as Works.
         public async Task<IReadOnlyList<ExternalWorkData>> ReadFilteredBooksAsync(LogicContext context, IReadOnlyList<string> subjects, int? yearFrom, int? yearTo, string? language,
-            bool newest, int page, CancellationToken ct) =>
+            bool newest, int page, CancellationToken ct, IReadOnlyList<string>? excludedSubjects = null) =>
             await KeepWorksAsync(context, new ExternalWorkListData(BookMetadata.Namespace, MediaType.Book, null),
-                [.. (await books.SearchFilteredAsync(subjects, yearFrom, yearTo, language, newest, page, ct)).Select(book => ExternalWork(Book(book)))], ct);
+                [.. (await books.SearchFilteredAsync(subjects, yearFrom, yearTo, language, newest, page, ct, excludedSubjects)).Select(book => ExternalWork(Book(book)))], ct);
 
         // Games and albums narrowed by Discover's filter, kept as Works like every card's.
         public async Task<IReadOnlyList<ExternalWorkData>> ReadFilteredGamesAsync(LogicContext context, Integrations.Data.Igdb.IgdbDiscoverQuery query, int page, CancellationToken ct)
@@ -263,9 +263,10 @@ namespace Jularr.Backend.Service.Core
                 [.. (await games.DiscoverAsync(connection, query, page, ct)).Select(game => ExternalWork(Game(game)))], ct);
         }
 
-        public async Task<IReadOnlyList<ExternalWorkData>> ReadFilteredMusicAsync(LogicContext context, IReadOnlyList<string> tags, int? yearFrom, int? yearTo, int page, CancellationToken ct) =>
+        public async Task<IReadOnlyList<ExternalWorkData>> ReadFilteredMusicAsync(LogicContext context, IReadOnlyList<string> tags, int? yearFrom, int? yearTo, int page, CancellationToken ct,
+            IReadOnlyList<string>? excludedTags = null) =>
             await KeepWorksAsync(context, new ExternalWorkListData(MusicMetadata.Namespace, MediaType.Music, null),
-                [.. (await music.DiscoverAsync(tags, yearFrom, yearTo, page, ct)).Select(album => ExternalWork(Album(album)))], ct);
+                [.. (await music.DiscoverAsync(tags, yearFrom, yearTo, page, ct, excludedTags)).Select(album => ExternalWork(Album(album)))], ct);
 
         // Ranked catalog lists: Open Library trends books, AniList ranks manga, light novels and anime, page by page. A kept list already names its Works;
         // a list in another than its own order is never kept.
@@ -538,6 +539,7 @@ namespace Jularr.Backend.Service.Core
 
             if (MusicMetadata.Handles(mediaType))
             {
+                await context.ExecuteBatchAsync(async (ctx, token) => { await ctx.RequireReleaseGroupNotBookAsync(externalId, token); return true; }, ct, mode: SqlAccessMode.ReadOnly);
                 return await music.ImportAsync(context, externalId, ct);
             }
 

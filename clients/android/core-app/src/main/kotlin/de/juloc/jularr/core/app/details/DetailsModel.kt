@@ -85,7 +85,9 @@ data class DetailsState(
     val seasons: List<DetailsSeason>? = null,
     val editions: List<DetailsEdition>? = null,
     val resume: DetailsResume? = null,
-    val people: List<DetailsPerson> = emptyList(),
+    /** Null while they are on their way, or after they could not be loaded ([peopleFailed]). */
+    val people: List<DetailsPerson>? = null,
+    val peopleFailed: Boolean = false,
     val related: List<DetailsRelated> = emptyList(),
     val languages: Languages? = null,
     val locales: List<DetailsLocale> = emptyList(),

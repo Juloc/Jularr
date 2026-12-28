@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,6 +40,7 @@ import de.juloc.jularr.core.app.details.is4k
 import de.juloc.jularr.core.app.details.regularSeasons
 import de.juloc.jularr.core.app.details.requestLocale
 import de.juloc.jularr.core.app.media.LanguageCode
+import de.juloc.jularr.core.app.request.BlockedReason
 import de.juloc.jularr.phone.ui.Artwork
 import de.juloc.jularr.phone.ui.CardMarkPill
 import de.juloc.jularr.phone.ui.Chip
@@ -113,9 +116,17 @@ private fun Facts(state: DetailsState, head: DetailsHead) {
 @Composable
 private fun buttonNote(state: DetailsState): String? = when (state.action) {
     MainAction.Downloading -> phoneString(R.string.mobile_details_close_app)
+    MainAction.Searching -> state.own?.blocked?.let { phoneString(blockedText(it)) }
     MainAction.LoadLanguage -> state.own?.let { phoneString(R.string.mobile_details_language_missing, languageName(it.language)) }
     MainAction.Notify -> phoneString(R.string.mobile_details_nowhere)
     else -> null
+}
+
+private fun blockedText(reason: BlockedReason) = when (reason) {
+    BlockedReason.SearchPaused -> R.string.mobile_request_search_paused
+    BlockedReason.StorageFull -> R.string.mobile_request_storage_full
+    BlockedReason.StorageUnavailable -> R.string.mobile_request_storage_unavailable
+    BlockedReason.SourcesUnavailable -> R.string.mobile_request_sources_unavailable
 }
 
 /** Three lines; a tap shows the rest. */
@@ -151,8 +162,8 @@ private fun SmallButtons(
         }
         if (state.canRemember) {
             Chip(
-                phoneString(if (remembered) R.string.mobile_remembered else R.string.mobile_remember), callbacks.onRemember,
-                icon = if (remembered) PhoneIcons.Check else PhoneIcons.Watchlist,
+                phoneString(R.string.mobile_remember), callbacks.onRemember, Modifier.semantics { selected = remembered },
+                icon = if (remembered) PhoneIcons.HeartFilled else PhoneIcons.Heart,
             )
         }
         val locale = requestLocale(state.locales, state.chosenLocale, state.languages)

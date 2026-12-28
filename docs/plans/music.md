@@ -57,7 +57,23 @@ B1, so far: a file is bound to a song by its recording id, else by disc, number 
 
 B2: a length within three seconds only decides between songs of the same name; the edition and the artists are not stored yet (A1, B3).
 
-B3: the job `musicArtists` reads kind, discography and picture (Wikimedia through MusicBrainz's Wikidata link, hosts `upload.wikimedia.org` and `thumb.wikimedia.org`, on MusicBrainz's route) of the library's artists, again after 30 days. API: `GET /api/v1/music/artists`, `/artists/{personId}`, `/artists/{personId}/picture?w=`. Following an artist is not built (open).
+B3: the job `musicArtists` reads kind, discography and picture (Wikimedia through MusicBrainz's Wikidata link, hosts `upload.wikimedia.org` and `thumb.wikimedia.org`, on MusicBrainz's route) of the library's artists, again after 30 days. API: `GET /api/v1/music/artists`, `/artists/{personId}`, `/artists/{personId}/picture?w=`. Following an artist: see A2. With the owner's fanart.tv project API key (provider `fanarttv`, stored protected) the picture is fanart.tv's first: `artistthumb` (API v3.2, key in the `api-key` header, pictures only from `assets.fanart.tv`, page address the artist's page there, no author or licence), Wikimedia's when it has none or fails. A source that cannot be read keeps the stored picture; a refused key shows in the health check; saving a key makes every artist due once. No key, no request.
+
+A2, as built (under `/api/v1/music`, per profile; no page yet):
+
+- `GET /artists/{personId}/follow`: `personId`, `isFollowing`, `loadsAtOnce`, `includesAlbums`, `includesEps`, `includesSingles`, `includesLive`, `includesCompilations`, `followedAt`. `PUT` takes the six switches (albums on, the rest off), `DELETE` ends following and drops its proposals. `GET /following?page=&pageSize=`: the followed artists by name.
+- The job `musicArtists` reads a followed artist after a day instead of 30 and then proposes: a release that is out, whose date is not before the day of following, of a kind that counts (live and compilation need their switch besides the kind; soundtracks, remixes and the rest never). A date of only a month or year must start after following and be over. Once per profile and release.
+- `GET /new-releases?page=&pageSize=`: newest first, without what the library has or hides and what the profile requested (rejected and withdrawn requests do not count): `id`, `personId`, `artistName`, `releaseGroupId`, `title`, `albumKindId`, `secondaryKindIds`, `firstReleaseDate`, `workId`, `coverUrl`, `proposedAt`. `DELETE /new-releases/{id}` puts one away. It is opened and requested as a missing album of the artist.
+- The bell: one notice in base's notifications per profile for what is new in a run, to the account that switched following on; an account without a base person gets none. The old host's own notification list does not show it (a new kind there needs page texts).
+- "Loads at once" requests what is proposed from then on, as that account: exclusions, blocked media, limit and approval apply. It is tried once; what is refused stays a proposal.
+
+A1, the API (no page yet), under `/api/v1/admin/music/albums/{workId}`, `media.manual.update`:
+
+- An album keeps the edition (MusicBrainz release) its tracklist is from (`MusicAlbums.ReleaseId`); a refresh reads that edition again, or the earliest official one when MusicBrainz no longer has it. A song with a file, like, playlist entry, queue place or play is never removed by a refresh or another edition.
+- `GET`: `songCount` and `presentCount` (of the edition), `sizeBytes`, `songs` (`workUnitId`, disc, number, title, length, `isInEdition`, `file`), `looseFiles` (the album's files on no song, `bestWorkUnitId`, `isBetter`). A file has `storedFileId`, name, size, length, quality, bit rate.
+- `GET /editions`: MusicBrainz's official releases (format, country, year, songs, `fittingFiles`, `isChosen`), kept an hour; a failure is an error.
+- `PUT /edition` (`releaseId`): songs of both (recording, else title and length) keep their unit. Songs only the old edition has go when nothing hangs on them, else they are numbered from 1001 and named in `keptSongs`; no import or scan expects a file for them. Loose files Jularr placed itself are then matched again.
+- `PUT /songs/{workUnitId}/file` (`storedFileId`, a file of this album) and `DELETE`: the file that was there stays with the album as a loose file; scans leave a person's choice alone.
 
 B4, as built (all under `/api/v1/music`, the profile's own data):
 
@@ -86,6 +102,16 @@ B6, as built (the lists and facts the pages show; all under `/api/v1/music`, `pr
 - Missing albums on `GET /artists/{personId}` (`missing`) also have `coverUrl` and `workId` (when Jularr has a title of it already). `GET /artists/{personId}/missing/{releaseGroupId}/cover?w=` fetches the Cover Art Archive's cover through Jularr, only for a release group Jularr stored; without one 404, and it is not asked for again while the cache keeps that.
 - `POST /artists/{personId}/missing/{releaseGroupId}/work` answers `workId`: the album as the title Discover would keep (the same way, one title however often asked). A page opens it, or requests it with `POST /api/v1/works/{workId}/requests`.
 - `GET /artists/{personId}` also answers `ownAlbumCount` of `allAlbumCount`: albums proper (kind album without a secondary kind), ours of those we have and those we lack.
+
+A3, as built (no page changed):
+
+- A scan reads codec, bit depth, sample rate and bitrate of each audio file of a music library with the tag reader (not ffprobe), 200 files a pass, once per version of a file.
+- The quality comes from that: FLAC, WAV and WavPack by bit depth (`FLAC`, `FLAC-24`), `ALAC`, `AAC`, `OPUS` (new), MP3 as `MP3-320` (315 kbit/s and up), `MP3-V0` (variable, from 220, or from 170 when the name says V0) or `MP3`, anything else `AUDIO`. The name counts only where the stream says nothing. A quality a person set stays until the file changes.
+- An album is as good as the weakest of its present songs; the release it came from is never taken again. With songs missing it also takes another release of at least its quality.
+- A release whose years are all before the album's, or that names fewer than half its songs, waits for a person; the album's year and number of songs weigh more.
+- A manual import shows the name's quality until the next scan has read the file.
+
+Unrecognised music files are listed with the audiobooks ([audiobooks.md](audiobooks.md), "Unrecognised files").
 
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
 

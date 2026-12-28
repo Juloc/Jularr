@@ -39,9 +39,13 @@ namespace Jularr.Workers
             await Runner.RunAsync("aniListRelations", (services, token) =>
                 services.GetRequiredService<SyncAniListRelationsV1>().ExecuteAsync<UpdateResult>(new MediaMatchParametersV1(), default, token), ct);
 
-            // Titles without description and cover, three at a time with a pause for the provider.
+            // Games named by their file find their IGDB entry, then titles without description and cover are filled, three at a time with a pause for the provider.
             await Runner.RunWhileBusyAsync("metadataFill", async (services, token) =>
-                (await services.GetRequiredService<FillWorkMetadataV1>().ExecuteAsync<UpdateResult>(new CoverParametersV1(), default, token)).Success, TimeSpan.FromSeconds(5), ct);
+            {
+                var games = (await services.GetRequiredService<MatchGamesV1>().ExecuteAsync<UpdateResult>(new MediaMatchParametersV1(), default, token)).Success;
+                var details = (await services.GetRequiredService<FillWorkMetadataV1>().ExecuteAsync<UpdateResult>(new CoverParametersV1(), default, token)).Success;
+                return games || details;
+            }, TimeSpan.FromSeconds(5), ct);
 
             // Kind, discography and picture of a few artists of the library.
             await Runner.RunAsync("musicArtists", (services, token) =>

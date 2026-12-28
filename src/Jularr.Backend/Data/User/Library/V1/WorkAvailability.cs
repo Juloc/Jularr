@@ -17,8 +17,9 @@ namespace Jularr.Backend.Data.User.Library.V1
 
     public sealed class WorkAvailabilityStateV1 : BaseResponse
     {
-        public WorkAvailabilityStateV1(long id, MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits)
+        public WorkAvailabilityStateV1(long id, MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits, bool isWatchlisted = false)
         {
+            IsWatchlisted = isWatchlisted;
             Id = id;
             AvailabilityStateId = availabilityStateId;
             AvailableUnits = availableUnits;
@@ -36,5 +37,9 @@ namespace Jularr.Backend.Data.User.Library.V1
 
         [DataField(typeof(WorkFields), nameof(WorkFields.MonitoredUnits))]
         public int MonitoredUnits { get; }
+
+        // On the profile's watchlist.
+        [DataField(typeof(WorkFields), nameof(WorkFields.IsWatchlisted))]
+        public bool IsWatchlisted { get; }
     }
 }

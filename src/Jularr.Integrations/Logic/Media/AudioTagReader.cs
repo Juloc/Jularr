@@ -31,8 +31,21 @@ namespace Jularr.Integrations.Logic.Media
                 var length = (long?)file.Properties?.Duration.TotalMilliseconds is { } milliseconds and > 0 ? milliseconds : (long?)null;
                 var title = tag.Title?.Trim() is { Length: > 0 and <= 500 } value ? value : null;
                 var releaseGroup = tag.MusicBrainzReleaseGroupId?.Trim().ToLowerInvariant() is { } id && Mbid().IsMatch(id) ? id : null;
-                return title is null && tag.Track == 0 && releaseGroup is null && recording is null && length is null ? null
-                    : new AudioTags(title, tag.Disc is > 0 and < 100 ? (int)tag.Disc : null, tag.Track is > 0 and < 1000 ? (int)tag.Track : null, releaseGroup, recording, length);
+                var properties = file.Properties;
+                var audio = properties?.Codecs.FirstOrDefault(item => item is not null && (item.MediaTypes & TagLib.MediaTypes.Audio) != 0);
+                var description = audio?.Description ?? "";
+                var codec = audio is null ? null : Codec(audio.GetType().FullName, description);
+                var bitRate = properties?.AudioBitrate is int rate and > 0 ? rate : (int?)null;
+                return title is null && tag.Track == 0 && releaseGroup is null && recording is null && length is null && codec is null ? null
+                    : new AudioTags(title, tag.Disc is > 0 and < 100 ? (int)tag.Disc : null, tag.Track is > 0 and < 1000 ? (int)tag.Track : null, releaseGroup, recording, length)
+                    {
+                        Codec = codec,
+                        BitDepth = properties?.BitsPerSample is int bits and > 0 and <= 64 ? bits : null,
+                        SampleRate = properties?.AudioSampleRate is int sampleRate and > 0 ? sampleRate : null,
+                        BitRate = bitRate,
+                        // Without a header that says so, a rate no constant MP3 has is an average.
+                        IsVariableBitRate = codec == "mp3" && (description.Contains("VBR", StringComparison.Ordinal) || bitRate is { } average && !ConstantMp3Rates.Contains(average))
+                    };
             }
             catch (Exception exception) when (exception is TagLib.CorruptFileException or TagLib.UnsupportedFormatException or IOException or UnauthorizedAccessException
                 or ArgumentException or OverflowException)
@@ -40,6 +53,22 @@ namespace Jularr.Integrations.Logic.Media
                 return null;
             }
         }
+
+        private static readonly int[] ConstantMp3Rates = [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+
+        private static string Codec(string? type, string description) => type switch
+        {
+            "TagLib.Flac.StreamHeader" => "flac",
+            "TagLib.Mpeg.AudioHeader" => description.Contains("Layer 3", StringComparison.Ordinal) ? "mp3" : "other",
+            "TagLib.Mpeg4.IsoAudioSampleEntry" => description.Contains("alac", StringComparison.Ordinal) ? "alac" : description.Contains("mp4a", StringComparison.Ordinal) ? "aac" : "other",
+            "TagLib.Aac.AudioHeader" => "aac",
+            "TagLib.Ogg.Codecs.Opus" => "opus",
+            "TagLib.Ogg.Codecs.Vorbis" => "vorbis",
+            "TagLib.Riff.WaveFormatEx" => description.Contains("PCM", StringComparison.Ordinal) ? "pcm" : "other",
+            "TagLib.Aiff.StreamHeader" => "pcm",
+            "TagLib.WavPack.StreamHeader" => "wavpack",
+            _ => "other"
+        };
 
         // The words an audio play carries as its genre.
         private static readonly string[] AudioPlayGenres = ["Hörspiel", "Audio play", "Audio drama", "Radio play"];

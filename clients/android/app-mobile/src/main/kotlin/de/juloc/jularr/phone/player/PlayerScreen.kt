@@ -80,6 +80,7 @@ internal fun PlayerScreen(
         }
         if (!inPip) {
             PanelHost(binding, landscape)
+            SubtitleNotice(binding.state)
             RemoteNotice(controller.account.remote)
         }
     }

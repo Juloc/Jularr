@@ -20,6 +20,13 @@ internal object PlayerIcons {
         icon("lock", "M8 10.5h8a2.5 2.5 0 0 1 2.5 2.5v4.5A2.5 2.5 0 0 1 16 20H8a2.5 2.5 0 0 1-2.5-2.5V13A2.5 2.5 0 0 1 8 10.5z", "M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5")
     }
     val Next by lazy { icon("next", "M18.5 5v14", filled = "M5 5l10 7-10 7z") }
+    val Gear by lazy {
+        icon(
+            "gear", "M8.7 12a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0-6.6 0",
+            "M10.3 3h3.4l.5 2.4 1.7.7 2-1.3 2.3 2.3-1.3 2 .7 1.7 2.4.5v3.4l-2.4.5-.7 1.7 1.3 2-2.3 2.3-2-1.3-1.7.7-.5 2.4" +
+                "h-3.4l-.5-2.4-1.7-.7-2 1.3-2.3-2.3 1.3-2-.7-1.7L2 13.7v-3.4l2.4-.5.7-1.7-1.3-2 2.3-2.3 2 1.3 1.7-.7z",
+        )
+    }
     val Chapters by lazy { icon("chapters", "M4 6.5h16M4 12h16M4 17.5h10") }
     val Speed by lazy { icon("speed", "M4.5 17a8.5 8.5 0 1 1 15 0M12 14l3.5-4.5") }
     val FullScreen by lazy { icon("full-screen", "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5") }

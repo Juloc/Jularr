@@ -15,6 +15,7 @@ using Jularr.Backend.Service.Core;
 namespace Jularr.Backend.Service.User.Request.V1
 {
     [ServiceEndpoint("GET", "/api/v1/requests")]
+    [SentByItself]
     public sealed class ReadRequestsV1 : UserService<ReadRequestsParametersV1>
     {
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<PageResult<RequestDetailsV1>>()];
@@ -197,6 +198,7 @@ namespace Jularr.Backend.Service.User.Request.V1
 
     // The one stored state of the viewer's request for a Work, for TV and web: one indexed read, nothing is searched or asked of a source or a download client.
     [ServiceEndpoint("GET", "/api/v1/works/{workId:long}/request-state")]
+    [SentByItself]
     public sealed class ReadRequestStateV1 : UserService<CreateRequestParametersV1>
     {
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<RequestStateV1>()];
@@ -219,7 +221,9 @@ namespace Jularr.Backend.Service.User.Request.V1
                     wanted."SearchedLanguages"::text[] AS "SearchedLanguages",
                     coalesce(wanted."FoundLanguages", '{}')::text[] AS "FoundLanguages",
                     coalesce(own."FirstLanguage", request."ContentLanguage", lower(split_part(locale."Locale", '-', 1)))::text AS "SearchLanguage",
-                    request."KeepSearching" AS "IsKeptSearching"
+                    request."KeepSearching" AS "IsKeptSearching",
+                    coalesce((SELECT job."IsPaused" FROM "WorkerJobs" AS job WHERE job."Key" = 'wantedSearch'), FALSE) AS "IsSearchPaused",
+                    download."AttentionKeys"
                 FROM
                     "AcquisitionRequests" AS request
                 INNER JOIN
@@ -233,7 +237,8 @@ namespace Jularr.Backend.Service.User.Request.V1
                 LEFT JOIN LATERAL (
                     SELECT
                         count(*) AS "Count",
-                        round(avg(coalesce(operation."ProgressPercent", 0)))::integer AS "Percent"
+                        round(avg(coalesce(operation."ProgressPercent", 0)))::integer AS "Percent",
+                        coalesce(array_agg(operation."AttentionKey") FILTER (WHERE operation."AttentionKey" IS NOT NULL), '{}')::text[] AS "AttentionKeys"
                     FROM
                         "AcquisitionReleases" AS release
                     INNER JOIN

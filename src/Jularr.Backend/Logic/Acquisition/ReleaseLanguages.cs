@@ -10,7 +10,8 @@ namespace Jularr.Backend.Logic.Acquisition
             (German(), "de"), (French(), "fr"), (Spanish(), "es"), (Italian(), "it"), (Dutch(), "nl"), (Japanese(), "ja"), (Korean(), "ko"),
             (Chinese(), "zh"), (Russian(), "ru"), (Polish(), "pl"), (Portuguese(), "pt"), (Turkish(), "tr"), (Hindi(), "hi"), (Swedish(), "sv"),
             (Danish(), "da"), (Norwegian(), "no"), (Finnish(), "fi"), (Czech(), "cs"), (Hungarian(), "hu"), (Greek(), "el"), (Arabic(), "ar"),
-            (Hebrew(), "he"), (Thai(), "th"), (Vietnamese(), "vi"), (Ukrainian(), "uk"), (Indonesian(), "id"), (English(), "en")
+            (Hebrew(), "he"), (Thai(), "th"), (Vietnamese(), "vi"), (Ukrainian(), "uk"), (Indonesian(), "id"), (English(), "en"),
+            (ShortIndonesian(), "id"), (ShortPortuguese(), "pt"), (ShortFrench(), "fr")
         ];
 
         public static IReadOnlyList<string> Read(string tail, IReadOnlyList<string> bracketed) => Named(tail, bracketed) is { Count: > 0 } named ? named : ["en"];
@@ -61,7 +62,7 @@ namespace Jularr.Backend.Logic.Acquisition
         [GeneratedRegex(@"\b(?:polish|pldub|plsub|pol)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex Polish();
 
-        [GeneratedRegex(@"\b(?:portuguese|dublado)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        [GeneratedRegex(@"\b(?:portuguese|dublado|brazilian|pt[ ._-]?br)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex Portuguese();
 
         [GeneratedRegex(@"\b(?:turkish|tur)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -108,6 +109,16 @@ namespace Jularr.Backend.Logic.Acquisition
 
         [GeneratedRegex(@"\bindonesian\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex Indonesian();
+
+        // Short codes can be words of an episode title ("Por", "Indo"): they count only written as tags, in capitals.
+        [GeneratedRegex(@"\b(?:IND|INDO)\b", RegexOptions.CultureInvariant)]
+        private static partial Regex ShortIndonesian();
+
+        [GeneratedRegex(@"\bPOR\b", RegexOptions.CultureInvariant)]
+        private static partial Regex ShortPortuguese();
+
+        [GeneratedRegex(@"\bVF\b", RegexOptions.CultureInvariant)]
+        private static partial Regex ShortFrench();
 
         [GeneratedRegex(@"\b(?:english|eng)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex English();

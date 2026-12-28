@@ -55,6 +55,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
     }
 
     [ServiceEndpoint("GET", "/api/v1/playback/companion/{companionId:guid}", RateLimit = "companion-read")]
+    [SentByItself]
     public sealed class ReadCompanionStateV1 : UserService<CompanionGrantParametersV1>
     {
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<CompanionStateV1>()];
@@ -104,6 +105,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
     }
 
     [ServiceEndpoint("GET", "/api/v1/playback/sessions/{playbackSessionId:guid}/companion")]
+    [SentByItself]
     public sealed class ReadTvCompanionStateV1 : UserService<PlaybackSessionParametersV1>
     {
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<CompanionStateV1>()];
@@ -121,6 +123,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
     }
 
     [ServiceEndpoint("POST", "/api/v1/playback/sessions/{playbackSessionId:guid}/companion/next", RateLimit = "companion-read")]
+    [SentByItself]
     public sealed class TakeNextCompanionCommandV1 : UserService<PlaybackSessionParametersV1, NoData>
     {
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Create;
@@ -138,6 +141,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
     }
 
     [ServiceEndpoint("PUT", "/api/v1/playback/sessions/{playbackSessionId:guid}/companion/state", RateLimit = "companion-read")]
+    [SentByItself]
     public sealed class ReportTvCompanionStateV1 : UserService<PlaybackSessionParametersV1, CompanionReportStateDataV1>
     {
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Update;

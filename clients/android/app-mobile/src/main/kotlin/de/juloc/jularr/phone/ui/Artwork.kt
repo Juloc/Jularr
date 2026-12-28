@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil3.compose.AsyncImage
@@ -22,10 +23,10 @@ internal val LocalArtworkServer = staticCompositionLocalOf<ArtworkServer?> { nul
 
 /** A picture on a quiet fill of the same size, so nothing moves when it arrives. Only the server's own gets the token. */
 @Composable
-internal fun Artwork(url: String?, contentDescription: String?, modifier: Modifier = Modifier) {
+internal fun Artwork(url: String?, contentDescription: String?, modifier: Modifier = Modifier, fill: Color = Phone.colors.high) {
     val server = LocalArtworkServer.current
     val context = LocalContext.current
-    Box(modifier.background(Phone.colors.high)) {
+    Box(modifier.background(fill)) {
         val source = remember(url, server) { server?.let { resolveArtworkSource(it.origin, url) } } ?: return@Box
         val token = server?.token?.invoke().takeIf { source.authenticated }
         val request = remember(source, token) {

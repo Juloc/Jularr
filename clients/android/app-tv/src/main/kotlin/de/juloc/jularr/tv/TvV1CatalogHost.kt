@@ -49,8 +49,6 @@ import de.juloc.jularr.core.api.profile.HttpTvV1ProfileClient
 import de.juloc.jularr.core.api.profile.TvV1ProfileClient
 import de.juloc.jularr.core.model.InstanceCapabilities
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import de.juloc.jularr.tv.details.DetailsNavigation
 import de.juloc.jularr.tv.details.DetailsRoute
 import de.juloc.jularr.tv.details.DetailsError
@@ -60,6 +58,7 @@ import de.juloc.jularr.tv.home.HomeRoute
 import de.juloc.jularr.tv.home.HomeSnapshotPreload
 import de.juloc.jularr.tv.home.HomeTarget
 import de.juloc.jularr.tv.home.rememberHomeViewModel
+import de.juloc.jularr.tv.remote.TvRemoteHost
 import de.juloc.jularr.tv.request.TvRequestsStore
 import de.juloc.jularr.tv.search.SearchRoute
 import de.juloc.jularr.tv.search.rememberSearchViewModel
@@ -306,30 +305,15 @@ internal fun TvV1CatalogHost(
         }
     }
 
-    // "Play on TV": while the app is open it asks every few seconds whether a phone of this account and profile
-    // wants something played; asking is also what lists this TV in the phone's cast menu.
-    LaunchedEffect(launches, capabilities) {
-        if (!capabilities.hasModule("Playback") || !capabilities.hasPermission("profile.playback")) return@LaunchedEffect
-        while (isActive) {
-            try {
-                launches.nextLaunch()?.let { launch ->
-                    detailedTitle = "" // The player names the title from the asset itself.
-                    detailWorkId = null
-                    playAsset(launch.mediaAssetId)
-                    launchId = launch.id
-                }
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (failure: AppApiException) {
-                if (failure.statusCode == 401) {
-                    expireSession()
-                    return@LaunchedEffect
-                }
-            } catch (_: Exception) {
-                // A missed ask only delays the next one.
-            }
-            delay(4_000L)
-        }
+    // "Play on TV" and the phone remote share one waiting call.
+    if (capabilities.hasModule("Playback") && capabilities.hasPermission("profile.playback")) {
+        val toStart = { error = null; navigation = TvV1NavigationState() }
+        TvRemoteHost(serverOrigin, deviceSession, launches, onUnauthorized = expireSession, onHome = toStart, onLaunch = { launch ->
+            detailedTitle = "" // The player names the title from the asset itself.
+            detailWorkId = null
+            playAsset(launch.mediaAssetId)
+            launchId = launch.id
+        })
     }
 
     // TvPlayerScreen handles Back itself so it can end its /api/v1 session first.

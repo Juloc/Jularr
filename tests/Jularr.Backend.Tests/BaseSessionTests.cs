@@ -19,7 +19,7 @@ namespace Jularr.Backend.Tests
     {
         private const string Schema = "base";
 
-        private sealed class BasePeople(NpgsqlDataSource db) : IAsyncDisposable
+        internal sealed class BasePeople(NpgsqlDataSource db) : IAsyncDisposable
         {
             public UserStore Users { get; } = new(db, new SecretBox(Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray())));
             public SessionStore Sessions { get; } = new(db);
@@ -27,7 +27,8 @@ namespace Jularr.Backend.Tests
             public static async Task<BasePeople> CreateAsync(Host host)
             {
                 var db = Database.Create(new NpgsqlConnectionStringBuilder(host.Fixture.ConnectionString) { SearchPath = null, Pooling = true }.ConnectionString, null, Schema);
-                await new Migrator(db, [AccountsModule.Migrations], schema: Schema).RunAsync();
+                // Both sets, as the base host runs them: the accounts write columns that a migration of Base.Web adds.
+                await new Migrator(db, [AccountsModule.Migrations, global::Base.Web.BaseApp.Migrations], schema: Schema).RunAsync();
                 return new BasePeople(db);
             }
 

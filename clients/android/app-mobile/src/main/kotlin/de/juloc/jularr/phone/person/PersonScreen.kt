@@ -19,18 +19,23 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.juloc.jularr.R
+import de.juloc.jularr.core.app.media.TagPlace
 import de.juloc.jularr.core.app.person.PersonRole
 import de.juloc.jularr.core.app.person.PersonTitle
 import de.juloc.jularr.phone.ui.Artwork
 import de.juloc.jularr.phone.ui.BackButton
+import de.juloc.jularr.phone.ui.CoverLook
+import de.juloc.jularr.phone.ui.SeeCovers
 import de.juloc.jularr.phone.ui.MessageState
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneIcons
@@ -55,6 +60,7 @@ private const val COLUMNS = 3
 internal fun PersonScreen(state: PersonState, role: PersonRole?, callbacks: PersonCallbacks) {
     val data = state.data
     val list = rememberLazyListState()
+    SeeCovers(remember(data) { data?.rows?.let { rows -> (rows.inLibrary + rows.more).map { it.fact } }.orEmpty() })
     Box(Modifier.fillMaxSize().background(Phone.colors.background)) {
         if (data == null && state.failed) {
             MessageState(
@@ -73,7 +79,7 @@ internal fun PersonScreen(state: PersonState, role: PersonRole?, callbacks: Pers
                     ) {
                         Box(Modifier.size(116.dp).clip(CircleShape).background(Phone.colors.high), contentAlignment = Alignment.Center) {
                             Text(data?.name?.take(1)?.uppercase().orEmpty(), color = Phone.colors.muted, fontSize = 40.sp)
-                            data?.imageUrl?.let { Artwork(it, null, Modifier.size(116.dp)) }
+                            data?.imageUrl?.let { Artwork(it, null, Modifier.size(116.dp), fill = Color.Transparent) }
                         }
                         Text(
                             data?.name.orEmpty(), fontSize = 25.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
@@ -129,11 +135,12 @@ private fun LazyListScope.more(titles: List<PersonTitle>, callbacks: PersonCallb
 private fun Poster(title: PersonTitle, callbacks: PersonCallbacks, modifier: Modifier = Modifier, fill: Boolean = false) {
     val play = { if (title.available) callbacks.onPlay(title) else callbacks.onDetails(title) }
     val details = { callbacks.onDetails(title) }
+    val look = CoverLook(title.workId, TagPlace.BOTH, units = title.units)
     val menu = { callbacks.onMenu(title) }
     if (fill) {
-        PosterCard(title.title, title.imageUrl, title.mark, play, details, menu, modifier, playsOnTap = title.available, size = null)
+        PosterCard(title.title, title.imageUrl, title.mark, play, details, menu, modifier, playsOnTap = title.available, size = null, look = look)
     } else {
-        PosterCard(title.title, title.imageUrl, title.mark, play, details, menu, modifier, playsOnTap = title.available)
+        PosterCard(title.title, title.imageUrl, title.mark, play, details, menu, modifier, playsOnTap = title.available, look = look)
     }
 }
 

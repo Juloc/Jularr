@@ -89,7 +89,7 @@ jobs:
           set -euo pipefail
           files="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
           # The new base host (job web-host), with the label too: the full regression does not hold its tests.
-          if grep -Eq '^(base/|src/Jularr[.]Web/|tests/Jularr[.]Web[.]Tests/|Directory[.](Build|Packages)[.]props$|Jularr[.]sln$|[.]github/workflows/backend-pr[.]yml$)' <<< "$files"; then
+          if grep -Eq '^(base/|src/Jularr[.]Web/|tests/Jularr[.]Web[.]Tests/|src/Jularr[.]Backend/Service/Core/WorkerJobs[.]cs$|database/migrations/|Directory[.](Build|Packages)[.]props$|Jularr[.]sln$|[.]github/workflows/backend-pr[.]yml$)' <<< "$files"; then
             echo "web=true" >> "$GITHUB_OUTPUT"
           else
             echo "web=false" >> "$GITHUB_OUTPUT"

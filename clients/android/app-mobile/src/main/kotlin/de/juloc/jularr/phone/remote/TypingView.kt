@@ -41,10 +41,13 @@ import androidx.compose.ui.unit.sp
 import de.juloc.jularr.R
 import de.juloc.jularr.core.app.home.HomeCard
 import de.juloc.jularr.core.app.media.CardMark
+import de.juloc.jularr.core.app.media.TagPlace
 import de.juloc.jularr.phone.player.RoundButton
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneIcons
+import de.juloc.jularr.phone.ui.CoverLook
 import de.juloc.jularr.phone.ui.PosterCard
+import de.juloc.jularr.phone.ui.SeeCovers
 import de.juloc.jularr.phone.ui.phoneString
 
 internal class HitCallbacks(val onPlay: (HomeCard) -> Unit, val onDetails: (HomeCard) -> Unit, val onMenu: (HomeCard) -> Unit)
@@ -89,6 +92,7 @@ internal fun TypingView(
         }
         if (hits.isEmpty()) return@Column
         Heading(phoneString(R.string.mobile_remote_hits))
+        SeeCovers(remember(hits) { hits.map { it.fact } })
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(hits, key = { it.key }) { card ->
                 PosterCard(
@@ -97,6 +101,7 @@ internal fun TypingView(
                     onDetails = { callbacks.onDetails(card) },
                     onMenu = { callbacks.onMenu(card) },
                     playsOnTap = card.inLibrary,
+                    look = CoverLook(card.workId, TagPlace.BOTH, units = card.units),
                 )
             }
         }

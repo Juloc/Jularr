@@ -8,17 +8,53 @@ namespace Base.Web.Catalogue;
 /// </summary>
 internal static partial class CatalogueExamples
 {
-    [Example("Messages", "Toast with Undo", "A toast in place, with one action at its end. The action is a link, or with HintAction.Post a button in a small form with the session's token: Undo is one tap; a deleted row goes to the bin for 30 days (Bin, AddBinPurge) and the Undo restores it (decision 484). The toast waits while a pointer or a key is on it and goes after about 8 seconds. The Hint after a redirect is this toast, placed by the page: PageResult.Redirect(to, key, values, new HintAction(\"/list/undo\", \"list.undo\", Post: true)).", typeof(Toast), typeof(HintAction))]
+    [Example("Messages", "Install question", "Asks once whether the app shall be installed as a window of its own (decision 970). In a page it is hidden until the browser offers the installation (Chrome and Edge on a computer), and floats at the lower right; the answer is remembered on the device. The desk shows it with DeskFrame.AskInstall; Still shows the card in place, as here.", typeof(InstallAsk))]
+    private static IComponent KitInstallExample()
+    {
+        // show
+        return new InstallAsk("Notes") { Still = true };
+        // end
+    }
+
+    [Example("Messages", "Toast with Undo", "A toast in place, with one action at its end. The action is a link, or with HintAction.Post a button in a small form with the session's token: Undo is one tap; a deleted row goes to the bin for 30 days (Bin, AddBinPurge) and the Undo restores it (decision 484). A toast that goes away by itself shows the time left as a ring round its sign, waits while a pointer or a key is on it and goes after about 8 seconds (6 without an action); an error stays until it is closed. The Hint after a redirect is this toast, placed by the page: PageResult.Redirect(to, key, values, new HintAction(\"/list/undo\", \"list.undo\", Post: true)).", typeof(Toast), typeof(HintAction))]
     private static IComponent KitToastExample()
     {
         // show
         return new El(Tag.Div,
-            new Toast(new T("catalog.kp2.saved"), new HintAction("/base/catalog", "catalog.kp2.undo", Post: true)),
+            new Toast(new T("catalog.kp2.saved"), new HintAction("/base/catalog", "catalog.kp2.undo", Post: true)) { Icon = "trash", Detail = "Einkauf am Samstag" },
             new Toast(new T("catalog.kp2.failed")) { Tone = "danger" }).Class("stack");
         // end
     }
 
-    [Example("Forms", "Date, month and time fields, and a choice of three", "A date, a month and a time of day (ControlKind.Date, Month, Time). A date has the base's own date picker (with script: the day in the page's language with a calendar icon, a month calendar as a popover or a sheet on a phone, keys, the value stays ISO under the same name); a month and a time use the browser's own pickers. Below, a choice of three (any, yes, no) posted as an empty value, 1 or 0; TriState.Parse reads it.", typeof(FormControl), typeof(ControlKind), typeof(TriState))]
+    [Example("Frame", "Actions that fit their card, and the keys at a row's end", "FitActions: the actions of one thing as keys side by side; below 560 px of the card one \"⋮\" holds them all, so a phone shows one key. RowEnd: the keys at the end of a list row (two answers of a request), at the right where there is room and on a line of their own under the text on a phone. Without script both work (a menu is a details element).", typeof(FitActions), typeof(RowEnd))]
+    private static IComponent KitFitActionsExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new Card(null, new FitActions("bar.more",
+                new FitAction("/base/catalog", "common.edit", Ic.Edit),
+                new FitAction("/base/catalog", "common.delete", Ic.Trash, Danger: true))),
+            new Card(null, new RowList(new ListRow(new Avatar("Alex"), new Text("Alex asks for Calendar"), new Text("today 09:12"),
+                new RowEnd(new LinkButton("/base/catalog", "common.save", ButtonKind.Primary), new LinkButton("/base/catalog", "common.cancel", ButtonKind.Outline)))))).Class("stack");
+        // end
+    }
+
+    [Example("Frame", "Rows that decide which keys stand", "RowKeys: the main key and further actions at the end of a list row. The width of the row (not of the window) decides how many stand as keys; the rest is in the \"⋯\", and nothing stands in both places. One action is always a key. On a phone: the main key, round, and the \"⋯\" as a sheet with the row's name.", typeof(RowKeys))]
+    private static IComponent KitRowKeysExample()
+    {
+        // show
+        const string Here = "/base/catalog";
+        return new Card(null, new RowList(
+            new ListRow(new Lead(Ic.Globe), new Text("One action"), new Text("Always a key"),
+                new RowKeys("One action", MenuItem.Link("table.open", Here, Ic.External))),
+            new ListRow(new Lead(Ic.Key), new Text("Two actions"), new Text("The second joins when there is room"),
+                new RowKeys("Two actions", MenuItem.Link("table.open", Here, Ic.External), MenuItem.Link("common.edit", Here, Ic.Edit))),
+            new ListRow(new Lead(Ic.Shield), new Text("Four actions"), new Text("The dangerous one stays in the menu"),
+                new RowKeys("Four actions", MenuItem.Link("table.open", Here, Ic.External), MenuItem.Link("common.edit", Here, Ic.Edit), MenuItem.Link("table.add", Here, Ic.Plus), MenuItem.Link("common.delete", Here, Ic.Trash, danger: true))))) { Flush = true };
+        // end
+    }
+
+    [Example("Forms", "Date, month and time fields, and a choice of three", "A date, a month and a time of day (ControlKind.Date, Month, Time). A date has the base's own date field (with script: a text to type into in the page's language with a calendar, a popover or a sheet on a phone, keys, the value stays ISO under the same name); a month and a time use the browser's own pickers. Below, a choice of three (any, yes, no) posted as an empty value, 1 or 0; TriState.Parse reads it.", typeof(FormControl), typeof(ControlKind), typeof(TriState))]
     private static IComponent KitPickersExample()
     {
         // show
@@ -29,6 +65,17 @@ internal static partial class CatalogueExamples
                 new FormControl("at", "catalog.kp.time", state, ControlKind.Time, start: "14:30")),
             new FormControl("month", "catalog.kp2.month", state, ControlKind.Month, start: "2026-12"),
             new TriState("late", "catalog.kp2.tri", state, true)).Class("stack");
+        // end
+    }
+
+    [Example("Forms", "A day to type or to pick, and a range of days", "The date field is a text to type into (24.12.2026, 24.12.26, 24.12., 24122026, 2026-12-24, 24 Dec 2026) with a key that opens the calendar; its title leads to the months and the years, and all three have one size. With limits (Range) nothing outside can be chosen, and a typed day outside, or a text that is no day, stays as typed with a sentence at the field. A range has two texts and one calendar.", typeof(FormControl), typeof(DateRange))]
+    private static IComponent KitDatesExample()
+    {
+        // show
+        var state = FormState.Empty;
+        return new El(Tag.Div,
+            new FormControl("born", "catalog.kp2.born", state, ControlKind.Date).Range("1900-01-01", "2026-12-31"),
+            new DateRange("away_from", "away_to", "catalog.kp2.range", "2026-12-24", "2027-01-06")).Class("stack");
         // end
     }
 
@@ -66,7 +113,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Calendar", "Week grid and weekday strip", "One to seven days as columns with blocks (the same part for a day, three days and a week; Google's head with the weekday over a round date, today filled in the accent; an all-day row; a line where it is now), and the strip of the days of one week with a dot for each thing that is due (at most three) and the day chosen; a day with an address is a link, so the choice lives in the address.", typeof(WeekGrid), typeof(DayHead), typeof(AllDayItem), typeof(WeekStrip), typeof(StripDay))]
+    [Example("Calendar", "Week grid and weekday strip", "One to seven days as columns with blocks (the same part for a day, three days and a week; Google's head with the weekday over a round date, today filled in the accent; an all-day row, where an entry over several days (Span) is one bar and, with AllDayMoreHref, \"+n\" leads to the day; a line where it is now), and the strip of the days of one week with a dot for each thing that is due (at most three) and the day chosen, or, where the app marks a day as done, a check in place of the dots; a day with an address is a link, so the choice lives in the address.", typeof(WeekGrid), typeof(DayHead), typeof(AllDayItem), typeof(WeekStrip), typeof(StripDay), typeof(BlockAlert))]
     private static IComponent KitWeekExample()
     {
         // show
@@ -75,11 +122,15 @@ internal static partial class CatalogueExamples
             new WeekStrip("catalog.kp2.week", [
                 new StripDay(days[0], 0, false, "/base/catalog"), new StripDay(days[1], 2, false, "/base/catalog"), new StripDay(days[2], 1, false, "/base/catalog"),
                 new StripDay(days[3], 3, true, "/base/catalog"), new StripDay(days[4], 5, false, "/base/catalog"), new StripDay(days[5], 0, false, "/base/catalog"), new StripDay(days[6], 1, false, "/base/catalog")]),
+            new WeekStrip("catalog.kp2.week", [
+                new StripDay(days[0]) { Done = true }, new StripDay(days[1]) { Done = true }, new StripDay(days[2]), new StripDay(days[3], Chosen: true) { Done = true },
+                new StripDay(days[4]), new StripDay(days[5]), new StripDay(days[6])]),
             new WeekGrid("catalog.kp2.week", days, [
-                (0, new TimeBlock("Stand-up", 9 * 60, 30, 0)), (1, new TimeBlock("Review", 10 * 60, 90, 6)), (2, new TimeBlock("Lunch", 12 * 60, 60, 2)),
+                (0, new TimeBlock("Stand-up", 9 * 60, 30, 0)), (1, new TimeBlock("Review", 10 * 60, 90, 6) { Edge = 0 }), (2, new TimeBlock("Lunch", 12 * 60, 60, 2)),
                 (2, new TimeBlock("Mail check", 9 * 60 + 15, 15, 4)), (2, new TimeBlock("Pay rent", 9 * 60 + 30, 15, 1)),
-                (3, new TimeBlock("Planning", 9 * 60 + 30, 120, 4)), (3, new TimeBlock("Call", 10 * 60, 45, 3)), (4, new TimeBlock("Release", 14 * 60, 90, 5)), (5, new TimeBlock("Run", 8 * 60 + 30, 60, 1, State: BlockState.Done))])
-            { FromHour = 8, ToHour = 16, Now = 11 * 60, AllDay = [[], [], [new AllDayItem("Holiday", 1)], [new AllDayItem("Pay the invoice", 0) { TickAction = Here, TickFields = [("id", "7")] }], [], [], []] },
+                (3, new TimeBlock("Planning", 9 * 60 + 30, 120, 4) { Alert = new("catalog.kp2.clash", ("other", "Call")) }), (3, new TimeBlock("Call", 10 * 60, 45, 3)), (4, new TimeBlock("Release", 14 * 60, 90, 5)), (5, new TimeBlock("Run", 8 * 60 + 30, 60, 1, State: BlockState.Done))])
+            { FromHour = 8, ToHour = 16, Now = 11 * 60, AllDay = [[new("Conference in the north", 6) { Span = "c", Before = true }], [new("Conference in the north", 6) { Span = "c" }, new("Recycling collection", 7)], [new("Holiday", 1), new("Conference in the north", 6) { Span = "c" }, new("Birthday of Mia", 3) { Edge = 0 }, new("Delivery window", 4), new("Rent due", 9)],
+                    [new AllDayItem("Pay the invoice", 0) { TickAction = Here, TickFields = [("id", "7")] }], [new("Winter break for the school", 2) { Span = "w" }], [new("Winter break for the school", 2) { Span = "w" }], [new("Winter break for the school", 2) { Span = "w", After = true }]], AllDayMoreHref = d => "/base/catalog?day=" + d },
             new WeekGrid("catalog.kp2.week", [days[2], days[3], days[4]], [
                 (0, new TimeBlock("Lunch", 12 * 60, 60, 2)), (1, new TimeBlock("Planning", 9 * 60 + 30, 120, 4, Mark: "spark")), (2, new TimeBlock("Release", 14 * 60, 90, 5))])
             { FromHour = 8, ToHour = 16, Now = 11 * 60 }).Class("stack");
@@ -158,27 +209,47 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Calendar", "Twelve months of a year", "A year as twelve small months (Google's year view): seven columns of days from the first day of the week, a dot under a day that has entries, today a filled circle in the accent, and every day a link. No script.", typeof(YearMonths))]
+    [Example("Calendar", "Twelve months of a year", "A year as twelve small months (Google's year view): seven columns of days from the first day of the week, a dot under a day that has entries (with Colours up to three dots in the colours of the entries), today a filled circle in the accent, and every day a link. No script.", typeof(YearMonths))]
     private static IComponent KitYearMonthsExample()
     {
         // show
         HashSet<DateOnly> busy = [new(2026, 1, 6), new(2026, 3, 17), new(2026, 5, 21), new(2026, 12, 3), new(2026, 12, 24), new(2026, 12, 25)];
-        return new YearMonths("catalog.year.label", 2026, new DateOnly(2026, 12, 3), busy, static day => "/base/catalog?day=" + day.ToString("yyyy-MM-dd"));
+        var colours = new Dictionary<DateOnly, IReadOnlyList<int>> { [new(2026, 12, 3)] = [0, 3, 2], [new(2026, 12, 8)] = [5], [new(2026, 12, 15)] = [6, 8], [new(2026, 7, 9)] = [1, 4, 7, 0] };
+        return new YearMonths("catalog.year.label", 2026, new DateOnly(2026, 12, 3), busy, static day => "/base/catalog?day=" + day.ToString("yyyy-MM-dd")) { Colours = colours };
         // end
     }
 
-    [Example("Calendar", "Agenda (schedule view)", "Google's schedule view: a heading for each month, a row for each day (the weekday over a round date, today filled), its entries at the right. On a wide screen an entry is a row of dot, time and title; on a phone it is a coloured plate. An entry can be done, skipped or busy and carry a small icon. No script.", typeof(Agenda), typeof(AgendaDay), typeof(AgendaEntry))]
+    [Example("Calendar", "Agenda (schedule view)", "Google's schedule view: a heading for each month, a row for each day (the weekday over a round date, today filled), its entries at the right. On a wide screen an entry is a row of dot, time and title; on a phone it is a coloured plate. An entry can be done, skipped or busy and carry a small icon; its place has a column of its own (Place). Narrow is the list beside the details of an entry (title first, the Selected one marked); After continues a list loaded later, without card and heading. No script.", typeof(Agenda), typeof(AgendaDay), typeof(AgendaEntry))]
     private static IComponent KitAgendaExample()
     {
         // show
-        return new Agenda("catalog.agenda.label", new DateOnly(2026, 12, 3), [
+        AgendaDay[] days = [
             new AgendaDay(new DateOnly(2026, 12, 3), [
                 new AgendaEntry("Holiday", "all day", 1),
                 new AgendaEntry("Stand-up", "08:30–09:00", 0, "/base/catalog", State: BlockState.Done),
                 new AgendaEntry("Backup window", "13:30–15:00", 5, "/base/catalog", Mark: "spark"),
                 new AgendaEntry("Sam", "16:00–17:00 · busy", 9, State: BlockState.Busy)], "/base/catalog"),
-            new AgendaDay(new DateOnly(2026, 12, 24), [new AgendaEntry("Family dinner", "16:00–19:00", 3, "/base/catalog")], "/base/catalog"),
-            new AgendaDay(new DateOnly(2027, 1, 1), [new AgendaEntry("New year", "all day", 6), new AgendaEntry("Run", "10:00–10:45", 2, State: BlockState.Skipped)], "/base/catalog")]);
+            new AgendaDay(new DateOnly(2026, 12, 24), [new AgendaEntry("Family dinner with everyone", "16:00–19:00", 3, "/base/catalog") { Place = "Community hall, Example Road 2", Selected = true, Edge = 0 }], "/base/catalog"),
+            new AgendaDay(new DateOnly(2027, 1, 1), [new AgendaEntry("New year", "all day", 6), new AgendaEntry("Run", "10:00–10:45", 2, State: BlockState.Skipped) { Place = "City park" }], "/base/catalog")];
+        var today = new DateOnly(2026, 12, 3);
+        return new El(Tag.Div, new Agenda("catalog.agenda.label", today, days), new Agenda("catalog.agenda.label", today, days) { Narrow = true }).Class("stack");
+        // end
+    }
+
+    [Example("Calendar", "Agenda with entries over several days", "Runs turn the list into a table with two lanes: an entry over several days is one soft band down its rows, its name written vertically once and kept in sight while scrolling. A band too short for its name, and a third one at the same time, is an entry of its first day. Days that only hold bands are one low row. A list that loads more carries the lanes (LanesOf, Lanes) and the band goes on as one.", typeof(Agenda), typeof(AgendaRun))]
+    private static IComponent KitAgendaRunsExample()
+    {
+        // show
+        static DateOnly D(int day) => new(2026, 12, day);
+        AgendaDay[] days = [
+            new AgendaDay(D(21), [new AgendaEntry("Dentist", "10:00–11:00", 2, "/base/catalog")], "/base/catalog"),
+            new AgendaDay(D(24), [new AgendaEntry("Family dinner", "18:00–20:00", 3, "/base/catalog")], "/base/catalog"),
+            new AgendaDay(D(28), [new AgendaEntry("Run", "08:00–08:45", 2, "/base/catalog")], "/base/catalog")];
+        AgendaRun[] runs = [
+            new("holiday", "Holiday", "to 6 Jan", 5, D(21), new DateOnly(2027, 1, 6), "/base/catalog"),
+            new("visit", "Grandma visits", "24 to 28 Dec", 6, D(24), D(28), "/base/catalog") { Selected = true },
+            new("fair", "Trade fair", "29 to 30 Dec", 1, D(29), D(30), "/base/catalog")];
+        return new Agenda("catalog.agenda.label", D(21), days) { Runs = runs, RunsFrom = D(21), RunsTo = D(31), Id = "cat-runs" };
         // end
     }
 

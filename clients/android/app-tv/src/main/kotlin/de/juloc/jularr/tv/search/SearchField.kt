@@ -45,6 +45,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.tv.R
+import de.juloc.jularr.tv.remote.RemoteTextTarget
 import de.juloc.jularr.tv.tvString
 
 private val SelectKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
@@ -84,6 +85,18 @@ internal fun SearchField(
         keyboard?.show()
     }
 
+    fun type(text: String) {
+        typed = text
+        onQueryChange(text)
+    }
+
+    fun search() {
+        keyboard?.hide()
+        focus.requestFocus()
+        onSearch()
+    }
+    RemoteTextTarget(lit, if (editing) typed else query, ::type, ::search)
+
     Row(
         modifier
             .width(SearchDimens.FieldWidth)
@@ -111,19 +124,12 @@ internal fun SearchField(
             if (editing) {
                 BasicTextField(
                     value = typed,
-                    onValueChange = {
-                        typed = it
-                        onQueryChange(it)
-                    },
+                    onValueChange = ::type,
                     singleLine = true,
                     textStyle = style,
                     cursorBrush = SolidColor(content),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
-                        keyboard?.hide()
-                        focus.requestFocus()
-                        onSearch()
-                    }),
+                    keyboardActions = KeyboardActions(onSearch = { search() }),
                     modifier = Modifier
                         .onFocusChanged {
                             if (it.isFocused) gained = true else if (gained) { gained = false; editing = false }

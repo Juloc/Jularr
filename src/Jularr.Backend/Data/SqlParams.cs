@@ -7,6 +7,11 @@ using NpgsqlTypes;
 
 namespace Jularr.Backend.Data
 {
+    internal interface ISqlParameterSource
+    {
+        void AddTo(SqlParams parameters);
+    }
+
     internal sealed class SqlParams
     {
         private static readonly ConcurrentDictionary<Type, PropertyBinding[]> Bindings = new();
@@ -43,6 +48,13 @@ namespace Jularr.Backend.Data
         public SqlParams Add(object data)
         {
             ArgumentNullException.ThrowIfNull(data);
+
+            // A source names its parameters itself, for statements whose parameters follow a list.
+            if (data is ISqlParameterSource source)
+            {
+                source.AddTo(this);
+                return this;
+            }
 
             // Reuse compiled field accessors.
             foreach (var binding in Bindings.GetOrAdd(data.GetType(), CreateBindings))
@@ -169,7 +181,7 @@ namespace Jularr.Backend.Data
             if (type.IsArray && type != typeof(byte[]))
             {
                 var elementType = type.GetElementType()!;
-                if (type.GetArrayRank() != 1 || (elementType != typeof(string) && elementType != typeof(int)
+                if (type.GetArrayRank() != 1 || (elementType != typeof(string) && elementType != typeof(int) && elementType != typeof(short)
                     && elementType != typeof(long) && elementType != typeof(decimal) && elementType != typeof(bool) && elementType != typeof(Guid)
                     && !(elementType.IsEnum && Enum.GetUnderlyingType(elementType) == typeof(byte))))
                 {

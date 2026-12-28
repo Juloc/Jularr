@@ -38,6 +38,16 @@ namespace Jularr.Backend.Logic.Acquisition
                     work."MediaSubtypeId",
                     work."CanonicalTitle",
                     work."ReleaseYear"::integer AS "ReleaseYear",
+                    (
+                        SELECT
+                            count(*)::integer
+                        FROM
+                            "WorkUnits" AS song
+                        WHERE
+                            song."WorkId" = work."Id"
+                            AND song."WorkUnitTypeId" = 5
+                            AND song."Number" <= 1000
+                    ) AS "TrackCount",
                     ARRAY(
                         SELECT DISTINCT
                             title."Title"
@@ -132,6 +142,30 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             identity."WorkId" = work."Id"
                     ) AS "ExternalIdentities",
+                    work."MediaTypeId" = 3 AND work."MediaSubtypeId" IS NULL AND EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "WorkExternalIdentities" AS episode
+                        WHERE
+                            episode."WorkId" = work."Id"
+                            AND episode."Namespace" = 'musicbrainz'
+                    ) AS "IsAudioPlayEpisode",
+                    (
+                        SELECT
+                            CASE WHEN count(*) = count(request."AudioEditionFormatId") AND min(request."AudioEditionFormatId") = max(request."AudioEditionFormatId")
+                                THEN min(request."AudioEditionFormatId") END
+                        FROM
+                            "RequestTargets" AS target
+                            JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId"
+                        WHERE
+                            wanted."IsAudiobook"
+                            AND target."WantedItemId" = wanted."Id"
+                            AND request."IsAudiobookWanted"
+                            AND request."AcquisitionRequestStatusTypeId" BETWEEN 2 AND 6
+                    ) AS "AudioEditionFormatId",
+                    (SELECT franchise."Name" FROM "Franchises" AS franchise WHERE franchise."Id" = work."FranchiseId") AS "SeriesName",
+                    work."FranchisePosition" AS "SeriesPosition",
                     ARRAY(
                         SELECT DISTINCT
                             coalesce(request."ContentLanguage", locale."Locale")
@@ -987,6 +1021,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             track."WorkId" = work."Id"
                             AND track."WorkUnitTypeId" = 5
+                            AND track."Number" <= 1000
                     ) AS "TrackCount",
                     platform."Id" AS "GamePlatformId",
                     platform."Name" AS "PlatformName",
@@ -2032,6 +2067,48 @@ namespace Jularr.Backend.Logic.Acquisition
                 """;
             sql.Parameters.Add(new WantedItemParameters(wantedItemId));
             return ctx.ReadSql.ReadOptionalAsync<LibraryRootLocationData>(sql, ct);
+        }
+
+        public static Task<IReadOnlyList<SameSizeFileData>> ReadSameSizeFilesAsync(this LogicContext ctx, SameSizeFileSearchData data, CancellationToken ct)
+        {
+            // Present video files of one film or episode that could be the file an import is about to place, oldest first.
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    file."Id",
+                    asset."Id" AS "MediaAssetId",
+                    file."RelativePath"
+                FROM
+                    "MediaAssets" AS asset
+                    JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id"
+                WHERE
+                    asset."WorkId" = @WorkId
+                    AND file."LibraryRootId" = @LibraryRootId
+                    AND file."SizeBytes" = @SizeBytes
+                    AND file."MissingSince" IS NULL
+                    AND NOT file."IsSubtitle"
+                    AND (
+                        @UnitNumber::numeric IS NULL AND asset."WorkUnitId" IS NULL
+                        OR EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                "MediaAssetUnitCoverage" AS coverage
+                                JOIN "WorkUnits" AS unit ON unit."Id" = coverage."WorkUnitId"
+                                LEFT JOIN "WorkUnits" AS parent ON parent."Id" = unit."ParentWorkUnitId"
+                            WHERE
+                                coverage."MediaAssetId" = asset."Id"
+                                AND unit."WorkUnitTypeId" = @WorkUnitTypeId
+                                AND unit."Number" = @UnitNumber
+                                AND parent."Number" IS NOT DISTINCT FROM @ParentUnitNumber
+                        )
+                    )
+                ORDER BY
+                    file."Id";
+                """;
+            sql.Parameters.Add(data);
+            return ctx.ReadSql.ReadListAsync<SameSizeFileData>(sql, ct);
         }
 
         public static Task<StoredFileIdData?> ReadStoredFileIdAsync(this LogicContext ctx, LibraryFilePathData data, CancellationToken ct)

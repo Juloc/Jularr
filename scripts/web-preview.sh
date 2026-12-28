@@ -113,7 +113,7 @@ EOF
     Storage__MountRoot="${home}/storage" Storage__RequireMountPoint=false Storage__LocalPaths__0="${home}/storage"
     Media__FfmpegPath="${JULARR_TEST_FFMPEG}" Media__FfprobePath="$(dirname "${JULARR_TEST_FFMPEG}")/ffprobe" Logging__LogLevel__Default=Warning)
   local provider
-  for provider in Tmdb Tvdb MusicBrainz AniList AniListAccount OpenLibrary Hardcover AcoustId AnimeMappings AnimeDubs Libretro OcrModels; do
+  for provider in Tmdb Tvdb MusicBrainz AniList AniListAccount OpenLibrary Hardcover AcoustId Fanart AnimeMappings AnimeDubs Libretro OcrModels; do
     local path="none/"; [[ "${provider}" == OpenLibrary ]] && path="openlibrary/"
     shared+=("Providers__${provider}=http://127.0.0.1:${catalog}/${path}")
   done

@@ -50,7 +50,8 @@ namespace Jularr.Backend.Logic.Library
 
         // The quality a person gave instead of the one the name says.
         public static ReleaseFact? WithQuality(ReleaseFact? facts, string relativePath, string? quality) => quality is null ? facts
-            : facts is null ? new ReleaseFact(TextLimit.Cut(Path.GetFileNameWithoutExtension(relativePath), 500)!, null, quality, null, 1) : facts with { QualityKey = quality };
+            : facts is null ? new ReleaseFact(TextLimit.Cut(Path.GetFileNameWithoutExtension(relativePath), 500)!, null, quality, null, 1, true)
+            : facts with { QualityKey = quality, IsChosen = facts.IsChosen || quality != facts.QualityKey };
 
         private static int Score(ReleaseFact? fact) => fact is null ? -1 : (fact.ReleaseGroup is null ? 0 : 2) + (fact.QualityKey is null ? 0 : 1) + (fact.Edition is null ? 0 : 1);
 
@@ -62,5 +63,6 @@ namespace Jularr.Backend.Logic.Library
 
     }
 
-    internal sealed record ReleaseFact(string ReleaseName, string? ReleaseGroup, string? QualityKey, string? Edition, int Revision);
+    // IsChosen: a person named a quality other than the name's; the file's own stream does not replace it.
+    internal sealed record ReleaseFact(string ReleaseName, string? ReleaseGroup, string? QualityKey, string? Edition, int Revision, bool IsChosen = false);
 }

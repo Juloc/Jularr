@@ -21,6 +21,15 @@ namespace Jularr.Integrations.Data.Media
         // The MusicBrainz recording; taggers call its tag the "track id".
         public string? RecordingId { get; }
         public long? DurationMs { get; }
+
+        // What the file's own audio stream is: "flac", "alac", "mp3", "aac", "opus", "vorbis", "pcm", "wavpack" or "other".
+        public string? Codec { get; init; }
+        public int? BitDepth { get; init; }
+        public int? SampleRate { get; init; }
+
+        // Kilobits per second, the average of a variable one.
+        public int? BitRate { get; init; }
+        public bool IsVariableBitRate { get; init; }
     }
 
     // A Chromaprint fingerprint and the length it was taken from.
