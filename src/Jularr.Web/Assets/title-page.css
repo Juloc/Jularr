@@ -1,32 +1,6 @@
-/* What the page of a title needs beyond base: the line over the similar titles and how the entry on AniList stands */
-
-/* the line over the similar titles */
-.cards-head { display: flex; align-items: center; justify-content: flex-end; gap: var(--s3); margin-block-end: var(--s3); }
-.cards-head > .capsule { flex: none; width: auto; min-width: 0; }
-.cards-head > .capsule > .capsule-item { min-width: 2.75rem; }
-.cards-head > .media-sizer { flex: 0 1 11rem; }
-@media (max-width: 699px) { .cards-head > .media-sizer { display: none; } }
-
-/* AniList: how the entry stands, first on its tab and over the episodes. Its blue is the colour of what AniList counts too: the sign of the line and the mark of an episode */
-:root { --anilist: oklch(0.72 0.14 236); --on-anilist: oklch(0.2 0.05 250); }
-.ani-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-height: 44px; margin-block-end: var(--s3); }
-.stack > .ani-top { min-height: 0; margin: 0; }
-.ani-line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; color: var(--text-2); font-size: var(--text-s); text-decoration: none; }
-.ani-line > strong { color: var(--text); font-size: var(--text-m); font-weight: 650; }
-.ani-line > .ani-sign { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--anilist); color: var(--on-anilist); }
-.ani-line > .ani-sign > .icon { width: 14px; height: 14px; stroke-width: 3; }
-.ani-line.off > .ani-sign { background: none; color: var(--warn); }
-.ani-line.off > .ani-sign > .icon { width: 20px; height: 20px; stroke-width: 2.2; }
-.ani-line.none > .ani-sign { background: color-mix(in oklab, var(--text) 10%, transparent); color: var(--text-2); }
-.ani-line.none > strong { color: var(--text-2); font-weight: 550; }
-a.ani-line:hover > strong { text-decoration: underline; text-underline-offset: 3px; }
-.episode-tile:has(input[name="anilist"]) { --seen-mark: var(--anilist); --on-seen-mark: var(--on-anilist); }
-/* under the entry: how it stands and its keys as a pill on a computer; on a phone the keys beside each other, the line under them */
+/* What the page of a title needs beyond base: AniList's blue for what AniList counts too (the sign of its line, the mark of an episode) and where that line stands under the entry */
+:root { --sync-mark: oklch(0.72 0.14 236); --on-sync-mark: oklch(0.2 0.05 250); }
+.ani-counted { --seen-mark: var(--sync-mark); --on-seen-mark: var(--on-sync-mark); }
+/* the line and the keys at its end; on a phone the keys first */
 .ani-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
-.ani-keys { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--surface); box-shadow: var(--raised); }
-.ani-keys > .btn { min-width: 0; padding-inline: 14px 16px; border-radius: 999px; }
-@media (max-width: 899px) {
-  .ani-foot { flex-flow: column-reverse; align-items: stretch; }
-  .ani-keys { gap: var(--s2); padding: 0; background: none; box-shadow: none; }
-  .ani-keys > .btn { flex: 1 1 0; justify-content: center; gap: 6px; padding-inline: 8px; background: var(--surface); box-shadow: var(--raised); font-size: var(--text-s); }
-}
+@media (max-width: 899px) { .ani-foot { flex-flow: column-reverse; align-items: stretch; } }
