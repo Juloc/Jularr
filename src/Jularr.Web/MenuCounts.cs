@@ -26,8 +26,8 @@ public sealed class MenuCounts(Func<CancellationToken, Task<MenuNumbers>> read, 
     public MenuBadge For(Place place, Caller caller)
     {
         if (place.Path != ActivityPage.Path && place.Path != RequestReviewPage.Path) return MenuBadge.None;
+        var numbers = _numbers;      // taken before the read starts: the page has the kept ones, however fast it is
         if (time.GetUtcNow().UtcTicks >= Volatile.Read(ref _nextRead) && Interlocked.Exchange(ref _reading, 1) == 0) Reading = Task.Run(ReadAsync);
-        var numbers = _numbers;
         return MenuBadge.Of(place.Path == ActivityPage.Path ? numbers.TasksNeedingHelp : numbers.OpenRequests);
     }
 
