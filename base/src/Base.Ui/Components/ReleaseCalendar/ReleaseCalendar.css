@@ -9,6 +9,7 @@
 
 .rk-pic { position: relative; display: grid; place-items: center; flex: none; aspect-ratio: 2 / 3; border-radius: 9px; overflow: hidden; background: var(--surface-3); }
 .rk-pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--picture-edge); pointer-events: none; }
+.rk-pic > :is(img.lost, b-picture) { display: none; }     /* MediaPicture.js */
 .rk-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
 /* THE card: one raised plate, one cover size */

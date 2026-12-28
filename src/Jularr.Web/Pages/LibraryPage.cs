@@ -72,9 +72,9 @@ public sealed record LibraryTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnly
 
     private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, FirstLanguage, SecondLanguage);
 
-    public MediaCard[] Cards(TextSet texts, MediaListQuery query) => [.. Items.Select(x => MediaCards.Card(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, query.Here), back: query.Here))];
+    public MediaCard[] Cards(TextSet texts, MediaListQuery query) => [.. Items.Select(x => MediaCards.Card(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, query.Here), back: query.Here, library: true))];
 
-    public MediaItem[] Rows(TextSet texts, MediaListQuery query) => [.. Items.Select(x => MediaCards.Item(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, query.Here), back: query.Here))];
+    public MediaItem[] Rows(TextSet texts, MediaListQuery query) => [.. Items.Select(x => MediaCards.Item(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, query.Here), back: query.Here, library: true))];
 
     /// <summary>The titles as entries of a list that is there already (the next page).</summary>
     public IComponent[] Entries(TextSet texts, MediaListQuery query) => [.. (query.List ? (IEnumerable<IComponent>)Rows(texts, query) : Cards(texts, query)).Select(x => new El(Tag.Li, x))];
