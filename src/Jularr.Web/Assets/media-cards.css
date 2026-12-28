@@ -6,7 +6,13 @@
   .media-card:has(.media-pill:hover) .media-plate > .media-pic { translate: none; }
   .media-card:has(.media-pill:hover) .media-plate > .media-pic > img { scale: none; clip-path: inset(0 round var(--r-card)); }
 }
-@media (min-width: 600px) { .media-card:not(.corners):has(.media-pill:hover) .media-pic > :is(.media-play, .media-plus) { opacity: 0; } }
+/* the sign of what a press does comes in the accent colour at once and only where the press does it: never first white, never over the other keys */
+@media (min-width: 600px) and (hover: hover) {
+  .media-pic > :is(.media-play, .media-plus, .media-key) > span { transition: scale 0.2s var(--ease); }
+  .media-card:not(.corners) .media-pic > :is(.media-play, .media-plus) > span, .episode-tile .episode-play { --own: var(--accent); color: var(--on-accent); }
+  .media-card:not(.corners):not(:has(.media-cover:is(:hover, :focus-visible, :focus-within))) .media-pic > :is(.media-play, .media-plus), .episode-tile:not(:has(.episode-link:is(:hover, :focus-visible))) .episode-play { opacity: 0; }
+  .episode-tile .episode-play { transition: opacity 0.15s, scale 0.2s var(--ease); }
+}
 
 /* The list of a title's episodes is one list at every width. */
 .episode-grid.pic-side { grid-template-columns: minmax(0, 1fr) !important; }
