@@ -203,6 +203,9 @@ public static class MediaCards
         : IsReading(type) ? ReaderPage.AddressOf(asset)
         : (type == MediaAssetType.Game ? "/play/" : "/Player/") + asset.ToString(CultureInfo.InvariantCulture);
 
+    // An album has a square cover; among other kinds every card keeps the same shape.
+    private static MediaShape Shape(MediaType type, bool mixed) => type == MediaType.Music && !mixed ? MediaShape.Square : MediaShape.Poster;
+
     /// <summary>A card of a title of the library, the watchlist or a collection. <paramref name="mixed"/> (several kinds on one page) shows the kind as an icon.
     /// <paramref name="selected"/> not null is the select mode: the card has a check box <c>id</c> with the work's id (ticked when true) in place of the availability tag.
     /// With <paramref name="back"/> (the page's own address) the cover does what its round key says: it plays or reads what is here and requests what can be requested; the title leads to the details.
@@ -214,6 +217,7 @@ public static class MediaCards
         var asks = back is not null && selected is null && availability == MediaAvailability.Requestable;
         return new MediaCard(x.Title, detailsHref)
         {
+            Shape = Shape(x.MediaTypeId, mixed),
             Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Availability = availability, HaveUnsaid = library, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = x.ProgressStateId == ProgressStateType.InProgress ? Math.Clamp(x.ProgressPercent, 0, 100) : null, Heart = heart,
@@ -229,6 +233,7 @@ public static class MediaCards
         var reading = x.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
         return new MediaCard(x.Title, detailsHref)
         {
+            Shape = Shape(x.MediaTypeId, mixed),
             Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = true,
             Started = true, ProgressText = ContinueText(x, texts, brief: true),
             Progress = ContinuePercent(x), OverlayIcon = reading ? Ic.Book : "play", Heart = heart,

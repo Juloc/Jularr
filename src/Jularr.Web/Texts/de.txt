@@ -3051,7 +3051,6 @@ title.fact.played = Spielzeit
 title.group.published = Veröffentlichung
 listen.title = Hörbuch
 listen.tab.chapters = Kapitel
-listen.kind.book = Hörbuch
 listen.open = Player öffnen
 listen.close = Schließen
 listen.to_book = Zum Buch

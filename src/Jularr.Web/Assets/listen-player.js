@@ -487,19 +487,26 @@ function start(root) {
         for (const list of lists('queue')) {
             if (list.dataset.queue === key) continue;
             list.dataset.queue = key;
+            // moved by hand: the rows stand as they should already
+            if ([...list.children].map(row => row.dataset.key).join() === key) { markCurrent(list); continue; }
             const held = list.contains(document.activeElement) ? document.activeElement.closest('.sort-row')?.dataset.key : null;
-            list.replaceChildren(...coming.map((entry, index) => {
+            list.replaceChildren(...coming.map(entry => {
                 const line = queueLine.content.firstElementChild.cloneNode(true);
                 line.dataset.key = entry.itemId;
-                if (index === 0) line.querySelector('.listen-song').setAttribute('aria-current', 'true');
                 const [title, by] = line.querySelector('.listen-names').children;
                 title.textContent = entry.title;
                 by.textContent = entry.authors;
                 picture(line.querySelector('img'), entry.cover);
                 return line;
             }));
+            markCurrent(list);
             if (held) list.querySelector(`[data-key="${held}"] .sort-grip`)?.focus();
         }
+    }
+
+    /** The first row is the song that plays. */
+    function markCurrent(list) {
+        for (const row of list.children) { const song = row.querySelector('.listen-song'); if (row === list.firstElementChild) song.setAttribute('aria-current', 'true'); else song.removeAttribute('aria-current'); }
     }
 
     /** A cover, or none where there is none or it cannot be loaded: then the sign under it shows. */
