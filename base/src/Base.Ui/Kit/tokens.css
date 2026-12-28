@@ -22,13 +22,17 @@
  * Colours are written as oklch(lightness chroma hue); lightness is fixed per role.
  *
  * ===================================================================== */
-/* the font of the look, served by the app itself under the build id (font-src 'self', nothing is asked from another server): Inter Tight, one variable file (upright only, weights 100 to 900);
- * swap shows the system font until it has loaded. SIL OFL 1.1, see THIRD-PARTY.md */
-@font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("fonts/InterTightVariable.woff2") format("woff2"); }
+/* the font of the look, served by the app itself under the build id (font-src 'self', nothing is asked from another server): Inter Tight, variable (upright only, weights 100 to 900);
+ * optional: a font that is not there for the first paint waits for the next page, the text never moves (decision 1080). SIL OFL 1.1, see THIRD-PARTY.md */
+/* two files (decision 1084, scripts/font-split.sh): the letters our pages are written in, and the rest, which a browser fetches only when a page holds one of them */
+@font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 100 900; font-display: optional; src: url("fonts/InterTightMore.woff2") format("woff2");
+  unicode-range: U+180-18E, U+190-191, U+193-217, U+21C-258, U+25A-2BA, U+2BD-2C5, U+2C7-2D9, U+2DB, U+2DD-52F, U+E3F, U+1D00-1E9D, U+1E9F-1FFF, U+2040-2043, U+2045-209F, U+20D0-20FF, U+2100-2115, U+2117-2121, U+2123-2152, U+2155-215A, U+215F-218F, U+2194-21A9, U+21AB-21B4, U+21B6-2211, U+2213-221D, U+221F-222A, U+222C-2247, U+2249-225F, U+2261-2263, U+2266-232A, U+232C-23CF, U+2423, U+2460-24FF, U+25A0, U+25A2-25B2, U+25B4-25B5, U+25B7-25CA, U+25CC-25CE, U+25D0-25EF, U+2600, U+263C, U+2661, U+2665, U+26A0, U+2756, U+2764, U+2780-2788, U+27EF-27FA, U+2B06, U+2B12-2B13, U+2B1C, U+2C60-2DFF, U+2E18, U+A640-A7FF, U+A92E; }
+@font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 100 900; font-display: optional; src: url("fonts/InterTightVariable.woff2") format("woff2");
+  unicode-range: U+20-7E, U+A0-17F, U+18F, U+192, U+218-21B, U+259, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+300-304, U+306-308, U+30A-30C, U+326-328, U+1E9E, U+2002-200B, U+2010-203F, U+2044, U+20A0-20BF, U+2116, U+2122, U+2153-2154, U+215B-215E, U+2190-2193, U+21AA, U+21B5, U+2212, U+221E, U+222B, U+2248, U+2260, U+2264-2265, U+232B, U+25A1, U+25B3, U+25B6, U+25CB, U+25CF, U+2605-2606, U+2713, U+2717, U+FEFF; }
 /* Manrope and IBM Plex Sans, the two other faces an app may choose with its look (COLOR-01, Look.Font): one variable file each, Latin; a browser fetches only the face the page uses. SIL OFL 1.1, THIRD-PARTY.md */
-@font-face { font-family: "Manrope"; font-style: normal; font-weight: 200 800; font-display: swap; src: url("fonts/ManropeVariable.woff2") format("woff2"); }
-@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 100 700; font-display: swap; src: url("fonts/IBMPlexSansVariable.woff2") format("woff2"); }
-/* The stand-in faces while the font of the look is loading (font-display swap, decision 878): a system face made as wide and as high as the real one, so the first paint breaks its lines where the loaded font does and nothing jumps when it arrives.
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 200 800; font-display: optional; src: url("fonts/ManropeVariable.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 100 700; font-display: optional; src: url("fonts/IBMPlexSansVariable.woff2") format("woff2"); }
+/* The stand-in faces while the font of the look is loading (decision 878; since 1080 it never swaps on an open page): a system face made as wide and as high as the real one, so the first paint breaks its lines where the loaded font does and nothing jumps when it arrives.
  * Arial (and its metric twin Liberation Sans), Roboto and DejaVu Sans; a face the machine does not have is skipped. size-adjust = width of a mixed German and English sample in the real face over that in the stand-in (16 px, 400 and 600), ascent and
  * descent = the real face's own over size-adjust; none of the three has a line gap. Measured in Chromium; Roboto through Roboto Flex at its default shape. */
 @font-face { font-family: "Inter Tight Arial"; font-weight: 100 500; src: local("Arial"), local("ArialMT"), local("Liberation Sans"); size-adjust: 95.77%; ascent-override: 101.18%; descent-override: 25.16%; line-gap-override: 0%; }
@@ -130,6 +134,7 @@
   /* media: a title that is there, and one that is partly there: clear fills with a dark ink (7:1), the green a friendly, light one (owner, 23 Dec) */
   --have: oklch(0.84 0.14 152);
   --on-have: oklch(0.32 0.075 155);
+  --sign-have: oklch(0.72 0.16 152);
   --sign-gone: oklch(0.55 0 0);
   --partly: oklch(0.82 0.165 77);
   --on-partly: oklch(0.31 0.075 62);
@@ -254,7 +259,7 @@
   --side-w: 280px;
   --head-h: 56px;
   --bar-h: 72px;                 /* the top bar of a wide screen: room for a title, a set-in search and the actions */
-  --pill-h: 64px;                /* the pill of a phone: one floating box, the page leaves room for it */
+  --pill-h: 74px;                /* the pill of a phone: one floating box, the page leaves room for it */
   --input-h: 44px;               /* fields and dropdowns: as high as a finger needs (B2: was 46) */
   --row-h: 64px;                 /* the least height of a list row: the density of the look sets it (data-density, at the end of this file) */
   --pad-card: 12px 22px 14px;     /* the padding of a card: the density sets it too */
@@ -321,6 +326,12 @@
   --set-in-fill: var(--set-in-fill-deep);     /* the same ground, an older name */
   --set-in-fill-deep: light-dark(oklch(from var(--accent-base) 0.955 min(c, 0.01) h), oklch(0 0 0 / 0.3));     /* THE set-in ground (owner, 22 Dec): fields, trays, tracks, grooves */
   --tray-fill: var(--set-in-fill-deep);     /* a TRAY: a set-in plate that holds raised rows */
+  /* a slider (.rng) and the range with two knobs (FormRange): the groove, its thin inner shadow, the white knob with the small hollow in its middle, the fine line round it, and the same in use */
+  --slider-rail: var(--set-in-fill-deep);
+  --slider-dent: inset 0 1px 1px light-dark(oklch(0 0 0 / 0.18), oklch(0 0 0 / 0.5));
+  --slider-knob: radial-gradient(circle, light-dark(oklch(from var(--accent-base) 0.885 min(c, 0.022) h), oklch(from var(--accent-base) 0.825 min(c, 0.022) h)) 0 1.5px, light-dark(oklch(from var(--accent-base) 0.937 min(c, 0.014) h), oklch(from var(--accent-base) 0.877 min(c, 0.014) h)) 3px, light-dark(oklch(1 0 0), oklch(0.94 0 0)) 3.6px);
+  --slider-line: 0 0 0 1px light-dark(oklch(from var(--accent-base) 0.84 min(c, 0.012) h), oklch(0 0 0 / 0.5));
+  --slider-focus: var(--slider-line), 0 0 0 5px color-mix(in oklab, var(--accent) 38%, transparent);
   --set-in-notch: inset 0 5px 3px -3px var(--m-sink-dark);
   --key-fill: light-dark(var(--surface), oklch(0.36 0 0));                          /* a white key: the chosen part of a segment, a side list, the pill */
   --switch-off: light-dark(oklch(from var(--accent-base) 0.9 min(c, 0.02) h), oklch(0 0 0 / 0.4));     /* the track of a switch that is off: set in, clearly darker than the card */
@@ -340,6 +351,12 @@
   --tile-fill: light-dark(oklch(from var(--accent) 0.94 min(c, 0.05) h), oklch(from var(--accent) 0.34 min(c, 0.06) h));     /* the small symbol tile: a pale tint of the accent behind the symbol */
   --on-tile: oklch(1 0 0);                                                          /* the symbol on a state tile */
   --btn-fill: light-dark(var(--surface), oklch(0.33 0 0));                          /* the white button (secondary, Cancel) */
+  /* UNDER THE MOUSE (decision 1037): every pressable thing answers, from these tokens and those of the block "RAISED, resolved per element" below, only inside @media (hover: hover). No state moves or changes a size. */
+  --over-tint: light-dark(oklch(from var(--accent) 0.55 c h), oklch(from var(--accent) 0.7 c h));     /* what a white plate takes under the mouse: the accent's hue at ONE lightness, so a near black accent does not look dirty and a pale one still shows (the violet of the look is the accent itself) */
+  --over-soft: light-dark(oklch(from var(--accent-base) 0.55 min(c, 0.15) h / 0.11), oklch(from var(--accent-base) 0.8 min(c, 0.12) h / 0.14));     /* a key without a fill: the soft ground, as strong with a neutral accent as with a colour */
+  --over-row: color-mix(in oklab, var(--over-tint) 10%, var(--key-fill));             /* a raised row of a white key whose fill another token names (the explorer table) */
+  --over-icon: color-mix(in oklab, var(--text) 8%, transparent);                   /* a key without a fill: a round soft ground */
+  --over-danger-ink: color-mix(in oklab, var(--danger) 80%, var(--text));          /* red words on a hovered white key: the plate takes some of their contrast, the word gets it back */
   --m-lift: 1;                                                                      /* how strong the fall of a raised part is (the elevation step "strong" raises it) */
   --tile-ok: oklch(0.62 0.16 150);     /* the tile of a state: its own colour for the fill and for the edges, never the accent */
   --tile-warn: oklch(0.62 0.16 75);
@@ -412,11 +429,11 @@
   --raised: inset 0 1px var(--m-edge) var(--m-top), inset 0 -1.5px var(--m-edge) var(--m-bot), 0 6px 12px -7px var(--m-drop);
   --raised-small: inset 0 1px var(--m-edge) var(--m-top), inset 0 -1px var(--m-edge) var(--m-bot), 0 3px 6px -4px var(--m-drop);     /* the SMALL size of the one material, for tiny things (check box, chip, swatch, small icon tile, tag) */
   --raised-down: inset 0 1px var(--m-edge) var(--m-top), inset 0 -1px var(--m-edge) var(--m-bot);     /* pressed: the part moves one pixel down, no shadow */
+  --over-set-in: color-mix(in oklab, var(--key-fill) 62%, transparent);     /* the pointer over a key of a set-in bar: a light plate */
   --raised-line: var(--raised), 0 0 0 1px light-dark(oklch(0.5 0 0 / 0.2), oklch(1 0 0 / 0.16));     /* the white button with a fine neutral line (outline) */
   --tag-fill: light-dark(color-mix(in oklab, var(--tone, var(--accent)) 20%, var(--surface)), color-mix(in oklab, var(--tone, var(--accent)) 30%, var(--surface)));     /* a tag and a banner: its tone (--tone: a status colour or the accent) thinned out over the surface, clearly coloured */
   --tag-ink: light-dark(oklch(from var(--tone, var(--accent)) 0.38 min(c, 0.17) h), oklch(from var(--tone, var(--accent)) 0.9 min(c, 0.12) h));     /* its text: the same tone, dark enough (light) or light enough (dark) to read at 4.5:1 */
   --ring-tone: inset 0 0 0 1px color-mix(in oklab, var(--tone, var(--accent)) 60%, transparent);     /* the thin border of a tag or a banner, in its tone */
-  --raised-halo: var(--raised), 0 0 0 6px var(--accent-soft);                          /* a slider knob in use */
   --raised-chosen: 0 0 0 2px var(--accent), var(--raised);                            /* a chosen choice card */
   --raised-swatch: var(--raised-small), 0 0 0 2px var(--surface), 0 0 0 3px var(--line-strong);     /* a colour swatch, and the chosen one */
   --raised-swatch-on: var(--raised-small), 0 0 0 2px var(--surface), 0 0 0 4px var(--text);
@@ -436,6 +453,12 @@
   --raised-step-fail: var(--raised), inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent);
   --raised-result-ok: var(--raised-small), inset 0 0 0 1.5px color-mix(in oklab, var(--tile-ok) 55%, transparent);
   --raised-result-fail: var(--raised-small), inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent);
+  --over-plate: color-mix(in oklab, var(--over-tint) 10%, var(--own));                 /* under the mouse, a white raised plate: its own fill with a trace of the accent */
+  --over-danger-plate: color-mix(in oklab, var(--danger) 10%, var(--own));          /* under the mouse, a white key with red words (.btn.dgo): a trace of the red, not of the accent */
+  --over-shade: light-dark(oklch(from var(--own) clamp(0, (0.45 - l) * 1000, 1) 0 0), oklch(from var(--own) clamp(0, (0.78 - l) * 1000, 1) 0 0));     /* what a solid key is mixed with, by the lightness of its fill: black (light) or white (dark), and the other one where the fill has no room left that way */
+  --over-ink: light-dark(oklch(from var(--btn-ink) min(l, 0.46) c h), var(--btn-ink));     /* the word of a tinted key under the mouse: in light never paler than this, so it stays readable on the deeper ground also with a pale accent */
+  --over-filled: color-mix(in oklab, var(--over-shade) 9%, var(--own));             /* under the mouse, a solid key: its own fill, a shade darker (dark: lighter) */
+  --over-tinted: color-mix(in oklab, var(--btn-ink) 12%, var(--own));               /* under the mouse, a tinted key: a little more of its own word colour (--btn-ink), so the hue stays; darker in light, lighter in dark by itself */
 }
 
 @supports (transition-timing-function: linear(0, 1)) {
@@ -478,7 +501,7 @@
 
 /* elevation: none has no shadow at all; soft is the look as it stands above; strong gives the coloured shadows more weight (the same materials, deeper falls) */
 :root[data-elevation="none"] { --sh: none; --shadow-1: none; --shadow-field: none; --shadow-float: none; --shadow-card: none; --shadow-3: none; --shadow-window: none; --plate: none; --plate-float: none; --set-in: none; --raised-glass: none; --glass-down: none; --set-in-glass: none; }
-:root[data-elevation="none"] :is(*, ::before, ::after) { --raised: none; --raised-small: none; --raised-down: none; --raised-line: none; --raised-tag: var(--ring-tone); --raised-halo: 0 0 0 6px var(--accent-soft); --raised-chosen: 0 0 0 2px var(--accent); --raised-swatch: 0 0 0 2px var(--surface), 0 0 0 3px var(--line-strong); --raised-swatch-on: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); --raised-small-filled: inset 0 0 0 100vmax var(--own); --raised-step-glow: 0 0 0 5px color-mix(in oklab, var(--accent) 16%, transparent); --raised-step-run: inset 0 0 0 1.5px color-mix(in oklab, var(--accent) 45%, transparent); --raised-step-fail: inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent); --raised-result-ok: inset 0 0 0 1.5px color-mix(in oklab, var(--tile-ok) 55%, transparent); --raised-result-fail: inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent); }     /* a tag keeps its thin border: it is no shadow */
+:root[data-elevation="none"] :is(*, ::before, ::after) { --raised: none; --raised-small: none; --raised-down: none; --raised-line: none; --raised-tag: var(--ring-tone); --raised-chosen: 0 0 0 2px var(--accent); --raised-swatch: 0 0 0 2px var(--surface), 0 0 0 3px var(--line-strong); --raised-swatch-on: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); --raised-small-filled: inset 0 0 0 100vmax var(--own); --raised-step-glow: 0 0 0 5px color-mix(in oklab, var(--accent) 16%, transparent); --raised-step-run: inset 0 0 0 1.5px color-mix(in oklab, var(--accent) 45%, transparent); --raised-step-fail: inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent); --raised-result-ok: inset 0 0 0 1.5px color-mix(in oklab, var(--tile-ok) 55%, transparent); --raised-result-fail: inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent); }     /* a tag keeps its thin border: it is no shadow */
 :root[data-elevation="soft"] { --shadow-1: none; }
 :root[data-elevation="strong"] {
   --m-lift: 1.4;

@@ -1,3 +1,5 @@
+a-choice-for-all-of-a-card
+a-day-to-type-or-to-pick--and-a-range-of-days
 a-field-in-error
 a-key-that-is-off
 action-bar
@@ -5,12 +7,15 @@ action-bar-with-selection-and-save
 actions-that-fit-their-card--and-the-keys-at-a-row-s-end
 add-bar
 agenda--schedule-view
+agenda-with-entries-over-several-days
 ai-card
 an-opened-task
 app-grid-with-a-folder
 app-pictures
 app-shelf
+app-shelf-in-one-column
 app-shelf-large
+app-shelf-with-actions
 appearance-card
 apply-steps-with-states
 arrow-link
@@ -30,6 +35,7 @@ capsule-and-tabs
 card
 card-variants
 cards-of-an-overview
+cards-of-rules
 category-picker
 chart-area-stacked
 chart-bars
@@ -58,6 +64,7 @@ colour-choice
 columns-of-cards
 confirm
 confirm-dialog
+connect-an-outside-account
 context-menu
 continue-reading
 copy-text
@@ -68,6 +75,9 @@ day-balance
 day-lead
 day-list
 day-list-without-a-date
+day-marks
+day-marks--small
+day-marks-on-a-phone
 days-as-cards
 dense-list
 desktop-shell--dock--window--launcher
@@ -87,6 +97,7 @@ drag-helper
 dropdown-with-search
 el--text--t--say-and-sayat
 empty-state
+entry-fields
 entry-rows
 episode-card
 episode-grid
@@ -104,6 +115,7 @@ filter-bar
 filter-chips-with-counts
 filter-dialog
 filter-sheet
+finish-a-connect
 flag
 flash
 floating-window
@@ -152,7 +164,9 @@ keyboard-shortcuts
 language-flags
 large-amount
 learning-card
+lessons-of-a-day
 line-editor
+list-and-entry--the-open-look
 list-and-entry-side-by-side
 list-as-tiles
 list-of-settings-areas
@@ -186,6 +200,7 @@ media-row
 menu
 menu-badge
 menu-with-the-person-s-own-entries
+meter-in-one-line
 meter-with-a-threshold-mark
 money
 monotext
@@ -193,15 +208,20 @@ month-grid
 month-with-bars-and-times
 more-link
 move-and-new-in-a-time-grid
+needs-columns
+needs-list
 notices-and-badges
 notification-buttons
+notification-keys
 notifications
 notifications-tray
 number-boxes
 number-boxes-in-a-category-colour
 number-trio-with-a-tone
+one-at-a-time
 one-press-chooses
 only-wide-and-only-phone
+open-an-app-in-the-desk
 open-pages-as-tabs
 optional-day-and-time
 own-entry
@@ -239,6 +259,7 @@ result-box
 result-card
 ring--meter-and-spark
 round-close-button
+rows-that-decide-which-keys-stand
 rows-with-a-chart--amount-and-fold
 rows-with-a-small-middle
 rows-with-meters--links-and-tags
@@ -259,6 +280,7 @@ settings-with-a-placeholder
 share-bar-with-legend
 short-date
 shown-when
+side-column-of-a-very-wide-window
 side-menu
 side-menu-with-groups
 side-panel
@@ -297,6 +319,7 @@ table-with-details-under-the-row
 table-with-groups
 table-with-pinned-columns
 table-with-row-keys
+table-with-switches
 table-with-tinted-rows
 task-row-with-a-tick-ring
 taskbar--the-list-of-a-click-and-the-lines-of-a-menu
@@ -306,7 +329,9 @@ terminal-and-remote-desktop-screens
 text-cut-after-some-lines
 text-steps-and-flow-steps
 text-suggestions
+three-areas-and-rows-to-tick
 tick-button
+tiles-to-choose-from
 tiles-with-app-icons
 time-rail
 time-zone-pick
@@ -342,7 +367,9 @@ wake-a-sleeping-resource
 week-grid-and-weekday-strip
 week-square-year-grid
 weekday-chips
+what-is-missing-to-connect
 which-medium-a-page-shows--on-a-phone
+widget-board
 widget-grid
 widget-tiles
 words-of-time
