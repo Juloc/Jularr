@@ -4,6 +4,8 @@ using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Fields.Media;
 using Jularr.Backend.Data.Fields.Profile;
 using Jularr.Backend.Data.Fields.Provider;
+using Jularr.Backend.Data.User.Discover.V1;
+using Jularr.Backend.Logic.Media;
 
 namespace Jularr.Backend.Data.Logic.Media
 {
@@ -409,6 +411,40 @@ namespace Jularr.Backend.Data.Logic.Media
         {
             Genre = genre;
         }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.Genre))]
+        public Genre Genre { get; }
+    }
+
+    // Discover's types, by the names of their lists and of their catalog.
+    internal sealed class ExternalWorkScopesData : BaseData
+    {
+        public ExternalWorkScopesData(IReadOnlyList<DiscoverScopeV1> scopes)
+        {
+            Scopes = JsonSerializer.Serialize(scopes.Select(scope => (scope, Feed: DiscoverScopes.Namespace(scope))).Select(row => new
+            {
+                row.scope.Slug,
+                row.Feed,
+                Catalog = ExternalFeedLogic.CatalogOf(row.Feed),
+                Type = (int)row.scope.MediaTypeId,
+                Subtype = (int)(row.scope.MediaSubtypeId ?? 0)
+            }));
+        }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.TasteJson))]
+        public string Scopes { get; }
+    }
+
+    internal sealed class ExternalWorkScopeGenreData : BaseData
+    {
+        public ExternalWorkScopeGenreData(string scopeSlug, Genre genre)
+        {
+            ScopeSlug = scopeSlug;
+            Genre = genre;
+        }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.TasteScope))]
+        public string ScopeSlug { get; }
 
         [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.Genre))]
         public Genre Genre { get; }

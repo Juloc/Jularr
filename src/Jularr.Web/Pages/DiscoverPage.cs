@@ -173,7 +173,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     ReadDiscoverTasteV1 readTaste, ReadDiscoverSeedsV1 readSeeds, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog) : Page
 {
     public const string Route = DiscoverQuery.Route;
-    private const int Heroes = 8, Top = 10, RowLength = 20, BannerPool = 10, FewestOfGenre = 4, SeedRows = 2;
+    private const int Heroes = 8, Top = 10, RowLength = 20, BannerPool = 10, FewestOfGenre = 4, SeedRows = 2, GenreRows = 4;
     private const string SheetId = "filter";
 
     private DiscoverQuery _query = null!;
@@ -287,7 +287,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         var scopes = _query.ScopesOf(true);
         var bannerScopes = kind is null ? DiscoverQuery.AllScopes : scopes;
         var trending = ReadStoredAsync(new ReadDiscoverStoredDataV1(scopes, DiscoverFeedType.Trending, includeDetails: true), ct);
-        var fitting = readTaste.ExecuteAsync<BaseDataList<DiscoverTasteShelfV1>>(new ReadDiscoverTasteDataV1(bannerScopes), ct);
+        var fitting = readTaste.ExecuteAsync<BaseDataList<DiscoverTasteShelfV1>>(new ReadDiscoverTasteDataV1(bannerScopes, ofEachType: kind is not null), ct);
         var finished = readSeeds.ExecuteAsync<BaseDataList<DiscoverSeedV1>>(new ReadDiscoverTasteDataV1(bannerScopes), ct);
         await Task.WhenAll(trending, fitting, finished);
         var seeds = (await finished).Where(x => x.WorkIds.Length >= FewestOfGenre).ToArray();
@@ -317,7 +317,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         var usable = Mixed([.. picks.Select(ids => Known(ids).Where(MediaCards.HasBanner).ToArray())]).DistinctBy(x => x.Id).ToArray();
         // with few media the banner takes more of each
         _hero = [.. usable.Take(Math.Max(Heroes, picks.Length * perScope))];
-        _genreRows = [.. rows.Select(row => (GenreWords.Of(row.Genre), Known(row.Ids))).Where(row => row.Item2.Length >= FewestOfGenre)];
+        _genreRows = [.. rows.Select(row => (GenreWords.Of(row.Genre), Known(row.Ids))).Where(row => row.Item2.Length >= FewestOfGenre).Take(GenreRows)];
 
         // where every medium is mixed, each names its newest title only
         _seedRows = [.. seeds.Where(x => known.ContainsKey(x.WorkId)).Select(x => (Seed: known[x.WorkId], Titles: Known(x.WorkIds))).Where(row => row.Titles.Length >= FewestOfGenre)

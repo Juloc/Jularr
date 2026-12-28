@@ -112,10 +112,14 @@ namespace Jularr.Backend.Data.User.Discover.V1
     // The profile's own rows of these types: titles that fit its taste, then a row per genre it likes.
     public sealed class ReadDiscoverTasteDataV1 : BaseData
     {
-        public ReadDiscoverTasteDataV1(string[] scopeSlugs)
+        public ReadDiscoverTasteDataV1(string[] scopeSlugs, bool ofEachType = false)
         {
             ScopeSlugs = scopeSlugs;
+            OfEachType = ofEachType;
         }
+
+        // The genres each type has for itself, more of them, instead of the ones the profile likes over all types.
+        public bool OfEachType { get; }
 
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.ScopeSlugs))]
         public string[] ScopeSlugs { get; }

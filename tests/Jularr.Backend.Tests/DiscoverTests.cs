@@ -1737,6 +1737,13 @@ namespace Jularr.Backend.Tests
             Assert.IsEmpty(await SeedsAsync("series"));
             Assert.AreEqual(asked, tmdb.Requests.Count, "No provider is asked.");
 
+            // The type's own page: the genre liked in it, then the most common one of its lists; the rows over all types keep to the liked one.
+            using var response = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/taste", new ReadDiscoverTasteDataV1(["movies"], ofEachType: true));
+            var own = (await response.Content.ReadFromJsonAsync<BaseDataList<DiscoverTasteShelfV1>>())!;
+            CollectionAssert.AreEqual(new Genre?[] { null, Genre.Action, Genre.Drama }, own.Select(shelf => shelf.GenreId).ToArray());
+            CollectionAssert.AreEqual(new[] { 9619L }, own[2].Items.Select(item => item.WorkId).ToArray());
+            CollectionAssert.AreEqual(new Genre?[] { null, Genre.Action }, (await ReadTasteAsync(host, "movies")).Select(shelf => shelf.GenreId).ToArray());
+
             // What is watched since the job ran is left out at once.
             await host.Fixture.RunSqlAsync("""
                 INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "ProgressPositionTypeId", "PositionMs", "IsCompleted") SELECT "Id", 9612, 1, 1000, FALSE FROM "Profiles";

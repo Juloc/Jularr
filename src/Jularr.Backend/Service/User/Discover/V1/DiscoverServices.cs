@@ -440,7 +440,8 @@ namespace Jularr.Backend.Service.User.Discover.V1
             return await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 var profileId = Auth.ProfileId!.Value;
-                var stored = await ctx.ReadStoredTasteShelvesAsync(profileId, ct);
+                var stored = (await ctx.ReadStoredTasteShelvesAsync(profileId, ct))
+                    .Where(shelf => shelf.GenreRank == 0 || shelf.GenreRank >= ExternalWorkLogic.TypeGenreRank == Data.OfEachType).ToList();
                 if (stored.Count == 0) return new BaseDataList<DiscoverTasteShelfV1>([]);
                 var scopes = (await DiscoverQueries.ReadScopesAsync(ctx, profileId, ct)).Where(scope => Data.ScopeSlugs.Contains(scope.Slug)).ToList();
                 var rows = stored.Select(shelf => (Shelf: shelf, Scope: scopes.FirstOrDefault(scope => scope.Slug == shelf.ScopeSlug)))

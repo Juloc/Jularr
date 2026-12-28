@@ -18,6 +18,8 @@ namespace Jularr.Backend.Service.System.Media.V1
     {
         private const int TasteGenres = 3;
         private const int GenreRows = 2;
+        // Genres of one type for its own page: more than it shows, a genre with few titles is left out there.
+        private const int GenresOfType = 6;
         private const int ProfilesPerPass = 3;
         // Finished titles of one medium that get a row, and the fewest titles such a row has.
         private const int SeedsPerScope = 2;
@@ -59,8 +61,8 @@ namespace Jularr.Backend.Service.System.Media.V1
             if (scopes.Count == 0) return ([], []);
 
             // Anime's films and series are one kind.
-            var genres = await ctx.ReadTasteGenresAsync(new ExternalWorkTasteData(profileId, [.. scopes.Select(scope =>
-                (scope.MediaSubtypeId == MediaSubtype.Anime ? 0 : (int)scope.MediaTypeId, (int)(scope.MediaSubtypeId ?? 0)))], TasteGenres), ct);
+            static (int, int) Kind(DiscoverScopeV1 scope) => (scope.MediaSubtypeId == MediaSubtype.Anime ? 0 : (int)scope.MediaTypeId, (int)(scope.MediaSubtypeId ?? 0));
+            var genres = await ctx.ReadTasteGenresAsync(new ExternalWorkTasteData(profileId, [.. scopes.Select(Kind)], TasteGenres), ct);
 
             // The titles finished last, and what the provider recommends for them.
             var finished = (await ctx.ReadTasteSeedsAsync(profileId, SeedsPerScope, ct))
@@ -88,6 +90,19 @@ namespace Jularr.Backend.Service.System.Media.V1
                 foreach (var scope in scopes)
                 {
                     rows.Add((scope, index + 1, genre, Shelf(rows.Count, scope, genre)));
+                }
+            }
+
+            // The page of one type: the genres the profile likes in it, then those it likes at all, then the most common ones of its lists. As "any of one genre" a row
+            // reads only the most popular candidates of a whole catalog.
+            var common = (await ctx.ReadCommonGenresAsync(scopes, ct)).ToLookup(row => row.ScopeSlug, row => row.Genre);
+            foreach (var scope in scopes)
+            {
+                var liked = await ctx.ReadTasteGenresAsync(new ExternalWorkTasteData(profileId, [Kind(scope)], GenresOfType), ct);
+                var own = liked.Concat(genres.Where(common[scope.Slug].Contains)).Concat(common[scope.Slug]).Where(genre => genre != Genre.Hentai).Distinct().Take(GenresOfType).ToList();
+                foreach (var (genre, index) in own.Select((genre, index) => (genre, index)))
+                {
+                    rows.Add((scope, ExternalWorkLogic.TypeGenreRank + index, genre, Shelf(rows.Count, scope, null, [genre])));
                 }
             }
 
