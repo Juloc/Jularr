@@ -114,11 +114,11 @@ namespace Jularr.Backend.Tests
         [TestMethod]
         public async Task EpisodeMarksBeyondTheRecordedUnits_NothingGoes()
         {
-            await CaseAsync([new("old", [1], Web, "ger") { File = "Show.S01E01E02.mkv" }], [new("pack", [1], BluRay, "ger")], "old", "pack");
-            await CaseAsync([new("old", [1], Web, "ger")], [new("pack", [1], BluRay, "ger") { File = "Show.S01E01-02.mkv" }], "old", "pack");
-            await CaseAsync([new("old", [1], BluRay, "ger")], [new("pack", [1], Web, "ger") { File = "Show - S01E01 + S01E03.mkv" }], "old", "pack");
-            await CaseAsync([new("old", [1], Web, "ger") { File = "Show - S02E01.mkv" }], [new("pack", [1], BluRay, "ger")], "old", "pack");
-            await CaseAsync([new("old", [1, 2], Web, "ger") { File = "Show.S01E01-E02.720p-GRP.mkv" }], [new("pack", [1, 2], BluRay, "ger") { File = "Show.S01E01E02.1080p.mkv" }], "pack");
+            await CaseAsync([new("Show.S01E01E02", [1], Web, "ger")], [new("pack", [1], BluRay, "ger")], "Show.S01E01E02", "pack");
+            await CaseAsync([new("old", [1], Web, "ger")], [new("Show.S01E01-02", [1], BluRay, "ger")], "old", "Show.S01E01-02");
+            await CaseAsync([new("old", [1], BluRay, "ger")], [new("Show - S01E01 + S01E03", [1], Web, "ger")], "old", "Show - S01E01 + S01E03");
+            await CaseAsync([new("Show - S02E01", [1], Web, "ger")], [new("pack", [1], BluRay, "ger")], "Show - S02E01", "pack");
+            await CaseAsync([new("Show.S01E01-E02.720p-GRP", [1, 2], Web, "ger")], [new("Show.S01E01E02.1080p", [1, 2], BluRay, "ger")], "Show.S01E01E02.1080p");
         }
 
         // A subtitle of no known language could be a wanted one.
@@ -197,7 +197,7 @@ namespace Jularr.Backend.Tests
                 """);
 
             var id = 0;
-            var paths = new List<(string Path, bool Exists)>();
+            var paths = new List<(string Path, bool Exists, int Beside)>();
             foreach (var (video, isBrought) in present.Select(video => (video, false)).Concat(pack.Select(video => (video, true))))
             {
                 id++;
@@ -208,7 +208,7 @@ namespace Jularr.Backend.Tests
                     await File.WriteAllTextAsync(Path.Combine(folder, path), video.Name);
                 }
 
-                paths.Add((path, !video.NotThere));
+                paths.Add((path, !video.NotThere, video.Beside.Length));
                 var size = video.RecordedSize ?? video.Name.Length;
                 var duration = video.DurationMs?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "NULL";
                 var release = video.Release is { } released ? "'" + released + "'" : "NULL";
@@ -267,9 +267,11 @@ namespace Jularr.Backend.Tests
             // A file the storage never had is not counted among those left.
             CollectionAssert.AreEquivalent(stays, left, "files");
             var gone = paths.Count(item => item.Exists) - left.Length;
-            // A file that went was recorded and its row is gone, with its subtitles; the wish is as it was.
-            Assert.AreEqual(seededEvents + gone, await host.ScalarAsync("SELECT count(*) FROM \"ActivityEvents\""));
+            // Every file that went was recorded and its row is gone, also the subtitles beside a video that went; the wish is as it was.
+            var goneBeside = paths.Where(item => item.Exists && !left.Contains(item.Path[..^".mkv".Length])).Sum(item => item.Beside);
+            Assert.AreEqual(seededEvents + gone + goneBeside, await host.ScalarAsync("SELECT count(*) FROM \"ActivityEvents\""));
             Assert.AreEqual(paths.Count - gone, (int)(long)(await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\" WHERE \"RelativePath\" LIKE '%.mkv'"))!);
+            Assert.AreEqual(seededFiles - gone - goneBeside, await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\""));
             Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"WantedItems\" WHERE \"NextSearchAt\" IS NOT NULL"));
         }
     }
