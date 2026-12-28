@@ -29,3 +29,5 @@
 @supports (overflow-clip-margin: 24px) { .media-row.live .media-list > li { content-visibility: auto; contain-intrinsic-block-size: auto 320px; overflow-clip-margin: 24px; } }
 .media-row.live .media-list > li.near, .media-row.live > .media-scroll { content-visibility: visible; }
 .size-wait { display: none; }
+/* on the smallest cards the state stays its round sign: the word has no room beside the heart and was cut to two letters */
+@container (max-width: 100px) { .media-corner .media-mark-words { display: none; } }
