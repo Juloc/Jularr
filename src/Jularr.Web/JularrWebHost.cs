@@ -1,6 +1,7 @@
 using Base.Web.Settings;
 using Base.Accounts;
 using Base.Core;
+using Base.Ui;
 using Base.Web;
 using Jularr.Backend.Service.Core;
 using Jularr.Web.Game;
@@ -100,6 +101,7 @@ public static class JularrWebHost
         builder.Services.AddScoped<Pages.FavoriteReads>();
         builder.Services.AddSingleton<IRegistrationHook, JoinHook>();
         builder.Services.AddSingleton<IPersonDeleting, PersonDeletingHook>();
+        builder.Services.AddSingleton<IMenuBadges>(sp => new MenuCounts(ct => MenuCountsData.ReadAsync(configuration["BASE_DB"]!, ct), TimeProvider.System, sp.GetRequiredService<ILogger<MenuCounts>>(), sp.GetRequiredService<MenuCountsLive>().Changed));
     }
 
     /// <summary>
