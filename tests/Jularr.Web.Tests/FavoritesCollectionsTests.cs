@@ -118,6 +118,16 @@ public sealed class FavoritesCollectionsTests
         var (_, missed) = await DownloadsPageTests.GetAsync(app, $"/favorites?list={id}&q=third", member);
         Assert.Contains("Keine Treffer", missed);
 
+        // the right click on a title of the favourites has the two steps, elsewhere it has none of them
+        var (_, inCollection) = await DownloadsPageTests.GetAsync(app, "/title-menu/801?back=" + Uri.EscapeDataString($"/favorites?list={id}"), member);
+        Assert.Contains("name=\"do\" value=\"set\"", inCollection);
+        Assert.Contains("name=\"do\" value=\"remove\"", inCollection);
+        var (_, inFavorites) = await DownloadsPageTests.GetAsync(app, "/title-menu/801?back=%2Ffavorites%2Ffilme", member);
+        Assert.Contains("name=\"do\" value=\"set\"", inFavorites);
+        Assert.DoesNotContain("name=\"do\" value=\"remove\"", inFavorites);
+        var (_, elsewhere) = await DownloadsPageTests.GetAsync(app, "/title-menu/801?back=%2Flibrary", member);
+        Assert.DoesNotContain("name=\"do\"", elsewhere);
+
         var out1 = await FavoritesPagesTests.PostAsync(app, $"/favorites?list={id}&sel=1", member, ("do", "remove"), ("id", "801"));
         Assert.Equal($"/favorites?list={id}", out1.Location);
         Assert.Equal("802", await RowsAsync(db, "CollectionWorks"));

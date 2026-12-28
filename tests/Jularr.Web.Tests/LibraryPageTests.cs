@@ -109,9 +109,35 @@ public sealed class LibraryPageTests
         Assert.Contains("41 ", body);
         Assert.Contains("href=\"/Player/801\"", body);
         Assert.Contains("href=\"/Read/803\"", body);
-        // the tiles carry none of it
+        // the tiles carry none of the words, but their covers play and read
         var (_, tiles) = await DownloadsPageTests.GetAsync(app, "/library", member);
         Assert.DoesNotContain("A made-up story", tiles);
+        Assert.Contains("href=\"/Player/801\"", tiles);
+        Assert.Contains("href=\"/Read/803\"", tiles);
+        await app.StopAsync();
+    }
+
+    // "continue" stands over every medium's own list too, as tiles and as rows, and only with that medium's titles
+    [Fact]
+    public async Task TheStartedTitlesStandOverEveryMedium()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db);
+        await using var owner = app;
+        await db.ExecAsync("""INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "ProgressPositionTypeId", "PositionMs", "DurationMs") SELECT profile."Id", work."Id", 1, 600000, 3600000 FROM "Profiles" AS profile CROSS JOIN "Works" AS work;""");
+        foreach (var view in new[] { "", "?view=liste" })
+        {
+            var (_, films) = await DownloadsPageTests.GetAsync(app, "/library/filme" + view, member);
+            Assert.Contains("Weiterschauen", films);
+            Assert.DoesNotContain("A Made-Up Series", films);
+            var (_, series) = await DownloadsPageTests.GetAsync(app, "/library/serien" + view, member);
+            Assert.Contains("Weiterschauen", series);
+            Assert.DoesNotContain("A Made-Up Film", series);
+            var (_, every) = await DownloadsPageTests.GetAsync(app, "/library" + view, member);
+            Assert.Contains("Weitermachen", every);
+        }
+        var (_, searched) = await DownloadsPageTests.GetAsync(app, "/library/filme?q=film", member);
+        Assert.DoesNotContain("Weiterschauen", searched);
         await app.StopAsync();
     }
 
