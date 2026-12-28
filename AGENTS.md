@@ -8,6 +8,18 @@ Find code with `rg`; the code is the reference.
 - Open product and UX questions are the owner's decision: ask briefly instead of guessing. Bugs and clearly scoped work need no question.
 - A chief chat plans and reviews; build agents build from its plan (the owner's rule).
 
+## Build it right the first time
+
+The owner's fixed rule. Clean comes before quick; there is no "repair it later".
+
+- Before the first line: where does this belong? What more than one page could use, or what a part of `base/` lacks, is built in the base repository
+  (on a branch there), lifted, and only then used here. Waiting for the lift is fine, a stopgap in Jularr is not.
+- Never lay a repair over something: no CSS that restyles a part of base, no `!important`, no rule that takes back another one, no script that corrects
+  what the server or the CSS should do, no copy of a part under another name. Change the cause where it stands and delete what it replaces.
+- One thing is one element with one goal. Text is text, not a second link.
+- `scripts/verify-repository-hygiene.mjs` counts the rules that still restyle base (`scripts/base-overrides.json`). The numbers only go down; never raise one.
+- Look for faults yourself before the owner does: every state, hover, open and closed, long texts, all widths. What the owner has to report is your miss.
+
 ## Safety
 
 - Never commit or show secrets.
