@@ -23,11 +23,10 @@ internal static class DownloadViews
 
     // ---- the tab row: one part for every page of the area ----
 
-    /// <summary>The start of every tab: no visible heading (the owner, 22 Dec: none on a computer), the page is named for a screen reader and the browser tab, then the tabs.</summary>
+    /// <summary>The start of every tab: no page head (its name stands beside base's arrow back, on a phone in the bar), then the tabs.</summary>
     public static void Head(PageBody page, string current)
     {
-        page.Title("downloads.title");
-        page.WithoutHead().Add(new El(Tag.H1, new T("downloads.title")).Class("sr-only"));
+        page.Title("downloads.title").HeadUnseen();
         page.Add(Tabs(current));
     }
 
