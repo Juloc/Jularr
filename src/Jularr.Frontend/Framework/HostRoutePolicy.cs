@@ -6,13 +6,14 @@ namespace Jularr.Frontend.Framework
     // Old Razor pages and new base pages in one process: every address leads to exactly one page. Routing ignores letter case, so /Admin/Storage
     // and /admin/storage would be ambiguous, and a more specific old route would always beat a new one. When an address matches endpoints of
     // both hosts, the host whose literal segments are written in the request's exact case wins; when both or neither are, the old host wins.
-    // The usual precedence then decides within that host. isNew says which endpoints belong to the new host.
-    public sealed class HostRoutePolicy(Func<Endpoint, bool> isNew) : MatcherPolicy, IEndpointSelectorPolicy
+    // The usual precedence then decides within that host. isNew says which endpoints belong to the new host; isOff which of those are switched off: such
+    // an endpoint is never chosen, so its address leads to the old page when there is one and to nothing otherwise.
+    public sealed class HostRoutePolicy(Func<Endpoint, bool> isNew, Func<Endpoint, bool>? isOff = null) : MatcherPolicy, IEndpointSelectorPolicy
     {
         // After the HTTP method and the loading of a Razor page.
         public override int Order => 0;
 
-        public bool AppliesToEndpoints(IReadOnlyList<Endpoint> endpoints) => endpoints.Any(isNew) && !endpoints.All(isNew);
+        public bool AppliesToEndpoints(IReadOnlyList<Endpoint> endpoints) => endpoints.Any(isNew) && (isOff is not null || !endpoints.All(isNew));
 
         public Task ApplyAsync(HttpContext httpContext, CandidateSet candidates)
         {
@@ -22,6 +23,12 @@ namespace Jularr.Frontend.Framework
             {
                 if (!candidates.IsValidCandidate(i)) continue;
                 var endpoint = candidates[i].Endpoint;
+                if (isOff is not null && isNew(endpoint) && isOff(endpoint))
+                {
+                    candidates.SetValidity(i, false);
+                    continue;
+                }
+
                 var exact = IsExactCase(endpoint, path);
                 if (isNew(endpoint)) (anyNew, exactNew) = (true, exactNew || exact);
                 else (anyOld, exactOld) = (true, exactOld || exact);

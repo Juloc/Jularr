@@ -203,18 +203,25 @@ function start(root) {
 
     // ---- the item ----
 
-    async function load(assetId, play, at) {
+    // page: the address of the link that asked. A link to a film or an episode looks the same as one to a recording; what is none opens its page
+    async function load(assetId, play, at, page) {
         const turn = ++state.turn;
-        show();
+        if (!page) show();       // from a link the bar waits for the answer: for a film it would only flash
         let detail;
         try { detail = await api(`/api/v1/audiobooks/${assetId}`); }
         catch (error) {
+            if (page && error.key === 'gone') {
+                if (turn === state.turn) location.assign(page);
+                return;
+            }
+            if (page) show();
             if (error.key === 'signed_out' || error.key === 'gone') sessionStorage.removeItem('jularr.listen');
             if (item()) { fail(error.key || 'failed'); return; }
             if (play) fail(error.key || 'failed'); else bar.hidden = true;
             return;
         }
         if (turn !== state.turn) return;
+        show();
         const book = detail.audiobook;
         const next = {
             kind: 'audiobook', assetId: String(book.mediaAssetId), title: book.title, authors: (detail.book.authors || []).join(', '),
@@ -939,7 +946,7 @@ function start(root) {
         }
         const at = url.searchParams.has('t') ? Number(url.searchParams.get('t')) * 1000 : undefined;
         if (link.closest('.episode-row.playing')) toggle();
-        else if (item()?.kind !== 'audiobook' || item().assetId !== asset) load(asset, true, at);
+        else if (item()?.kind !== 'audiobook' || item().assetId !== asset) load(asset, true, at, link.href);
         else if (at !== undefined) goTo(at, true);
         else if (audio.paused) toggle();
     }, true);

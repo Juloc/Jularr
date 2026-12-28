@@ -59,6 +59,24 @@ window.addEventListener("jularr:player-mount", mount);
 mount();
 document.documentElement.dataset.playerReady = "";
 
+// After the end: from the whole screen the viewer is taken back to where they came from; the bar just goes away.
+function leave(wasMini: boolean, backHref: string): void {
+    if (wasMini) { view.mini = false; return; }
+    if (view.pushed) {
+        view.pushed = false;
+        history.back();
+    } else if (document.getElementById("app-content")?.dataset.shell === "player") {
+        // The player's own page: back to the page before it, else to the title. A new page names itself to no other page, so the browser is asked for the one before.
+        if (cameFromHere()) history.back();
+        else location.replace(backHref);
+    }
+}
+
+function cameFromHere(): boolean {
+    if (document.referrer) return history.length > 1 && new URL(document.referrer).origin === location.origin;
+    return (window as { navigation?: { canGoBack: boolean } }).navigation?.canGoBack === true;
+}
+
 async function start(player: HTMLElement, keepView = false): Promise<void> {
     const video = player.querySelector<HTMLVideoElement>(".player__video")!;
     const status = player.querySelector<HTMLElement>("[data-role=status]")!;
@@ -228,8 +246,18 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
 
     showLoading();
     video.playbackRate = preferredSpeed;
+    // The keys below answer once something plays. The way out answers from the start: also while a storage wakes up, and when nothing can be played.
+    const waiting = new AbortController();
+    player.querySelector("[data-action=close]")?.addEventListener("click", () => {
+        waiting.abort();
+        lifetime.abort();
+        clearTimeout(loadingTimer);
+        takeAway();
+        leave(view.mini, player.dataset.back || "/");
+    }, { signal: waiting.signal });
     plan = await requestPlan(audioIndex, quality);
-    if (!plan) return;
+    if (!plan || signal.aborted) return;
+    waiting.abort();
     await attach(plan, plan.resumePositionMs / 1000);
 
     // The subtitle the profile's preferences picked shows from the start.
@@ -1162,17 +1190,8 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     // Close: the playback ends. From the whole screen the viewer is taken back to where they came from; the bar just goes away.
     function closePlayer(): void {
         const wasMini = view.mini;
-        const owned = view.pushed;
         stop();
-        if (wasMini) return;
-        if (owned) {
-            view.pushed = false;
-            history.back();
-        } else if (document.getElementById("app-content")?.dataset.shell === "player") {
-            // The player's own page: back to the page before it, else to the title.
-            if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back();
-            else location.assign(backHref);
-        }
+        leave(wasMini, backHref);
     }
 
     // Stop ends the session and leaves the app as it is; progress stays.
@@ -1187,11 +1206,15 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         if (navigator.mediaSession) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = "none"; }
         releaseAddress();
         dispose();
+        takeAway();
+        view.mini = false;
+    }
+
+    function takeAway(): void {
         document.body.classList.remove("player-active", "player-mini", "player-page");
         document.documentElement.classList.remove("player-open");
         document.getElementById("app-content")?.removeAttribute("inert");
         if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-        view.mini = false;
         player.closest(".player-main")?.remove();
     }
 

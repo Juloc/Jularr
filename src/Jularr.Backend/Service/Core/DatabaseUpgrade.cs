@@ -7,7 +7,7 @@ namespace Jularr.Backend.Service.Core
     public sealed record DatabaseUpgradeFailure(string Migration, string Reason, string? Code = null);
 
     // What the start of a new version is doing: looking at the database, making the backup, applying migrations (Done of Total).
-    public enum DatabaseUpgradePhase { Checking, BackingUp, Migrating }
+    public enum DatabaseUpgradePhase { Checking, BackingUp, Migrating, PreparingPages }
 
     public sealed record DatabaseUpgradeProgress(DatabaseUpgradePhase Phase, int Done = 0, int Total = 0);
 
@@ -18,6 +18,14 @@ namespace Jularr.Backend.Service.Core
         // Null when the database is current (after any migrations and their backup). A failed update was rolled back (or never began); it is logged
         // here and returned, and the caller serves its maintenance page instead of the application.
         // The progress callback is told each phase as it begins, for the status page shown while the start is busy.
+        // The one backup before a second set of migrations of the same database (base's, when the new pages are switched on): the same folder, check and
+        // retention as the update backup. None when this start already made one, or began with an empty database. Call only after RunAsync.
+        public static async Task BackUpOnceAsync(IServiceProvider services, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(services);
+            await services.GetRequiredService<DatabaseBaseline>().BackUpOnceAsync(cancellationToken);
+        }
+
         public static async Task<DatabaseUpgradeFailure?> RunAsync(IServiceProvider services, CancellationToken cancellationToken = default, Action<DatabaseUpgradeProgress>? progress = null)
         {
             ArgumentNullException.ThrowIfNull(services);

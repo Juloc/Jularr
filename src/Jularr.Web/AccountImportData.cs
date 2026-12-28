@@ -1,3 +1,4 @@
+using Base.Data;
 using Npgsql;
 
 namespace Jularr.Web;
@@ -6,7 +7,7 @@ namespace Jularr.Web;
 public sealed class AccountImportData(string connection)
 {
     private const string PendingSql = """
-        SELECT a."Id", a."Username"::text, t."Key", a."IsEnabled", p."PasswordHash"
+        SELECT a."Id", a."Username"::text, t."Key", a."IsEnabled", p."PasswordHash", a."CreatedAt"
         FROM "Accounts" a
         JOIN "AccountRoleTypes" t ON t."Id" = a."AccountRoleTypeId"
         LEFT JOIN "AccountPasswords" p ON p."AccountId" = a."Id"
@@ -22,18 +23,25 @@ public sealed class AccountImportData(string connection)
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         var rows = new List<PendingAccount>();
         while (await reader.ReadAsync(ct))
-            rows.Add(new(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3), reader.IsDBNull(4) ? null : reader.GetString(4)));
+            rows.Add(new(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3), reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetDateTime(5)));
         return rows;
     }
 
-    public async Task MapAsync(long accountId, Guid baseUserId, CancellationToken ct)
+    // The mapping table is named with its schema: base's connection searches its own schema only.
+    private const string MapSql = "INSERT INTO public.\"AccountBaseUsers\" (\"AccountId\", \"BaseUserId\") VALUES ($1, $2)";
+
+    /// <summary>The mapping of a person base is about to store, in base's own transaction.</summary>
+    public static async Task MapAsync(SqlTx transaction, long accountId, Guid baseUserId, CancellationToken ct) => await transaction.ExecAsync(MapSql, ct, accountId, baseUserId);
+
+    /// <summary>The mapping of a person who is there already; false when the person or the account has one.</summary>
+    public async Task<bool> MapAsync(long accountId, Guid baseUserId, CancellationToken ct)
     {
         await using var conn = new NpgsqlConnection(connection);
         await conn.OpenAsync(ct);
-        await using var cmd = new NpgsqlCommand("INSERT INTO \"AccountBaseUsers\" (\"AccountId\", \"BaseUserId\") VALUES (@a, @u) ON CONFLICT DO NOTHING", conn);
-        cmd.Parameters.AddWithValue("a", accountId);
-        cmd.Parameters.AddWithValue("u", baseUserId);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await using var cmd = new NpgsqlCommand(MapSql + " ON CONFLICT DO NOTHING", conn);
+        cmd.Parameters.AddWithValue(accountId);
+        cmd.Parameters.AddWithValue(baseUserId);
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
     }
 
     private const string LanguageSql = """
