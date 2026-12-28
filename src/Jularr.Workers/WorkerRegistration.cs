@@ -9,8 +9,8 @@ namespace Jularr.Workers
         {
             // Tells the open pages what changed; it only reads.
             services.AddHostedService<LiveWorker>();
-            // A preview (PreviewMode) does nothing by itself.
-            if (preview) return services;
+            // A preview (PreviewMode) does nothing by itself, except the rows of Discover that fit a profile: they are computed from its own copy of the data alone.
+            if (preview) return services.AddHostedService<TasteWorker>();
             services.AddHostedService<OperationWorker>();
             services.AddHostedService<AcquisitionWorker>();
             services.AddHostedService<BrowserModuleWorker>();

@@ -145,7 +145,7 @@ public static class DiscoverEntries
     public const string Id = "discover-titles";
     public const string Route = "/discover-rows";
 
-    /// <summary>The style of a list that goes on while the person uses it.</summary>
+    /// <summary>What Discover's rows and lists look like beyond base's.</summary>
     public static IComponent Style { get; } = new ListStyle();
 
     private sealed class ListStyle : IComponent { public void Write(ref Html h) => h.Use("discover-list.css"); }
@@ -170,10 +170,10 @@ public static class DiscoverEntries
 /// It reads only what is stored and never asks a provider while the page loads. With <c>?view=liste</c> every row is its first four as list items.
 /// </summary>
 public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverStoredV1 readStored, ReadDiscoverStoredOptionsV1 readGenres,
-    ReadDiscoverTasteV1 readTaste, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog) : Page
+    ReadDiscoverTasteV1 readTaste, ReadDiscoverSeedsV1 readSeeds, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog) : Page
 {
     public const string Route = DiscoverQuery.Route;
-    private const int Heroes = 8, Top = 10, RowLength = 20, BannerPool = 10, FewestOfGenre = 4;
+    private const int Heroes = 8, Top = 10, RowLength = 20, BannerPool = 10, FewestOfGenre = 4, SeedRows = 2;
     private const string SheetId = "filter";
 
     private DiscoverQuery _query = null!;
@@ -182,6 +182,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     private IReadOnlyList<DiscoverStoredItemV1> _hero = [], _titles = [];
     private int _read;
     private (string Genre, DiscoverStoredItemV1[] Titles)[] _genreRows = [];
+    private (DiscoverStoredItemV1 Seed, DiscoverStoredItemV1[] Titles)[] _seedRows = [];
     private IReadOnlyList<ContinueItemV1> _started = [];
     private IReadOnlyList<LibraryItemV1> _watchlist = [], _recent = [], _own = [];
     private bool _online;
@@ -279,7 +280,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             _wide = (await ReadStoredAsync(new ReadDiscoverStoredDataV1(includeDetails: true, workIds: [.. _started.Select(x => x.WorkId)]), ct)).ToDictionary(x => x.Id, x => x.BackdropUrl);
     }
 
-    // the trending titles, the banner and the rows of a genre
+    // the trending titles, the banner, the rows of a finished title and those of a genre
     private async Task ReadBannerAsync(CancellationToken ct)
     {
         var kind = _query.Query.Kind;
@@ -287,7 +288,9 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         var bannerScopes = kind is null ? DiscoverQuery.AllScopes : scopes;
         var trending = ReadStoredAsync(new ReadDiscoverStoredDataV1(scopes, DiscoverFeedType.Trending, includeDetails: true), ct);
         var fitting = readTaste.ExecuteAsync<BaseDataList<DiscoverTasteShelfV1>>(new ReadDiscoverTasteDataV1(bannerScopes), ct);
-        await Task.WhenAll(trending, fitting);
+        var finished = readSeeds.ExecuteAsync<BaseDataList<DiscoverSeedV1>>(new ReadDiscoverTasteDataV1(bannerScopes), ct);
+        await Task.WhenAll(trending, fitting, finished);
+        var seeds = (await finished).Where(x => x.WorkIds.Length >= FewestOfGenre).ToArray();
         _titles = await trending;
         var taste = await fitting;
 
@@ -306,7 +309,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             .Select(g => (Genre: g.Key, Ids: Mixed([.. g.Select(shelf => Ids(shelf).ToArray())]).Distinct().Take(RowLength).ToArray())).Where(row => row.Ids.Length >= FewestOfGenre).ToArray();
 
         var known = _titles.Concat(instead.SelectMany(x => x.Titles)).DistinctBy(x => x.Id).ToDictionary(x => x.Id);
-        var missing = picks.SelectMany(ids => ids).Concat(rows.SelectMany(row => row.Ids)).Where(id => !known.ContainsKey(id)).Distinct().ToArray();
+        var missing = picks.SelectMany(ids => ids).Concat(rows.SelectMany(row => row.Ids)).Concat(seeds.SelectMany(x => x.WorkIds.Prepend(x.WorkId))).Where(id => !known.ContainsKey(id)).Distinct().ToArray();
         foreach (var part in await Task.WhenAll(missing.Chunk(MediaListQuery.PageSize).Select(ids => ReadStoredAsync(new ReadDiscoverStoredDataV1(includeDetails: true, workIds: ids), ct))))
             foreach (var x in part) known[x.Id] = x;
 
@@ -315,6 +318,10 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         // with few media the banner takes more of each
         _hero = [.. usable.Take(Math.Max(Heroes, picks.Length * perScope))];
         _genreRows = [.. rows.Select(row => (GenreWords.Of(row.Genre), Known(row.Ids))).Where(row => row.Item2.Length >= FewestOfGenre)];
+
+        // where every medium is mixed, each names its newest title only
+        _seedRows = [.. seeds.Where(x => known.ContainsKey(x.WorkId)).Select(x => (Seed: known[x.WorkId], Titles: Known(x.WorkIds))).Where(row => row.Titles.Length >= FewestOfGenre)
+            .GroupBy(row => (row.Seed.MediaSubtypeId is null ? row.Seed.MediaTypeId : default, row.Seed.MediaSubtypeId)).SelectMany(g => g.Take(kind is null ? 1 : SeedRows)).Take(SeedRows)];
 
         DiscoverStoredItemV1[] Known(long[] ids) => [.. ids.Select(id => known.GetValueOrDefault(id)).OfType<DiscoverStoredItemV1>()];
     }
@@ -395,6 +402,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             return;
         }
 
+        page.Add(DiscoverEntries.Style);
         page.Add(_draft.Panel());
         page.Add(new DraftLook(_draft["cont"], _draft["keys"], _draft["sign"]));
         if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(x => MediaCards.Hero(x, _texts, MediaCards.DetailsHref(x.Id), _query.Query.Here))]) { Seconds = 8 });
@@ -402,12 +410,23 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         var go = kind?.Key switch { null => "all", "manga" or "lightnovels" or "buecher" => "read", "musik" => "listen", "spiele" => "play", _ => "watch" };
         Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Started(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), _draft["cont"], _wide.GetValueOrDefault(x.WorkId), FavoriteHearts.Of(x, _query.Query.Here)),
             (x, _) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, _query.Query.Here)));
+        Because(0);
         Row(page, "explore.top10", _query.ListHref("top"), [.. _titles.Take(Top)], (x, at) => Card(x, mixed, at + 1), (x, at) => Item(x, mixed, at + 1));
         Row(page, "explore.watchlist", "/favorites", _watchlist, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
         Row(page, "explore.recent", kind is null ? MyLibraryPage.Path : MyLibraryPage.Path + "/" + kind.Key, _recent, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
+        Because(1);
         Row(page, "explore.trending", _query.ListHref("trend"), [.. _titles.Take(RowLength)], (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
         foreach (var (genre, titles) in _genreRows)
             Row(page, null, _query.Query.FilterHref(_query.Query.Filter.Cleared with { Genres = [genre] }), titles, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed), GenreWords.Shown(_texts, genre));
+
+        // what goes with a title the person finished; all of them are on its own page
+        void Because(int at)
+        {
+            if (at >= _seedRows.Length) return;
+            var (seed, titles) = _seedRows[at];
+            var how = seed.MediaTypeId switch { MediaType.Movie or MediaType.Series => "watched", MediaType.Music => "heard", MediaType.Game => "played", _ => "read" };
+            Row(page, null, TitlePage.AddressOf(seed.Id) + "?tab=" + TitleBody.Similar, titles, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed), MediaCards.Fill(_texts, "explore.because." + how, seed.Title));
+        }
     }
 
     private int _rows;
@@ -429,21 +448,21 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         genres: x is DiscoverStoredItemV1 stored ? GenreWords.Of(stored.GenreIds) : null, back: _query.Query.Here);
 }
 
-// the account, who it is, its profile; on the start page the trending titles, the taste, the banner's missing titles, what is started, the watchlist and the library; the filter's genres and languages
-[Budget(Calls = 10, Trips = 40, Kb = 400)]
+// the account, who it is, its profile; on the start page the trending titles, the taste, the finished titles, the banner's missing titles, what is started, the watchlist and the library; the filter's genres and languages
+[Budget(Calls = 11, Trips = 44, Kb = 450)]
 [Page(Route, Base.Service.Permissions.Session)]
 public sealed class DiscoverPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverStoredV1 readStored, ReadDiscoverStoredOptionsV1 readGenres,
-    ReadDiscoverTasteV1 readTaste, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog)
-    : DiscoverBase(bridge, authentication, readProfile, readStored, readGenres, readTaste, readContinue, readWatchlist, readLibrary, readLanguages, catalog)
+    ReadDiscoverTasteV1 readTaste, ReadDiscoverSeedsV1 readSeeds, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog)
+    : DiscoverBase(bridge, authentication, readProfile, readStored, readGenres, readTaste, readSeeds, readContinue, readWatchlist, readLibrary, readLanguages, catalog)
 {
     public override ValueTask Load(PageContext c) => LoadKind(c, null);
 }
 
-[Budget(Calls = 10, Trips = 40, Kb = 400)]
+[Budget(Calls = 11, Trips = 44, Kb = 450)]
 [Page(DiscoverBase.Route + "/{kind}", Base.Service.Permissions.Session)]
 public sealed class DiscoverKindPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverStoredV1 readStored, ReadDiscoverStoredOptionsV1 readGenres,
-    ReadDiscoverTasteV1 readTaste, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog)
-    : DiscoverBase(bridge, authentication, readProfile, readStored, readGenres, readTaste, readContinue, readWatchlist, readLibrary, readLanguages, catalog)
+    ReadDiscoverTasteV1 readTaste, ReadDiscoverSeedsV1 readSeeds, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog)
+    : DiscoverBase(bridge, authentication, readProfile, readStored, readGenres, readTaste, readSeeds, readContinue, readWatchlist, readLibrary, readLanguages, catalog)
 {
     public override ValueTask Load(PageContext c)
     {

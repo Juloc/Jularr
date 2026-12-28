@@ -316,6 +316,9 @@ namespace Jularr.Backend.Data.Logic.Media
         public short[]? AnyGenres { get; init; }
         public bool Unseen { get; init; }
 
+        // Of the kept lists only the titles that share one of the genres; without it the others follow.
+        public bool Sharing { get; init; }
+
         // Read the titles of Jularr's own Discover lists instead of the whole catalog: for a catalog that is not kept whole.
         public bool FromFeeds { get; init; }
 

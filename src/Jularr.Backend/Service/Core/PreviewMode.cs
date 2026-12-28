@@ -6,7 +6,7 @@ using Microsoft.Extensions.Http;
 
 namespace Jularr.Backend.Service.Core
 {
-    // The switch JULARR_PREVIEW=true: a Jularr to click through on a copy of the data. No background job runs, so nothing is searched, downloaded, imported,
+    // The switch JULARR_PREVIEW=true: a Jularr to click through on a copy of the data. No background job runs but the one that computes a profile's own rows of Discover, so nothing is searched, downloaded, imported,
     // renamed, cleaned up or reported, and no other machine is asked or told anything (download clients, sources, accounts, NAS, VPN, browser). Pages, playing and
     // reading work; what a button would start stays queued. Only covers are still fetched, from the providers' public image hosts, without a key.
     // Its media folders belong mounted read-only: a file is deleted by the request itself, not by a job.

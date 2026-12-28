@@ -358,12 +358,35 @@ namespace Jularr.Backend.Logic.Media
         }
 
         // Every shelf in one statement, each in its own order; the Shelf number keeps them apart.
+        // The genres of "work", or of its catalog entry when it has none itself.
+        internal const string CatalogGenres =
+            """
+            -- A Work without genres takes those of the catalog entry of the same title, type and year, when the data has them; otherwise it adds none.
+            LEFT JOIN LATERAL (
+                SELECT
+                    entry."GenreIds"
+                FROM
+                    "Works" AS entry
+                WHERE
+                    cardinality(work."GenreIds") = 0
+                    AND entry."CanonicalTitle" = work."CanonicalTitle"
+                    AND entry."CatalogNamespace" IS NOT NULL
+                    AND entry."MediaTypeId" = work."MediaTypeId"
+                    AND entry."ReleaseYear" IS NOT DISTINCT FROM work."ReleaseYear"
+                    AND cardinality(entry."GenreIds") > 0
+                ORDER BY
+                    entry."Popularity" DESC NULLS LAST,
+                    entry."Id"
+                LIMIT 1
+            ) AS catalog ON TRUE
+            """;
+
         // The genres a profile likes in the given types: each Work it finished counts three, one it began two, one on its watchlist one; the most first.
         public static async Task<IReadOnlyList<Genre>> ReadTasteGenresAsync(this LogicContext ctx, ExternalWorkTasteData data, CancellationToken ct)
         {
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 WITH liked AS (
                     SELECT
                         progress."WorkId",
@@ -388,24 +411,7 @@ namespace Jularr.Backend.Logic.Media
                 FROM
                     liked
                     JOIN "Works" AS work ON work."Id" = liked."WorkId"
-                    -- A Work without genres takes those of the catalog entry of the same title, type and year, when the data has them; otherwise it adds none.
-                    LEFT JOIN LATERAL (
-                        SELECT
-                            entry."GenreIds"
-                        FROM
-                            "Works" AS entry
-                        WHERE
-                            cardinality(work."GenreIds") = 0
-                            AND entry."CanonicalTitle" = work."CanonicalTitle"
-                            AND entry."CatalogNamespace" IS NOT NULL
-                            AND entry."MediaTypeId" = work."MediaTypeId"
-                            AND entry."ReleaseYear" IS NOT DISTINCT FROM work."ReleaseYear"
-                            AND cardinality(entry."GenreIds") > 0
-                        ORDER BY
-                            entry."Popularity" DESC NULLS LAST,
-                            entry."Id"
-                        LIMIT 1
-                    ) AS catalog ON TRUE
+                    {{CatalogGenres}}
                     CROSS JOIN LATERAL unnest(CASE WHEN cardinality(work."GenreIds") > 0 THEN work."GenreIds" ELSE catalog."GenreIds" END) AS genre
                 WHERE
                     EXISTS (SELECT FROM unnest(@MediaTypeIds::smallint[], @MediaSubtypeIds::smallint[]) AS kind (type, subtype)
@@ -597,6 +603,7 @@ namespace Jularr.Backend.Logic.Media
                                 JOIN "Works" AS work ON work."Id" = listed."WorkId"
                             WHERE (shelf."Adult" IS TRUE OR NOT work."IsAdult") AND work."ImageUrl" IS NOT NULL
                                 AND (shelf."Genres" IS NULL OR work."GenreIds" @> shelf."Genres")
+                                AND (shelf."Sharing" IS NOT TRUE OR work."GenreIds" && shelf."AnyGenres")
                                 AND (shelf."Unseen" IS NOT TRUE OR NOT EXISTS (SELECT FROM "MediaProgress" AS seen WHERE seen."ProfileId" = @ProfileId AND seen."WorkId" = work."Id")
                                     AND NOT EXISTS (SELECT FROM "WatchlistEntries" AS kept WHERE kept."ProfileId" = @ProfileId AND kept."WorkId" = work."Id"))
                             ORDER BY

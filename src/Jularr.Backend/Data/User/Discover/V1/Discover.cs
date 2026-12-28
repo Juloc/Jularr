@@ -143,6 +143,22 @@ namespace Jularr.Backend.Data.User.Discover.V1
         public IReadOnlyList<DiscoverCatalogItemV1> CatalogItems { get; }
     }
 
+    // A title the profile finished and the titles that go with it, in their order.
+    public sealed class DiscoverSeedV1 : BaseResponse
+    {
+        public DiscoverSeedV1(long workId, long[] workIds)
+        {
+            WorkId = workId;
+            WorkIds = workIds;
+        }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.WorkIds))]
+        public long[] WorkIds { get; }
+    }
+
     public sealed class SuggestDiscoverDataV1 : BaseData
     {
         public SuggestDiscoverDataV1(string query, string? scopeSlug = null)

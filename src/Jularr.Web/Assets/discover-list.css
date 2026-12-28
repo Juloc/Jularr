@@ -2,3 +2,5 @@
 #discover-titles[aria-busy="true"] { opacity: 1; cursor: auto; pointer-events: auto; }
 /* A line in place of a title. */
 .media-list > .search-line { grid-column: 1 / -1; }
+/* A row that names a title says it whole where there is no room beside its keys: on two lines. */
+.media-row > .cluster > h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: balance; }

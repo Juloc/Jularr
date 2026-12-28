@@ -468,6 +468,22 @@ namespace Jularr.Backend.Service.User.Discover.V1
         }
     }
 
+    // "Because you watched X" of the profile, the newest title first, read from what the background job stored (RefreshDiscoverTasteV1).
+    [ServiceEndpoint("POST", "/api/v1/discover/seeds")]
+    public sealed class ReadDiscoverSeedsV1 : UserService<DiscoverParametersV1, ReadDiscoverTasteDataV1>
+    {
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<BaseDataList<DiscoverSeedV1>>()];
+        protected override ModuleRequirement GetInstanceModules(DiscoverParametersV1 parameters) => ModuleRequirement.All("Library");
+        protected override ServicePermission GetPermission(DiscoverParametersV1 parameters, Type resultType) => new("profile.media.read");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            return await Context.ExecuteBatchAsync(async (ctx, ct) => new BaseDataList<DiscoverSeedV1>([.. await ctx.ReadStoredTasteSeedsAsync(Auth.ProfileId!.Value, Data.ScopeSlugs, ct)]),
+                CancellationToken, mode: SqlAccessMode.ReadOnly);
+        }
+    }
+
     // Titles while typing, from what Discover keeps; without the Caching module there is nothing to suggest from.
     [ServiceEndpoint("POST", "/api/v1/discover/suggestions")]
     public sealed class SuggestDiscoverV1 : UserService<DiscoverParametersV1, SuggestDiscoverDataV1>

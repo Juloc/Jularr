@@ -81,7 +81,7 @@ public static class JularrHost
     public static async Task<DatabaseUpgradeFailure?> PrepareDatabaseAsync(WebApplication app, Action<DatabaseUpgradeProgress>? progress, CancellationToken ct)
     {
         if (PreviewMode.IsOn(app.Configuration))
-            app.Logger.LogWarning("{Setting} is on: a preview to click through. No background job runs and no other machine is reached.", PreviewMode.Setting);
+            app.Logger.LogWarning("{Setting} is on: a preview to click through. No background job runs but the rows of Discover, and no other machine is reached.", PreviewMode.Setting);
         var failure = await DatabaseUpgrade.RunAsync(app.Services, ct, progress);
         if (failure is not null) return failure;
         if (app.Services.GetRequiredService<NewPages>().IsOn) return await app.Services.GetRequiredService<NewPagesStart>().RunAsync(app, progress, ct);

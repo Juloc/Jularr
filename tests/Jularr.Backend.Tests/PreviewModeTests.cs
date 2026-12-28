@@ -27,10 +27,10 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public void A_preview_runs_no_worker_but_the_one_that_reads_for_open_pages()
+        public void A_preview_runs_no_worker_but_those_that_touch_nothing_but_its_own_rows()
         {
             var workers = new ServiceCollection().AddJularrWorkers(preview: true).Where(service => service.ServiceType == typeof(IHostedService)).Select(service => service.ImplementationType).ToArray();
-            CollectionAssert.AreEqual(new[] { typeof(LiveWorker) }, workers);
+            CollectionAssert.AreEqual(new[] { typeof(LiveWorker), typeof(TasteWorker) }, workers);
             Assert.IsGreaterThan(15, new ServiceCollection().AddJularrWorkers().Count(service => service.ServiceType == typeof(IHostedService)));
         }
 

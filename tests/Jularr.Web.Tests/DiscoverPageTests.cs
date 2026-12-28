@@ -148,6 +148,29 @@ public sealed class DiscoverPageTests
     }
 
     [Fact]
+    public async Task AFinishedTitleBringsARowOfWhatGoesWithIt()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db, Trending, """
+            INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle", "CatalogNamespace", "ImageUrl") SELECT id, 1, 'Goes With It ' || id, 'tmdb_movie', 'https://images.example.com/a.jpg' FROM generate_series(931, 934) AS id;
+            INSERT INTO "ProfileTasteSeeds" ("ProfileId", "Place", "ScopeSlug", "WorkId", "WorkIds") SELECT "Id", 1, 'movies', 901, ARRAY[932, 931, 933, 934] FROM "Profiles";
+            """);
+        await using var owner = app;
+
+        foreach (var path in (string[])["/discover", "/discover/filme"])
+        {
+            var (_, body) = await DownloadsPageTests.GetAsync(app, path, member);
+            var text = WebUtility.HtmlDecode(body);
+            var at = text.IndexOf("Weil du „A Trending Film“ gesehen hast", StringComparison.Ordinal);
+            Assert.True(at > 0, path);
+            Assert.Contains("href=\"/title/901?tab=", text[at..]);
+            Assert.True(text.IndexOf("Goes With It 932", at, StringComparison.Ordinal) < text.IndexOf("Goes With It 931", at, StringComparison.Ordinal));
+        }
+        Assert.DoesNotContain("Weil du", WebUtility.HtmlDecode((await DownloadsPageTests.GetAsync(app, "/discover/serien", member)).Body));
+        await app.StopAsync();
+    }
+
+    [Fact]
     public async Task AMediumShowsOnlyItsTitles()
     {
         await using var db = await TestDatabase.CreateAsync();
