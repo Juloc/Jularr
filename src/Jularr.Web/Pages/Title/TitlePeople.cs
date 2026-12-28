@@ -79,7 +79,6 @@ public sealed class PersonPage(BaseSessionBridge bridge, ReadPersonV1 read, Read
         page.HeadInPage(MediaCards.Plain(_texts, "person.title"));
         page.Add(new PersonHead(person.Name, MediaCards.Image(person.ImageUrl, 500), new Text(MediaCards.Fill(_texts, _works.Count == 1 ? "person.one_title" : "person.titles", _works.Count))));
         page.Add(FavoriteHearts.Script);
-        page.Add(CardFeel.Here);
         page.Add(_works.Count == 0 ? new EmptyState(Ic.Film, "person.none") { Compact = true } : new MediaRow([.. _works.Select(x => TitleShelf.Card(x, _texts, _profile, AddressOf(person.Id)))]) { Wrap = true, Size = _size, EagerFirst = 8 });
     }
 }

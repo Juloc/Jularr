@@ -335,7 +335,6 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         if (_query.IsGrid) AddGrid(page);
         else AddStart(page);
         page.Add(FavoriteHearts.Script);
-        page.Add(CardFeel.Here);
     }
 
     private void AddBar(PageBody page)

@@ -58,6 +58,7 @@ choice-tiles-in-error
 choice-tiles-of-kinds
 choices
 choosing-rows
+clock-and-open-calendar
 code-field
 code-view
 colour-choice
@@ -186,6 +187,7 @@ mark-choice
 mark-of-an-app
 marked-field
 media-card
+media-card-in-a-calendar
 media-card-of-a-title-the-library-lacks
 media-card-with-a-notebook-cover
 media-card-with-a-square-cover
@@ -259,6 +261,7 @@ result-box
 result-card
 ring--meter-and-spark
 round-close-button
+row-ends
 rows-that-decide-which-keys-stand
 rows-with-a-chart--amount-and-fold
 rows-with-a-small-middle
@@ -285,6 +288,7 @@ side-menu
 side-menu-with-groups
 side-panel
 single-choice-list
+size-of-the-titles
 small-bars
 small-month
 sortable-list

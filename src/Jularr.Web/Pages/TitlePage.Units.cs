@@ -23,18 +23,20 @@ public sealed partial class TitlePage
             : [.. units.Skip(from).Take(TitleUnits.BlockSize).Select((x, at) => TitleUnits.Unit(x, on, _texts, day => Day(_texts, day), from + at == 0))];
 
         var word = Word(work);
-        IComponent? seasons = null;
+        SeasonTabs? seasons = null;
         if (episodes && _seasons.Count > 1)
-            seasons = new SeasonPlates(word, [.. _seasons.Select(x => new SeasonPlate(new SeasonTab(Href(season: x.SeasonNumber), SeasonName(x), x.SeasonNumber == _season, Math.Min(x.WatchedCount, x.EpisodeCount), x.EpisodeCount,
-                x.SeasonNumber == 0 ? MediaCards.Plain(_texts, "title.specials") : x.SeasonNumber.ToString(CultureInfo.InvariantCulture), SeasonNote(work, x)), SeasonState(work, x)))]);
+            seasons = new SeasonTabs("title.seasons", [.. _seasons.Select(x => new SeasonTab(Href(season: x.SeasonNumber), SeasonName(x), x.SeasonNumber == _season, Math.Min(x.WatchedCount, x.EpisodeCount), x.EpisodeCount,
+                x.SeasonNumber == 0 ? MediaCards.Plain(_texts, "title.specials") : x.SeasonNumber.ToString(CultureInfo.InvariantCulture), SeasonNote(work, x)) { Availability = SeasonState(work, x) })]) { Word = word };
         else if (!episodes && _units.Select(x => x.WorkUnitTypeId).Distinct().ToArray() is { Length: > 1 } kinds)
             seasons = new SeasonTabs("title.seasons", [.. kinds.Select(kind => Kind(kind, [.. _units.Where(x => x.WorkUnitTypeId == kind)]))]) { Word = word };
         var blocks = TitleUnits.Blocks(numbers, block, part => Href(block: part));
-        var head = new TitleEpisodeHead(seasons, blocks.Length > 0 ? new SeasonTabs("title.blocks", blocks) { Word = word } : null, episodes ? new Capsule("title.view",
-            new NavLink(Href(list: false), "title.view.tiles", !_list, "grid"), new NavLink(Href(list: true), "title.view.list", _list, Ic.List)) { IconsOnly = true } : null, _size);
-        var grid = new EpisodeGrid(cards) { Layout = !episodes && !covers ? EpisodeLayout.Rows : _list && !covers ? EpisodeLayout.List : EpisodeLayout.Tiles, Poster = covers };
-        IComponent list = cards.Length == 0 ? new EmptyState(Ic.Film, "title.no_units") { Compact = true }
-            : episodes ? new SizedEpisodes(grid, _size) : grid;
+        var head = new EpisodeHead(null, episodes ? new Capsule("title.view",
+            new NavLink(Href(list: false), "title.view.tiles", !_list, "grid"), new NavLink(Href(list: true), "title.view.list", _list, Ic.List)) { IconsOnly = true } : null)
+        {
+            Seasons = seasons, Parts = blocks.Length > 0 ? new SeasonTabs("title.blocks", blocks) { Word = word } : null, Sizer = episodes ? MediaSizer.ForEpisodes(_size, MediaSizePage.Path) : null,
+        };
+        var grid = new EpisodeGrid(cards) { Layout = !episodes && !covers ? EpisodeLayout.Rows : _list && !covers ? EpisodeLayout.List : EpisodeLayout.Tiles, Poster = covers, Size = episodes ? _size : null };
+        IComponent list = cards.Length == 0 ? new EmptyState(Ic.Film, "title.no_units") { Compact = true } : grid;
         // how the season stands on AniList is said first; the episodes it counts have its colour
         IComponent? sync = episodes && _body?.AniListState?.Entry is { IsConnected: true } entry && (entry.IsOnList || entry.Parts.Count > 0)
             ? new El(Tag.Div, new AniListLine(entry, _texts) { Target = _body.Href(AniList) + (entry.MediaId is { } id ? "&" + TitleAniList.Which + "=" + id.ToString(CultureInfo.InvariantCulture) : ""), Add = TitleAniList.Add(work.Id, entry.MediaId, on.Here, ButtonKind.Neutral) }).Class("ani-top") : null;
@@ -53,7 +55,7 @@ public sealed partial class TitlePage
     // what is not here is asked for once nothing of the season is left to ask for
     private static MediaAvailability SeasonState(WorkDetailsV1 work, WorkSeasonV1 season) => season.EpisodeCount == 0 ? MediaAvailability.None
         : season.AvailableCount >= season.EpisodeCount ? MediaAvailability.Have
-        : season.EpisodeCount - season.AvailableCount > season.OpenCount ? Asked(work) == AskKey.Searching ? MediaAvailability.Searching : MediaAvailability.Requested
+        : season.EpisodeCount - season.AvailableCount > season.OpenCount ? Asked(work) == Searching ? MediaAvailability.Searching : MediaAvailability.Requested
         : season.AvailableCount > 0 ? MediaAvailability.Partial : MediaAvailability.None;
 
     private string SeasonNote(WorkDetailsV1 work, WorkSeasonV1 season) => SeasonState(work, season) switch

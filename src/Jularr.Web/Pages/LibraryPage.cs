@@ -146,7 +146,6 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
             ? new MediaItemList(titles.Rows(_texts, _query)) { ListId = LibraryRows.ListId, Size = _query.Size, EagerFirst = first }
             : new MediaRow(titles.Cards(_texts, _query)) { Wrap = true, ListId = LibraryRows.ListId, TitleKey = name, Size = _query.Size, EagerFirst = first });
         page.Add(FavoriteHearts.Script);
-        page.Add(CardFeel.Here);
         page.Add(_query.Next(titles.Items.Count, LibraryRows.Route, LibraryRows.ListId));
     }
 }

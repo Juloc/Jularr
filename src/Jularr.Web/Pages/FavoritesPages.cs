@@ -261,7 +261,6 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, FavoriteReads 
         // the person's collections are the tabs of the bar; a new one is an action of the page
         NavLink[] lists = _titles.Collections is { Count: > 0 } collections
             ? [new NavLink(Of(null).Href, "favorites.all", shown is null), .. collections.Select(x => new NavLink(Of(x.Id.ToString(CultureInfo.InvariantCulture)).Href, "favorites.lists", x.Id == shown?.Id) { Text = x.Name })] : [];
-        page.Add(CardFeel.Here);
         page.Add(new MediaListBar(_query.Path, "favorites.lists", lists)
         {
             Query = _query.Search.Length > 0 ? _query.Search : null, Keep = _query.Keep,
