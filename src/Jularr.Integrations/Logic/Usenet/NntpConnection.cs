@@ -6,6 +6,7 @@ using System.Security.Authentication;
 using System.Text;
 using Jularr.Integrations.Data.Network;
 using Jularr.Integrations.Data.Usenet;
+using Jularr.Integrations.Logic.Common;
 
 namespace Jularr.Integrations.Logic.Usenet
 {
@@ -31,6 +32,7 @@ namespace Jularr.Integrations.Logic.Usenet
 
         public static async Task<NntpConnection> OpenAsync(UsenetServer server, CancellationToken ct)
         {
+            OutsideCalls.ThrowIfClosed();
             // A server with a route (a VPN lease) is only ever reached through that route's connector; the direct socket is the default for the others.
             var client = server.Connector is null ? new TcpClient { NoDelay = true } : null;
             Stream? stream = null;

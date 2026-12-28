@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Jularr.Integrations.Data.Network;
+using Jularr.Integrations.Logic.Common;
 
 namespace Jularr.Integrations.Logic.Network
 {
@@ -73,6 +74,7 @@ namespace Jularr.Integrations.Logic.Network
             Process process;
             try
             {
+                OutsideCalls.ThrowIfClosed();
                 var start = new ProcessStartInfo(executable)
                 {
                     UseShellExecute = false,

@@ -17,6 +17,8 @@
   At a start with the switch on, what changed meanwhile is brought to base: changed passwords, ended sessions, disabled and lowered accounts. The start ends on the
   maintenance page when no enabled Owner can administer base, or when base would keep more for somebody than the account allows. A backup holds base's
   `secret.key` too; after restoring one, restart.
+- `JULARR_PREVIEW=true` starts a Jularr to click through on a copy of the data: no background job runs and no other machine is reached (only covers come from the providers' public image
+  hosts); what a button would start stays queued. Mount the media folders read-only, because a file is deleted by the request itself. Never set it on the real instance: it would stop working.
 - `src/Jularr.Web`: the pages on base. A host starts them in three steps of `JularrWebHost`: `Add(builder, hostHasJularrServices)`,
   `Map(app)` (base's middleware covers every request that passes it), `PrepareAsync(app)`, then its own start. Base's data folder is
   `BASE_DATA`, else `base` under `DataPath`.

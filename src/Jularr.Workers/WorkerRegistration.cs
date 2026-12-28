@@ -5,12 +5,15 @@ namespace Jularr.Workers
     // Hosts opt in to background work; workers only run versioned System services.
     public static class WorkerRegistration
     {
-        public static IServiceCollection AddJularrWorkers(this IServiceCollection services)
+        public static IServiceCollection AddJularrWorkers(this IServiceCollection services, bool preview = false)
         {
+            // Tells the open pages what changed; it only reads.
+            services.AddHostedService<LiveWorker>();
+            // A preview (PreviewMode) does nothing by itself.
+            if (preview) return services;
             services.AddHostedService<OperationWorker>();
             services.AddHostedService<AcquisitionWorker>();
             services.AddHostedService<BrowserModuleWorker>();
-            services.AddHostedService<LiveWorker>();
             services.AddHostedService<DownloadWorker>();
             services.AddHostedService<ProviderSyncWorker>();
             services.AddHostedService<UsenetWorker>();
