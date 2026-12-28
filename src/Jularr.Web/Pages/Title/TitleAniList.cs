@@ -114,7 +114,7 @@ internal static class TitleAniList
             return [new InviteCard(Ic.Link, "title.anilist.invite", "title.anilist.invite_text", new IComponent?[] { new LinkButton(AniListSettingsPage.Path, "title.anilist.connect", true) { IconName = Ic.Link }, open is null ? null : new LinkButton(open, "title.anilist.open", ButtonKind.Neutral) { IconName = "external", NewTab = true } }.OfType<IComponent>().ToArray())];
         var seasons = Seasons(t, state.Entry);
         if (state.Here.Gone)
-            return [new AniListHead(seasons, null, []), state.Entry.MediaId is null ? new InviteCard(Ic.Link, "title.anilist.not_listed", "title.anilist.unmatched_text")
+            return [new AniListSeasons(seasons), state.Entry.MediaId is null ? new InviteCard(Ic.Link, "title.anilist.not_listed", "title.anilist.unmatched_text")
                 : new InviteCard(Ic.Plus, "title.anilist.not_listed", "title.anilist.not_listed_text", Add(t.Work.Id, state.Entry.MediaId, t.Href(), ButtonKind.Primary))];
         var keys = new List<IComponent>(3);
         if (open is not null) keys.Add(new LinkButton(open, "title.anilist.key_open", ButtonKind.Quiet) { IconName = "external", NewTab = true });
@@ -122,7 +122,7 @@ internal static class TitleAniList
         keys.Add(new Button("title.anilist.key_remove", ButtonKind.QuietDanger) { IconName = Ic.Trash, FormId = GoneForm });
         var door = TitleAniListPage.Door(t.Work.Id, state.Entry.MediaId);
         // the forms of "take off the list" and "take back" cannot stand inside the entry's own, which saves itself; their keys name them
-        return [new El(Tag.Div, new AniListHead(seasons, new AniListLine(state.Entry, t.Texts), [.. keys]), Entry(t, state)).Class("ani-panel"),
+        return [new AniListSeasons(seasons), Entry(t, state), new AniListFoot(new AniListLine(state.Entry, t.Texts), [.. keys]),
             new El(Tag.Div, new Form(door, new HiddenField("back", t.Href()), new HiddenField("gone", "1")) { Layout = "", Id = GoneForm, SwapParts = Parts }, new Form(door + "&undo=1", new HiddenField("back", t.Href())) { Layout = "", Id = UndoForm, SwapParts = Parts }, new Compose((ref Html h) => h.Use("anilist-entry.js"))).Class("sr-only")];
     }
 
@@ -201,20 +201,31 @@ internal static class TitleAniList
     private static FormCheck Private(TitleAniListState s) => new("private", "title.anilist.f.private", FormState.Empty, s.Here.Private);
 }
 
-/// <summary>The line over the AniList tab: the seasons with their own entries, how the entry stands, and what else one does with it. A computer has the keys as one pill at the right; a phone has them beside each other under the fields.</summary>
-internal sealed class AniListHead(SeasonTabs? seasons, AniListLine? line, IComponent[] keys) : IComponent
+/// <summary>The seasons of a title that have entries of their own, over the form of the chosen one.</summary>
+internal sealed class AniListSeasons(SeasonTabs? seasons) : IComponent
 {
     public void Write(ref Html h)
     {
-        if (seasons is null && line is null) return;
-        h.Use("title-page.css");
-        if (seasons is not null) { h.Use("c/Episodes.css"); h.Open(Tag.Div); h.Class("episode-head"u8); h.Class("ani-seasons"u8); h.Open(Tag.Div); h.Class("episode-choice"u8); seasons.Write(ref h); h.Close(Tag.Div); h.Close(Tag.Div); }
-        if (line is not null) { h.Open(Tag.Div); h.Class("ani-top"u8); line.Write(ref h); h.Close(Tag.Div); }
-        if (keys.Length > 0) { h.Open(Tag.Div); h.Class("ani-keys"u8); foreach (var key in keys) key.Write(ref h); h.Close(Tag.Div); }
+        if (seasons is null) return;
+        h.Use("title-page.css"); h.Use("c/Episodes.css");
+        h.Open(Tag.Div); h.Class("episode-head"u8); h.Class("ani-seasons"u8); h.Open(Tag.Div); h.Class("episode-choice"u8); seasons.Write(ref h); h.Close(Tag.Div); h.Close(Tag.Div);
     }
 }
 
-/// <summary>How an entry stands on AniList, in one line at the top: how far it counts, whether the two agree and when that was last looked at. The sign has the colour the episodes have that AniList counts too.</summary>
+/// <summary>Under the form: how the entry stands and what else one does with it. A computer has both in one line, the keys as a pill at its end; a phone the keys beside each other and the line under them.</summary>
+internal sealed class AniListFoot(AniListLine line, IComponent[] keys) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Use("title-page.css");
+        h.Open(Tag.Div); h.Class("ani-foot"u8);
+        line.Write(ref h);
+        h.Open(Tag.Div); h.Class("ani-keys"u8); foreach (var key in keys) key.Write(ref h); h.Close(Tag.Div);
+        h.Close(Tag.Div);
+    }
+}
+
+/// <summary>How an entry stands on AniList, in one line: how far it counts, whether the two agree and when that was last looked at. The sign has the colour the episodes have that AniList counts too.</summary>
 internal sealed class AniListLine(WorkAniListV1 entry, TextSet texts) : IComponent
 {
     /// <summary>Where the line leads (from the episodes to the entry); null on the entry's own tab.</summary>

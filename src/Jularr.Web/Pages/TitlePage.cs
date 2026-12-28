@@ -48,6 +48,7 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
     private IReadOnlyList<WorkAvailabilityV1> _files = [];
     private TitleNext? _next;
     private TitleBody? _body;
+    private DraftChoice? _draft;
     private TextSet _texts = TextSet.Empty;
     private string _back = DefaultBack;
     private string? _from;
@@ -79,6 +80,7 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
         _from = RequestChecks.LocalOrNull(c.Query("from"));
         _back = _from ?? DefaultBack;
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
+        _draft = DraftChoice.Read(c, ("fold", "A: Taste wächst nach unten|B: Menü wie beim Rechtsklick|C: Tasten, der Rest wird dunkel", 3));
         _list = c.Query("view") == "list";
         _block = c.QueryInt("part");
         _admin = c.Caller is { Role: Roles.Admin };
@@ -191,7 +193,9 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
         page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, kind));
         page.Add(FavoriteHearts.Script);
         page.Add(CardFeel.Here);
-        page.Add(new SwapPart(TitleUnits.HeadPart, new TitleKeys(Hero(work))));
+        var draft = _draft!;
+        page.Add(draft.Panel());
+        page.Add(new SwapPart(TitleUnits.HeadPart, new TitleKeys(Hero(work), draft["fold"])));
         var body = _body!;
         var tabs = body.Tabs().ToArray();
         IComponent[] shown = _tab == Units && _seasons.Count > 0 ? UnitList(work) : body.Show();

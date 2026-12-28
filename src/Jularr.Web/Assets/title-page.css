@@ -19,6 +19,9 @@
   .episode-grid.pic-side .episode-play { inset: 50% auto auto 50%; translate: -50% -50%; }
 }
 .episode-grid.pic-side :is(.media-corner, .episode-tick) { display: none; }
+/* a row is one link wherever it is pressed: the link of its name lies over all of it, only the keys and the words of what it is about lie above */
+.episode-grid.pic-side .episode-text { position: static; }
+.episode-grid.pic-side .episode-facts { pointer-events: none; }
 /* the keys of a row are of one kind: only the one under the pointer answers. Under each other beside a large picture, beside each other in a low row; without the room for that the one that changes something stays, the others are in the menu */
 .episode-grid .episode-acts > .btn, .episode-grid .episode-acts > form > .btn { --own: var(--btn-fill); --btn-ink: var(--text); --btn-edge: var(--raised-line); justify-content: center; white-space: nowrap; }
 .episode-grid .episode-acts .btn:is(:hover, :focus-visible) { --own: var(--accent); --btn-ink: var(--on-accent); }
@@ -47,6 +50,23 @@
 .season-tabs.many .season-tab { position: relative; min-height: 42px; }
 .season-tabs.many .season-state { position: absolute; bottom: 3px; left: 50%; translate: -50% 0; min-height: 0; }
 .season-tabs.many .season-state .seen-sign { width: 0.75rem; height: 0.75rem; }
+
+/* what is here of a season: a sign at the corner of its plate; one that is not here is faint */
+.season-tab { position: relative; }
+.season-tab.gone > strong { color: var(--text-3); }
+.season-tabs:not(.many) .season-tab:has(.season-mark) > strong { padding-inline-end: 26px; }
+.season-tabs.many .season-tab { min-width: 3.375rem; }
+/* many seasons have a line of their own where the size and the view would leave them no room */
+@media (min-width: 700px) and (max-width: 1239px) { .episode-head:has(.season-tabs.many) { flex-wrap: wrap; } .episode-head > .episode-choice:has(.season-tabs.many) { flex-basis: 100%; } }
+.season-mark { position: absolute; top: 9px; inset-inline-end: 9px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; }
+.season-tabs.many .season-mark { top: 4px; inset-inline-end: 4px; width: 14px; height: 14px; }
+.season-mark > .icon { width: 62%; height: 62%; stroke-width: 3.4; }
+.season-mark.have { background: var(--have); color: var(--on-have); }
+.season-mark.partial { background: conic-gradient(var(--partly) 50%, transparent 0); box-shadow: inset 0 0 0 2px var(--partly); }
+.season-mark.asked { color: var(--text-2); }
+.season-mark.asked > .icon { width: 100%; height: 100%; stroke-width: 2.4; }
+.season-mark.searching { color: var(--info); }
+.season-mark.searching > .icon { width: 50%; height: 50%; }
 
 /* the keyboard's place on a tab: a ring round its word, not round the notch, whose edge the tray cuts */
 .tab-panel:not(.open) > .tabbar > .tabbar-item:focus-visible { outline: none; }
@@ -105,17 +125,30 @@
 /* a series that is here in part has two keys with an arrow: the quiet ones stand together on a line of their own, not the last one alone */
 @container title-keys (min-width: 760px) and (max-width: 1239px) { .title-keys .title-head-second:has(> .key-ask .split-more)::before { content: ""; order: 1; flex-basis: 100%; margin-top: calc(-1 * var(--s2)); } .title-keys .title-head-second:has(> .key-ask .split-more) > :not(.key-main, .key-ask) { order: 2; } }
 @container title-keys (min-width: 1240px) { .title-keys .key-rest { display: block; } .title-keys .row-more.wide { display: none; } }
-/* folded out: more keys of the same shape under the first, and nothing round them */
+/* folded out: more ways under the key. Three drafts until one is chosen. Base opens the list over everything, 8px wider than the key at both sides */
 .title-keys .btn-split:has(> .split-wrap[open]) { box-shadow: none; }
-.title-keys .split-pop { padding: 6px 8px 8px; gap: 6px; background: none; box-shadow: none; }
 .title-keys .split-pop :is(form, .btn) { width: 100%; }
+:is(.fold-a, .fold-b) .split-pop .btn { justify-content: flex-start; gap: var(--s3); padding-inline: var(--s4); }
+/* a: the key grows downward, one shape of one colour, its lines parted by a seam */
+.fold-a .btn-split:has(> .split-wrap[open]) > :is(.btn, form):first-child, .fold-a .btn-split:has(> .split-wrap[open]) > form:first-child .btn { border-radius: 22px 0 0 0; }
+.fold-a .split-wrap[open] > .split-more { border-radius: 0 22px 0 0; }
+.fold-a .split-pop { gap: 0; padding: 0 8px 8px; background: none; box-shadow: none; filter: drop-shadow(0 14px 18px oklch(0 0 0 / 0.4)); }
+.fold-a .split-pop .btn { border-radius: 0; box-shadow: none; border-block-start: 1px solid color-mix(in oklab, currentColor 22%, transparent); }
+.fold-a .split-pop > :last-child, .fold-a .split-pop > :last-child .btn { border-radius: 0 0 var(--r-l) var(--r-l); }
+/* b: a menu as the right click has it */
+.fold-b .split-pop { translate: 8px 6px; gap: 2px; padding: var(--s2); border-radius: var(--r-xl); background: var(--surface); }
+.fold-b .split-pop .btn { padding-inline: var(--s3); border-radius: var(--r-m); background: none; box-shadow: none; color: var(--text); white-space: nowrap; }
+.fold-b .split-pop .btn:is(:hover, :focus-visible) { background: color-mix(in oklab, var(--text) 8%, transparent); }
+/* c: keys on their own, everything behind them steps back */
+.fold-c .split-pop { gap: 6px; padding: 6px 8px 8px; background: none; box-shadow: none; }
+.fold-c .split-pop::backdrop { background: oklch(0.1 0.02 280 / 0.6); }
 @media (forced-colors: active) { .title-keys .split-more { border-inline-start: 1px solid CanvasText; } }
 
 /* what is asked for and looked for now: the turning sign of its episodes in the key */
 .key-search { --sign: var(--info); position: relative; display: grid; place-items: center; width: 22px; height: 22px; color: var(--sign); }
 .key-search > .icon.icon { width: 11px; height: 11px; color: inherit; }
-.key-search::before { content: ""; position: absolute; inset: 0; border: 2px solid color-mix(in oklab, currentColor 26%, transparent); border-block-start-color: currentColor; border-radius: 50%; animation: media-spin 1s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .key-search::before { animation: none; } }
+.season-mark.searching::before, .key-search::before { content: ""; position: absolute; inset: 0; border: 2px solid color-mix(in oklab, currentColor 26%, transparent); border-block-start-color: currentColor; border-radius: 50%; animation: media-spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .season-mark.searching::before, .key-search::before { animation: none; } }
 
 /* the quiet states have the colour of a light page: on the dark head they could not be read */
 .title-keys .title-head .media-state:is(.busy, .searching, .asked, .askable, .gone) { color: var(--on-scrim); --sign: var(--on-scrim); }
@@ -150,19 +183,13 @@
 .ani-line.none > strong { color: var(--text-2); font-weight: 550; }
 a.ani-line:hover > strong { text-decoration: underline; text-underline-offset: 3px; }
 .episode-tile.seen:has(input[name="anilist"]) .episode-tick, .episode-grid.pic-side .episode-tile.seen:has(input[name="anilist"]) .episode-facts::before { background: var(--anilist); color: var(--on-anilist); }
-/* the keys of the entry: a pill at the right of the line on a computer, beside each other under the fields on a phone */
-.ani-panel { display: grid; grid-template-columns: minmax(0, 1fr); }
-.ani-keys { display: flex; gap: 2px; }
+/* under the entry: how it stands and its keys as a pill on a computer; on a phone the keys beside each other, the line under them */
+.ani-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
+.ani-keys { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--surface); box-shadow: var(--raised); }
 .ani-keys > .btn { min-width: 0; padding-inline: 14px 16px; border-radius: 999px; }
-@media (min-width: 900px) {
-  .ani-panel { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s4); }
-  .ani-panel > * { grid-column: 1 / -1; }
-  .ani-panel > .ani-top { grid-column: 1; margin: 0; }
-  .ani-panel > .ani-keys { grid-column: 2; padding: 4px; border-radius: 999px; background: var(--surface); box-shadow: var(--raised); }
-  .ani-panel > .ani-top, .ani-panel > .ani-keys { margin-block-end: var(--s3); }
-}
 @media (max-width: 899px) {
-  .ani-keys { order: 5; gap: var(--s2); margin-block-start: var(--s3); }
+  .ani-foot { flex-flow: column-reverse; align-items: stretch; }
+  .ani-keys { gap: var(--s2); padding: 0; background: none; box-shadow: none; }
   .ani-keys > .btn { flex: 1 1 0; justify-content: center; gap: 6px; padding-inline: 8px; background: var(--surface); box-shadow: var(--raised); font-size: var(--text-s); }
 }
 

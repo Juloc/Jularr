@@ -106,12 +106,12 @@ internal sealed class AskKey(MediaAsk ask) : IComponent
 }
 
 /// <summary>The head of a title with the styles its keys need.</summary>
-internal sealed class TitleKeys(MediaHero hero) : IComponent
+internal sealed class TitleKeys(MediaHero hero, char fold) : IComponent
 {
     public void Write(ref Html h)
     {
         h.Use("title-page.css");
-        h.Open(Tag.Div); h.Class("title-keys"u8);
+        h.Open(Tag.Div); h.Class("title-keys"u8); h.Class("fold-" + fold);
         hero.Write(ref h);
         h.Close(Tag.Div);
     }
