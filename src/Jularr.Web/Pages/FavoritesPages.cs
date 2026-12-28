@@ -94,23 +94,13 @@ public sealed record FavoriteTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnl
 
     private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, FirstLanguage, SecondLanguage);
 
-    // no heart on this page: every title is a favourite. A title leaves by its menu (with an undo) or by "Select"
-    private MenuItem[] Menu(LibraryItemV1 x, MediaListQuery query)
-    {
-        var lines = new List<MenuItem>(3) { MenuItem.Link("explore.details", MediaCards.DetailsHref(x.Id), Ic.Info) };
-        var form = FavoritesPageBase.Selecting(query, true).Href;
-        var id = x.Id.ToString(CultureInfo.InvariantCulture);
-        if (Collections is not null) lines.Add(MenuItem.Post("favorites.select.to_collection", form, Ic.Folder, false, ("do", "set"), ("id", id)));
-        if (Shown is null) lines.Add(MenuItem.Post("favorites.select.remove", form, "heart", true, ("do", "remove"), ("id", id)));
-        else if (!Shown.IsSmart) lines.Add(MenuItem.Post("favorites.select.remove", form, Ic.Minus, true, ("do", "remove"), ("id", id)));
-        return [.. lines];
-    }
+    private static MediaHeart? Heart(LibraryItemV1 x, MediaListQuery query, bool selecting) => selecting ? null : FavoriteHearts.Of(x, query.Here);
 
     public MediaCard[] Cards(TextSet texts, MediaListQuery query, bool selecting) => [.. Items.Select(x =>
-        MediaCards.Card(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), Flags(x), selected: selecting ? false : null, back: query.Here, menu: selecting ? null : Menu(x, query)))];
+        MediaCards.Card(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), Flags(x), Heart(x, query, selecting), selecting ? false : null, back: query.Here))];
 
     public MediaItem[] Rows(TextSet texts, MediaListQuery query, bool selecting) => [.. Items.Select(x =>
-        MediaCards.Item(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), Flags(x), back: query.Here, selected: selecting ? false : null, menu: selecting ? null : Menu(x, query)))];
+        MediaCards.Item(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), Flags(x), Heart(x, query, selecting), back: query.Here, selected: selecting ? false : null))];
 
     /// <summary>The titles as entries of a list that is there already (the next page).</summary>
     public IComponent[] Entries(TextSet texts, MediaListQuery query, bool selecting) =>
@@ -122,7 +112,7 @@ public sealed record FavoriteTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnl
 /// an unknown one is 404). Search, filter, order, view, size and page are those of every list of media (<see cref="MediaListQuery"/>, <see cref="MediaFilter"/>, base's <see cref="MediaListBar"/>); the next titles are added in place
 /// (<see cref="FavoritesRows"/>), "Page 2 of 4" leads to another place of the list. The bar's tabs are the person's collections: <c>?list=&lt;id&gt;</c> shows one (an unknown or foreign one is 404; a smart one is read-only), <c>?list=new</c> creates one and
 /// <c>&amp;rename=1</c> renames it; the page posts these forms to itself. <c>?sel=1</c> puts check boxes on the titles: the ticked ones (at most <see cref="MaxSelected"/>) go into a collection or are taken out of the favourites, inside a collection out of that
-/// collection; taking out offers an undo (<see cref="FavoriteUndoPage"/>). A card has no heart here, its menu has the same steps for the one title.
+/// collection; taking out offers an undo (<see cref="FavoriteUndoPage"/>). The heart of a title takes it out and stays where it is, so a second press puts it back; the right click has the steps for the one title (<see cref="TitleMenu"/>).
 /// </summary>
 public abstract class FavoritesPageBase(BaseSessionBridge bridge, FavoriteReads reads, CreateCollectionV1 create, UpdateCollectionV1 update, AddCollectionWorkV1 addWork, RemoveCollectionWorkV1 removeWork, UpdateWatchlistV1 watchlist,
     IMemoryCache undo, TextCatalog catalog) : Page
@@ -147,6 +137,17 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, FavoriteReads 
 
     /// <summary>The address of the favourites or of one collection, without search, filter and order.</summary>
     public static string Address(LibraryKind? kind, long? collection = null) => Path + (kind is null ? "" : "/" + kind.Key) + (collection is { } id ? "?list=" + id.ToString(CultureInfo.InvariantCulture) : "");
+
+    /// <summary>Whether an address is one of the favourites' lists, and which collection it shows.</summary>
+    internal static bool IsAddress(string address, out long? collection)
+    {
+        collection = null;
+        var at = address.IndexOf('?');
+        var path = at < 0 ? address : address[..at];
+        if (path != Path && !(path.StartsWith(Path + "/", StringComparison.Ordinal) && LibraryKind.TryRead(path[(Path.Length + 1)..], out _))) return false;
+        if (at >= 0 && long.TryParse(Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(address[at..])["list"], NumberStyles.None, CultureInfo.InvariantCulture, out var id)) collection = id;
+        return true;
+    }
 
     // the other list with this one's order and view
     private MediaListQuery Of(string? list) => _query with { Number = 1, Search = "", Filter = _query.Filter.Cleared, Extra = list is null ? [] : [("list", list)] };
@@ -294,7 +295,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, FavoriteReads 
         if (_selecting)
             // without a script there is no selection bar: then the form has the buttons itself; the next titles come into the same form
             page.Add(new Base.Ui.Form(_query.Href, list, next, new El(Tag.Noscript, [.. Steps(null, shown is not null)])) { Id = FormId, Layout = "" });
-        else page.Add(list).Add(next);
+        else page.Add(list).Add(next).Add(FavoriteHearts.Script);
         if (pages is not null) page.Add(pages);
     }
 

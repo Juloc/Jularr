@@ -117,6 +117,30 @@ public sealed class LibraryPageTests
         await app.StopAsync();
     }
 
+    // "continue" stands over every medium's own list too, as tiles and as rows, and only with that medium's titles
+    [Fact]
+    public async Task TheStartedTitlesStandOverEveryMedium()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db);
+        await using var owner = app;
+        await db.ExecAsync("""INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "ProgressPositionTypeId", "PositionMs", "DurationMs") SELECT profile."Id", work."Id", 1, 600000, 3600000 FROM "Profiles" AS profile CROSS JOIN "Works" AS work;""");
+        foreach (var view in new[] { "", "?view=liste" })
+        {
+            var (_, films) = await DownloadsPageTests.GetAsync(app, "/library/filme" + view, member);
+            Assert.Contains("Weiterschauen", films);
+            Assert.DoesNotContain("A Made-Up Series", films);
+            var (_, series) = await DownloadsPageTests.GetAsync(app, "/library/serien" + view, member);
+            Assert.Contains("Weiterschauen", series);
+            Assert.DoesNotContain("A Made-Up Film", series);
+            var (_, every) = await DownloadsPageTests.GetAsync(app, "/library" + view, member);
+            Assert.Contains("Weitermachen", every);
+        }
+        var (_, searched) = await DownloadsPageTests.GetAsync(app, "/library/filme?q=film", member);
+        Assert.DoesNotContain("Weiterschauen", searched);
+        await app.StopAsync();
+    }
+
     // the filter sheet: the genres stand in the order of the person's language, and a quick pick of years keeps what is chosen
     [Fact]
     public async Task TheFilterOrdersTheGenresByTheirNamesAndItsQuickPicksKeepTheRest()

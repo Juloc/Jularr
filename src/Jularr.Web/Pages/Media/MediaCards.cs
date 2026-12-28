@@ -202,9 +202,9 @@ public static class MediaCards
 
     /// <summary>A card of a title of the library, the watchlist or a collection. <paramref name="mixed"/> (several kinds on one page) shows the kind as an icon.
     /// <paramref name="selected"/> not null is the select mode: the card has a check box <c>id</c> with the work's id (ticked when true) in place of the availability tag.
-    /// With <paramref name="back"/> (the page's own address) the cover does what its round key says: it plays or reads what is here and requests what can be requested; the title leads to the details. <paramref name="menu"/> are the lines of its "..." menu.
+    /// With <paramref name="back"/> (the page's own address) the cover does what its round key says: it plays or reads what is here and requests what can be requested; the title leads to the details.
     /// <paramref name="library"/>: the page only holds what is there, so only a title that is there in part says so.</summary>
-    public static MediaCard Card(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, bool? selected = null, int? rank = null, string? back = null, MenuItem[]? menu = null, bool library = false)
+    public static MediaCard Card(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, bool? selected = null, int? rank = null, string? back = null, bool library = false)
     {
         var (availability, percent, count) = selected is null ? Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits) : (MediaAvailability.None, null, null);
         var play = back is not null && selected is null && (availability is MediaAvailability.Have or MediaAvailability.Partial) && x.PlayAssetId is { } asset && x.PlayAssetTypeId is { } type ? PlayHref(type, asset) : null;
@@ -215,7 +215,7 @@ public static class MediaCards
             Availability = availability, HaveUnsaid = library, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = x.ProgressStateId == ProgressStateType.InProgress ? Math.Clamp(x.ProgressPercent, 0, 100) : null, Heart = heart,
             CoverHref = play, CoverPost = asks ? new MediaPost(TitleRequest.Door(x.Id), TitleRequest.Fields(back!)) : null, CoverKey = asks ? "media.cover.request" : "media.cover.play",
-            OverlayIcon = x.PlayAssetTypeId is { } kind && IsReading(kind) ? Ic.Book : "play", MenuItems = menu,
+            OverlayIcon = x.PlayAssetTypeId is { } kind && IsReading(kind) ? Ic.Book : "play",
             Rank = rank, SelectName = selected is null ? null : "id", Value = x.Id.ToString(CultureInfo.InvariantCulture), Selecting = selected is not null, Selected = selected == true,
         };
     }
@@ -242,7 +242,7 @@ public static class MediaCards
 
     /// <summary>The same title as a list item with everything known about it: rating (scale 10, one decimal in the language's form), at most two genres, description, its length or how much there is of it, how far the person is and the key that goes on.
     /// The title needs its details (<c>includeDetails</c>) for more than the rating and the monitored units. With <paramref name="back"/> (the page's own address) a title that is not here has the key that requests it.</summary>
-    public static MediaItem Item(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, int? rank = null, string[]? genres = null, string? back = null, bool? selected = null, MenuItem[]? menu = null, bool library = false)
+    public static MediaItem Item(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, int? rank = null, string[]? genres = null, string? back = null, bool? selected = null, bool library = false)
     {
         var (availability, percent, count) = Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits);
         var started = x.ProgressStateId == ProgressStateType.InProgress;
@@ -263,7 +263,7 @@ public static class MediaCards
             Availability = library && availability == MediaAvailability.Have ? MediaAvailability.None : availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = started ? Math.Clamp(x.ProgressPercent, 0, 100) : null,
             ProgressText = started && x.PlayAssetTypeId is { } asset ? ContinueText(texts, asset, x.PlayUnitTypeId, x.PlayUnitNumber, x.PlayParentUnitNumber, x.PositionMs ?? 0, x.DurationMs, x.Progression) : null,
-            Heart = heart, MenuItems = menu, SelectName = selected is null ? null : "id", Value = x.Id.ToString(CultureInfo.InvariantCulture), Selecting = selected is not null, Selected = selected == true,
+            Heart = heart, SelectName = selected is null ? null : "id", Value = x.Id.ToString(CultureInfo.InvariantCulture), Selecting = selected is not null, Selected = selected == true,
         };
     }
 
@@ -308,9 +308,14 @@ public static class MediaCards
     private static string? Rating(LibraryItemV1 x, TextSet texts) => x.Rating is > 0 and { } rating ? OneDecimal(texts, rating) : null;
 
     /// <summary>A started title as a list item, with the same line and share as its card and the key that goes on.</summary>
-    public static MediaItem Item(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart = null) => new(x.Title, detailsHref)
+    public static MediaItem Item(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart = null)
     {
-        Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
-        Progress = ContinuePercent(x), ProgressText = ContinueText(x, texts), Primary = Key(x.MediaAssetTypeId, x.MediaAssetId, true), Heart = heart,
-    };
+        var (percent, said) = (ContinuePercent(x), ContinueText(x, texts));
+        return new(x.Title, detailsHref)
+        {
+            Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
+            // the next episode is not begun: it has no bar to stand beside
+            Progress = percent, ProgressText = said, Facts = percent is null && said is not null ? [said] : [], Primary = Key(x.MediaAssetTypeId, x.MediaAssetId, true), Heart = heart,
+        };
+    }
 }

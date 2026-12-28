@@ -360,6 +360,7 @@ b-picture { display: none; }
 .media-row-tools > a.media-all { display: inline-flex; align-items: center; gap: var(--s1); padding: 0 var(--s2); color: var(--accent-ink); font-weight: 600; font-size: var(--text-s); text-decoration: none; }     /* "See all" in the accent with the chevron AFTER the words */
 .media-row-tools > a.media-all .icon { width: 1rem; height: 1rem; }
 @media (scripting: none) { .media-arrow { display: none; } }
+.media-row-tools:not(:has(> .media-arrow:enabled)) > .media-arrow { visibility: hidden; }     /* every card is in sight: nothing to go to; the place stays, so the line does not move */
 
 /* a top ten in a row: a very large digit partly behind a full card, sized by the pair (--pair); a 10 gets a wider pair */
 .media-list:has(.ranked) { --cols: 1.7; --pair: calc((100cqw - var(--s3) * (var(--cols) - 1)) / var(--cols)); }

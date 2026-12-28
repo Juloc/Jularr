@@ -416,6 +416,18 @@ namespace Jularr.Backend.Data.User.Discover.V1
 
     public sealed class ReadContinueParametersV1 : BaseParameters
     {
+        public ReadContinueParametersV1(MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null)
+        {
+            MediaTypeIds = mediaTypeIds ?? [];
+            MediaSubtypeIds = mediaSubtypeIds ?? [];
+        }
+
+        // As in the library: a type lists its Works without subtype, a subtype lists that subtype across types; none lists everything.
+        [DataField(typeof(WorkFields), nameof(WorkFields.MediaTypeIds))]
+        public MediaType[] MediaTypeIds { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.MediaSubtypeIds))]
+        public MediaSubtype[] MediaSubtypeIds { get; }
     }
 
     public sealed class ContinueItemV1 : BaseResponse

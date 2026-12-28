@@ -468,11 +468,16 @@ namespace Jularr.Backend.Service.User.Library.V1
                     JOIN "Works" AS work ON work."Id" = progress."WorkId"
                     LEFT JOIN "WorkUnits" AS unit ON unit."Id" = progress."WorkUnitId"
                     LEFT JOIN "WorkUnits" AS parent ON parent."Id" = unit."ParentWorkUnitId"
+                WHERE
+                    cardinality(@MediaTypeIds::smallint[]) + cardinality(@MediaSubtypeIds::smallint[]) = 0
+                    OR progress."MediaSubtypeId" IS NULL AND work."MediaTypeId" = ANY(@MediaTypeIds::smallint[])
+                    OR progress."MediaSubtypeId" = ANY(@MediaSubtypeIds::smallint[])
                 ORDER BY
                     progress."UpdatedAt" DESC,
                     progress."Id" DESC
                 LIMIT 20;
                 """;
+            sql.Parameters.Add(Parameters);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             sql.Parameters.Add(LanguageCodes.Aliases);
             return new BaseDataList<ContinueItemV1>(await Context.ReadSql.ReadListAsync<ContinueItemV1>(sql, CancellationToken));
