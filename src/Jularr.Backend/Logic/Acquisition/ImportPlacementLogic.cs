@@ -99,8 +99,8 @@ namespace Jularr.Backend.Logic.Acquisition
                 return placements;
             }
 
-            // Episodes keep their numbering; absolute and dated names take the episode they map to.
-            foreach (var video in videos)
+            // Episodes keep their numbering; absolute and dated names take the episode they map to. An extra that carries an episode's number is not that episode.
+            foreach (var video in videos.Where(video => !ImportJudgement.IsExtra(video.RelativePath)))
             {
                 if (!ReleaseParser.TryParse(Path.GetFileNameWithoutExtension(video.RelativePath), out var parsed) || EpisodeNumbering.Resolve(parsed, episodes ?? []) is not var (season, episode, end))
                 {

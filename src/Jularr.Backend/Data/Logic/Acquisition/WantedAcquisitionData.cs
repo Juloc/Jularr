@@ -47,7 +47,8 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             string[]? editionTitles = null, string[]? isbns = null, string? originalLanguage = null, string? formats = null, string? qualitySizes = null,
             int? runtimeMinutes = null, string? releaseProfiles = null, string[]? monitoredEditionLanguages = null, string[]? unmonitoredEditionLanguages = null,
             string? releaseGroupRatings = null, string[]? languageTitles = null, string[]? wantedLanguages = null, string[]? missingLanguages = null, string[]? languageChains = null, string? languageRules = null,
-            string[]? importedReleaseIdentities = null, string? platformName = null, bool isAudiobook = false, int trackCount = 0, bool isAudioPlayEpisode = false, string? seriesName = null, decimal? seriesPosition = null, EditionFormat? audioEditionFormatId = null)
+            string[]? importedReleaseIdentities = null, string? platformName = null, bool isAudiobook = false, int trackCount = 0, bool isAudioPlayEpisode = false, string? seriesName = null, decimal? seriesPosition = null, EditionFormat? audioEditionFormatId = null,
+            string[]? importedReleaseTitles = null)
         {
             AudioEditionFormatId = audioEditionFormatId;
             IsAudioPlayEpisode = isAudioPlayEpisode;
@@ -57,6 +58,7 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             IsAudiobook = isAudiobook;
             PlatformName = platformName;
             ImportedReleaseIdentities = importedReleaseIdentities ?? [];
+            ImportedReleaseTitles = importedReleaseTitles ?? [];
             LanguageRules = languageRules ?? "[]";
             LanguageChains = languageChains ?? [];
             WantedLanguages = wantedLanguages ?? [];
@@ -157,6 +159,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         // The releases of this target an import (or a person's assignment) already put into the library.
         [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.ImportedReleaseIdentities))]
         public string[] ImportedReleaseIdentities { get; }
+
+        [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.ImportedReleaseTitles))]
+        public string[] ImportedReleaseTitles { get; }
 
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsPaused))]
         public bool IsPaused { get; }
@@ -381,6 +386,10 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             DownloadConnectionId = downloadConnectionId;
         }
 
+        // A person picked this release; a search that chooses for itself, also one a person started, is not marked.
+        [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.IsChosenByHand))]
+        public bool IsChosenByHand { get; init; }
+
         // None for a download without a work (the search across the indexers).
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.Id), false)]
         public long? WantedItemId { get; }
@@ -479,8 +488,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public DownloadData(long operationId, long wantedItemId, long workId, MediaType? mediaTypeId, MediaSubtype? mediaSubtypeId, string canonicalTitle, int? releaseYear, long acquisitionConnectionId,
             string? externalId, string title, DateTime startedAt, string? qualityKey, string? author, string? sourceUrl,
             string? sourceLinkUrl, int trackCount, long? gamePlatformId, string? platformName, DateTime? downloadWaitUntil, int? expectedParentUnitNumber = null, int? expectedUnitStart = null, int? expectedUnitEnd = null,
-            bool isPaused = false, long? indexerConnectionId = null, byte[]? protectedDownloadUrl = null)
+            bool isPaused = false, long? indexerConnectionId = null, byte[]? protectedDownloadUrl = null, bool isChosenByHand = false)
         {
+            IsChosenByHand = isChosenByHand;
             IndexerConnectionId = indexerConnectionId;
             ProtectedDownloadUrl = protectedDownloadUrl;
             DownloadWaitUntil = downloadWaitUntil;
@@ -555,6 +565,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
         [DataField(typeof(OperationFields), nameof(OperationFields.SourceLinkUrl))]
         public string? SourceLinkUrl { get; }
+
+        [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.IsChosenByHand))]
+        public bool IsChosenByHand { get; }
 
         // Set while a direct source asks Jularr to wait before its file host is contacted.
         [DataField(typeof(OperationFields), nameof(OperationFields.DownloadWaitUntil), false)]
