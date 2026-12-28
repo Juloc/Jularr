@@ -23,7 +23,7 @@ button.seen-sign:hover { --own: var(--accent); color: var(--on-accent-mark); }
 button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .episode-tick { position: absolute; z-index: 1; bottom: var(--s2); inset-inline-end: var(--s2); }
 /* the sign of the key the tile is (play, read), in the lower corner at the start as on every media card; it answers the pointer */
-.episode-play { position: absolute; z-index: 1; bottom: var(--s2); inset-inline-start: var(--s2); display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; --own: var(--btn-fill); background: var(--own); color: var(--accent-ink); box-shadow: var(--raised); pointer-events: none; transition: opacity 0.15s, scale 0.2s var(--ease), background 0.2s var(--ease), color 0.2s var(--ease); }
+.episode-play { position: absolute; z-index: 1; bottom: var(--s2); inset-inline-start: var(--s2); display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: var(--raised); pointer-events: none; transition: opacity 0.15s, scale 0.2s var(--ease); }
 .episode-play > .icon { width: 1.125rem; height: 1.125rem; }
 .episode-pic-link { position: absolute; inset: 0; border-radius: var(--r-m); }
 .episode-bar { flex: none; }
@@ -40,7 +40,7 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 .episode-link { color: inherit; text-decoration: none; }
 .episode-link::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-l); }
 .episode-link:focus-visible { outline: none; }
-/* an episode is one link wherever it is pressed: the link of its name lies over all of it, only the keys and, in a row, the words of what it is about lie above. A touch screen has two goals: the picture plays, the words lead to the details */
+/* with a mouse an episode is one link wherever it is pressed, its words included: the link of its name lies over all of it, only the keys lie above. A touch screen has two goals: the picture plays, the words lead to the details */
 @media (min-width: 600px) and (hover: hover) { .episode-tile > .episode-text { position: static; } }
 .episode-tile :is(.episode-facts, .episode-bar) { pointer-events: none; }
 .episode-row .episode-link:focus-visible::after, .episode-tile:has(.episode-link:focus-visible) { outline: 2px solid var(--accent-ink); outline-offset: 2px; }     /* the whole row, the whole tile with its picture */
@@ -51,8 +51,6 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 .episode-here { color: var(--accent-ink); font-weight: 650; }
 .episode-about { margin: 0; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .episode-more { display: none; }
-/* a row has its words beside the picture: nothing lies on it but the sign that a press plays */
-.episode-grid.pic-side :is(.media-corner, .episode-tick) { display: none; }
 @container (min-width: 820px) { .episode-grid.pic-side .episode-play { inset: 50% auto auto 50%; translate: -50% -50%; } }
 /* a row that is seen says so before its words, with the sign the picture of a tile has */
 .episode-grid.pic-side .episode-tile.seen .episode-facts::before { content: "\2713" / ""; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-inline-end: 6px; border-radius: 50%; background: var(--accent); color: var(--on-accent-mark); font: 700 11px/1 var(--font); }
@@ -71,8 +69,8 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
   .episode-tile:is(:hover, :focus-within) { box-shadow: var(--plate); }
   .episode-tile:is(:hover, :focus-within) .media-mark-words { max-width: 14rem; padding-inline-end: 0.75em; opacity: 1; }
   .episode-play, .episode-keys, button.seen-sign.open { opacity: 0; }
-  .episode-tile:is(:hover, :focus-within) :is(.episode-play, .episode-keys, button.seen-sign.open) { opacity: 1; }
-  .episode-pic:hover > .episode-play, .episode-tile:has(.episode-link:is(:hover, :focus-visible)) .episode-play { --own: var(--accent); color: var(--on-accent); scale: 1.08; }
+  .episode-tile:is(:hover, :focus-within) :is(.episode-keys, button.seen-sign.open) { opacity: 1; }
+  .episode-tile:has(:is(.episode-link, .episode-pic-link):is(:hover, :focus-visible)) .episode-play { opacity: 1; scale: 1.08; }     /* only while a press plays: not over the keys */
   .episode-tile:has(.episode-pic-link:hover) .episode-link, .episode-link:hover { color: var(--accent-ink); }
 }
 @media (prefers-reduced-motion: reduce) { .episode-play { scale: none !important; } }
@@ -93,10 +91,6 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
   .episode-grid.pic-side .episode-acts > * { flex: 1 1 auto; margin: 0; }
   .episode-grid.pic-side .episode-acts > form > .btn { width: 100%; }
   .episode-grid.pic-side .episode-acts > .btn:is([value="true"], [value="false"]) { min-width: 9.25rem; }     /* its words change, its place does not */
-  .episode-grid.pic-side .episode-info { position: relative; }     /* the words of what it is about lead to its page, the rest of the row plays */
-  .episode-grid.pic-side .episode-info:has(.episode-about) > .episode-more { position: absolute; z-index: 2; inset: 0; display: block; border-radius: var(--r-s); }
-  .episode-grid.pic-side .episode-info:hover > .episode-about { color: var(--text); }
-  .episode-grid.pic-side .episode-info > .episode-more:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
   .episode-grid.pic-side .episode-facts > .episode-langs { float: none; }
   .episode-grid.pic-side .episode-bar { max-width: 24rem; }
   .episode-grid.pic-side .episode-about { -webkit-line-clamp: 3; max-width: 60rem; }

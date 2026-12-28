@@ -269,7 +269,7 @@ b-picture { display: none; }
 .media-pic > :is(.media-plus, .media-play, .media-key) { position: absolute; inset: auto 0 0; z-index: 1; container-type: inline-size; padding: var(--tool-gap); pointer-events: none; }     /* the key of the cover (play or plus) in its lower start corner, as large as the heart (owner, 22 Dec); always on a phone and with Corners, on hover with a mouse */
 .media-pic:has(> .media-foot > .media-said) > :is(.media-play, .media-plus, .media-key) { display: none; }     /* a started title says it in its foot line, which has the play sign already */
 .media-pic:has(> .media-foot) > :is(.media-play, .media-plus, .media-key) { padding-bottom: calc(var(--tool-gap) + var(--s3)); }     /* above the bar */
-:is(.media-play, .media-plus, .media-key) > span { display: grid; place-items: center; width: var(--tool); aspect-ratio: 1; border-radius: 50%; background: var(--own); color: var(--accent-ink); box-shadow: var(--raised); transition: scale 0.2s var(--ease), background 0.2s var(--ease), color 0.2s var(--ease); }     /* a white key of the look */
+:is(.media-play, .media-plus, .media-key) > span { display: grid; place-items: center; width: var(--tool); aspect-ratio: 1; border-radius: 50%; background: var(--own); color: var(--accent-ink); box-shadow: var(--raised); transition: scale 0.2s var(--ease); }     /* a white key of the look; its colour changes at once, a fade from white looked like a fault (owner, 28 Dec) */
 :is(.media-play, .media-key) .icon { width: 50%; height: 50%; --icon-area: currentColor; }
 .media-plus .icon { width: 54%; height: 54%; }
 .media-pic > form.media-cover:has(:focus-visible) ~ :is(.media-play, .media-plus, .media-key) > span, .media-pic > .media-cover:is(:hover, :focus-visible) ~ :is(.media-play, .media-plus, .media-key) > span { scale: 1.08; --own: var(--accent); color: var(--on-accent); }     /* over the cover: the key grows and fills with the accent */
@@ -326,7 +326,9 @@ b-picture { display: none; }
 }
 @media (min-width: 600px) {     /* from 600 px wide the menu and the play key wait for the hover or the focus (a browser that reports no hover shows them too: the rule is the width); a phone shows them always */
   .media-tools .menu-wrap, .media-pic > :is(.media-play, .media-plus) { opacity: 0; }
-  .media-card:is(:hover, :focus-within) :is(.media-tools .menu-wrap, .media-pic > :is(.media-play, .media-plus)), .media-tools .menu-wrap[open] { opacity: 1; }
+  .media-card:is(:hover, :focus-within) .media-tools .menu-wrap, .media-tools .menu-wrap[open] { opacity: 1; }
+  .media-pic:has(> .media-cover:is(:hover, :focus-visible, :focus-within)) > :is(.media-play, .media-plus) { opacity: 1; }     /* the sign of a press comes only where the press does it */
+  .media-pic > :is(.media-play, .media-plus) > span { --own: var(--accent); color: var(--on-accent); }
 }
 
 

@@ -172,11 +172,12 @@ public sealed class EpisodeCard(string label, string title) : IComponent
         // the picture plays too; the link a person tabs to and a screen reader hears is the title
         if (PlayHref is not null && MenuItems is not null) { h.Open(Tag.A); h.Class("episode-pic-link"u8); h.Set(Attr.Href, PlayHref); h.Set(Attr.Tabindex, "-1"); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.A); }
         if (PlayHref is not null) { h.Open(Tag.Span); h.Class("episode-play"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, poster ? Ic.Book : "play"); h.Close(Tag.Span); }      // the sign of the key the whole tile is: it answers the pointer, the link itself is the title
-        if (Availability != MediaAvailability.None) { h.Open(Tag.Div); h.Class("media-corner"u8); MediaCard.WriteMark(ref h, Availability); h.Close(Tag.Div); }
+        // a row says in words beside the picture what is there and what is seen: nothing lies on it
+        if (!side && Availability != MediaAvailability.None) { h.Open(Tag.Div); h.Class("media-corner"u8); MediaCard.WriteMark(ref h, Availability); h.Close(Tag.Div); }
         // the sign for seen is the key that changes it where the tile has its form: the disc of a seen one, a white key under the pointer on the others, in the same place
         var marks = SeenPost is not null && MenuItems is not null && FormId is not null;
-        if (marks) WriteSeenKey(ref h, seen);
-        else if (seen) SeenSign.Write(ref h, SeenPost?.Word ?? default, "episode-tick");
+        if (!side && marks) WriteSeenKey(ref h, seen);
+        else if (!side && seen) SeenSign.Write(ref h, SeenPost?.Word ?? default, "episode-tick");
         h.Close(Tag.Div);
         if (!side) Bar(ref h);
         h.Open(Tag.Div); h.Class("episode-text"u8);
@@ -197,14 +198,12 @@ public sealed class EpisodeCard(string label, string title) : IComponent
             h.Close(Tag.Span);
         }
         if (side) Bar(ref h);
-        h.Open(Tag.Div); h.Class("episode-info"u8);
         if (Summary is not null) { h.Open(Tag.P); h.Class("episode-about"u8); h.Text(Summary); h.Close(Tag.P); }
         if (SheetHref is not null)
         {
             h.Use("c/DialogHost.js");
             h.Open(Tag.A); h.Class("episode-more"u8); h.Set(Attr.Href, SheetHref); h.Flag(Attr.DataDialog); h.AttrT(Attr.AriaLabel, "media.episode.about", ("title", FullName)); if (MenuItems is null) Icon.WriteSmall(ref h, Ic.More); h.Close(Tag.A);
         }
-        h.Close(Tag.Div);
         h.Close(Tag.Div);
         SeenPost?.Write(ref h, FullName, seen, MenuItems is null ? null : FormId, keys: !marks);
         if (side) { WriteActs(ref h); WriteMenu(ref h); }
@@ -234,7 +233,7 @@ public sealed class EpisodeCard(string label, string title) : IComponent
         foreach (var x in lines)
         {
             if (n == Acts) break;
-            if (x.TextKey is not { } key) continue;
+            if (x.TextKey is not { } key || (SheetHref is not null && x.Target == SheetHref)) continue;      // the sheet has what a row says already: it stays in the menu
             switch (x.Kind)
             {
                 case MenuKind.Link: new LinkButton(x.Target!, key, ButtonKind.Neutral) { IconName = x.IconName, Mini = true, Dialog = x.Dialog }.Write(ref h); break;
