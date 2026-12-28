@@ -22,9 +22,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # One job for each device, side by side.
+  # Two jobs for each device, side by side: one after the other all tests of the iPad take almost an hour.
   pictures:
-    name: pictures (${{ matrix.name }})
+    name: pictures (${{ matrix.name }}, ${{ matrix.part }})
     # A push to an apple/ branch already tests what its pull request holds.
     if: ${{ !startsWith(github.head_ref, 'apple/') }}
     runs-on: macos-26
@@ -33,6 +33,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        name: [iphone, ipad]
+        part: [player, rest]
         include:
           - name: iphone
             device: iPhone 17
@@ -80,9 +82,18 @@ jobs:
         timeout-minutes: 55
         env:
           DEVICE_NAME: ${{ matrix.device }}
+          PART: ${{ matrix.part }}
           RESULT_NAME: ${{ matrix.name }}
           ONLY: ${{ matrix.only }}
-        run: bash "$RUNNER_TEMP/test.sh" "$DEVICE_NAME" "$RESULT_NAME" $ONLY
+        run: |
+          # "player" runs exactly these long tests, "rest" everything else: a new test is never left out.
+          long=(testPlayer testPlayerPanelsSideways testPlayerPanelsUpright testPlayerSubtitlePlace testPlayerSubtitles
+            testPlayerSwipes testPlayerUpright testPlayerWaiting testDownloadStates testNarrowHalf testNarrowThird)
+          if [ "$PART" = player ]; then
+            bash "$RUNNER_TEMP/test.sh" "$DEVICE_NAME" "$RESULT_NAME" "${long[@]/#/-only-testing:JularrUITests/PictureTests/}"
+          else
+            bash "$RUNNER_TEMP/test.sh" "$DEVICE_NAME" "$RESULT_NAME" $ONLY "${long[@]/#/-skip-testing:JularrUITests/PictureTests/}"
+          fi
 
       - name: Export pictures
         if: always()
@@ -116,5 +127,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: pictures-${{ matrix.name }}
+          name: pictures-${{ matrix.name }}-${{ matrix.part }}
           path: pictures

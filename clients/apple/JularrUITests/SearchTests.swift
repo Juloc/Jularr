@@ -71,8 +71,8 @@ final class SearchTests: XCTestCase {
             XCTAssertTrue(app.staticTexts["In deiner Bibliothek"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
             for _ in 0..<4 where !(missing.exists && missing.isHittable) { app.swipeUp() }
             XCTAssertTrue(missing.exists, app.debugDescription)
-            // The covers come from the net.
-            Thread.sleep(forTimeInterval: 4)
+            // The covers are drawn beside the page.
+            Thread.sleep(forTimeInterval: 1)
             picture("fehlende-gefunden-\(appearance)")
         }
     }

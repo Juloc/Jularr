@@ -88,8 +88,8 @@
      "progress": 0
     }
    ],
-   "poster": "",
-   "backdrop": ""
+   "motif": "sea",
+   "hue": 205
   },
   {
    "id": "nudelladen",
@@ -167,8 +167,8 @@
     "secondsLeft": 540,
     "progress": 0.63
    },
-   "poster": "",
-   "backdrop": ""
+   "motif": "lanterns",
+   "hue": 12
   },
   {
    "id": "zeitkiosk",
@@ -187,8 +187,8 @@
     "secondsLeft": 3890,
     "progress": 0.4
    },
-   "poster": "",
-   "backdrop": ""
+   "motif": "city",
+   "hue": 265
   },
   {
    "id": "sternkurier",
@@ -208,8 +208,8 @@
     "secondsLeft": 640,
     "progress": 0.55
    },
-   "poster": "",
-   "backdrop": ""
+   "motif": "space",
+   "hue": 230
   },
   {
    "id": "glasinsel",
@@ -228,8 +228,8 @@
     "secondsLeft": 900,
     "progress": 0.7
    },
-   "poster": "",
-   "backdrop": ""
+   "motif": "sea",
+   "hue": 170
   },
   {
    "id": "flurfunk",
@@ -248,8 +248,8 @@
     "secondsLeft": 1020,
     "progress": 0.2
    },
-   "poster": "",
-   "backdrop": ""
+   "motif": "city",
+   "hue": 35
   },
   {
    "id": "umlaufbahn",
@@ -271,8 +271,8 @@
     "Jon Aberleth",
     "Petra Colmsee"
    ],
-   "poster": "",
-   "backdrop": ""
+   "motif": "space",
+   "hue": 285
   },
   {
    "id": "kupferwald",
@@ -287,8 +287,8 @@
    "overview": "Ein Förster entdeckt Bäume, die nachts ihren Platz wechseln.",
    "percent": 64,
    "runtimeMinutes": 121,
-   "poster": "",
-   "backdrop": ""
+   "motif": "forest",
+   "hue": 22
   },
   {
    "id": "letztefaehre",
@@ -302,8 +302,8 @@
    ],
    "overview": "Zwölf Fremde warten im Nebel auf ein Schiff, das im Fahrplan nicht mehr steht.",
    "runtimeMinutes": 112,
-   "poster": "",
-   "backdrop": ""
+   "motif": "boats",
+   "hue": 195
   },
   {
    "id": "morgenwind",
@@ -320,8 +320,8 @@
    ],
    "overview": "Am Rand der Wüste öffnet ein Café nur bei Sonnenaufgang.",
    "runtimeMinutes": 98,
-   "poster": "",
-   "backdrop": ""
+   "motif": "dunes",
+   "hue": 38
   },
   {
    "id": "wachturm",
@@ -333,8 +333,8 @@
    "languages": [],
    "overview": "Zwei Wächter bewachen eine Grenze, an die sich niemand mehr erinnert.",
    "seasons": 1,
-   "poster": "",
-   "backdrop": ""
+   "motif": "mountains",
+   "hue": 140
   },
   {
    "id": "karawane",
@@ -348,8 +348,8 @@
    ],
    "overview": "Eine Händlerfamilie zieht mit sechzig Schlitten über ein gefrorenes Meer.",
    "seasons": 2,
-   "poster": "",
-   "backdrop": ""
+   "motif": "mountains",
+   "hue": 215
   },
   {
    "id": "tarnbucht",
@@ -363,8 +363,8 @@
    ],
    "overview": "In einem Fischerdorf verschwinden erst die Möwen und dann die Boote.",
    "runtimeMinutes": 104,
-   "poster": "",
-   "backdrop": ""
+   "motif": "sea",
+   "hue": 250
   },
   {
    "id": "neunlaternen",
@@ -378,8 +378,8 @@
    ],
    "overview": "Eine Kartenzeichnerin folgt neun Lichtern, die auf keiner Karte stehen.",
    "runtimeMinutes": 154,
-   "poster": "",
-   "backdrop": ""
+   "motif": "lanterns",
+   "hue": 300
   },
   {
    "id": "himmelsgarten",
@@ -396,8 +396,8 @@
    ],
    "overview": "Auf der siebten Plattform über den Wolken wachsen die letzten Apfelbäume, und jemand stiehlt sie.",
    "seasons": 1,
-   "poster": "",
-   "backdrop": ""
+   "motif": "space",
+   "hue": 330
   },
   {
    "id": "lindqvist",
@@ -411,8 +411,8 @@
    ],
    "overview": "Ein Rentner setzt sich jeden Tag an dieselbe Haltestelle, obwohl dort kein Bus mehr fährt.",
    "runtimeMinutes": 95,
-   "poster": "",
-   "backdrop": ""
+   "motif": "forest",
+   "hue": 95
   },
   {
    "id": "papierboote",
@@ -426,8 +426,8 @@
    ],
    "overview": "Drei Kinder schicken Briefe den Fluss hinunter und bekommen eines Tages Antwort.",
    "runtimeMinutes": 101,
-   "poster": "",
-   "backdrop": ""
+   "motif": "boats",
+   "hue": 50
   },
   {
    "id": "rotemasken",
@@ -442,8 +442,8 @@
    ],
    "overview": "Ein Prinz tauscht mit einem Schauspieler die Rollen und findet nicht mehr zurück.",
    "seasons": 3,
-   "poster": "",
-   "backdrop": ""
+   "motif": "lanterns",
+   "hue": 350
   },
   {
    "id": "funkenschmiede",
@@ -458,8 +458,8 @@
    ],
    "overview": "Rin schmiedet Werkzeuge, die ihren eigenen Willen haben.",
    "seasons": 2,
-   "poster": "",
-   "backdrop": ""
+   "motif": "mountains",
+   "hue": 18
   },
   {
    "id": "yunasbriefe",
@@ -476,8 +476,8 @@
    ],
    "overview": "Yuna trägt Briefe aus, die nie abgeschickt wurden.",
    "seasons": 1,
-   "poster": "",
-   "backdrop": ""
+   "motif": "dunes",
+   "hue": 320
   },
   {
    "id": "moorgaenger",
@@ -493,8 +493,8 @@
    ],
    "overview": "Eine Landärztin und ein schweigsamer Führer suchen im Moor nach einem versunkenen Dorf.",
    "seasons": 2,
-   "poster": "",
-   "backdrop": ""
+   "motif": "forest",
+   "hue": 155
   },
   {
    "id": "kopierraum",
@@ -508,8 +508,8 @@
    ],
    "overview": "Der einzige funktionierende Kopierer der Firma bringt Menschen zusammen, die sich nicht leiden können.",
    "seasons": 4,
-   "poster": "",
-   "backdrop": ""
+   "motif": "city",
+   "hue": 190
   },
   {
    "id": "staubreiter",
@@ -523,8 +523,8 @@
    ],
    "overview": "Auf einem trockenen Planeten bringt eine Botin Wasser zu denen, die es nicht bezahlen können.",
    "seasons": 2,
-   "poster": "",
-   "backdrop": ""
+   "motif": "dunes",
+   "hue": 20
   },
   {
    "id": "kraehenstein",
@@ -538,8 +538,8 @@
    ],
    "overview": "Die neue Schülerin merkt schnell, dass das Internat mehr Türen hat als Zimmer.",
    "seasons": 2,
-   "poster": "",
-   "backdrop": ""
+   "motif": "mountains",
+   "hue": 275
   },
   {
    "id": "wanderuhr",
@@ -553,8 +553,8 @@
    ],
    "overview": "Eine Standuhr zieht von Haus zu Haus und stellt überall die Zeit ein wenig um.",
    "seasons": 7,
-   "poster": "",
-   "backdrop": ""
+   "motif": "forest",
+   "hue": 60
   }
  ]
 }
