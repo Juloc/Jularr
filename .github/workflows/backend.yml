@@ -20,9 +20,6 @@ on:
       - 'docs/**'
       - 'AGENTS.md'
       - 'README.md'
-  # Nightly: the full regression with the NIGHTLY classes of scripts/ci-select-backend-tests.py.
-  schedule:
-    - cron: '17 2 * * *'
   workflow_dispatch:
     inputs:
       nightly:
