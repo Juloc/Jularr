@@ -40,6 +40,8 @@ public sealed partial class TitlePage
 
         // everything else is a line of "More"
         var more = new List<MenuItem>(6);
+        var ask = Ask(work, state, main is null && album is null, here);
+        if (ask is { Done: false }) more.Add(MenuItem.Link("title.request_with", TitleRequestWithPage.AddressOf(work.Id), Ic.Clipboard, dialog: true));      // beside the key that asks at once
         if (trailer is not null && started) more.Add(MenuItem.Link("title.trailer", trailer, Ic.Film) with { NewTab = true });
         if (!game && (_next is not null || Count > 0))
         {
@@ -66,12 +68,12 @@ public sealed partial class TitlePage
             Byline = TitleHead.Byline(work, _credits, _texts), SquarePoster = work.MediaTypeId == MediaType.Music || _body!.OnlyListens, Heart = FavoriteHearts.Of(work.Id, work.IsWatchlisted, here),
             Tags = [.. TitleHead.Tags(work, Count, _texts)], Availability = state, AvailabilityPercent = percent, AvailabilityCount = count, Sync = Sync(),
             Progress = TitleHead.Progress(work, _seasons, _next, _texts),
-            Primary = album is null ? main : null, PrimaryPost = album?.Play, Actions = [.. second, .. keys], Ask = Ask(work, state, main is null && album is null, here), MenuItems = [.. more], SwapParts = [TitleUnits.HeadPart, TitleUnits.ListPart],
+            Primary = album is null ? main : null, PrimaryPost = album?.Play, Actions = [.. second, .. keys], Ask = ask, MenuItems = [.. more], SwapParts = [TitleUnits.HeadPart, TitleUnits.ListPart],
         };
     }
 
     // a line of the menu as a key
-    private static IComponent Key(MenuItem line) => line.Kind == MenuKind.Link ? new LinkButton(line.Target!, line.TextKey!, ButtonKind.Neutral) { IconName = line.IconName, NewTab = line.NewTab }
+    private static IComponent Key(MenuItem line) => line.Kind == MenuKind.Link ? new LinkButton(line.Target!, line.TextKey!, ButtonKind.Neutral) { IconName = line.IconName, NewTab = line.NewTab, Dialog = line.Dialog }
         : new PostButton(line.Target!, line.TextKey!) { Kind = ButtonKind.Neutral, IconName = line.IconName, Fields = line.Fields ?? [] };
 
     /// <summary>The person has asked for the title and it is still on its way.</summary>

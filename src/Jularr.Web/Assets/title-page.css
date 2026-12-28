@@ -23,13 +23,16 @@
   .title-keys .title-direct :is(.btn, form) { width: auto; }
   .title-keys .title-head-second:has(> .title-direct > a[target]) > a[target] { display: none; }      /* the trailer once */
   .title-keys.all-direct .row-more { display: none; }
-  .title-keys.direct-1 .row-more .menu > :nth-child(-n+1 of .menu-item, form), .title-keys.direct-2 .row-more .menu > :nth-child(-n+2 of .menu-item, form), .title-keys.direct-3 .row-more .menu > :nth-child(-n+3 of .menu-item, form) { display: none; }
+  .title-keys.direct-1 .row-more .menu > :nth-child(-n+1 of .menu-item, form), .title-keys.direct-2 .row-more .menu > :nth-child(-n+2 of .menu-item, form), .title-keys.direct-3 .row-more .menu > :nth-child(-n+3 of .menu-item, form), .title-keys.direct-4 .row-more .menu > :nth-child(-n+4 of .menu-item, form) { display: none; }
 }
 
 @container title-keys (min-width: 1240px) {
   .title-keys .title-direct.rest { display: contents; }
   .title-keys .row-more { display: none; }
 }
+
+/* the quiet states have the colour of a light page: on the dark head they could not be read */
+.title-keys .title-head .media-state:is(.busy, .searching, .asked, .askable, .gone) { color: var(--on-scrim); --sign: var(--on-scrim); }
 
 /* "More" and "Less" of the text: a small key with an arrow */
 .title-keys .title-head-more > summary { text-decoration: none; }
