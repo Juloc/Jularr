@@ -150,7 +150,7 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("image/jxl", served.Content.Headers.ContentType!.MediaType);
             Assert.IsTrue(IsJxl(await served.Content.ReadAsByteArrayAsync()));
 
-            // A browser without JPEG XL is answered by conversion on the fly, WebP when it names it, else JPEG; nothing of it is kept.
+            // A browser without JPEG XL is answered by conversion on the fly, WebP when it names it, else JPEG; its folder keeps the chosen format alone.
             using var webp = await GetAsync(host, narrowAddress, "image/webp,*/*");
             Assert.AreEqual("image/webp", webp.Content.Headers.ContentType!.MediaType);
             using var jpeg = await GetAsync(host, narrowAddress, null);
@@ -182,6 +182,129 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.OK, full.StatusCode);
             Assert.AreEqual("image/webp", full.Content.Headers.ContentType!.MediaType);
             Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"WorkCovers\" WHERE \"FormatId\" = 2"));
+        }
+
+        // Stand-ins for ffmpeg, cjxl and djxl: each writes the first bytes of the format its output's name asks for and a line per call into calls.log.
+        private static (Dictionary<string, string> Settings, Func<string, int> Calls) FakeTools(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            var log = Path.Combine(folder, "calls.log");
+            string Tool(string name)
+            {
+                var path = Path.Combine(folder, name);
+                File.WriteAllText(path, $$"""
+                    #!/bin/sh
+                    [ "$1" = "--version" ] && { echo fake; exit 0; }
+                    for last; do case "$last" in *.webp|*.png|*.jpg|*.jxl) out="$last";; esac; done
+                    case "$out" in
+                      *.webp) printf 'RIFF0000WEBPVP8 ' > "$out";;
+                      *.jpg) printf '\377\330\377\340 made' > "$out";;
+                      *.png) printf '\211PNG\r\n\032\n made' > "$out";;
+                      *.jxl) printf '\377\012 made just now' > "$out";;
+                    esac
+                    echo "{{name}} ${out##*.}" >> "{{log}}"
+                    """.ReplaceLineEndings("\n"));
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                return path;
+            }
+
+            return (new() { ["Media:FfmpegPath"] = Tool("ffmpeg"), ["Media:CjxlPath"] = Tool("cjxl"), ["Media:DjxlPath"] = Tool("djxl") },
+                call => File.Exists(log) ? File.ReadAllLines(log).Count(line => line == call) : 0);
+        }
+
+        [TestMethod]
+        public async Task Cover_ForABrowserWithoutJpegXl_IsConvertedOnce_AndTheCopyFollowsTheCover()
+        {
+            var tools = Path.Combine(Path.GetTempPath(), "jularr-fake-tools-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var (settings, calls) = FakeTools(tools);
+                await using var host = await CreateHostAsync(new FakeImages(), settings);
+                var root = host.Services.GetRequiredService<IOptions<MediaOptions>>().Value.CoversPath;
+                using var requested = await RequestMatrixAsync(host);
+                Assert.AreEqual(HttpStatusCode.OK, requested.StatusCode, await requested.Content.ReadAsStringAsync());
+                var workId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"Works\""))!;
+                var poster = (string)(await host.ScalarAsync("SELECT \"Value\" FROM \"WorkMetadataFacts\" WHERE \"FactKey\" = 'Poster'"))!;
+                var narrow = poster.Replace("poster?", "poster-250?", StringComparison.Ordinal);
+                var stored = Path.Combine(root, workId.ToString(), "poster-250.jxl");
+                Assert.IsTrue(File.Exists(stored));
+                Assert.AreEqual(0, calls("ffmpeg webp"));
+
+                for (var visit = 0; visit < 3; visit++)
+                {
+                    using var webp = await GetAsync(host, narrow, "image/webp,*/*");
+                    Assert.AreEqual("image/webp", webp.Content.Headers.ContentType!.MediaType);
+                }
+
+                Assert.AreEqual(1, calls("ffmpeg webp"), "Every later answer is the kept copy.");
+                Assert.AreEqual(1, calls("djxl png"));
+                Assert.AreEqual(0, Directory.EnumerateFiles(Path.GetDirectoryName(stored)!, "*.webp").Count(), "The Work's folder keeps the chosen format alone.");
+
+                // Another picture in the same place gets a copy of its own.
+                await File.WriteAllBytesAsync(stored, [0xFF, 0x0A, 9, 9, 9]);
+                using var changed = await GetAsync(host, narrow, "image/webp,*/*");
+                Assert.AreEqual(HttpStatusCode.OK, changed.StatusCode);
+                Assert.AreEqual(2, calls("ffmpeg webp"));
+            }
+            finally
+            {
+                Directory.Delete(tools, true);
+            }
+        }
+
+        [TestMethod]
+        public async Task DiscoverCovers_AreReadyBeforeAnybodyAsks_AndAFirstLookDoesNotWaitForTheEncoder()
+        {
+            var tools = Path.Combine(Path.GetTempPath(), "jularr-fake-tools-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var (settings, calls) = FakeTools(tools);
+                var images = new FakeImages();
+                await using var host = await CreateHostAsync(images, settings);
+                await host.Fixture.RunSqlAsync("""
+                    UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'DiscoverCache';
+                    INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle", "CatalogNamespace", "ImageUrl", "BackdropUrl") VALUES
+                        (901, 1, 'First', 'tmdb_movie', 'https://image.tmdb.org/t/p/w500/first.png', 'https://image.tmdb.org/t/p/w1280/first.png'),
+                        (902, 1, 'Later', 'tmdb_movie', 'https://image.tmdb.org/t/p/w500/later.png', 'https://image.tmdb.org/t/p/w1280/later.png');
+                    INSERT INTO "ExternalWorkFeeds" ("Id", "Key", "Namespace", "MediaTypeId", "DiscoverFeedTypeId", "Page") OVERRIDING SYSTEM VALUE VALUES (901, 'test', 'tmdb_movie', 1, 1, 1);
+                    INSERT INTO "ExternalWorkFeedItems" ("FeedId", "Position", "WorkId") VALUES (901, 1, 901), (901, 30, 902);
+                    """);
+                async Task<bool> PrepareAsync()
+                {
+                    await using var scope = host.Services.CreateAsyncScope();
+                    return (await scope.ServiceProvider.GetRequiredService<PrepareDiscoverCoversV1>().ExecuteAsync<Jularr.Backend.Data.Common.UpdateResult>(new CoverParametersV1(), default)).Success;
+                }
+
+                // Only what is seen first: the poster and the backdrop of the first title, each in the Owner's format and as WebP.
+                Assert.IsFalse(await PrepareAsync());
+                CollectionAssert.AreEquivalent(new[] { "/t/p/w500/first.png", "/t/p/w1280/first.png" }, images.Requests.Select(request => request.AbsolutePath).ToArray());
+                Assert.AreEqual((2, 2), (calls("cjxl jxl"), calls("ffmpeg webp")));
+                using var modern = await GetAsync(host, CoverPaths.External("https://image.tmdb.org/t/p/w500/first.png", 500), "image/jxl,image/webp,*/*");
+                Assert.AreEqual("image/jxl", modern.Content.Headers.ContentType!.MediaType);
+                using var older = await GetAsync(host, CoverPaths.External("https://image.tmdb.org/t/p/w500/first.png", 500), "image/webp,*/*");
+                Assert.AreEqual("image/webp", older.Content.Headers.ContentType!.MediaType);
+                Assert.IsFalse(await PrepareAsync());
+                Assert.AreEqual((2, 2, 2), (images.Requests.Count, calls("cjxl jxl"), calls("ffmpeg webp")));
+
+                // A title nobody prepared: the provider's own small file answers at once and for an hour only, the width follows behind it.
+                var address = CoverPaths.External("https://image.tmdb.org/t/p/w500/later.png", 500);
+                using var first = await GetAsync(host, address, "image/jxl,image/webp,*/*");
+                Assert.AreEqual("image/png", first.Content.Headers.ContentType!.MediaType);
+                Assert.AreEqual(TimeSpan.FromHours(1), first.Headers.CacheControl!.MaxAge);
+                string? later = null;
+                for (var wait = 0; wait < 100 && later != "image/jxl"; wait++)
+                {
+                    await Task.Delay(50);
+                    using var next = await GetAsync(host, address, "image/jxl,image/webp,*/*");
+                    later = next.Content.Headers.ContentType!.MediaType;
+                }
+
+                Assert.AreEqual("image/jxl", later);
+            }
+            finally
+            {
+                Directory.Delete(tools, true);
+            }
         }
 
         private static async Task<HttpResponseMessage> GetAsync(Host host, string address, string? accept)

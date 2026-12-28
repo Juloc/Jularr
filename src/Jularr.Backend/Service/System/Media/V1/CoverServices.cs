@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Service;
+using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.Logic.Reading;
@@ -13,6 +14,7 @@ using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Data.Nas;
 using Jularr.Integrations.Logic.Media;
 using Jularr.Integrations.Logic.Storage;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Jularr.Backend.Service.System.Media.V1
 {
@@ -92,6 +94,64 @@ namespace Jularr.Backend.Service.System.Media.V1
             }
 
             return new UpdateResult(!isThrough);
+        }
+    }
+
+    // Makes the images Discover shows first ready before anybody opens it: fetched, in the Owner's format and as WebP for browsers that do not take that. A few per pass; true while more are
+    // waiting. An image that cannot be made ready rests a day. With a small cache, or without the tools, images are made when they are asked for, as before.
+    public sealed class PrepareDiscoverCoversV1 : SystemService<CoverParametersV1, NoData>
+    {
+        private const int PassSize = 10;
+        internal const int MinimumMegabytes = 200;
+        private readonly CoverStore _covers;
+        private readonly IMemoryCache _failed;
+
+        internal PrepareDiscoverCoversV1(CoverStore covers, IMemoryCache failed)
+        {
+            _covers = covers;
+            _failed = failed;
+        }
+
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
+        protected override ModuleRequirement GetInstanceModules(CoverParametersV1 parameters) => ModuleRequirement.All("Library", "DiscoverCache");
+        protected override ServicePermission GetPermission(CoverParametersV1 parameters, Type resultType) => new("system.media");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            if (!_covers.IsEnabled || !_covers.CanScale)
+            {
+                return new UpdateResult(false);
+            }
+
+            var (settings, images) = await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            {
+                var chosen = await ctx.ReadCoverCacheSettingsAsync(ct);
+                return (chosen, chosen.MaximumMegabytes < MinimumMegabytes ? [] : await ctx.ReadDiscoverImagesAsync(ct));
+            }, CancellationToken, SqlAccessMode.ReadOnly);
+            var made = 0;
+            foreach (var image in images)
+            {
+                var key = "covers.unprepared." + image.Width + "." + image.Url;
+                if (_failed.TryGetValue(key, out _))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (await _covers.PrepareExternalAsync(image.Url, image.Width, settings.FormatId, CancellationToken) && ++made == PassSize)
+                    {
+                        return new UpdateResult(true);
+                    }
+                }
+                catch (Exception exception) when (exception is KeyNotFoundException or IOException or UnauthorizedAccessException)
+                {
+                    _failed.Set(key, true, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromDays(1), Size = 1 });
+                }
+            }
+
+            return new UpdateResult(false);
         }
     }
 

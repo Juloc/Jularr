@@ -32,7 +32,8 @@ namespace Jularr.Backend.Service.Admin.System.V1
             // Each source gives its newest entries up to the end of the page; together they hold the page.
             var take = (int)(Page.Offset + Page.PageSize);
             var entries = new List<LogEntryV1>();
-            if (Parameters.Source != LogSourceType.Application)
+            // The stored messages are only read when one of their sources is asked for.
+            if (Parameters.Source != LogSourceType.Application && (Parameters.Sources.Length == 0 || Parameters.Sources.Any(source => source != LogSourceType.Application)))
             {
                 var sql = new SqlStatement();
                 sql.Statement =
@@ -73,6 +74,8 @@ namespace Jularr.Backend.Service.Admin.System.V1
                     WHERE
                         (@Source::smallint IS NULL OR entry."Source" = @Source)
                         AND (@Level::smallint IS NULL OR entry."Level" = @Level)
+                        AND (cardinality(@Sources::smallint[]) = 0 OR entry."Source" = ANY(@Sources::smallint[]))
+                        AND (cardinality(@Levels::smallint[]) = 0 OR entry."Level" = ANY(@Levels::smallint[]))
                         AND (@Search::text IS NULL OR strpos(lower(entry."Message"), lower(@Search)) > 0 OR strpos(lower(entry."Origin"), lower(@Search)) > 0
                             OR strpos(lower(entry."Detail"), lower(@Search)) > 0)
                     ORDER BY
@@ -84,11 +87,13 @@ namespace Jularr.Backend.Service.Admin.System.V1
                 entries.AddRange(await Context.ReadSql.ReadListAsync<LogEntryV1>(sql, CancellationToken));
             }
 
-            if ((Parameters.Source is null || Parameters.Source == LogSourceType.Application) && _logs.IsEnabled && Parameters.Level != LogLevelType.Info)
+            if ((Parameters.Source is null || Parameters.Source == LogSourceType.Application) && (Parameters.Sources.Length == 0 || Parameters.Sources.Contains(LogSourceType.Application))
+                && _logs.IsEnabled && Parameters.Level != LogLevelType.Info)
             {
                 entries.AddRange(_logs.Read(int.MaxValue).Select(entry => new LogEntryV1(entry.At, entry.Level >= LogLevel.Error ? LogLevelType.Error : LogLevelType.Warning, LogSourceType.Application,
                         entry.Category, entry.Message))
                     .Where(entry => Parameters.Level is null || entry.Level == Parameters.Level)
+                    .Where(entry => Parameters.Levels.Length == 0 || Parameters.Levels.Contains(entry.Level))
                     .Where(entry => Parameters.Search is not { Length: > 0 } search || entry.Message.Contains(search, StringComparison.OrdinalIgnoreCase) || entry.Origin.Contains(search, StringComparison.OrdinalIgnoreCase)));
             }
 

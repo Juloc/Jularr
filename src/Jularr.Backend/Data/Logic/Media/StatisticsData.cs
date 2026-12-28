@@ -1,4 +1,5 @@
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Fields.Media;
 using Jularr.Backend.Data.Fields.Profile;
 
@@ -6,8 +7,10 @@ namespace Jularr.Backend.Data.Logic.Media
 {
     internal sealed class StatisticsScopeData : BaseData
     {
-        public StatisticsScopeData(long profileId, int days)
+        public StatisticsScopeData(long profileId, int days, MediaType[] mediaTypeIds, MediaSubtype[] mediaSubtypeIds)
         {
+            MediaTypeIds = mediaTypeIds;
+            MediaSubtypeIds = mediaSubtypeIds;
             ProfileId = profileId;
             Days = days;
         }
@@ -17,6 +20,12 @@ namespace Jularr.Backend.Data.Logic.Media
 
         [DataField(typeof(StatisticsFields), nameof(StatisticsFields.Days))]
         public int Days { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.MediaTypeIds))]
+        public MediaType[] MediaTypeIds { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.MediaSubtypeIds))]
+        public MediaSubtype[] MediaSubtypeIds { get; }
     }
 
     internal sealed class ProfileTotalsData : BaseData

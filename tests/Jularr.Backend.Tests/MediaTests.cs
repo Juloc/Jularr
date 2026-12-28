@@ -169,6 +169,16 @@ namespace Jularr.Backend.Tests
             Assert.IsFalse(cards[0].IsWatchlisted);
             Assert.IsTrue(cards[1].IsWatchlisted);
             Assert.AreEqual(MediaSubtype.Anime, cards[0].MediaSubtypeId);
+
+            // The newest first; titles added at the same moment stand by their title, also across the edge of a page and in one medium.
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "StoredFiles" AS file SET "CreatedAt" = now() - CASE WHEN asset."WorkId" IN (20, 40, 60) THEN interval '1 hour' WHEN asset."WorkId" = 50 THEN interval '2 hours' ELSE interval '3 hours' END
+                FROM "MediaAssets" AS asset WHERE asset."Id" = file."MediaAssetId";
+                """);
+            CollectionAssert.AreEqual(new long[] { 60, 20, 40, 50, 10, 30 }, await LibraryAsync(host, "page=1"));
+            CollectionAssert.AreEqual(new long[] { 60, 20 }, await LibraryAsync(host, "page=1&pageSize=2"));
+            CollectionAssert.AreEqual(new long[] { 40, 50 }, await LibraryAsync(host, "page=2&pageSize=2"));
+            CollectionAssert.AreEqual(new long[] { 20, 10, 30 }, await LibraryAsync(host, "mediaTypeIds=1"));
         }
 
         [TestMethod]

@@ -101,6 +101,8 @@ public sealed class WorkSearchPage(BaseSessionBridge bridge, ReadWorkManagementV
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (!WorkActions.TryIds(c, out var id, out var unit) || id <= 0) return PageResult.Fail(Error.NotFound("work_not_found", "No such title."));
+        // the title's own page asks for the search too and gets the person back
+        var back = RequestChecks.LocalOrNull(form.Get("back"));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
         WorkManagementV1 work;
@@ -111,7 +113,7 @@ public sealed class WorkSearchPage(BaseSessionBridge bridge, ReadWorkManagementV
         {
             // a title with nothing left to search (nothing monitored, nothing missing) is not an error
             try { await queue.ExecuteAsync<SearchRunQueuedV1>(new WorksBulkParametersV1(), new QueueWorksSearchDataV1([id]), c.Ct); }
-            catch (DataValidationException) { return PageResult.Redirect(WorkActions.Back(id, 0), "work.hint.nothing"); }
+            catch (DataValidationException) { return PageResult.Redirect(back ?? WorkActions.Back(id, 0), "work.hint.nothing"); }
         }
         else
         {
@@ -127,7 +129,7 @@ public sealed class WorkSearchPage(BaseSessionBridge bridge, ReadWorkManagementV
             await automatic.ExecuteAsync<AutomaticSearchResultV1>(new WantedItemParametersV1(wanted), data, c.Ct);
         }
 
-        return PageResult.Redirect(WorkActions.Back(id, WorkActions.OpenOf(work, unit)), "work.hint.search");
+        return PageResult.Redirect(back ?? WorkActions.Back(id, WorkActions.OpenOf(work, unit)), "work.hint.search");
     }
 
     public override void Define(PageBody page) { }

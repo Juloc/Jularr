@@ -6,18 +6,6 @@ using Jularr.Backend.Data.Fields.Media;
 
 namespace Jularr.Backend.Data.Logic.Media
 {
-    // How many titles of each kept list a shelf takes.
-    internal sealed class ExternalKeptShelfData : BaseData
-    {
-        public ExternalKeptShelfData(int limit)
-        {
-            Limit = limit;
-        }
-
-        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.Limit))]
-        public int Limit { get; }
-    }
-
     internal class ExternalFeedData : BaseData
     {
         public ExternalFeedData(string @namespace, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, DiscoverFeedType? discoverFeedTypeId, int page, string? sourceValue, string? language)
