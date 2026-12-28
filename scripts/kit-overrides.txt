@@ -1,0 +1,71 @@
+src/Jularr.Web/Assets/game-play.css	.play .play-head .btn
+src/Jularr.Web/Assets/game-play.css	.play .play-head .btn .icon
+src/Jularr.Web/Assets/game-play.css	.play-about .avatar.av-head
+src/Jularr.Web/Assets/game-play.css	.play-controls .sheet-title
+src/Jularr.Web/Assets/game-play.css	.play-go .btn, .play-two .btn
+src/Jularr.Web/Assets/game-play.css	.play-pause .sheet-body
+src/Jularr.Web/Assets/game-play.css	.play-pause .sheet-head
+src/Jularr.Web/Assets/game-play.css	.play-pause .sheet-title
+src/Jularr.Web/Assets/game-play.css	.play-pause [data-saves] .card
+src/Jularr.Web/Assets/game-play.css	.play-row .icon
+src/Jularr.Web/Assets/game-play.css	.play-row .rng
+src/Jularr.Web/Assets/game-play.css	.play-side .card
+src/Jularr.Web/Assets/game-play.css	.play-size .sheet-body
+src/Jularr.Web/Assets/game-play.css	.play-size .sheet-head
+src/Jularr.Web/Assets/game-play.css	.play-size .sheet-title
+src/Jularr.Web/Assets/game-play.css	.play-slot .menu-wrap
+src/Jularr.Web/Assets/game-play.css	.play-sound .rng
+src/Jularr.Web/Assets/game-play.css	.play-versions > summary .icon
+src/Jularr.Web/Assets/game-play.css	.play-versions[open] > summary .icon
+src/Jularr.Web/Assets/game-play.css	.sheet.play-controls .sheet-foot
+src/Jularr.Web/Assets/game-play.css	.sheet.play-controls .sheet-foot .btn
+src/Jularr.Web/Assets/game-play.css	.sheet.play-controls .sheet-head
+src/Jularr.Web/Assets/game-play.css	.shell:has(.play) .shell-head
+src/Jularr.Web/Assets/game-play.css	.shell:has(.play) > .side, .shell:has(.play) .shell-head, .shell:has(.play) .pill
+src/Jularr.Web/Assets/listen-player.css	.episode-row.playing > .episode-no > * !important
+src/Jularr.Web/Assets/listen-player.css	.episode-row.playing > .episode-no > .listen-bars !important
+src/Jularr.Web/Assets/listen-player.css	.episode-row.playing:hover > .episode-no > .listen-bars !important
+src/Jularr.Web/Assets/listen-player.css	.episode-row.playing:hover > .episode-no > .listen-pause !important
+src/Jularr.Web/Assets/listen-player.css	.like-key .icon + .icon, .like-key[aria-pressed=""] .icon
+src/Jularr.Web/Assets/listen-player.css	.like-key[aria-pressed=""] .icon + .icon
+src/Jularr.Web/Assets/listen-player.css	.listen .btn.icon-only
+src/Jularr.Web/Assets/listen-player.css	.listen .btn.on
+src/Jularr.Web/Assets/listen-player.css	.listen .btn[data-act=""][aria-pressed=""], .listen .btn[data-act=""][aria-pressed=""]
+src/Jularr.Web/Assets/listen-player.css	.listen .rng
+src/Jularr.Web/Assets/listen-player.css	.listen [hidden] !important
+src/Jularr.Web/Assets/listen-player.css	.listen-bar .listen-keys .wide-only
+src/Jularr.Web/Assets/listen-player.css	.listen-bar .listen-keys .wide-only, .listen-line, .listen-more
+src/Jularr.Web/Assets/listen-player.css	.listen-big .btn.bare
+src/Jularr.Web/Assets/listen-player.css	.listen-grid > .btn
+src/Jularr.Web/Assets/listen-player.css	.listen-grid > .btn[aria-pressed=""]
+src/Jularr.Web/Assets/listen-player.css	.listen-grid > .wide
+src/Jularr.Web/Assets/listen-player.css	.listen-lists > .btn
+src/Jularr.Web/Assets/listen-player.css	.listen-new > .input
+src/Jularr.Web/Assets/listen-player.css	.listen-now .listen-keys .btn.icon-only
+src/Jularr.Web/Assets/listen-player.css	.listen-now .listen-keys .btn.icon-only .icon
+src/Jularr.Web/Assets/listen-player.css	.listen-now .listen-keys .listen-play .icon
+src/Jularr.Web/Assets/listen-player.css	.listen-now .rng
+src/Jularr.Web/Assets/listen-player.css	.listen-picture > .icon
+src/Jularr.Web/Assets/listen-player.css	.listen-play .icon
+src/Jularr.Web/Assets/listen-player.css	.listen-play .icon + .icon
+src/Jularr.Web/Assets/listen-player.css	.listen-repeat .icon + .icon, .listen-repeat[data-repeat=""] .icon
+src/Jularr.Web/Assets/listen-player.css	.listen-repeat[data-repeat=""] .icon + .icon
+src/Jularr.Web/Assets/listen-player.css	.listen-ring > .icon
+src/Jularr.Web/Assets/listen-player.css	.listen-sheet .sheet-body
+src/Jularr.Web/Assets/listen-player.css	.listen-sheet .sheet-head
+src/Jularr.Web/Assets/listen-player.css	.listen-sheet .sheet-head .sheet-title
+src/Jularr.Web/Assets/listen-player.css	.listen-side-body .queue .sort-row > .row, #listen-queue .queue .sort-row > .row
+src/Jularr.Web/Assets/listen-player.css	.listen-side-head > .btn
+src/Jularr.Web/Assets/listen-player.css	.listen-titles > .muted
+src/Jularr.Web/Assets/listen-player.css	.listen-top > .btn:first-child, .listen-book
+src/Jularr.Web/Assets/listen-player.css	.listen-volume .rng
+src/Jularr.Web/Assets/listen-player.css	.listen:not([data-kind=""]) [data-only=""], .listen[data-kind=""] [data-only=""] !important
+src/Jularr.Web/Assets/listen-player.css	.listen[data-playing] .listen-play .icon
+src/Jularr.Web/Assets/listen-player.css	.listen[data-playing] .listen-play .icon + .icon
+src/Jularr.Web/Assets/listen-player.css	.listening .episode-row .episode-here, .listening .episode-row:not(.playing) > .episode-bar
+src/Jularr.Web/Assets/listen-player.css	.queue .current > .row
+src/Jularr.Web/Assets/listen-player.css	.queue .dragging > .row
+src/Jularr.Web/Assets/listen-player.css	.queue .sort-row > .row
+src/Jularr.Web/Assets/listen-player.css	.queue-art > .icon
+src/Jularr.Web/Assets/listen-player.css	.track-number > .icon
+src/Jularr.Web/Assets/listen-player.css	.track.current .track-number > .icon

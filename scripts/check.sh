@@ -73,6 +73,7 @@ grep -Eq '^(src/Jularr.Frontend/|tests/Jularr.E2E.Tests/|database/|[.]github/wor
 say "backend: $backend, frontend: $frontend, browser smoke: $browser"
 
 step "repository hygiene" node scripts/verify-repository-hygiene.mjs
+step "no page restyles a part of base" python3 base/tools/kit-override.py --root "$PWD"
 grep -Eq '^scripts/(verify-repository-hygiene|authorship)' <<< "$all" &&
   step "hygiene and authorship script tests" node --test scripts/verify-repository-hygiene.test.mjs scripts/authorship.test.mjs
 
