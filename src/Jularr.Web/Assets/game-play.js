@@ -297,7 +297,7 @@ function start(root) {
             else if (!started) failed();
         }
     });
-    frame.element.title = one("h1").textContent;
+    frame.element.title = one(".play-name").textContent;
     const controls = createControls(root, core, { call, apply: bound => frame.setControls(bound) });
     const controlsKnown = controls.load();
 
@@ -564,7 +564,7 @@ function start(root) {
     });
 
     // A link of the page or of the menu: the game is kept first, then the same link is clicked again and does what it does. It listens before the link's own
-    // handlers, because b-back goes back in the history.
+    // handlers, because a way back goes back in the history.
     document.addEventListener("click", event => {
         const link = event.target.closest?.("a[href]");
         if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || link.target || link.hasAttribute("download")) return;

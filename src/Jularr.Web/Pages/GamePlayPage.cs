@@ -65,8 +65,7 @@ public sealed partial class GamePlayPage(BaseSessionBridge bridge, ReadGameV1 re
         }
 
         var system = GameSystems.Of(emulator, game.FileName);
-        page.TitleOf(game.Title);
-        page.WithoutHead();
+        page.TitleOf(game.Title).Back(TitlePage.Path + work.Id.ToString(CultureInfo.InvariantCulture)).HeadUnseen();
         page.Add(new GamePlayView(game, work, system, _saves, _person, _token, _state));
     }
 
