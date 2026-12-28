@@ -114,7 +114,7 @@ internal static class TitleAniList
             return [new InviteCard(Ic.Link, "title.anilist.invite", "title.anilist.invite_text", new IComponent?[] { new LinkButton(AniListSettingsPage.Path, "title.anilist.connect", true) { IconName = Ic.Link }, open is null ? null : new LinkButton(open, "title.anilist.open", ButtonKind.Neutral) { IconName = "external", NewTab = true } }.OfType<IComponent>().ToArray())];
         var seasons = Seasons(t, state.Entry);
         if (state.Here.Gone)
-            return [new AniListSeasons(seasons), state.Entry.MediaId is null ? new InviteCard(Ic.Link, "title.anilist.not_listed", "title.anilist.unmatched_text")
+            return [new EpisodeHead(null, null) { Seasons = seasons }, state.Entry.MediaId is null ? new InviteCard(Ic.Link, "title.anilist.not_listed", "title.anilist.unmatched_text")
                 : new InviteCard(Ic.Plus, "title.anilist.not_listed", "title.anilist.not_listed_text", Add(t.Work.Id, state.Entry.MediaId, t.Href(), ButtonKind.Primary))];
         var keys = new List<IComponent>(3);
         if (open is not null) keys.Add(new LinkButton(open, "title.anilist.key_open", ButtonKind.Quiet) { IconName = "external", NewTab = true });
@@ -122,7 +122,7 @@ internal static class TitleAniList
         keys.Add(new Button("title.anilist.key_remove", ButtonKind.QuietDanger) { IconName = Ic.Trash, FormId = GoneForm });
         var door = TitleAniListPage.Door(t.Work.Id, state.Entry.MediaId);
         // the forms of "take off the list" and "take back" cannot stand inside the entry's own, which saves itself; their keys name them
-        return [new AniListSeasons(seasons), Entry(t, state), new AniListFoot(new AniListLine(state.Entry, t.Texts), [.. keys]),
+        return [new EpisodeHead(null, null) { Seasons = seasons }, Entry(t, state), new El(Tag.Div, Line(state.Entry, t.Texts), new KeyPill([.. keys])).Class("ani-foot"),
             new El(Tag.Div, new Form(door, new HiddenField("back", t.Href()), new HiddenField("gone", "1")) { Layout = "", Id = GoneForm, SwapParts = Parts }, new Form(door + "&undo=1", new HiddenField("back", t.Href())) { Layout = "", Id = UndoForm, SwapParts = Parts }, new Compose((ref Html h) => h.Use("anilist-entry.js"))).Class("sr-only")];
     }
 
@@ -156,6 +156,17 @@ internal static class TitleAniList
         AniListSyncProblemType.SignInNeeded => "title.anilist.sign_in", AniListSyncProblemType.Unreachable => "title.anilist.unreachable", AniListSyncProblemType.SendingOff => "title.anilist.sending_off", AniListSyncProblemType.SendFailed => "title.anilist.send_failed",
         _ => entry.SyncStateId switch { AniListSyncStateType.LocalAhead => "title.anilist.ahead_here", AniListSyncStateType.AniListAhead => "title.anilist.ahead_there", AniListSyncStateType.Synchronized => "title.anilist.in_step", _ => "title.anilist.nothing_here" },
     };
+
+    /// <summary>How an entry stands on AniList, in one line: how far it counts, whether the two agree and when that was last looked at. From the episodes the line leads to the entry (<paramref name="href"/>), and one that is not on the list has the key that puts it there.</summary>
+    public static SyncLine Line(WorkAniListV1 entry, TextSet texts, string? href = null, IComponent? add = null)
+    {
+        if (!entry.IsOnList) return new SyncLine(SyncMood.NotThere, new T(entry.MediaId is null ? "title.anilist.season_unknown" : "title.anilist.season_off"), null, entry.MediaId is null || add is null ? [] : [add]) { Slim = true };
+        var mood = entry.SyncProblemId is not null ? SyncMood.Attention : entry.SyncStateId is AniListSyncStateType.Synchronized or null ? SyncMood.InStep : SyncMood.OnItsWay;
+        var counts = entry.Total is { } total ? MediaCards.Fill(texts, "title.anilist.counts", entry.Progress, total) : MediaCards.Fill(texts, "title.anilist.counts_open", entry.Progress);
+        IComponent since = mood != SyncMood.InStep ? new T(Word(entry)) : entry.SyncedAt is { } read
+            ? new Compose((ref Html h) => { h.T("title.anilist.met"); h.Text(" "); h.Ago(new DateTimeOffset(DateTime.SpecifyKind(read, DateTimeKind.Utc))); }) : new T("title.anilist.in_step");
+        return new SyncLine(mood, new Text(counts), since) { Slim = true, Href = href };
+    }
 
     private static string StatusWord(TitleBody t, string status) => MediaCards.Plain(t.Texts, "title.anilist.status." + status.ToLowerInvariant() + (t.Work.MediaTypeId == MediaType.Book && status == "CURRENT" ? "_read" : ""));
 
@@ -199,63 +210,6 @@ internal static class TitleAniList
     private static FormControl Notes(TitleAniListState s) => new("notes", "title.anilist.f.notes", FormState.Empty, ControlKind.Multiline, TitleAniListState.LongestNote, s.Here.Notes);
     private static IComponent[] Lists(TitleAniListState s) => [.. s.Lists.Select((one, i) => (IComponent)new FormCheck("list" + i.ToString(Plain), "", FormState.Empty, one.HasTitle) { PlainLabel = one.Name })];
     private static FormCheck Private(TitleAniListState s) => new("private", "title.anilist.f.private", FormState.Empty, s.Here.Private);
-}
-
-/// <summary>The seasons of a title that have entries of their own, over the form of the chosen one.</summary>
-internal sealed class AniListSeasons(SeasonTabs? seasons) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        if (seasons is null) return;
-        h.Use("title-page.css"); h.Use("c/Episodes.css");
-        h.Open(Tag.Div); h.Class("episode-head"u8); h.Class("ani-seasons"u8); h.Open(Tag.Div); h.Class("episode-choice"u8); seasons.Write(ref h); h.Close(Tag.Div); h.Close(Tag.Div);
-    }
-}
-
-/// <summary>Under the form: how the entry stands and what else one does with it. A computer has both in one line, the keys as a pill at its end; a phone the keys beside each other and the line under them.</summary>
-internal sealed class AniListFoot(AniListLine line, IComponent[] keys) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Use("title-page.css");
-        h.Open(Tag.Div); h.Class("ani-foot"u8);
-        line.Write(ref h);
-        h.Open(Tag.Div); h.Class("ani-keys"u8); foreach (var key in keys) key.Write(ref h); h.Close(Tag.Div);
-        h.Close(Tag.Div);
-    }
-}
-
-/// <summary>How an entry stands on AniList, in one line: how far it counts, whether the two agree and when that was last looked at. The sign has the colour the episodes have that AniList counts too.</summary>
-internal sealed class AniListLine(WorkAniListV1 entry, TextSet texts) : IComponent
-{
-    /// <summary>Where the line leads (from the episodes to the entry); null on the entry's own tab.</summary>
-    public string? Target { get; init; }
-
-    /// <summary>The key that puts the season on the list; only for one that is not there.</summary>
-    public IComponent? Add { get; init; }
-
-    public void Write(ref Html h)
-    {
-        h.Use("title-page.css");
-        var problem = entry.IsOnList && entry is not { SyncProblemId: null, SyncStateId: AniListSyncStateType.Synchronized or null };
-        h.Open(Target is null || !entry.IsOnList ? Tag.Div : Tag.A); h.Class("ani-line"u8); if (!entry.IsOnList) h.Class("none"u8); else if (problem) h.Class("off"u8);
-        if (Target is not null && entry.IsOnList) h.Set(Attr.Href, Target);
-        h.Open(Tag.Span); h.Class("ani-sign"u8); Icon.WriteSmall(ref h, !entry.IsOnList ? Ic.Minus : problem ? Ic.Alert : Ic.Check); h.Close(Tag.Span);
-        h.Open(Tag.Strong);
-        if (!entry.IsOnList) h.T(entry.MediaId is null ? "title.anilist.season_unknown" : "title.anilist.season_off");
-        else h.Text(entry.Total is { } total ? MediaCards.Fill(texts, "title.anilist.counts", entry.Progress, total) : MediaCards.Fill(texts, "title.anilist.counts_open", entry.Progress));
-        h.Close(Tag.Strong);
-        if (entry.IsOnList)
-        {
-            h.Open(Tag.Span);
-            if (problem) h.T(TitleAniList.Word(entry));
-            else if (entry.SyncedAt is { } read) { h.T("title.anilist.met"); h.Text(" "); h.Ago(new DateTimeOffset(DateTime.SpecifyKind(read, DateTimeKind.Utc))); }
-            else h.T("title.anilist.in_step");
-            h.Close(Tag.Span);
-        }
-        h.Close(Target is null || !entry.IsOnList ? Tag.Div : Tag.A);
-        if (!entry.IsOnList && entry.MediaId is not null) Add?.Write(ref h);
-    }
 }
 
 /// <summary>The one post door of a title's AniList entry: the fields that are sent change, the others stay, and AniList has them at once; <c>gone</c> takes the title off the list; the hint takes the last change back. When AniList does not answer nothing changes, and the page says so.</summary>

@@ -212,7 +212,7 @@ internal sealed class TitleBody
     {
         Units => TitleVolumes.Shelf(this),
         People => [TitlePeople.All(this)],
-        Similar => [new El(Tag.Div, new MediaSizer(Size) { SaveTo = MediaSizePage.Path }, new Capsule("title.view", new NavLink(Href(list: false), "title.view.tiles", !List, "grid"), new NavLink(Href(list: true), "title.view.list", List, Ic.List)) { IconsOnly = true }).Class("cards-head"), TitleSimilar.Of(Work.Id, List)],
+        Similar => [new EpisodeHead(null, new Capsule("title.view", new NavLink(Href(list: false), "title.view.tiles", !List, "grid"), new NavLink(Href(list: true), "title.view.list", List, Ic.List)) { IconsOnly = true }) { Sizer = new MediaSizer(Size) { SaveTo = MediaSizePage.Path } }, TitleSimilar.Of(Work.Id, List)],
         AniList => TitleAniList.Show(this),
         Series => [Shelf(SeriesTitles)],
         More => OtherTitles.Count == 0 ? [new EmptyState(Ic.Music, "title.more_none") { Compact = true }] : [Shelf(OtherTitles)],
