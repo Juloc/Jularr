@@ -13,8 +13,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
     internal sealed class AcquisitionRequestCreationData : BaseData
     {
         public AcquisitionRequestCreationData(long workId, long requestedByProfileId, long requestedByAccountId, long uiLocaleId, long? gamePlatformId, long? acquisitionProfileId, bool isOwner,
-            bool isEbookWanted = true, bool isAudiobookWanted = false, string? contentLanguage = null, EditionFormat? audioEditionFormatId = null)
+            bool isEbookWanted = true, bool isAudiobookWanted = false, string? contentLanguage = null, EditionFormat? audioEditionFormatId = null, long[]? workUnitIds = null)
         {
+            WorkUnitIds = workUnitIds is { Length: > 0 } ? workUnitIds : null;
             AudioEditionFormatId = audioEditionFormatId;
             ContentLanguage = contentLanguage;
             IsEbookWanted = isEbookWanted;
@@ -65,6 +66,56 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsAudiobookWanted))]
         public bool IsAudiobookWanted { get; }
+
+        // Only these seasons and episodes; without any the whole title.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.WorkUnitIds), false)]
+        public long[]? WorkUnitIds { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsPartial))]
+        public bool IsPartial => WorkUnitIds is not null;
+    }
+
+    // A chosen season or episode, and whether a running request of the profile asks for it already.
+    internal sealed class RequestUnitData : BaseData
+    {
+        public RequestUnitData(long id, bool isAsked)
+        {
+            Id = id;
+            IsAsked = isAsked;
+        }
+
+        [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsAsked))]
+        public bool IsAsked { get; }
+    }
+
+    internal sealed class RequestUnitsData : BaseData
+    {
+        public RequestUnitsData(long id, long[] workUnitIds)
+        {
+            Id = id;
+            WorkUnitIds = workUnitIds;
+        }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.WorkUnitIds))]
+        public long[] WorkUnitIds { get; }
+    }
+
+    // Whether only the parts of a title that are still asked for are left.
+    internal sealed class RequestScopeData : BaseData
+    {
+        public RequestScopeData(bool isNarrowed)
+        {
+            IsNarrowed = isNarrowed;
+        }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsNarrowed))]
+        public bool IsNarrowed { get; }
     }
 
     // The kinds the running requests of one profile for one title already ask for.

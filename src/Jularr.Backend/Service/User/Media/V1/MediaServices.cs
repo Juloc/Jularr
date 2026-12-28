@@ -8,6 +8,7 @@ using Jularr.Backend.Data.User.Library.V1;
 using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Data;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.User.Library.V1;
@@ -225,7 +226,8 @@ namespace Jularr.Backend.Service.User.Media.V1
                             AND anilist."Namespace" = 'anilist'
                             AND anilist."Value" ~ '^[0-9]{1,9}$'
                     ) AS "AniListId",
-                    EXISTS (SELECT 1 FROM "WantedItems" AS wanted WHERE wanted."WorkId" = work."Id") AS "IsWanted"
+                    EXISTS (SELECT 1 FROM "WantedItems" AS wanted WHERE wanted."WorkId" = work."Id") AS "IsWanted",
+                    coalesce(latest."IsPartial", FALSE) AS "IsRequestPartial"
                 FROM
                     "ProfileWorks" AS visible
                     JOIN "Works" AS work ON work."Id" = visible."WorkId"
@@ -247,13 +249,17 @@ namespace Jularr.Backend.Service.User.Media.V1
                     LEFT JOIN LATERAL (
                         SELECT
                             request."Id",
-                            request."AcquisitionRequestStatusTypeId"
+                            request."AcquisitionRequestStatusTypeId",
+                            request."IsPartial"
                         FROM
                             "AcquisitionRequests" AS request
                         WHERE
                             request."WorkId" = work."Id"
                             AND request."RequestedByProfileId" = @ProfileId
+                        -- One that is on its way before one that is over: a title may have several for different seasons.
                         ORDER BY
+                            request."AcquisitionRequestStatusTypeId" BETWEEN 1 AND 5 DESC,
+                            request."IsPartial",
                             request."CreatedAt" DESC,
                             request."Id" DESC
                         LIMIT 1
@@ -743,7 +749,7 @@ namespace Jularr.Backend.Service.User.Media.V1
             // Specials after the numbered seasons; an episode counts as here when a video of it has a present file.
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 SELECT
                     season."Number"::integer AS "SeasonNumber",
                     season."Title",
@@ -764,7 +770,21 @@ namespace Jularr.Backend.Service.User.Media.V1
                             AND NOT file."IsSubtitle"
                     )))::integer AS "AvailableCount",
                     season."Id",
-                    count(watched."Id")::integer AS "WatchedCount"
+                    count(watched."Id")::integer AS "WatchedCount",
+                    -- Not here, not looked for and not asked for by this profile: what a request for the season would bring.
+                    (count(episode."Id") FILTER (WHERE NOT EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "MediaAssets" AS asset
+                            JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id"
+                        WHERE
+                            asset."WorkId" = season."WorkId"
+                            AND asset."WorkUnitId" = episode."Id"
+                            AND asset."MediaAssetTypeId" = 1
+                            AND file."MissingSince" IS NULL
+                            AND NOT file."IsSubtitle"
+                    ) AND NOT {{RequestUnitLogic.EpisodeIsAsked}}))::integer AS "OpenCount"
                 FROM
                     "WorkUnits" AS season
                     LEFT JOIN "WorkUnits" AS episode ON episode."ParentWorkUnitId" = season."Id" AND episode."WorkUnitTypeId" = 2
@@ -855,7 +875,8 @@ namespace Jularr.Backend.Service.User.Media.V1
                             AND written."MissingSince" IS NULL
                         ORDER BY
                             code
-                    ) AS "SubtitleLanguages"
+                    ) AS "SubtitleLanguages",
+                    {{RequestUnitLogic.EpisodeIsAsked}} AS "IsAsked"
                 FROM
                     "WorkUnits" AS episode
                     JOIN "WorkUnits" AS season ON season."Id" = episode."ParentWorkUnitId"

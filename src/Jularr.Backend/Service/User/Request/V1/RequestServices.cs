@@ -75,7 +75,25 @@ namespace Jularr.Backend.Service.User.Request.V1
                         LIMIT 1
                     ) AS "PosterUrl",
                     quality."Name" AS "QualityName",
-                    request."AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5) AS "IsWithdrawable"
+                    request."AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5) AS "IsWithdrawable",
+                    ARRAY(
+                        SELECT
+                            CASE WHEN season."Id" IS NULL THEN trim_scale(unit."Number")::text ELSE trim_scale(season."Number")::text || 'x' || trim_scale(unit."Number")::text END
+                        FROM
+                            "AcquisitionRequestUnits" AS part
+                            JOIN "WorkUnits" AS unit ON unit."Id" = part."WorkUnitId"
+                            LEFT JOIN "WorkUnits" AS season ON season."Id" = unit."ParentWorkUnitId"
+                        WHERE
+                            part."AcquisitionRequestId" = request."Id"
+                            AND NOT EXISTS (
+                                SELECT 1 FROM "AcquisitionRequestUnits" AS whole WHERE whole."AcquisitionRequestId" = request."Id" AND whole."WorkUnitId" = season."Id"
+                            )
+                        ORDER BY
+                            coalesce(season."Number", unit."Number"),
+                            season."Number" IS NOT NULL,
+                            unit."Number"
+                        LIMIT 40
+                    ) AS "UnitKeys"
                 FROM (
                     -- The page alone; the title is computed here only when it is the sort key.
                     SELECT
@@ -440,7 +458,7 @@ namespace Jularr.Backend.Service.User.Request.V1
             var workId = await _catalog.PrepareRequestAsync(Context, Parameters.WorkId, Auth.ProfileId!.Value, CancellationToken);
             var (request, newlyApproved) = await Context.ExecuteBatchAsync((ctx, ct) => ctx.CreateAcquisitionRequestAsync(new AcquisitionRequestCreationData(workId, Auth.ProfileId!.Value,
                 Auth.AccountId!.Value, Data.UiLocaleId, Data.GamePlatformId, Data.AcquisitionProfileId, Auth.AccountRoleTypeId == AccountRoleType.Owner,
-                Data.BookWantTypeId != BookWantType.Audiobook, Data.BookWantTypeId is BookWantType.Audiobook or BookWantType.Both), ct), CancellationToken);
+                Data.BookWantTypeId != BookWantType.Audiobook, Data.BookWantTypeId is BookWantType.Audiobook or BookWantType.Both, workUnitIds: Data.WorkUnitIds), ct), CancellationToken);
             _newlyApproved = newlyApproved;
             return new CreateRequestResultV1(request.Id);
         }

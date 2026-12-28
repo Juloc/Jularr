@@ -238,6 +238,7 @@ namespace Jularr.Backend.Logic.Acquisition
                             AND request."GamePlatformId" IS NOT DISTINCT FROM @GamePlatformId
                             AND request."IsEbookWanted" = @IsEbookWanted AND request."IsAudiobookWanted" = @IsAudiobookWanted
                             AND request."AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5)
+                            AND NOT request."IsPartial" AND NOT @IsPartial
                     ) AS "ActiveRequestId"
                 FROM
                     "Accounts" AS account

@@ -505,6 +505,7 @@ namespace Jularr.Backend.Logic.Media
                             AND kept."UiLocaleId" = request."UiLocaleId"
                             AND kept."GamePlatformId" IS NOT DISTINCT FROM request."GamePlatformId"
                             AND kept."AcquisitionRequestStatusTypeId" BETWEEN 1 AND 5
+                            AND kept."IsPartial" = request."IsPartial"
                     );
 
                 UPDATE
