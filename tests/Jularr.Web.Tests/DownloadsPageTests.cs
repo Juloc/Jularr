@@ -126,9 +126,9 @@ public sealed class DownloadsPageTests
 
         var (_, body) = await GetAsync(app, "/downloads", admin);
         var flat = body.ReplaceLineEndings(" ");
-        // the administration is a menu of its own: every admin place in the owner's order, none of a person's, and the way back
+        // the administration is a menu of its own: every admin place in the owner's order of 2026-12-24, none of a person's, and the way back
         var menu = System.Text.RegularExpressions.Regex.Match(flat, "<nav class=\"nav nav-settings\".*?</nav>").Value;
-        Assert.Matches("href=\"/admin\".*href=\"/activity\".*href=\"/works\".*href=\"/admin/libraries\".*href=\"/downloads\".*href=\"/admin/wanted\".*href=\"/admin/requests\".*href=\"/admin/system\"", menu);
+        Assert.Matches("href=\"/admin\".*href=\"/activity\".*href=\"/works\".*href=\"/admin/libraries\".*href=\"/admin/wanted\".*href=\"/admin/search\".*href=\"/downloads\".*href=\"/people\".*href=\"/admin/requests\".*href=\"/admin/system\"", menu);
         Assert.DoesNotContain("href=\"/favorites", menu);
         Assert.Contains("nav-back", flat);
 
