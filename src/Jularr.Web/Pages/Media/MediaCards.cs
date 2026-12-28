@@ -41,7 +41,6 @@ public static class MediaCards
     // a card is at most about 230 px wide: 500 px stay sharp on a phone's display, and a page of 48 covers never loads the originals
     internal const int PosterWidth = 500;
     internal const int BannerWidth = 1280;
-    private const int GroundWidth = 250;
 
     /// <summary>How many genres a row or the banner names.</summary>
     internal const int MostGenres = 2;
@@ -92,14 +91,15 @@ public static class MediaCards
         return at > 0 ? code[..at] : code;
     }
 
-    /// <summary>The line over a started title: "S1 · F5 · noch 11 Min." (an episode), "noch 44 Min." (a film or audio), "Band 16" or "57 %" (reading); null when nothing is known.</summary>
-    public static string? ContinueText(ContinueItemV1 item, TextSet texts) =>
-        ContinueText(texts, item.MediaAssetTypeId, item.WorkUnitTypeId, item.UnitNumber, item.ParentUnitNumber, item.PositionMs, item.DurationMs, item.Progression);
+    /// <summary>The line over a started title: "S1 · F5 · noch 11 Min." (an episode), "noch 44 Min." (a film or audio), "Band 16" or "57 %" (reading); null when nothing is known.
+    /// <paramref name="brief"/> for a narrow cover: beside a unit the time alone, as the bar says that it is what is left.</summary>
+    public static string? ContinueText(ContinueItemV1 item, TextSet texts, bool brief = false) =>
+        ContinueText(texts, item.MediaAssetTypeId, item.WorkUnitTypeId, item.UnitNumber, item.ParentUnitNumber, item.PositionMs, item.DurationMs, item.Progression, brief);
 
-    private static string? ContinueText(TextSet texts, MediaAssetType asset, WorkUnitType? unitType, decimal? unitNumber, decimal? parentNumber, long position, long? length, decimal? progression)
+    private static string? ContinueText(TextSet texts, MediaAssetType asset, WorkUnitType? unitType, decimal? unitNumber, decimal? parentNumber, long position, long? length, decimal? progression, bool brief = false)
     {
         var unit = asset == MediaAssetType.Audio ? null : UnitText(texts, unitType, unitNumber, parentNumber);
-        var left = LeftText(texts, position, length);
+        var left = LeftText(texts, position, length, brief && unit is not null ? "card.fact" : "card.left");
         if (left is null && unit is null && progression is > 0 and { } share) left = Fill(texts, "card.read_percent", (int)Math.Round(Math.Clamp(share, 0, 1) * 100, MidpointRounding.AwayFromZero));
         return unit is null ? left : left is null ? unit : unit + " · " + left;
     }
@@ -121,12 +121,12 @@ public static class MediaCards
     }
 
     /// <summary>What is left of a started file: "noch 11 Min.", "noch 1 Std. 5 Min."; null when it was not started or its length is unknown.</summary>
-    internal static string? LeftText(TextSet texts, long? positionMs, long? durationMs)
+    internal static string? LeftText(TextSet texts, long? positionMs, long? durationMs, string words = "card.left")
     {
         if (durationMs is not > 0 || positionMs is not > 0 || durationMs <= positionMs) return null;
         // whole minutes round up, so a title is never "0 min left" while something remains
         var minutes = (long)Math.Ceiling((durationMs.Value - positionMs.Value) / 60000d);
-        return minutes < 60 ? Fill(texts, "card.left.minutes", minutes) : minutes % 60 == 0 ? Fill(texts, "card.left.hours", minutes / 60) : Fill(texts, "card.left.hours_minutes", minutes / 60, minutes % 60);
+        return minutes < 60 ? Fill(texts, words + ".minutes", minutes) : minutes % 60 == 0 ? Fill(texts, words + ".hours", minutes / 60) : Fill(texts, words + ".hours_minutes", minutes / 60, minutes % 60);
     }
 
     /// <summary>The whole percent of a started title (0 to 100): played share for video and audio, the share read for reading; null when unknown or not started.</summary>
@@ -226,9 +226,8 @@ public static class MediaCards
         return new MediaCard(x.Title, detailsHref)
         {
             Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = true,
-            // on the narrow cover the bar already says that the time is what is left
-            Year = ContinueText(x, texts)?.Replace(" \u00b7 noch ", " \u00b7 ", StringComparison.Ordinal).Replace(" left", "", StringComparison.Ordinal),
-            Progress = ContinuePercent(x), OverlayIcon = reading ? Ic.Book : "play", Heart = heart, Corners = true,
+            Started = true, ProgressText = ContinueText(x, texts, brief: true),
+            Progress = ContinuePercent(x), OverlayIcon = reading ? Ic.Book : "play", Heart = heart,
             CoverHref = (reading ? "/Read/" : "/Player/") + x.MediaAssetId.ToString(CultureInfo.InvariantCulture),
         };
     }
@@ -279,7 +278,7 @@ public static class MediaCards
             ? new PostButton(TitleRequest.Door(x.Id), "card.action.request") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Plus, Fields = TitleRequest.Fields(back) } : null;
         return new MediaHero(x.Title, Short(TitleHead.Synopsis(x.Overview), BannerText))
         {
-            Compact = true, Image = BannerPicture(x), Sources = Sources(x.BackdropUrl, BannerWidth), Poster = Image(x.PosterUrl, PosterWidth), PosterSources = Sources(x.PosterUrl, PosterWidth), Rating = Rating(x, texts),
+            Compact = true, Image = Image(x.BackdropUrl, BannerWidth), Sources = Sources(x.BackdropUrl, BannerWidth), Poster = Image(x.PosterUrl, PosterWidth), PosterSources = Sources(x.PosterUrl, PosterWidth), Rating = Rating(x, texts),
             Facts = [.. new[] { KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), Year(x.ReleaseYear) }.OfType<string>(), .. GenreWords.Shown(texts, x.Genres ?? GenreWords.Of(x.GenreIds)).Take(MostGenres)],
             Primary = main ?? (ask is null ? new LinkButton(detailsHref, "explore.details", ButtonKind.Primary) : null), PrimaryPost = ask,
             Secondary = main is null && ask is null ? null : new LinkButton(detailsHref, "explore.details", ButtonKind.Neutral),
@@ -289,8 +288,8 @@ public static class MediaCards
     /// <summary>Whether a title can stand in the banner: it has a wide picture or at least a cover.</summary>
     public static bool HasBanner(DiscoverStoredItemV1 x) => BannerPicture(x) is not null;
 
-    /// <summary>The picture behind a banner's words: the wide one, else the smallest copy of the cover (a book, an album, a game), which <c>Assets/banner.css</c> draws large and soft.</summary>
-    public static string? BannerPicture(DiscoverStoredItemV1 x) => Image(x.BackdropUrl, BannerWidth) ?? (Image(x.PosterUrl, GroundWidth) is { } cover ? cover + "#ground" : null);
+    /// <summary>The picture behind a banner's words: the wide one, else the smallest copy of the cover (a book, an album, a game), as <see cref="MediaHero"/> chooses it.</summary>
+    public static string? BannerPicture(DiscoverStoredItemV1 x) => Image(x.BackdropUrl, BannerWidth) ?? (Sources(x.PosterUrl, PosterWidth) is [var small, ..] ? small.Src : Image(x.PosterUrl, PosterWidth));
 
     /// <summary>The start of a text in whole words: up to the last sentence that fits when that is more than two thirds of it, else cut with "…".</summary>
     public static string Short(string text, int longest)

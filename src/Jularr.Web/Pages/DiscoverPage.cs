@@ -145,11 +145,6 @@ public static class DiscoverEntries
     public const string Id = "discover-titles";
     public const string Route = "/discover-rows";
 
-    /// <summary>What Discover's rows and lists look like beyond base's.</summary>
-    public static IComponent Style { get; } = new ListStyle();
-
-    private sealed class ListStyle : IComponent { public void Write(ref Html h) { h.Use("discover-list.css"); h.Use("banner.css"); } }
-
     public static MediaCard[] Cards(IReadOnlyList<LibraryItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) => [.. items.Select(x =>
         MediaCards.Card(x, texts, query.Query.Kind is null, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second), FavoriteHearts.Of(x, query.Query.Here), back: query.Query.Here))];
 
@@ -361,7 +356,6 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     private void AddGrid(PageBody page)
     {
         var query = _query.Query;
-        page.Add(DiscoverEntries.Style);
         if (_query.AsksOnline)
         {
             // the answers of the net come last, so nothing that stands already moves
@@ -397,9 +391,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             return;
         }
 
-        page.Add(DiscoverEntries.Style);
-        if (_started.Count > 0) page.Add(ContinueCards.Style);
-        if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(x => MediaCards.Hero(x, _texts, MediaCards.DetailsHref(x.Id), _query.Query.Here))]) { Seconds = 8 });
+        if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(x => MediaCards.Hero(x, _texts, MediaCards.DetailsHref(x.Id), _query.Query.Here))]) { Seconds = 8, Thin = true });
 
         var go = kind?.Key switch { null => "all", "manga" or "lightnovels" or "buecher" => "read", "musik" => "listen", "spiele" => "play", _ => "watch" };
         Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Started(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, _query.Query.Here)),
