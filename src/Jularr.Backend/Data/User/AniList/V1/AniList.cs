@@ -124,6 +124,12 @@ namespace Jularr.Backend.Data.User.AniList.V1
         [DataField(typeof(AniListFields), nameof(AniListFields.Count))]
         public int Score { get; }
 
+        // The scale of the person's own scores; null until a pass has read it.
+        public string? ScoreFormat { get; init; }
+
+        // The dates, the note, the own lists and the scores by category; null when the title is not on the list, and until a pass has read them.
+        public AniListEntryDetailsV1? Details { get; init; }
+
         // When the account's list was last read.
         [DataField(typeof(AniListFields), nameof(AniListFields.Moment))]
         public DateTime? SyncedAt { get; }

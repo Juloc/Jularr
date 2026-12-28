@@ -250,6 +250,37 @@ namespace Jularr.Integrations.Data.AniList
         public string Name { get; }
     }
 
+    // What an entry holds besides its status, progress and score. Dates are ISO days, a year or a year and month alone where AniList has no more, empty where it has none; scores are in the person's own scale, by the name of the category.
+    internal sealed record AniListEntryFields(string Started, string Finished, int Repeats, string Notes, bool IsPrivate, IReadOnlyDictionary<string, decimal> Scores, IReadOnlyList<string> Lists);
+
+    // A person's own set-up of one of their two lists: the categories they score by (none while they do not) and their own lists, in their order.
+    internal sealed record AniListTypeOptions(IReadOnlyList<string> Categories, IReadOnlyList<string> Lists);
+
+    // The scale of a person's scores (POINT_100, POINT_10_DECIMAL, POINT_10, POINT_5, POINT_3) and their two lists.
+    internal sealed record AniListOptions(string ScoreFormat, AniListTypeOptions Anime, AniListTypeOptions Manga);
+
+    internal sealed record AniListList(IReadOnlyList<AniListListEntry> Entries, AniListOptions? Options);
+
+    // What a person changes of an entry; null stays as AniList has it. Without a list entry's id the title is put on the list.
+    internal sealed record AniListEntryChange(long? ListEntryId, int MediaId, bool IsManga)
+    {
+        public string? Status { get; init; }
+        public int? Progress { get; init; }
+
+        // Points out of a hundred, 0 takes the score away.
+        public int? Score { get; init; }
+        public IReadOnlyList<decimal>? Scores { get; init; }
+        public string? Started { get; init; }
+        public string? Finished { get; init; }
+        public int? Repeats { get; init; }
+        public string? Notes { get; init; }
+        public bool? IsPrivate { get; init; }
+        public IReadOnlyList<string>? Lists { get; init; }
+
+        public bool IsEmpty => ListEntryId is not null && Status is null && Progress is null && Score is null && Scores is null && Started is null && Finished is null && Repeats is null && Notes is null
+            && IsPrivate is null && Lists is null;
+    }
+
     // One entry of a person's list; chapters and volumes of a title are read as its totals.
     internal sealed class AniListListEntry
     {
@@ -294,6 +325,7 @@ namespace Jularr.Integrations.Data.AniList
         public int? TotalCount { get; }
         public int? TotalVolumes { get; }
         public DateTimeOffset UpdatedAt { get; }
+        public AniListEntryFields? Fields { get; init; }
     }
 
     // The part of an entry a progress write answers with.

@@ -15,6 +15,7 @@ using Jularr.Backend.Data.User.AniList.V1;
 using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Logic.AniList;
 using Jularr.Backend.Service.System.Provider.V1;
+using Jularr.Integrations.Data.AniList;
 using Jularr.Integrations.Logic.AniList;
 using Microsoft.Extensions.DependencyInjection;
 using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
@@ -565,6 +566,102 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(4L, await DoneAsync());
         }
 
+        [TestMethod]
+        public void PlanEdit_WritesOnlyWhatIsDifferent_AndFillsInWhatFollows()
+        {
+            var fields = new AniListEntryFields("2026-01-02", "", 0, "Old", false, new Dictionary<string, decimal> { ["Story"] = 8 }, ["Later"]);
+            var options = new AniListTypeOptions(["Story", "Visuals"], ["Later", "Friends"]);
+            var today = new DateOnly(2026, 5, 6);
+            WorkAniListEntryData Entry(string status, int progress) => new(900, 5001, false, status, progress, 0, 12, null, null, false, false, null, 80);
+            AniListEntryChange Plan(WorkAniListEntryData entry, SaveWorkAniListEntryDataV1 wanted, AniListEntryFields? known) => AniListSyncRules.PlanEdit(entry, known, options, wanted, today);
+
+            var same = new SaveWorkAniListEntryDataV1("CURRENT", 3, 80, ["8", ""], "2026-01-02", "", 0, "Old", false, ["Later"]);
+            Assert.IsTrue(Plan(Entry("CURRENT", 3), same, fields).IsEmpty);
+
+            var noted = Plan(Entry("CURRENT", 3), new SaveWorkAniListEntryDataV1(notes: "New", categoryScores: ["8", "7.5"], lists: ["Friends", "Gone"]), fields);
+            Assert.AreEqual(("New", null, null, null), (noted.Notes, noted.Status, noted.Progress, noted.Started));
+            CollectionAssert.AreEqual(new[] { 8m, 7.5m }, noted.Scores!.ToArray());
+            CollectionAssert.AreEqual(new[] { "Friends" }, noted.Lists!.ToArray());
+
+            // The last episode completes the entry, a completed one has them all, lower again it is followed, and progress starts a planned one.
+            var last = Plan(Entry("CURRENT", 11), new SaveWorkAniListEntryDataV1(progress: 40), fields);
+            Assert.AreEqual(("COMPLETED", 12, "2026-05-06"), (last.Status, last.Progress, last.Finished));
+            var done = Plan(Entry("CURRENT", 3), new SaveWorkAniListEntryDataV1("COMPLETED", 3), fields);
+            Assert.AreEqual(("COMPLETED", 12), (done.Status, done.Progress));
+            Assert.AreEqual("CURRENT", Plan(Entry("COMPLETED", 12), new SaveWorkAniListEntryDataV1(progress: 4), fields).Status);
+            var begun = Plan(Entry("PLANNING", 0), new SaveWorkAniListEntryDataV1(progress: 1), fields with { Started = "" });
+            Assert.AreEqual(("CURRENT", "2026-05-06"), (begun.Status, begun.Started));
+
+            // What was never read is not filled in: AniList may have a date there.
+            Assert.IsNull(Plan(Entry("PLANNING", 0), new SaveWorkAniListEntryDataV1(progress: 1), null).Started);
+        }
+
+        [TestMethod]
+        public async Task Entry_IsReadWhole_ChangedByHand_TakenOffAndPutBack()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var anilist = new FakeAniList();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true,
+                services: services => services.AddHttpClient<AniListClient>().ConfigurePrimaryHttpMessageHandler(() => anilist));
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle") VALUES (20, 2, 1, 'Example Anime'), (50, 2, 1, 'Unknown Anime');
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number") VALUES (21, 20, 1, 1), (51, 50, 1, 1);
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "ParentWorkUnitId", "WorkUnitTypeId", "Number") VALUES (22, 20, 21, 2, 1), (23, 20, 21, 2, 2), (24, 20, 21, 2, 3);
+                INSERT INTO "WorkUnitExternalIdentities" ("WorkUnitId", "Namespace", "Value", "EpisodeOffset") VALUES (21, 'anilist', '5001', 0);
+                UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" IN ('AniList', 'Library');
+                """);
+            var providerId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"Providers\" WHERE \"Key\" = 'anilist'"))!;
+            using var configured = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/providers/" + providerId + "/secret", new SaveProviderSecretDataV1(FakeAniList.Secret, FakeAniList.ClientId));
+            Assert.AreEqual(HttpStatusCode.OK, configured.StatusCode, await configured.Content.ReadAsStringAsync());
+            using var connected = await host.SendAsync(HttpMethod.Post, Route, new ConnectAniListDataV1(FakeAniList.Code));
+            Assert.AreEqual(HttpStatusCode.OK, connected.StatusCode, await connected.Content.ReadAsStringAsync());
+            await using var scope = host.Services.CreateAsyncScope();
+            Assert.IsTrue((await scope.ServiceProvider.GetRequiredService<SyncAniListV1>().ExecuteAsync<UpdateResult>(new AniListSyncParametersV1(), default)).Success);
+
+            // The whole entry with the person's own scale, categories and lists.
+            var shown = await ReadWorkAsync(host, 20);
+            Assert.AreEqual("POINT_10_DECIMAL", shown.ScoreFormat);
+            Assert.AreEqual(("2026-01-02", "", 0, "Quiet start", false), (shown.Details!.Started, shown.Details.Finished, shown.Details.Repeats, shown.Details.Notes, shown.Details.IsPrivate));
+            CollectionAssert.AreEqual(new[] { new AniListCategoryV1("Story", 8.5m), new AniListCategoryV1("Visuals", null) }, shown.Details.Categories.ToArray());
+            CollectionAssert.AreEqual(new[] { new AniListOwnListV1("Later", true), new AniListOwnListV1("Friends", false) }, shown.Details.Lists.ToArray());
+
+            async Task<WorkAniListV1> SaveAsync(SaveWorkAniListEntryDataV1 wanted)
+            {
+                using var response = await host.SendAsync(HttpMethod.Post, "/api/v1/works/20/anilist/entry", wanted);
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+                return (await response.Content.ReadFromJsonAsync<WorkAniListV1>())!;
+            }
+
+            // Only what is different goes to AniList; nothing different asks it nothing.
+            var changed = await SaveAsync(new SaveWorkAniListEntryDataV1("CURRENT", 2, 90, ["8.5", "9.5"], "2026-01-02", "", 0, "Quiet start", true, ["Later", "Friends"]));
+            CollectionAssert.AreEquivalent(new[] { "id", "scoreRaw", "advancedScores", "private", "customLists" }, anilist.Written.Single().Keys.ToArray());
+            Assert.AreEqual((90, 9.5m, true, true), (changed.Score, changed.Details!.Categories[1].Score, changed.Details.IsPrivate, changed.Details.Lists[1].HasTitle));
+            _ = await SaveAsync(new SaveWorkAniListEntryDataV1("CURRENT", 2, 90, ["8.5", "9.5"], "2026-01-02", "", 0, "Quiet start", true, ["Later", "Friends"]));
+            Assert.AreEqual(1, anilist.Written.Count);
+
+            // Progress by hand is true here too.
+            Assert.AreEqual(3, (await SaveAsync(new SaveWorkAniListEntryDataV1(progress: 3))).LocalProgress);
+            Assert.AreEqual(3L, await host.ScalarAsync("SELECT count(*) FROM \"MediaProgress\" WHERE \"WorkId\" = 20 AND \"IsCompleted\""));
+
+            // AniList refuses: nothing changes here.
+            anilist.Mode = FakeAniListMode.WritesFail;
+            using var refused = await host.SendAsync(HttpMethod.Post, "/api/v1/works/20/anilist/entry", new SaveWorkAniListEntryDataV1(notes: "Lost"));
+            Assert.AreEqual(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
+            Assert.AreEqual("Quiet start", (await ReadWorkAsync(host, 20)).Details!.Notes);
+            anilist.Mode = FakeAniListMode.Working;
+
+            // Off the list, what was watched stays; put on it again with what the person names. A title AniList does not know has no entry.
+            using var gone = await host.SendAsync(HttpMethod.Post, "/api/v1/works/20/anilist/remove");
+            Assert.AreEqual(HttpStatusCode.OK, gone.StatusCode, await gone.Content.ReadAsStringAsync());
+            Assert.IsFalse((await ReadWorkAsync(host, 20)).IsOnList);
+            Assert.AreEqual(3L, await host.ScalarAsync("SELECT count(*) FROM \"MediaProgress\" WHERE \"WorkId\" = 20 AND \"IsCompleted\""));
+            var back = await SaveAsync(new SaveWorkAniListEntryDataV1("PAUSED", 3, notes: "Again"));
+            Assert.AreEqual((true, "PAUSED", 3, "Again"), (back.IsOnList, back.Status, back.Progress, back.Details!.Notes));
+            Assert.AreEqual(5001, anilist.Written.Last()["mediaId"].GetInt32());
+            using var unknown = await host.SendAsync(HttpMethod.Post, "/api/v1/works/50/anilist/entry", new SaveWorkAniListEntryDataV1("PLANNING"));
+            Assert.AreEqual(HttpStatusCode.NotFound, unknown.StatusCode);
+        }
+
         private static async Task<AniListConnectionV1> ReadAsync(Host host)
         {
             using var response = await host.SendAsync(HttpMethod.Get, Route);
@@ -637,6 +734,11 @@ namespace Jularr.Backend.Tests
             public int FailedWrites { get; private set; }
             public List<(int Id, int Progress, string Query)> Mutations { get; } = [];
 
+            // The whole entries a person changed by hand: the fields that were written.
+            public List<Dictionary<string, JsonElement>> Written { get; } = [];
+            private readonly Dictionary<string, JsonElement> _hand = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
+                """{"status":"CURRENT","scoreRaw":80,"repeat":0,"private":false,"notes":"Quiet start","customLists":["Later"],"advancedScores":[8.5,0],"startedAt":{"year":2026,"month":1,"day":2},"completedAt":{"year":null,"month":null,"day":null}}""")!;
+
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
                 Calls++;
@@ -678,7 +780,8 @@ namespace Jularr.Backend.Tests
                         ? new[] { Entry(900, 5001, "CURRENT", false, 12, null), Entry(901, 5002, "COMPLETED", false, 1, null), Entry(902, 7777, "CURRENT", false, 24, null) }
                         : [Entry(903, 6001, "CURRENT", true, null, 3)];
                     if (anime && IncludePlanned) entries = [.. entries, Entry(904, 8888, "PLANNING", false, 12, null)];
-                    return Json("{\"data\":{\"MediaListCollection\":{\"hasNextChunk\":false,\"lists\":[{\"entries\":[" + string.Join(',', entries) + "]},{\"entries\":[" + entries[0] + "]}]}}}");
+                    const string Own = "{\"customLists\":[\"Later\",\"Friends\"],\"advancedScoring\":[\"Story\",\"Visuals\"],\"advancedScoringEnabled\":true}";
+                    return Json("{\"data\":{\"MediaListCollection\":{\"hasNextChunk\":false,\"user\":{\"mediaListOptions\":{\"scoreFormat\":\"POINT_10_DECIMAL\",\"animeList\":" + Own + ",\"mangaList\":" + Own + "}},\"lists\":[{\"entries\":[" + string.Join(',', entries) + "]},{\"entries\":[" + entries[0] + "]}]}}}");
                 }
 
                 if (query.Contains("SaveMediaListEntry", StringComparison.Ordinal))
@@ -687,6 +790,16 @@ namespace Jularr.Backend.Tests
                     {
                         FailedWrites++;
                         return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+                    }
+
+                    if (query.Contains("advancedScores startedAt", StringComparison.Ordinal))
+                    {
+                        var fields = variables.EnumerateObject().ToDictionary(field => field.Name, field => field.Value.Clone());
+                        Written.Add(fields);
+                        foreach (var (name, value) in fields) _hand[name] = value;
+                        if (fields.TryGetValue("progress", out var reached)) _state[900] = (reached.GetInt32(), 0);
+                        _stamp++;
+                        return Json("{\"data\":{\"SaveMediaListEntry\":" + Entry(900, 5001, _hand["status"].GetString()!, false, 12, null) + "}}");
                     }
 
                     var id = variables.GetProperty("id").GetInt32();
@@ -698,14 +811,28 @@ namespace Jularr.Backend.Tests
                     return Json("{\"data\":{\"SaveMediaListEntry\":{\"id\":" + id + ",\"progress\":" + _state[id].Progress + ",\"progressVolumes\":" + _state[id].Volumes + ",\"updatedAt\":" + _stamp + "}}}");
                 }
 
+                if (query.Contains("DeleteMediaListEntry", StringComparison.Ordinal))
+                {
+                    return Json("{\"data\":{\"DeleteMediaListEntry\":{\"deleted\":true}}}");
+                }
+
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
+            private string Hand()
+            {
+                var scores = _hand["advancedScores"].EnumerateArray().Select(score => score.GetRawText()).ToArray();
+                var lists = _hand["customLists"].EnumerateArray().Select(list => list.GetString()).ToHashSet();
+                return ",\"repeat\":" + _hand["repeat"] + ",\"private\":" + _hand["private"].GetRawText() + ",\"notes\":" + _hand["notes"].GetRawText() + ",\"startedAt\":" + _hand["startedAt"].GetRawText()
+                    + ",\"completedAt\":" + _hand["completedAt"].GetRawText() + ",\"advancedScores\":{\"Story\":" + scores[0] + ",\"Visuals\":" + scores[1] + "},\"customLists\":{\"Later\":"
+                    + (lists.Contains("Later") ? "true" : "false") + ",\"Friends\":" + (lists.Contains("Friends") ? "true" : "false") + "}";
             }
 
             private string Entry(int id, int mediaId, string status, bool manga, int? episodes, int? volumes)
             {
                 var state = _state[id];
                 var total = manga ? "\"chapters\":null,\"volumes\":" + (volumes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null") : "\"episodes\":" + episodes + ",\"chapters\":null,\"volumes\":null";
-                return "{\"id\":" + id + ",\"mediaId\":" + mediaId + ",\"status\":\"" + status + "\",\"progress\":" + state.Progress + ",\"progressVolumes\":" + state.Volumes + ",\"score\":80,\"updatedAt\":" + _stamp
+                return "{\"id\":" + id + ",\"mediaId\":" + mediaId + ",\"status\":\"" + status + "\",\"progress\":" + state.Progress + ",\"progressVolumes\":" + state.Volumes + ",\"score\":" + (id == 900 ? _hand["scoreRaw"] : 80) + (id == 900 ? Hand() : "") + ",\"updatedAt\":" + _stamp
                     + ",\"media\":{" + total + ",\"title\":{\"romaji\":\"Title " + mediaId + "\",\"english\":null},\"coverImage\":{\"large\":\"https://s4.anilist.co/cover-" + mediaId + ".jpg\"}}}";
             }
 

@@ -10,6 +10,8 @@ using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.AniList;
 using Jularr.Backend.Service.Core;
+using Jularr.Integrations.Data.AniList;
+using Jularr.Integrations.Logic.Common;
 
 namespace Jularr.Backend.Service.User.AniList.V1
 {
@@ -148,7 +150,9 @@ namespace Jularr.Backend.Service.User.AniList.V1
                     coalesce(connection."ExpiresAt" <= now(), FALSE) AS "IsExpired",
                     connection."FailureCode",
                     entry."Score"::integer AS "Score",
-                    connection."SyncedAt"
+                    connection."SyncedAt",
+                    entry."Fields"::text AS "Fields",
+                    connection."Options"::text AS "Options"
                 FROM
                     "AniListEntries" AS entry
                     JOIN "AniListConnections" AS connection ON connection."ProfileId" = entry."ProfileId"
@@ -185,6 +189,28 @@ namespace Jularr.Backend.Service.User.AniList.V1
             return await context.ReadSql.ReadOptionalAsync<WorkAniListEntryData>(sql, ct);
         }
 
+        internal static AniListEntryFields? FieldsOf(string? json) => json is null ? OutsideCalls.IsClosed ? AniListPreview.Fields : null : JsonSerializer.Deserialize<AniListEntryFields>(json);
+
+        internal static AniListOptions? OptionsOf(string? json) => json is null ? OutsideCalls.IsClosed ? AniListPreview.Options : null : JsonSerializer.Deserialize<AniListOptions>(json);
+
+        internal static AniListTypeOptions? ListOf(AniListOptions? options, bool isManga) => isManga ? options?.Manga : options?.Anime;
+
+        // AniList also takes a year or a month alone; a person's day field cannot show it.
+        private static string Whole(string day) => day.Length == 10 ? day : "";
+
+        private static AniListEntryDetailsV1? DetailsOf(WorkAniListEntryData entry)
+        {
+            if (FieldsOf(entry.Fields) is not { } fields)
+            {
+                return null;
+            }
+
+            var own = ListOf(OptionsOf(entry.Options), entry.IsManga);
+            return new AniListEntryDetailsV1(Whole(fields.Started), Whole(fields.Finished), fields.Repeats, fields.Notes, fields.IsPrivate,
+                [.. (own?.Categories ?? []).Select(name => new AniListCategoryV1(name, fields.Scores.TryGetValue(name, out var score) && score > 0 ? score : null))],
+                [.. (own?.Lists ?? []).Select(name => new AniListOwnListV1(name, fields.Lists.Contains(name)))]);
+        }
+
         // Where the profile stands with the title now; the read and the progress it sets answer with it.
         internal static async Task<WorkAniListV1> ReadAsync(LogicContext context, long profileId, WorkParametersV1 parameters, CancellationToken ct)
         {
@@ -200,7 +226,8 @@ namespace Jularr.Backend.Service.User.AniList.V1
                     """;
                 connected.Parameters.Add(new ProfileParameters(profileId));
                 var flag = await context.ReadSql.ReadRequiredAsync<AniListFlagData>(connected, ct);
-                return new WorkAniListV1(flag.IsConnected, false, null, false, 0, null, 0, null);
+                var title = flag.IsConnected ? await context.ReadAniListAddAsync(new ProfileParameters(profileId), parameters, ct) : null;
+                return new WorkAniListV1(flag.IsConnected, false, null, title?.IsManga ?? false, 0, null, 0, null, null, title?.MediaId);
             }
 
             // What the profile finished here, in a row from the first episode or volume.
@@ -244,12 +271,12 @@ namespace Jularr.Backend.Service.User.AniList.V1
             // A title without a unit here has nothing to compare.
             if (covered.Count == 0)
             {
-                return new WorkAniListV1(true, true, entry.Status, entry.IsManga, remote, total, 0, null, null, entry.MediaId, entry.Score, entry.SyncedAt);
+                return new WorkAniListV1(true, true, entry.Status, entry.IsManga, remote, total, 0, null, null, entry.MediaId, entry.Score, entry.SyncedAt) { ScoreFormat = OptionsOf(entry.Options)?.ScoreFormat, Details = DetailsOf(entry) };
             }
 
             var state = AniListSyncRules.StateOf(entry.Status, remote, total, local);
             return new WorkAniListV1(true, true, entry.Status, entry.IsManga, remote, total, local, state,
-                AniListSyncRules.ProblemOf(state, entry.IsPushEnabled, entry.IsExpired, entry.FailureCode, entry.LastError), entry.MediaId, entry.Score, entry.SyncedAt);
+                AniListSyncRules.ProblemOf(state, entry.IsPushEnabled, entry.IsExpired, entry.FailureCode, entry.LastError), entry.MediaId, entry.Score, entry.SyncedAt) { ScoreFormat = OptionsOf(entry.Options)?.ScoreFormat, Details = DetailsOf(entry) };
         }
     }
 
@@ -280,17 +307,114 @@ namespace Jularr.Backend.Service.User.AniList.V1
             }, CancellationToken, mode: SqlAccessMode.ReadOnly) ?? throw new KeyNotFoundException("The title is not on the AniList list.");
             var push = AniListSyncRules.PlanSet(entry, Data.Progress);
             var saved = await _accounts.SetProgressAsync(Context, profileId, push, CancellationToken);
-            var ids = JsonSerializer.Serialize(new[] { entry.MediaId });
-            var units = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadAniListUnitsAsync(new AniListUnitsReadData(profileId, ids), ct), CancellationToken, mode: SqlAccessMode.ReadOnly);
-            var watched = JsonSerializer.Serialize(units.Where(unit => !unit.IsCompleted && unit.Number <= push.Progress).Select(unit => new { unit.WorkId, unit.WorkUnitId, unit.IsVolume }));
-            var undone = JsonSerializer.Serialize(units.Where(unit => unit.IsCompleted && unit.Number > push.Progress).Select(unit => new { unit.WorkId, unit.WorkUnitId }));
-            await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            await ApplyAsync(Context, profileId, entry.MediaId, push.Progress, new AniListSetData(profileId, entry.MediaId, saved.Progress, saved.ProgressVolumes, AniListSyncRules.StatusAfter(entry.Status, push), saved.UpdatedAt.UtcDateTime, "[]"), CancellationToken);
+            return await Context.ExecuteBatchAsync((ctx, ct) => ReadWorkAniListV1.ReadAsync(ctx, profileId, Parameters, ct), CancellationToken, mode: SqlAccessMode.ReadOnly);
+        }
+
+        // The same number becomes true here: what comes before it is watched, what comes after it no longer.
+        internal static async Task ApplyAsync(LogicContext context, long profileId, int mediaId, int progress, AniListSetData set, CancellationToken cancellationToken)
+        {
+            var ids = JsonSerializer.Serialize(new[] { mediaId });
+            var units = await context.ExecuteBatchAsync((ctx, ct) => ctx.ReadAniListUnitsAsync(new AniListUnitsReadData(profileId, ids), ct), cancellationToken, mode: SqlAccessMode.ReadOnly);
+            var watched = JsonSerializer.Serialize(units.Where(unit => !unit.IsCompleted && unit.Number <= progress).Select(unit => new { unit.WorkId, unit.WorkUnitId, unit.IsVolume }));
+            var undone = JsonSerializer.Serialize(units.Where(unit => unit.IsCompleted && unit.Number > progress).Select(unit => new { unit.WorkId, unit.WorkUnitId }));
+            await context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 await ctx.ApplyAniListImportAsync(new AniListImportData(profileId, watched, ids), ct);
-                await ctx.SetAniListProgressAsync(new AniListSetData(profileId, entry.MediaId, saved.Progress, saved.ProgressVolumes, AniListSyncRules.StatusAfter(entry.Status, push), saved.UpdatedAt.UtcDateTime, undone), ct);
+                await ctx.SetAniListProgressAsync(new AniListSetData(profileId, mediaId, set.Progress, set.ProgressVolumes, set.Status, set.UpdatedAt, undone), ct);
+                return true;
+            }, cancellationToken);
+        }
+    }
+
+    // A person's own change of a title's entry, written to AniList at once and then here; a title that is not on the list is put on it. AniList refuses or is down: nothing changes.
+    [ServiceEndpoint("POST", "/api/v1/works/{workId:long}/anilist/entry")]
+    public sealed class SaveWorkAniListEntryV1 : UserService<WorkParametersV1, SaveWorkAniListEntryDataV1>
+    {
+        private readonly AniListAccounts _accounts;
+        private readonly TimeProvider _time;
+
+        internal SaveWorkAniListEntryV1(AniListAccounts accounts, TimeProvider time)
+        {
+            _accounts = accounts;
+            _time = time;
+        }
+
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<WorkAniListV1>()];
+        protected override ModuleRequirement GetInstanceModules(WorkParametersV1 parameters) => ModuleRequirement.All("Library", "AniList");
+        protected override ServicePermission GetPermission(WorkParametersV1 parameters, Type resultType) => new("profile.self.update");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            var profileId = Auth.ProfileId!.Value;
+            var profile = new ProfileParameters(profileId);
+            var (entry, title) = await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            {
+                await ctx.RequireAniListWorkAsync(profile, Parameters.WorkId, ct);
+                var listed = await ReadWorkAniListV1.ReadEntryAsync(ctx, profileId, Parameters, ct);
+                return (listed, listed is null ? await ctx.ReadAniListAddAsync(profile, Parameters, ct) : null);
+            }, CancellationToken, mode: SqlAccessMode.ReadOnly);
+            if (entry is null && title is null)
+            {
+                throw new KeyNotFoundException("AniList does not know the title.");
+            }
+
+            var isManga = entry?.IsManga ?? title!.IsManga;
+            var options = ReadWorkAniListV1.ListOf(ReadWorkAniListV1.OptionsOf(entry is null ? title!.Options : entry.Options), isManga);
+            var fields = entry is null ? null : ReadWorkAniListV1.FieldsOf(entry.Fields);
+            var change = entry is null ? AniListSyncRules.PlanAdd(title!, options, Data)
+                : AniListSyncRules.PlanEdit(entry, fields, options, Data, DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime));
+            if (!change.IsEmpty)
+            {
+                var saved = await _accounts.SaveEntryAsync(Context, profileId, change, entry, fields, options, CancellationToken);
+                await Context.ExecuteBatchAsync(async (ctx, ct) =>
+                {
+                    await ctx.SaveAniListEntriesAsync(new AniListEntriesSaveData(profileId, AniListAccounts.Rows([saved]), isWhole: false), ct);
+                    return true;
+                }, CancellationToken);
+                if (change.Progress is not null)
+                {
+                    await SetWorkAniListProgressV1.ApplyAsync(Context, profileId, saved.MediaId, isManga ? saved.ProgressVolumes : saved.Progress,
+                        new AniListSetData(profileId, saved.MediaId, saved.Progress, saved.ProgressVolumes, saved.Status, saved.UpdatedAt.UtcDateTime, "[]"), CancellationToken);
+                }
+            }
+
+            return await Context.ExecuteBatchAsync((ctx, ct) => ReadWorkAniListV1.ReadAsync(ctx, profileId, Parameters, ct), CancellationToken, mode: SqlAccessMode.ReadOnly);
+        }
+    }
+
+    // The title leaves the person's AniList list; what they watched or read here stays.
+    [ServiceEndpoint("POST", "/api/v1/works/{workId:long}/anilist/remove")]
+    public sealed class DeleteWorkAniListEntryV1 : UserService<WorkParametersV1, NoData>
+    {
+        private readonly AniListAccounts _accounts;
+
+        internal DeleteWorkAniListEntryV1(AniListAccounts accounts)
+        {
+            _accounts = accounts;
+        }
+
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
+        protected override ModuleRequirement GetInstanceModules(WorkParametersV1 parameters) => ModuleRequirement.All("Library", "AniList");
+        protected override ServicePermission GetPermission(WorkParametersV1 parameters, Type resultType) => new("profile.self.update");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            var profileId = Auth.ProfileId!.Value;
+            var entry = await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            {
+                await ctx.RequireAniListWorkAsync(new ProfileParameters(profileId), Parameters.WorkId, ct);
+                return await ReadWorkAniListV1.ReadEntryAsync(ctx, profileId, Parameters, ct);
+            }, CancellationToken, mode: SqlAccessMode.ReadOnly) ?? throw new KeyNotFoundException("The title is not on the AniList list.");
+            await _accounts.DeleteEntryAsync(Context, profileId, entry.ListEntryId, CancellationToken);
+            await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            {
+                await ctx.DeleteAniListEntryAsync(new AniListProfileData(profileId), new AniListMediaData(entry.MediaId), ct);
                 return true;
             }, CancellationToken);
-            return await Context.ExecuteBatchAsync((ctx, ct) => ReadWorkAniListV1.ReadAsync(ctx, profileId, Parameters, ct), CancellationToken, mode: SqlAccessMode.ReadOnly);
+            return new UpdateResult(true);
         }
     }
 

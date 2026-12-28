@@ -14,6 +14,7 @@ using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Admin.Provider.V1;
 using Jularr.Integrations.Data.AniList;
 using Jularr.Integrations.Logic.AniList;
+using Jularr.Integrations.Logic.Common;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace Jularr.Backend.Service.Core
@@ -123,6 +124,42 @@ namespace Jularr.Backend.Service.Core
         // A person's own progress goes to AniList at once, never held back by a wait or the pass; a refusal is the caller's, and nothing else changes.
         public async Task<AniListSavedEntry> SetProgressAsync(LogicContext context, long profileId, AniListPush push, CancellationToken ct)
         {
+            if (OutsideCalls.IsClosed) return new AniListSavedEntry(push.IsVolume ? 0 : push.Progress, push.IsVolume ? push.Progress : 0, _time.GetUtcNow());
+
+            return await AsPersonAsync(context, profileId, token => _client.SaveProgressAsync(token, push.ListEntryId, push.IsVolume, push.Progress, push.StartsTracking, push.Completes, _time.GetUtcNow(), ct, push.Reopens), ct);
+        }
+
+        // What a person changed of an entry by hand, at once; the answer is the entry as AniList has it now.
+        public Task<AniListListEntry> SaveEntryAsync(LogicContext context, long profileId, AniListEntryChange change, WorkAniListEntryData? entry, AniListEntryFields? fields, AniListTypeOptions? options, CancellationToken ct) =>
+            OutsideCalls.IsClosed ? Task.FromResult(AniListPreview.Apply(change, entry, fields, options, _time.GetUtcNow())) : AsPersonAsync(context, profileId, token => _client.SaveEntryAsync(token, change, ct), ct);
+
+        public Task DeleteEntryAsync(LogicContext context, long profileId, long listEntryId, CancellationToken ct) =>
+            OutsideCalls.IsClosed ? Task.CompletedTask : AsPersonAsync(context, profileId, async token =>
+            {
+                await _client.DeleteEntryAsync(token, listEntryId, ct);
+                return true;
+            }, ct);
+
+        // The rows a list is stored from.
+        public static string Rows(IEnumerable<AniListListEntry> entries) => JsonSerializer.Serialize(entries.Select(entry => new
+        {
+            entry.MediaId,
+            entry.ListEntryId,
+            entry.IsManga,
+            entry.Title,
+            entry.CoverUrl,
+            entry.Status,
+            entry.Progress,
+            entry.ProgressVolumes,
+            entry.Score,
+            entry.TotalCount,
+            entry.TotalVolumes,
+            UpdatedAt = entry.UpdatedAt.UtcDateTime,
+            entry.Fields
+        }));
+
+        private async Task<T> AsPersonAsync<T>(LogicContext context, long profileId, Func<string, Task<T>> write, CancellationToken ct)
+        {
             var connection = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadAniListConnectionAsync(new AniListProfileData(profileId), token), ct, mode: SqlAccessMode.ReadOnly);
             if (connection.ExpiresAt is { } expiresAt && expiresAt <= _time.GetUtcNow().UtcDateTime)
             {
@@ -131,7 +168,7 @@ namespace Jularr.Backend.Service.Core
 
             try
             {
-                return await _client.SaveProgressAsync(Unprotect(connection.ProtectedToken), push.ListEntryId, push.IsVolume, push.Progress, push.StartsTracking, push.Completes, _time.GetUtcNow(), ct, push.Reopens);
+                return await write(Unprotect(connection.ProtectedToken));
             }
             catch (AniListException exception)
             {
@@ -145,26 +182,13 @@ namespace Jularr.Backend.Service.Core
             var profile = new AniListProfileData(connection.ProfileId);
 
             // Its list
-            var entries = (await _client.ReadListAsync(accessToken, connection.ViewerId, AniListMediaType.Anime, ct)).Concat(await _client.ReadListAsync(accessToken, connection.ViewerId, AniListMediaType.Manga, ct))
-                .Where(entry => AniListSyncRules.Statuses.Contains(entry.Status)).ToArray();
-            var rows = JsonSerializer.Serialize(entries.Select(entry => new
-            {
-                entry.MediaId,
-                entry.ListEntryId,
-                entry.IsManga,
-                entry.Title,
-                entry.CoverUrl,
-                entry.Status,
-                entry.Progress,
-                entry.ProgressVolumes,
-                entry.Score,
-                entry.TotalCount,
-                entry.TotalVolumes,
-                UpdatedAt = entry.UpdatedAt.UtcDateTime
-            }));
+            var anime = await _client.ReadListAsync(accessToken, connection.ViewerId, AniListMediaType.Anime, ct);
+            var manga = await _client.ReadListAsync(accessToken, connection.ViewerId, AniListMediaType.Manga, ct);
+            var entries = anime.Entries.Concat(manga.Entries).Where(entry => AniListSyncRules.Statuses.Contains(entry.Status)).ToArray();
+            var options = (anime.Options ?? manga.Options) is { } known ? JsonSerializer.Serialize(known) : null;
             await context.ExecuteBatchAsync(async (ctx, token) =>
             {
-                await ctx.SaveAniListEntriesAsync(new AniListEntriesSaveData(connection.ProfileId, rows), token);
+                await ctx.SaveAniListEntriesAsync(new AniListEntriesSaveData(connection.ProfileId, Rows(entries), options: options), token);
                 return true;
             }, ct);
 

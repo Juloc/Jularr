@@ -163,16 +163,26 @@ namespace Jularr.Backend.Data.Logic.AniList
 
     internal sealed class AniListEntriesSaveData : BaseData
     {
-        public AniListEntriesSaveData(long profileId, string entries)
+        public AniListEntriesSaveData(long profileId, string entries, bool isWhole = true, string? options = null)
         {
             ProfileId = profileId;
             Entries = entries;
+            IsWhole = isWhole;
+            Options = options;
         }
+
+        // The whole list: what is not in it left it. Otherwise the entries a person changed by hand, which have nothing left to take over.
+        [DataField(typeof(AniListFields), nameof(AniListFields.IsWhole))]
+        public bool IsWhole { get; }
+
+        // How the person's AniList is set up, as JSON; null keeps what is known.
+        [DataField(typeof(AniListFields), nameof(AniListFields.OptionalJson))]
+        public string? Options { get; }
 
         [DataField(typeof(AniListFields), nameof(AniListFields.ProfileId))]
         public long ProfileId { get; }
 
-        // JSON rows of MediaId, ListEntryId, IsManga, Title, Status, Progress, ProgressVolumes, Score, TotalCount, TotalVolumes and UpdatedAt.
+        // JSON rows of MediaId, ListEntryId, IsManga, Title, Status, Progress, ProgressVolumes, Score, TotalCount, TotalVolumes, UpdatedAt and Fields.
         [DataField(typeof(AniListFields), nameof(AniListFields.Rows))]
         public string Entries { get; }
     }
@@ -429,8 +439,10 @@ namespace Jularr.Backend.Data.Logic.AniList
     internal sealed class WorkAniListEntryData : BaseData
     {
         public WorkAniListEntryData(long listEntryId, int mediaId, bool isManga, string status, int progress, int progressVolumes, int? totalCount, int? totalVolumes, string? lastError, bool isPushEnabled, bool isExpired,
-            string? failureCode, int score = 0, DateTime? syncedAt = null)
+            string? failureCode, int score = 0, DateTime? syncedAt = null, string? fields = null, string? options = null)
         {
+            Fields = fields;
+            Options = options;
             Score = score;
             SyncedAt = syncedAt;
             ListEntryId = listEntryId;
@@ -449,6 +461,13 @@ namespace Jularr.Backend.Data.Logic.AniList
 
         [DataField(typeof(AniListFields), nameof(AniListFields.ListEntryId))]
         public long ListEntryId { get; }
+
+        // The rest of the entry and the set-up of the person's AniList, as JSON; null until a pass has read them.
+        [DataField(typeof(AniListFields), nameof(AniListFields.OptionalJson))]
+        public string? Fields { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.OptionalJson))]
+        public string? Options { get; }
 
         [DataField(typeof(AniListFields), nameof(AniListFields.Moment))]
         public DateTime? SyncedAt { get; }
@@ -522,5 +541,25 @@ namespace Jularr.Backend.Data.Logic.AniList
 
         [DataField(typeof(AniListFields), nameof(AniListFields.IsConnected))]
         public bool IsConnected { get; }
+    }
+
+    // Where a title that is on nobody's list stands on AniList, and how the person's AniList is set up.
+    internal sealed class AniListAddData : BaseData
+    {
+        public AniListAddData(int mediaId, bool isManga, string? options)
+        {
+            MediaId = mediaId;
+            IsManga = isManga;
+            Options = options;
+        }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.MediaId))]
+        public int MediaId { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.IsManga))]
+        public bool IsManga { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.OptionalJson))]
+        public string? Options { get; }
     }
 }
