@@ -83,7 +83,7 @@ public sealed class NewPages
             // the heart, the request and the menu of a cover, and taking them back, belong to every page that shows them
             "favorites" when segments is [_, "heart" or "undo", ..] => Covers,
             "title" when segments is [_, _, "request"] => Covers,
-            "title-menu" => Covers,
+            "title-menu" or "page-menu" => Covers,
             "admin" or "works" or "works-more" or "downloads" or "activity" or "maintenance" or "vpn" => NewPageAreas.Admin,
             "calendar" => NewPageAreas.Calendar,
             "discover" or "discover-rows" or "discover-online" => NewPageAreas.Discover,

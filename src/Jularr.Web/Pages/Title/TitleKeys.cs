@@ -69,7 +69,9 @@ internal sealed class HeadKeys(string name) : IComponent
         Icon.WriteSmall(ref h, Ic.Down);
         h.Close(Tag.Summary);
         h.Open(Tag.Div); h.Class("split-pop"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "common.more_choices");
-        foreach (var way in ways) KeyOf(way, kind).Write(ref h);
+        h.Open(Tag.Div); h.Class("split-lines"u8);
+        foreach (var way in ways) KeyOf(way, ButtonKind.Quiet).Write(ref h);
+        h.Close(Tag.Div);
         h.Close(Tag.Div);
         h.Close(Tag.Details);
         h.Close(Tag.Div);
@@ -106,12 +108,12 @@ internal sealed class AskKey(MediaAsk ask) : IComponent
 }
 
 /// <summary>The head of a title with the styles its keys need.</summary>
-internal sealed class TitleKeys(MediaHero hero, char fold) : IComponent
+internal sealed class TitleKeys(MediaHero hero) : IComponent
 {
     public void Write(ref Html h)
     {
         h.Use("title-page.css");
-        h.Open(Tag.Div); h.Class("title-keys"u8); h.Class("fold-" + fold);
+        h.Open(Tag.Div); h.Class("title-keys"u8);
         hero.Write(ref h);
         h.Close(Tag.Div);
     }

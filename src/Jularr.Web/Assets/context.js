@@ -1,4 +1,4 @@
-// The right click (a long press where the browser says so) wherever something stands for one title: a card, a row, the banner, any place on a title's own page. The menu of a title or a season is read when it is asked for (TitleMenu);
+// The right click (a long press where the browser says so) wherever something stands for one title: a card, a row, the banner, any place on a title's own page; the empty ground has the page's own menu (PageMenu). The menu of a title or a season is read when it is asked for (TitleMenu);
 // what has a menu of its own with it ("⋯") shows that one. Words that are marked, fields and links to somewhere else keep the browser's menu, and so does Shift with the right click.
 import { openMenuAt } from './c/menu-at.js';
 import { askPart } from './c/Swap.js';
@@ -13,9 +13,19 @@ let asked = 0;
 
 const menuOf = (id, season) => `/title-menu/${id}?${new URLSearchParams({ back: location.pathname + location.search, ...season })}`;
 
+// the empty ground: what the page itself has, by its own keys
+function menuOfPage() {
+  const query = new URLSearchParams({ back: location.pathname + location.search });
+  for (const [name, key] of [['view', 'main .media-view-key[href]:not([aria-current])'], ['select', '.act-menu a[href*="sel=1"]']]) {
+    const link = document.querySelector(key);
+    if (link) query.set(name, link.pathname + link.search);
+  }
+  return `/page-menu?${query}`;
+}
+
 // what is meant at a place: a menu that is on the page, or the address of a title's one
 function meant(target) {
-  const main = target.closest('main');
+  const main = target.closest('main, .shell-head');
   if (!main || target.closest('.menu, input, textarea, select, [contenteditable]') || !getSelection().isCollapsed) return null;
   const tab = target.closest(SEASON);
   if (tab) return menuOf(idOf(tab.href), { season: new URL(tab.href).searchParams.get('season') ?? '' });
@@ -29,7 +39,8 @@ function meant(target) {
     if (titles.size > 1) break;
   }
   const page = idOf(location.href);
-  return page && !elsewhere ? menuOf(page) : null;
+  if (page && !elsewhere) return menuOf(page);
+  return target.closest('a, button, label, summary, video, iframe') ? null : menuOfPage();
 }
 
 document.addEventListener('contextmenu', async (event) => {
