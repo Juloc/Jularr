@@ -27,11 +27,11 @@ public sealed partial class TitlePage
                 x.SeasonNumber == 0 ? MediaCards.Plain(_texts, "title.specials") : x.SeasonNumber.ToString(CultureInfo.InvariantCulture), x.AvailableCount == 0 ? MediaCards.Plain(_texts, "title.season.none") : MediaCards.Fill(_texts, "title.season.new", x.EpisodeCount)))]
             : [.. _units.Select(x => x.WorkUnitTypeId).Distinct().ToArray() is { Length: > 1 } kinds ? kinds.Select(kind => Kind(kind, [.. _units.Where(x => x.WorkUnitTypeId == kind)])) : []];
         var blocks = TitleUnits.Blocks(numbers, block, part => Href(block: part));
-        var head = new EpisodeHead(null, episodes ? new Capsule("title.view",
-            new NavLink(Href(list: false), "title.view.tiles", !_list, "grid"), new NavLink(Href(list: true), "title.view.list", _list, Ic.List)) { IconsOnly = true } : null)
-        { Seasons = seasons.Length > 0 ? new SeasonTabs("title.seasons", seasons) { Word = word } : null, Parts = blocks.Length > 0 ? new SeasonTabs("title.blocks", blocks) { Word = word } : null };
+        var head = new TitleEpisodeHead(seasons.Length > 0 ? new SeasonTabs("title.seasons", seasons) { Word = word } : null, blocks.Length > 0 ? new SeasonTabs("title.blocks", blocks) { Word = word } : null, episodes ? new Capsule("title.view",
+            new NavLink(Href(list: false), "title.view.tiles", !_list, "grid"), new NavLink(Href(list: true), "title.view.list", _list, Ic.List)) { IconsOnly = true } : null, _size);
+        var grid = new EpisodeGrid(cards) { Layout = !episodes && !covers ? EpisodeLayout.Rows : _list && !covers ? EpisodeLayout.List : EpisodeLayout.Tiles, Poster = covers };
         IComponent list = cards.Length == 0 ? new EmptyState(Ic.Film, "title.no_units") { Compact = true }
-            : new EpisodeGrid(cards) { Layout = !episodes && !covers ? EpisodeLayout.Rows : _list && !covers ? EpisodeLayout.List : EpisodeLayout.Tiles, Poster = covers };
+            : episodes ? new SizedEpisodes(grid, _size) : grid;
         return seasons.Length > 0 || blocks.Length > 0 || episodes ? [head, list] : [list];
 
         SeasonTab Kind(WorkUnitType kind, WorkUnitItemV1[] all) => new(Href(kind: kind), MediaCards.Plain(_texts, kind == WorkUnitType.Chapter ? "title.tab.chapters" : "title.tab.volumes"), kind == _kind, all.Count(x => x.IsCompleted), all.Length,

@@ -11,6 +11,9 @@ namespace Jularr.Web.Pages;
 // the head of a title's page: what stands in it out of the data; its words' rules are in TitleHead
 public sealed partial class TitlePage
 {
+    // how many lines of "More" stand as keys of their own where the head has the room; they are the first ones of the menu
+    private int _direct;
+
     private MediaHero Hero(WorkDetailsV1 work)
     {
         var here = Href();
@@ -22,8 +25,9 @@ public sealed partial class TitlePage
         var trailer = work.TrailerKey is { Length: > 0 } key ? "https://www.youtube.com/watch?v=" + Uri.EscapeDataString(key) : null;
         var started = work.ProgressStateId != ProgressStateType.NotStarted;
 
-        // one strong key; the trailer beside it only while nothing is begun (the owner, 23 Dec)
-        IComponent[] second = album is { } music ? [music.Shuffle] : trailer is not null && !started ? [new LinkButton(trailer, "title.trailer", ButtonKind.Neutral) { IconName = Ic.Film, NewTab = true }] : [];
+        // one strong key; on a phone the trailer stands beside it only while nothing is begun
+        var early = album is null && trailer is not null && !started;
+        IComponent[] second = album is { } music ? [music.Shuffle] : early ? [new LinkButton(trailer!, "title.trailer", ButtonKind.Neutral) { IconName = Ic.Film, NewTab = true }] : [];
 
         // a book whose recording was begun goes on with listening; reading is the second key
         if (_body!.IsBook && _body.Listening is { } listening)
@@ -36,8 +40,6 @@ public sealed partial class TitlePage
 
         // everything else is a line of "More"
         var more = new List<MenuItem>(6);
-        // the place in the one file that is open now, not the progress of the whole title
-        if (_next is { Started: true } begun && !game) more.Add(MenuItem.Post("title.restart", TitleMarkPage.Door(work.Id), Ic.SkipBack, false, [.. TitleMarkPage.Fields(here, begun.UnitId, EpisodeWord.Seen), ("restart", begun.Href)]));
         if (trailer is not null && started) more.Add(MenuItem.Link("title.trailer", trailer, Ic.Film) with { NewTab = true });
         if (!game && (_next is not null || Count > 0))
         {
@@ -47,15 +49,16 @@ public sealed partial class TitlePage
             more.Add(MenuItem.Post(done ? EpisodeSeen.TextKey(word, undo: true) : (many ? "title.all_" : "title.one_") + word.ToString().ToLowerInvariant(), TitleMarkPage.Door(work.Id), done ? Ic.X : many ? Ic.CheckAll : Ic.Check, false,
                 [.. TitleMarkPage.Fields(here, null, word), (EpisodeSeen.Field, done ? "false" : "true")]));
         }
+        var manage = MenuItem.Link("title.manage", WorkPage.Path + work.Id.ToString(CultureInfo.InvariantCulture), Ic.Sliders);
+        if (_admin) more.Add(manage);
+        _direct = more.Count;
+        // the place in the one file that is open now, not the progress of the whole title
+        if (_next is { Started: true } begun && !game) more.Add(MenuItem.Post("title.restart", TitleMarkPage.Door(work.Id), Ic.SkipBack, false, [.. TitleMarkPage.Fields(here, begun.UnitId, EpisodeWord.Seen), ("restart", begun.Href)]));
         if (IsAsked(work)) more.Add(MenuItem.Post("title.withdraw", TitleRequest.UndoAddress(work.Id, work.RequestId!.Value, here), Ic.X));
-        if (_admin)
-        {
-            if (more.Count > 0) more.Add(MenuItem.Separator());
-            // only what is looked for can be searched: the server refuses every other title
-            if (work.IsWanted && state is (MediaAvailability.Partial or MediaAvailability.Searching or MediaAvailability.Requested or MediaAvailability.Missing)) more.Add(MenuItem.Post("title.search", WorkActions.SearchStart(work.Id) + "0", Ic.Search, false, ("back", here)));
-            more.Add(MenuItem.Link("title.manage", WorkPage.Path + work.Id.ToString(CultureInfo.InvariantCulture), Ic.Sliders));
-        }
+        // only what is looked for can be searched: the server refuses every other title
+        if (_admin && work.IsWanted && state is (MediaAvailability.Partial or MediaAvailability.Searching or MediaAvailability.Requested or MediaAvailability.Missing)) more.Add(MenuItem.Post("title.search", WorkActions.SearchStart(work.Id) + "0", Ic.Search, false, ("back", here)));
 
+        IComponent[] keys = [new DirectKeys([.. more.Take(_direct).Select(Key)]), new DirectKeys([.. more.Skip(_direct).Select(Key)], rest: true)];
         return new MediaHero(work.CanonicalTitle, TitleHead.Synopsis(work.Overview))
         {
             Look = MediaHeroLook.Wide,
@@ -63,9 +66,13 @@ public sealed partial class TitlePage
             Byline = TitleHead.Byline(work, _credits, _texts), SquarePoster = work.MediaTypeId == MediaType.Music || _body!.OnlyListens, Heart = FavoriteHearts.Of(work.Id, work.IsWatchlisted, here),
             Tags = [.. TitleHead.Tags(work, Count, _texts)], Availability = state, AvailabilityPercent = percent, AvailabilityCount = count, Sync = Sync(),
             Progress = TitleHead.Progress(work, _seasons, _next, _texts),
-            Primary = album is null ? main : null, PrimaryPost = album?.Play, Actions = second, Ask = Ask(work, state, main is null && album is null, here), MenuItems = [.. more], SwapParts = [TitleUnits.HeadPart, TitleUnits.ListPart],
+            Primary = album is null ? main : null, PrimaryPost = album?.Play, Actions = [.. second, .. keys], Ask = Ask(work, state, main is null && album is null, here), MenuItems = [.. more], SwapParts = [TitleUnits.HeadPart, TitleUnits.ListPart],
         };
     }
+
+    // a line of the menu as a key
+    private static IComponent Key(MenuItem line) => line.Kind == MenuKind.Link ? new LinkButton(line.Target!, line.TextKey!, ButtonKind.Neutral) { IconName = line.IconName, NewTab = line.NewTab }
+        : new PostButton(line.Target!, line.TextKey!) { Kind = ButtonKind.Neutral, IconName = line.IconName, Fields = line.Fields ?? [] };
 
     /// <summary>The person has asked for the title and it is still on its way.</summary>
     private static bool IsAsked(WorkDetailsV1 work) => work is { RequestId: not null, RequestStatusTypeId: >= AcquisitionRequestStatusType.Open and <= AcquisitionRequestStatusType.Importing };

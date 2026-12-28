@@ -113,7 +113,7 @@ public static class TitleUnits
             Summary = TitleHead.Synopsis(x.Overview) is { Length: > 0 } about ? about : null,
             State = x.IsCompleted ? EpisodeState.Seen : here ? EpisodeState.New : EpisodeState.Missing,
             Availability = here ? MediaAvailability.Have : x.IsUpcoming ? MediaAvailability.Upcoming : x.MediaStateTypeId == MediaStateType.Requested ? MediaAvailability.Searching : MediaAvailability.None,      // what is not there says so in its words, as a card has no sign for it either
-            Languages = MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, on.First, on.Second),
+            Languages = MediaCards.Spoken(x.AudioLanguages, x.SubtitleLanguages, on.First, on.Second, texts.Language),
             Progress = Percent(x.ResumePositionMs, x.DurationMs, x.IsCompleted), HereText = x.IsCompleted ? null : Here(texts, on, x.MediaAssetId, MediaCards.LeftText(texts, x.ResumePositionMs, x.DurationMs)),
             PlayHref = x.MediaAssetId is { } asset ? "/Player/" + Id(asset) : null, SheetHref = SheetHref(on, x.Id, x.SeasonNumber),
             // what has not aired cannot be marked

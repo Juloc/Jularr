@@ -6,6 +6,7 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.User.Discover.V1;
 using Jularr.Backend.Data.User.Library.V1;
+using Jularr.Backend.Service.Core;
 using Microsoft.AspNetCore.Http;
 
 namespace Jularr.Web.Pages;
@@ -75,9 +76,18 @@ public static class MediaCards
             .OfType<LanguageFlag>().Take(2)];
     }
 
+    /// <summary>What an episode shows: the flags of the person's own languages as on a card (the interface's while they chose none). One that cannot be heard in any of them leads with the language it has, so it is seen at a glance which episode is not there in the own language.</summary>
+    public static LanguageFlag[] Spoken(string[] audio, string[] subtitles, string? first, string? second, string own)
+    {
+        if (Code(first).Length == 0 && Code(second).Length == 0) first = own;
+        var flags = Languages(audio, subtitles, first, second);
+        return flags.Any(flag => flag.Audio) || audio.Length == 0 ? flags : [new LanguageFlag(Code(audio[0])), .. flags.Take(1)];
+    }
+
     private static string Code(string? language)
     {
         var code = (language ?? "").Trim().ToLowerInvariant();
+        if (LanguageLabel.TwoLetter(code) is { } known) return known;      // files name a language with three letters ("ger"), profiles with two
         var at = code.IndexOfAny(['-', '_']);
         return at > 0 ? code[..at] : code;
     }

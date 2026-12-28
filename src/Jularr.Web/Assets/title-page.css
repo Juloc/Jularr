@@ -1,0 +1,62 @@
+/* What the page of a title needs beyond base's TitleHead.css and Episodes.css. Stopgap for base. */
+/* the size of the episodes, 0 to 100: two classes of the server, --episode-size of the slider wins live */
+.episode-sized { --at: var(--episode-size, calc(var(--pt, 4) * 10 + var(--po, 0))); }
+.episode-head > .episode-size { display: none; }
+@media (min-width: 700px) { .episode-head > .episode-size { display: flex; flex: 0 1 11rem; gap: var(--s2); } }
+@container (min-width: 560px) {
+  .episode-sized .episode-grid.pic-top { grid-template-columns: repeat(auto-fill, minmax(calc(9.5rem + var(--at) * 0.15rem), 1fr)); justify-content: stretch; }
+  .episode-sized .episode-grid.pic-side .episode-pic { width: calc(7.75rem + var(--at) * 0.15rem); }
+}
+/* the words of what an episode is about lead to its page: they answer the pointer without a line under them */
+.episode-grid.pic-side .episode-info:hover > .episode-about { text-decoration: none; }
+
+/* the keys of the head: a wide one shows the first lines of "More" as keys, a narrow one keeps them there */
+.title-keys { container: title-keys / inline-size; }
+.title-direct { display: none; }
+.title-head-second:not(:has(> :not(.title-direct))) { display: none; }
+@container title-keys (min-width: 760px) {
+  .title-keys .title-head.wide > .title-head-body { grid-template-columns: minmax(0, 1fr); }
+  .title-keys .title-head-name { max-width: 42rem; }
+  .title-keys .title-head-keys { flex-wrap: wrap; }
+  .title-keys .title-head-second { display: contents; }
+  .title-keys .title-direct:not(.rest) { display: contents; }
+  .title-keys .title-direct :is(.btn, form) { width: auto; }
+  .title-keys .title-head-second:has(> .title-direct > a[target]) > a[target] { display: none; }      /* the trailer once */
+  .title-keys.all-direct .row-more { display: none; }
+  .title-keys.direct-1 .row-more .menu > :nth-child(-n+1 of .menu-item, form), .title-keys.direct-2 .row-more .menu > :nth-child(-n+2 of .menu-item, form), .title-keys.direct-3 .row-more .menu > :nth-child(-n+3 of .menu-item, form) { display: none; }
+}
+
+@container title-keys (min-width: 1240px) {
+  .title-keys .title-direct.rest { display: contents; }
+  .title-keys .row-more { display: none; }
+}
+
+/* "More" and "Less" of the text: a small key with an arrow */
+.title-keys .title-head-more > summary { text-decoration: none; }
+.title-keys .title-head-more > summary > span { display: inline-flex; align-items: center; gap: 6px; }
+.title-keys .title-head-more .less { display: none; }
+.title-keys .title-head-more[open] .less { display: inline-flex; }
+.title-keys .title-head-more[open] .more { display: none; }
+.title-keys .title-head-more > summary > span::after { content: ""; width: 0.45em; height: 0.45em; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -0.12em; }
+.title-keys .title-head-more .less::after { rotate: 225deg; translate: 0 0.12em; }
+
+/* DRAFT looks: a: white keys, b: round keys with their word under them, c: one bar of glass */
+.look-a .title-head-more > summary { padding: 0 10px; border-radius: 999px; background: oklch(1 0 0 / 0.18); font-size: var(--text-s); }
+.look-a .title-head-more > summary:hover { background: oklch(1 0 0 / 0.3); }
+.look-a .title-head-text.cut:not(.whole, :has([open])) > p { -webkit-mask-image: linear-gradient(black calc(100% - 1.5em), transparent calc(100% - 1.5em)), linear-gradient(to right, black calc(100% - 8rem), transparent calc(100% - 4.75rem)); mask-image: linear-gradient(black calc(100% - 1.5em), transparent calc(100% - 1.5em)), linear-gradient(to right, black calc(100% - 8rem), transparent calc(100% - 4.75rem)); }
+.look-c .title-head-more > summary { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: oklch(1 0 0 / 0.18); font-size: 0; }
+.look-c .title-head-more > summary:hover { background: oklch(1 0 0 / 0.3); }
+.look-c .title-head-more > summary > span::after { width: 7px; height: 7px; translate: 0 -2px; }
+.look-c .title-head-more .less::after { translate: 0 2px; }
+@container title-keys (min-width: 760px) {
+  .look-b .title-head .title-head-keys { align-items: flex-start; gap: var(--s2) var(--s4); }
+  .look-b .title-head-keys > :first-child:not(.row-more) { margin-inline-end: var(--s2); }
+  .look-b .title-head-second .btn { display: grid; justify-items: center; align-content: start; gap: 6px; height: auto; min-height: 0; min-width: 3.5rem; padding: 0; background: none; box-shadow: none; color: var(--on-scrim); font: 600 var(--text-s)/1.25 var(--font); }
+  .look-b .title-head-second .btn > .icon { box-sizing: border-box; width: 48px; height: 48px; padding: 13px; border-radius: 50%; background: var(--glass-face); box-shadow: var(--raised-glass); backdrop-filter: var(--glass-back); }
+  .look-b .title-head-second .btn:hover > .icon { background: var(--glass-face-on); }
+  .look-c .title-head .title-head-keys { gap: var(--s3); }
+  .look-c .title-head .title-head-second { display: flex; flex: none; gap: 0; max-width: 100%; height: 48px; padding: 0 6px; border-radius: 999px; background: var(--glass-face); box-shadow: var(--raised-glass); backdrop-filter: var(--glass-back); }
+  .look-c .title-head-second .btn { height: 48px; padding-inline: var(--s3); border-radius: 0; background: none; box-shadow: none; color: var(--on-scrim); }
+  .look-c .title-head-second .btn:hover { background: oklch(1 0 0 / 0.16); }
+  :is(.look-b, .look-c) .title-head-keys > .row-more .btn.icon-only:not(.top-act) { background: var(--glass-face); color: var(--on-scrim); box-shadow: var(--raised-glass); backdrop-filter: var(--glass-back); }
+}

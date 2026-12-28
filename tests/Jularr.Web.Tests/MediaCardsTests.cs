@@ -148,6 +148,17 @@ public sealed class MediaCardsTests
         Assert.Equal([new LanguageFlag("de", false), new LanguageFlag("en")], MediaCards.Languages(["en"], ["de"], "de", "en"));
         // the codes are lower-case, two letters; a tag and upper case read the same
         Assert.Equal([new LanguageFlag("pt")], MediaCards.Languages(["PT-br"], [], "pt_BR", null));
+        // files name a language with three letters
+        Assert.Equal([new LanguageFlag("de"), new LanguageFlag("en")], MediaCards.Languages(["eng", "ger"], [], "de", "en"));
+    }
+
+    [Fact]
+    public void AnEpisodeWithoutTheOwnLanguageShowsTheOneItHas()
+    {
+        Assert.Equal([new LanguageFlag("de")], MediaCards.Spoken(["ger", "jpn"], [], null, null, "de"));
+        Assert.Equal([new LanguageFlag("ja"), new LanguageFlag("de", false)], MediaCards.Spoken(["jpn"], ["ger"], "de", null, "en"));
+        Assert.Equal([new LanguageFlag("ja")], MediaCards.Spoken(["jpn"], [], null, null, "de"));
+        Assert.Empty(MediaCards.Spoken([], [], "de", "en", "de"));
     }
 
     [Fact]
