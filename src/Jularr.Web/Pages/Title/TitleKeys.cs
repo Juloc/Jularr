@@ -81,13 +81,22 @@ internal sealed class HeadKeys(string name) : IComponent
 /// <summary>The key that asks for a title or for what is missing of it, as base's <see cref="MediaAsk"/> writes it in its own head: after the click it stays, pressed in and as wide as it was.</summary>
 internal sealed class AskKey(MediaAsk ask) : IComponent
 {
+    /// <summary>The words of a title that is looked for now; they have the turning sign its episodes have.</summary>
+    public const string Searching = "media.state.searching";
+
+    private static void Sign(ref Html h, string words)
+    {
+        if (words != Searching) { Icon.WriteSmall(ref h, Ic.Check); return; }
+        h.Open(Tag.Span); h.Class("key-search"u8); Icon.WriteSmall(ref h, Ic.Search); h.Close(Tag.Span);
+    }
+
     public void Write(ref Html h)
     {
         var kind = ask.Main ? ButtonKind.Primary : ButtonKind.Neutral;
         if (ask.Done)
         {
             h.Open(Tag.Span); h.Class("btn"u8); h.Class("neutral"u8); h.Class("title-asked"u8); if (ask.Main) h.Class("main"u8);
-            h.Open(Tag.Span); Icon.WriteSmall(ref h, Ic.Check); h.Open(Tag.Span); h.T(ask.DoneKey); h.Close(Tag.Span); h.Close(Tag.Span);
+            h.Open(Tag.Span); Sign(ref h, ask.DoneKey); h.Open(Tag.Span); h.T(ask.DoneKey); h.Close(Tag.Span); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, Ic.Plus); h.Open(Tag.Span); h.T(ask.LabelKey); h.Close(Tag.Span); h.Close(Tag.Span);
             h.Close(Tag.Span);
         }

@@ -67,20 +67,23 @@ public sealed partial class TitlePage
             Look = MediaHeroLook.Wide,
             Image = MediaCards.Image(work.BackdropUrl ?? _body!.ArtistPicture), Sources = MediaCards.Sources(work.BackdropUrl, MediaCards.BannerWidth), Poster = MediaCards.Image(work.PosterUrl, MediaCards.PosterWidth), PosterSources = MediaCards.Sources(work.PosterUrl, MediaCards.PosterWidth),
             Byline = TitleHead.Byline(work, _credits, _texts), SquarePoster = work.MediaTypeId == MediaType.Music || _body!.OnlyListens, Heart = FavoriteHearts.Of(work.Id, work.IsWatchlisted, here),
-            Tags = [.. TitleHead.Tags(work, Count, _texts)], Availability = state, AvailabilityPercent = percent, AvailabilityCount = count, Sync = Sync(),
+            Tags = [.. TitleHead.Tags(work, Count, _texts)], Availability = ask is { Done: true } && state is MediaAvailability.Requested or MediaAvailability.Searching ? MediaAvailability.None : state, AvailabilityPercent = percent, AvailabilityCount = count, Sync = Sync(),
             Progress = TitleHead.Progress(work, _seasons, _next, _texts, _next is not null || Count > 0),
             Actions = [keys], SwapParts = [TitleUnits.HeadPart, TitleUnits.ListPart],
         };
     }
 
     /// <summary>The person has asked for the title and it is still on its way.</summary>
-    private static bool IsAsked(WorkDetailsV1 work) => work is { RequestId: not null, RequestStatusTypeId: >= AcquisitionRequestStatusType.Open and <= AcquisitionRequestStatusType.Importing };
+    internal static bool IsAsked(WorkDetailsV1 work) => work is { RequestId: not null, RequestStatusTypeId: >= AcquisitionRequestStatusType.Open and <= AcquisitionRequestStatusType.Importing };
 
     /// <summary>There are seasons that are neither here nor looked for nor asked for.</summary>
     private bool HasOpenSeasons => _seasons.Any(x => x.SeasonNumber > 0 && x.OpenCount > 0);
 
     /// <summary>Single seasons and episodes of the series can be asked for.</summary>
-    private static bool MayAskParts(WorkDetailsV1 work) => work.MediaTypeId == MediaType.Series && (work.IsRequestable || IsAsked(work) && work.IsRequestPartial);
+    internal static bool MayAskParts(WorkDetailsV1 work) => work.MediaTypeId == MediaType.Series && (work.IsRequestable || IsAsked(work) && work.IsRequestPartial);
+
+    // what is asked for is looked for as soon as it was allowed, until something of it is on its way
+    private static string Asked(WorkDetailsV1 work) => work is { IsWanted: true, RequestStatusTypeId: AcquisitionRequestStatusType.Approved or AcquisitionRequestStatusType.Searching } ? AskKey.Searching : "title.requested";
 
     // the title itself, or what is missing of it; after the click the key stays and says so, as long as the request runs
     private MediaAsk? Ask(WorkDetailsV1 work, MediaAvailability state, bool alone, string here)
@@ -90,7 +93,7 @@ public sealed partial class TitlePage
         var more = !alone && work.IsWanted && HasOpenSeasons;
         if (!asked && (!work.IsRequestable || state == MediaAvailability.Have && !more)) return null;
         if (!asked && more) return new MediaAsk("title.request_more", "title.requested", false) { Href = TitleRequestWithPage.AddressOf(work.Id) };
-        return new MediaAsk(alone ? "title.request" : "title.request_missing", "title.requested", asked)
+        return new MediaAsk(alone ? "title.request" : "title.request_missing", Asked(work), asked)
         {
             Main = alone,
             // a game is asked for one of its platforms, a book as e-book, audiobook or both: the dialog has them
@@ -101,18 +104,11 @@ public sealed partial class TitlePage
     // the quiet sign of the head: said only of a title that is on the person's list and has something to compare
     private MediaSync? Sync()
     {
-        if (_body!.AniListState?.Entry is not { IsOnList: true, SyncStateId: not null } entry) return null;
+        if (_body!.Known.AniList is not { IsOnList: true, SyncStateId: not null } entry) return null;
         var ok = entry is { SyncStateId: AniListSyncStateType.Synchronized, SyncProblemId: null };
-        var hint = !ok ? MediaCards.Plain(_texts, AniListWord(entry)) : entry.SyncedAt is { } at ? MediaCards.Fill(_texts, "title.sync.last", Stamp(at)) : MediaCards.Plain(_texts, "title.anilist.in_step");
+        var hint = !ok ? MediaCards.Plain(_texts, TitleAniList.Word(entry)) : entry.SyncedAt is { } at ? MediaCards.Fill(_texts, "title.sync.last", Stamp(at)) : MediaCards.Plain(_texts, "title.anilist.in_step");
         return new MediaSync(ok, MediaCards.Plain(_texts, ok ? "title.sync.ok" : "title.sync.off"), hint, Href(AniList));
     }
-
-    /// <summary>The sentence on how the two stand to each other: the problem that keeps them apart, else who is ahead.</summary>
-    private static string AniListWord(WorkAniListV1 entry) => entry.SyncProblemId switch
-    {
-        AniListSyncProblemType.SignInNeeded => "title.anilist.sign_in", AniListSyncProblemType.Unreachable => "title.anilist.unreachable", AniListSyncProblemType.SendingOff => "title.anilist.sending_off", AniListSyncProblemType.SendFailed => "title.anilist.send_failed",
-        _ => entry.SyncStateId switch { AniListSyncStateType.LocalAhead => "title.anilist.ahead_here", AniListSyncStateType.AniListAhead => "title.anilist.ahead_there", AniListSyncStateType.Synchronized => "title.anilist.in_step", _ => "title.anilist.nothing_here" },
-    };
 
     private string Stamp(DateTime at)
     {

@@ -187,12 +187,14 @@ public static class MediaCards
         return Key(type, asset, x.ProgressStateId == ProgressStateType.InProgress);
     }
 
-    private static LinkButton Key(MediaAssetType type, long asset, bool started)
-    {
-        var reading = IsReading(type);
-        var word = reading ? started ? "card.action.continue_reading" : "card.action.read" : type == MediaAssetType.Audio ? "card.action.listen" : started ? "card.action.continue_watching" : "card.action.play";
-        return new LinkButton(PlayHref(type, asset), word, ButtonKind.Primary) { IconName = reading ? Ic.Book : "play" };
-    }
+    /// <summary>The same as a line of a menu.</summary>
+    internal static MenuItem? PrimaryLine(LibraryItemV1 x) =>
+        x is { PlayAssetId: { } asset, PlayAssetTypeId: { } type } ? MenuItem.Link(KeyWord(type, x.ProgressStateId == ProgressStateType.InProgress), PlayHref(type, asset), IsReading(type) ? Ic.Book : "play") : null;
+
+    private static LinkButton Key(MediaAssetType type, long asset, bool started) => new(PlayHref(type, asset), KeyWord(type, started), ButtonKind.Primary) { IconName = IsReading(type) ? Ic.Book : "play" };
+
+    private static string KeyWord(MediaAssetType type, bool started) => IsReading(type) ? started ? "card.action.continue_reading" : "card.action.read"
+        : type == MediaAssetType.Audio ? "card.action.listen" : started ? "card.action.continue_watching" : "card.action.play";
 
     private static bool IsReading(MediaAssetType type) => type is MediaAssetType.Ebook or MediaAssetType.Comic;
 

@@ -110,14 +110,24 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
             // who made it stands under the name of a book and an album; with enough people they have a tab of their own
             _credits = await readCredits.ExecuteAsync<BaseDataList<WorkCreditV1>>(title, c.Ct);
             // stored state only: it asks AniList nothing
-            WorkAniListV1? aniList = null;
+            WorkAniListV1? aniList = null, shown = null;
             if (TitleBody.HasAniList(work))
             {
-                try { aniList = await readAniList.ExecuteAsync<WorkAniListV1>(title, c.Ct); }
+                try
+                {
+                    aniList = await readAniList.ExecuteAsync<WorkAniListV1>(new WorkAniListParametersV1(id), c.Ct);
+                    // the head speaks of the entry that is being followed; a season's episodes and the AniList tab of the one that is shown
+                    shown = c.Query("tab") switch
+                    {
+                        AniList when c.QueryInt(TitleAniList.Which) is { } asked && asked != aniList.MediaId && aniList.Parts.Any(x => x.MediaId == asked) => await readAniList.ExecuteAsync<WorkAniListV1>(new WorkAniListParametersV1(id, asked), c.Ct),
+                        Units when _season is { } season && aniList is { IsConnected: true, Parts.Count: > 0 } && TitleAniList.Covers(aniList, season) != true => await readAniList.ExecuteAsync<WorkAniListV1>(new WorkAniListParametersV1(id, seasonNumber: season), c.Ct),
+                        _ => aniList,
+                    };
+                }
                 catch (SecurityException) { /* the AniList module is off: the tab has the link alone, the head no sign */ }
             }
             // what stands under the head: its tabs, and what the open one needs
-            _body = await TitleBody.ReadAsync(c, new TitleKnown(work, _seasons, _episodes, _units, _credits, _files, _next, aniList), _texts, _from, _admin);
+            _body = await TitleBody.ReadAsync(c, new TitleKnown(work, _seasons, _episodes, _units, _credits, _files, _next, aniList, shown), _texts, _from, _admin);
             _tab = _body.Tab;
             _work = work;
             if (_seasons.Count > 0) await ReadLanguagesAsync(c);
@@ -189,5 +199,5 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
         page.Add(new TabPanel(bar, shown) { Name = TitleUnits.ListPart });
     }
 
-    private EpisodeWord Word(WorkDetailsV1 work) => work.MediaTypeId switch { MediaType.Book => EpisodeWord.Read, MediaType.Music => EpisodeWord.Heard, _ => EpisodeWord.Seen };
+    internal static EpisodeWord Word(WorkDetailsV1 work) => work.MediaTypeId switch { MediaType.Book => EpisodeWord.Read, MediaType.Music => EpisodeWord.Heard, _ => EpisodeWord.Seen };
 }

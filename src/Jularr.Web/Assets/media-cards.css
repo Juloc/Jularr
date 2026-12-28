@@ -11,35 +11,41 @@
 /* The list of a title's episodes is one list at every width. */
 .episode-grid.pic-side { grid-template-columns: minmax(0, 1fr) !important; }
 
-/* While the size slider is dragged (size-live.js). The keys and signs on a cover stand in strips that are containers of their own: with a fixed width and edge nothing in them has to be worked out again, the script scales them to the size they will have. */
-.media-row.live :is(.media-pic > :is(.media-play, .media-plus, .media-key), .media-corner, .media-fav) { padding: var(--live-gap); width: var(--live-w); }
-.media-row.live .media-pic > :is(.media-play, .media-plus, .media-key), .media-row.live .media-corner { right: auto; transform-origin: 0 0; }
-.media-row.live .media-pic > :is(.media-play, .media-plus, .media-key) { transform-origin: 0 100%; }
-.media-row.live .media-pic:has(> .media-foot) > :is(.media-play, .media-plus, .media-key) { padding-bottom: calc(var(--live-gap) + var(--s3)); }
-.media-row.live .media-fav { justify-self: end; transform-origin: 100% 0; }
-.media-row.live .media-pic, .media-row.live .media-pic > img { transition: none; }
-.media-row.live .media-pill { container-type: normal; }
-/* a top ten takes the size itself (its digits grow too): it ends at the card, nothing in it reads it */
-.media-row.live .ranked > .media-body > * { --media-size: initial; --size: initial; --card-w: initial; --pair: initial; }
-/* one property of the list moves all its cards (grid-auto-columns), so none of them has to be worked out again */
-.media-row.live .media-scroll > .media-list:not(:has(.ranked)) { display: grid; grid-auto-flow: column; justify-content: start; }
-.media-row.size-probe { position: absolute; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
-.media-row.size-probe > .media-scroll { content-visibility: visible; }
-/* a card of a sideways row that is out of sight costs nothing */
-/* (and has no height of its own: a guess would make the whole row higher than its cards) */
-@supports (overflow-clip-margin: 24px) { .media-row.live .media-scroll > .media-list > li { content-visibility: auto; contain-intrinsic-block-size: auto 1px; overflow-clip-margin: 24px; } }
-.media-row.live .media-list > li.near, .media-row.live > .media-scroll { content-visibility: visible; }
-.size-wait { display: none; }
-/* on the smallest cards the state stays its round sign: the word has no room beside the heart and was cut to two letters */
-@container (max-width: 100px) { .media-corner .media-mark-words { display: none; } }
+/* The size of the cards is layout and nothing else, so the slider can follow the hand: a key and a sign are a share of the cover (a percentage) and no box of a card is a container of its own, */
+/* and the size reaches the rows alone (it is handed down to every part of the page, and each one had its style worked out again with every move). */
+.media-card:not(.slim) { --tool: clamp(24px, 14% + 9px, 40px); }
+.media-card:not(.slim) :is(.media-tools, .media-corner, .media-fav, .media-pill, .media-play, .media-plus, .media-key) { container-type: normal; }
+.media-card:not(.slim) .media-tools { --tool: 32px; }
+.media-card:not(.slim) .media-fav > .media-heart { width: var(--tool); aspect-ratio: 1; }
+.media-card:not(.slim) .media-fav > .media-heart > .btn.icon-only:not(.top-act) { width: 100%; height: 100%; }
+.media-card:not(.slim) .media-corner { display: grid; grid-template-columns: clamp(18px, 15% + 5px, 44px) minmax(0, auto); justify-content: start; padding-inline-end: calc(20% + 15px); }
+.media-card:not(.slim) .media-corner > .media-mark { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; width: auto; max-width: none; height: auto; font-size: var(--text-s); }
+.media-card:not(.slim) .media-corner .media-mark-ic { width: auto; height: auto; aspect-ratio: 1; }
+.hero-carousel, .media-bar, .media-row > .cluster, .ranked > .media-body > * { --media-size: initial; --size: initial; --card-w: initial; --pair: initial; }
 /* the lower part of a card leads to the details: under the pointer it fills softly with the accent colour */
 .media-card:not(.slim) .media-pill { transition: background-color var(--dur) var(--ease); }
 @media (hover: hover) {
   .media-card:not(.slim) .media-pill:hover { background-color: color-mix(in oklab, var(--accent) 14%, var(--surface)); }
   .media-card:not(.slim) .media-pill:hover .media-title { color: var(--accent-ink); }
 }
-/* a row that glides is one picture that grows or shrinks (size-live.js) */
-.media-row.glides, .media-row.glides .media-scroll > .media-list { will-change: transform; }
-.media-row.glides .media-wrap > .media-list > li { transform-origin: 0 0; }
 /* the sort stands in the view's panel only where the bar has no room for its own key (base says so before it shows it, so its rule never counts) */
 @container (min-width: 600px) { .media-view-panel > .media-view-sort { display: none; } }
+
+/* the menu of the right click: only its list is seen */
+.context-place > b-menu > details > summary { display: none; }
+
+/* A row of the list says in words what its keys do. They are of one kind and only the one under the pointer answers; under each other in a high row, beside each other in a low one (the width of their column follows the size). */
+.media-item .media-state.askable { display: none; }     /* its key says it */
+@container media-items (min-width: 460px) {
+  .media-item > .media-item-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; width: 10rem; }
+  .media-item-acts > :is(a, form) { flex: 0 0 10rem; }
+  .media-item-acts > .media-item-gap { display: none; }
+  .media-item-acts > .media-heart { order: 1; margin: 0; }
+  .media-item .media-item-acts :is(a, button).btn.icon-only:not(.top-act) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 34px; --own: var(--btn-fill); --btn-ink: var(--text); --btn-edge: var(--raised-line); border-radius: var(--r-btn); font-size: var(--text-s); }
+  .media-item .media-item-acts :is(a, button).btn.icon-only:not(.top-act):is(:hover, :focus-visible) { --own: var(--accent); --btn-ink: var(--on-accent); }
+  .media-item .media-item-acts :is(a, button).btn.icon-only:not(.top-act) .icon { width: 18px; height: 18px; }
+  .media-item-acts :is(a, button).btn.icon-only::after { content: attr(title); position: static; order: 1; }
+  .media-item-acts > .media-heart > .btn.icon-only::after { content: "Favourite"; }
+  .media-item-acts > .media-heart > .btn.icon-only:lang(de)::after { content: "Favorit"; }
+}
+@container media-items (min-width: 640px) { .media-item > .media-item-acts { width: clamp(10rem, (20 - var(--size)) * 50rem, 20.5rem); } }

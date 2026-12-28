@@ -26,7 +26,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Jularr.Web.Pages;
 
 /// <summary>What <see cref="TitlePage"/> has read for its head and gives on to the panels under it.</summary>
-internal sealed record TitleKnown(WorkDetailsV1 Work, IReadOnlyList<WorkSeasonV1> Seasons, IReadOnlyList<WorkEpisodeV1> Episodes, IReadOnlyList<WorkUnitItemV1> Units, IReadOnlyList<WorkCreditV1> Credits, IReadOnlyList<WorkAvailabilityV1> Files, TitleNext? Next, WorkAniListV1? AniList);
+internal sealed record TitleKnown(WorkDetailsV1 Work, IReadOnlyList<WorkSeasonV1> Seasons, IReadOnlyList<WorkEpisodeV1> Episodes, IReadOnlyList<WorkUnitItemV1> Units, IReadOnlyList<WorkCreditV1> Credits, IReadOnlyList<WorkAvailabilityV1> Files, TitleNext? Next, WorkAniListV1? AniList, WorkAniListV1? AniListShown);
 
 /// <summary>
 /// What stands under the head of a title: which tabs its kind has (the overview first and open first) and what each shows. <see cref="ReadAsync"/> reads only what the open tab needs. The episodes of a series are the page's own (<see cref="TitlePage"/>); everything else is one file per subject:
@@ -45,7 +45,6 @@ internal sealed class TitleBody
     public string? From { get; init; }
     public bool Admin { get; init; }
     public bool List { get; init; }
-    public string Look { get; private init; } = "a";
 
     /// <summary>The volume that is open (its number; -1: none on purpose).</summary>
     public decimal? OpenVolume { get; init; }
@@ -69,6 +68,7 @@ internal sealed class TitleBody
     /// <summary>What a game's own page knows of each platform that plays here: its file's name (the region stands in it) and the play time.</summary>
     public IReadOnlyDictionary<long, GameV1> Games { get; private set; } = new Dictionary<long, GameV1>();
     public ReadProfileResultV1? Profile { get; private set; }
+    /// <summary>The entry the open tab is about: the season's that is shown.</summary>
     public TitleAniListState? AniListState { get; private set; }
 
     public WorkDetailsV1 Work => Known.Work;
@@ -116,6 +116,7 @@ internal sealed class TitleBody
         if ((volume ?? (tab is null ? OpenVolume : null)) is { } open) query.Add(Volume + "=" + open.ToString("0.###", number));
         if (list ?? List) query.Add("view=list");
         if (listen ?? (tab is null && Listens)) query.Add(Listen + "=1");
+        if (tab is null && Tab == AniList && AniListState?.Entry.MediaId is { } entry && entry != Known.AniList?.MediaId) query.Add(TitleAniList.Which + "=" + entry.ToString(number));
         if (From is not null) query.Add("from=" + Uri.EscapeDataString(From));
         return TitlePage.AddressOf(Work.Id) + (query.Count == 0 ? "" : "?" + string.Join('&', query));
     }
@@ -128,16 +129,16 @@ internal sealed class TitleBody
         var body = new TitleBody
         {
             Size = await MediaSizes.OfAsync(c),
-            Known = known, Texts = texts, From = from, Admin = admin, List = c.Query("view") == "list", Look = TitleSimilar.LookOf(c.Query("art")), Listens = c.Query(Listen) == "1",
+            Known = known, Texts = texts, From = from, Admin = admin, List = c.Query("view") == "list", Listens = c.Query(Listen) == "1",
             OpenVolume = decimal.TryParse(c.Query(Volume), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, number, out var volume) ? volume : null,
         };
-        if (known.AniList is { } entry)
+        if (known.AniListShown is { } entry)
         {
             body.AniListState = TitleAniListState.Of(entry);
         }
         body.Tab = c.Query("tab") is { } asked && body.Tabs().Any(tab => tab.Key == asked) ? asked : Over;
         if (body.Tab == AniList && body.AniListState is { Here.Gone: false } place)
-            body.AniListState = place with { CanUndo = await TitleAniListState.WasAsync(c, known.Work.Id) is not null, IsPreview = PreviewMode.IsOn(c.Request.HttpContext.RequestServices.GetRequiredService<IConfiguration>()) };
+            body.AniListState = place with { CanUndo = await TitleAniListState.WasAsync(c, known.Work.Id, place.Entry.MediaId) is not null, IsPreview = PreviewMode.IsOn(c.Request.HttpContext.RequestServices.GetRequiredService<IConfiguration>()) };
         await body.ReadTabAsync(c);
         if (known.Work.MediaTypeId == MediaType.Music && body.Artist is { } artist)
         {
@@ -211,7 +212,7 @@ internal sealed class TitleBody
     {
         Units => TitleVolumes.Shelf(this),
         People => [TitlePeople.All(this)],
-        Similar => [new TitleCardsHead(new Capsule("title.view", new NavLink(Href(list: false), "title.view.tiles", !List, "grid"), new NavLink(Href(list: true), "title.view.list", List, Ic.List)) { IconsOnly = true }, Size, !List ? null : new Capsule("title.view", [.. new[] { "a", "b", "c" }.Select(x => new NavLink(Href(list: true) + (x == "a" ? "" : "&art=" + x), "title.draft." + x, x == Look))])), TitleSimilar.Of(Work.Id, List, Look)],
+        Similar => [new TitleCardsHead(new Capsule("title.view", new NavLink(Href(list: false), "title.view.tiles", !List, "grid"), new NavLink(Href(list: true), "title.view.list", List, Ic.List)) { IconsOnly = true }, Size), TitleSimilar.Of(Work.Id, List)],
         AniList => TitleAniList.Show(this),
         Series => [Shelf(SeriesTitles)],
         More => OtherTitles.Count == 0 ? [new EmptyState(Ic.Music, "title.more_none") { Compact = true }] : [Shelf(OtherTitles)],

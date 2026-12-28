@@ -7,6 +7,7 @@ using Base.Web;
 using Base.Web.Settings;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Enums.Provider;
 using Jularr.Backend.Data.User.AniList.V1;
 using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Service.Core;
@@ -56,7 +57,7 @@ internal sealed record TitleAniListState(WorkAniListV1 Entry, AniListScale Scale
     public const int LongestNote = 8000;
     private const string WasKey = "anilist.was";
 
-    private sealed record Kept(long Work, AniListFields Was);
+    private sealed record Kept(long Work, AniListFields Was, int? Entry = null);
 
     public IReadOnlyList<AniListCategoryV1> Categories => Entry.Details?.Categories ?? [];
     public IReadOnlyList<AniListOwnListV1> Lists => Entry.Details?.Lists ?? [];
@@ -82,15 +83,15 @@ internal sealed record TitleAniListState(WorkAniListV1 Entry, AniListScale Scale
     }
 
     /// <summary>Keeps what stood there before a change, or (after it was taken back) nothing.</summary>
-    public static Task KeepAsync(PageContext c, long work, AniListFields? was) =>
-        c.Request.HttpContext.RequestServices.GetRequiredService<SettingsStore>().SetAsync(c.Caller!.UserId, WasKey, JsonSerializer.Serialize(was is null ? null : new Kept(work, was)), c.Ct);
+    public static Task KeepAsync(PageContext c, long work, int? entry, AniListFields? was) =>
+        c.Request.HttpContext.RequestServices.GetRequiredService<SettingsStore>().SetAsync(c.Caller!.UserId, WasKey, JsonSerializer.Serialize(was is null ? null : new Kept(work, was, entry)), c.Ct);
 
-    /// <summary>What stood there before the last change, when that was one of this title.</summary>
-    public static async Task<AniListFields?> WasAsync(PageContext c, long work)
+    /// <summary>What stood there before the last change, when that was one of this entry.</summary>
+    public static async Task<AniListFields?> WasAsync(PageContext c, long work, int? entry)
     {
         var all = await c.Request.HttpContext.RequestServices.GetRequiredService<SettingsStore>().GetAllAsync(c.Caller!.UserId, c.Ct);
         if (!all.TryGetValue(WasKey, out var text)) return null;
-        try { return JsonSerializer.Deserialize<Kept>(text) is { } kept && kept.Work == work ? kept.Was : null; } catch (JsonException) { return null; }
+        try { return JsonSerializer.Deserialize<Kept>(text) is { } kept && kept.Work == work && (kept.Entry is null || kept.Entry == entry) ? kept.Was : null; } catch (JsonException) { return null; }
     }
 }
 
@@ -100,31 +101,75 @@ internal static class TitleAniList
     private static readonly CultureInfo Plain = CultureInfo.InvariantCulture;
     private static readonly string[] Parts = [TitleUnits.ListPart, TitleUnits.HeadPart];
 
+    /// <summary>The part of the address that names the entry of one season.</summary>
+    public const string Which = "entry";
+
+    /// <summary>Whether the entry is one of the season; null when AniList has none for it.</summary>
+    public static bool? Covers(WorkAniListV1 entry, int season) => entry.Parts.Where(x => x.SeasonNumber == season).ToArray() is { Length: > 0 } parts ? parts.Any(x => x.MediaId == entry.MediaId) : null;
+
     public static IComponent[] Show(TitleBody t)
     {
-        var open = TitleHead.AniListHref(t.Work);
+        var open = Href(t.Work, t.AniListState?.Entry);
         if (t.AniListState is not { } state || !state.Entry.IsConnected)
             return [new InviteCard(Ic.Link, "title.anilist.invite", "title.anilist.invite_text", new IComponent?[] { new LinkButton(AniListSettingsPage.Path, "title.anilist.connect", true) { IconName = Ic.Link }, open is null ? null : new LinkButton(open, "title.anilist.open", ButtonKind.Neutral) { IconName = "external", NewTab = true } }.OfType<IComponent>().ToArray())];
+        var seasons = Seasons(t, state.Entry);
         if (state.Here.Gone)
-            return [state.Entry.MediaId is null ? new InviteCard(Ic.Link, "title.anilist.not_listed", "title.anilist.unmatched_text")
-                : new InviteCard(Ic.Plus, "title.anilist.not_listed", "title.anilist.not_listed_text", new Form(TitleAniListPage.Door(t.Work.Id), new HiddenField("back", t.Href()), new HiddenField("status", "PLANNING"), Button.Primary("title.anilist.add", Ic.Plus)) { Layout = "", SwapParts = Parts })];
+            return [new AniListHead(seasons, null, []), state.Entry.MediaId is null ? new InviteCard(Ic.Link, "title.anilist.not_listed", "title.anilist.unmatched_text")
+                : new InviteCard(Ic.Plus, "title.anilist.not_listed", "title.anilist.not_listed_text", Add(t.Work.Id, state.Entry.MediaId, t.Href(), ButtonKind.Primary))];
+        var keys = new List<IComponent>(3);
+        if (open is not null) keys.Add(new LinkButton(open, "title.anilist.key_open", ButtonKind.Quiet) { IconName = "external", NewTab = true });
+        if (state.CanUndo) keys.Add(new Button("title.anilist.key_back", ButtonKind.Quiet) { IconName = Ic.Undo, FormId = UndoForm });
+        keys.Add(new Button("title.anilist.key_remove", ButtonKind.QuietDanger) { IconName = Ic.Trash, FormId = GoneForm });
+        var door = TitleAniListPage.Door(t.Work.Id, state.Entry.MediaId);
         // the forms of "take off the list" and "take back" cannot stand inside the entry's own, which saves itself; their keys name them
-        return [Entry(t, state), new El(Tag.Div, new Form(TitleAniListPage.Door(t.Work.Id), new HiddenField("back", t.Href()), new HiddenField("gone", "1")) { Layout = "", Id = GoneForm, SwapParts = Parts }, new Form(TitleAniListPage.Door(t.Work.Id) + "?undo=1", new HiddenField("back", t.Href())) { Layout = "", Id = UndoForm, SwapParts = Parts }, new Compose((ref Html h) => h.Use("anilist-entry.js"))).Class("sr-only")];
+        return [new El(Tag.Div, new AniListHead(seasons, new AniListLine(state.Entry, t.Texts), [.. keys]), Entry(t, state)).Class("ani-panel"),
+            new El(Tag.Div, new Form(door, new HiddenField("back", t.Href()), new HiddenField("gone", "1")) { Layout = "", Id = GoneForm, SwapParts = Parts }, new Form(door + "&undo=1", new HiddenField("back", t.Href())) { Layout = "", Id = UndoForm, SwapParts = Parts }, new Compose((ref Html h) => h.Use("anilist-entry.js"))).Class("sr-only")];
     }
+
+    /// <summary>The entry's page on AniList: the season's own where the title has several.</summary>
+    private static string? Href(WorkDetailsV1 work, WorkAniListV1? entry) => entry?.MediaId is { } id ? "https://anilist.co/" + (work.MediaTypeId == MediaType.Book ? "manga/" : "anime/") + id.ToString(Plain) : TitleHead.AniListHref(work);
+
+    /// <summary>The key that puts an entry on the person's list as planned.</summary>
+    public static Form Add(long work, int? entry, string back, ButtonKind kind) => new(TitleAniListPage.Door(work, entry), new HiddenField("back", back), new HiddenField("status", "PLANNING"), new Button("title.anilist.add", kind) { IconName = Ic.Plus }) { Layout = "", SwapParts = Parts };
+
+    // AniList has an entry for each season, a title here is the whole series: each season stands with its own state, as over the episodes. An entry of several seasons stands once
+    private static SeasonTabs? Seasons(TitleBody t, WorkAniListV1 entry)
+    {
+        var all = entry.Parts.GroupBy(x => x.MediaId).Select(x => (First: x.First(), Last: x.Last())).ToArray();
+        if (all.Length < 2) return null;
+        return new SeasonTabs("title.seasons", [.. all.Select(x =>
+        {
+            var season = x.First.SeasonNumber.ToString(Plain); var half = x.First.EpisodeOffset > 0;
+            var name = x.First.SeasonNumber == 0 ? MediaCards.Plain(t.Texts, "title.specials") : MediaCards.Fill(t.Texts, "title.season", x.First.SeasonNumber == x.Last.SeasonNumber ? season : season + "–" + x.Last.SeasonNumber.ToString(Plain));
+            if (half) name = MediaCards.Fill(t.Texts, "title.anilist.from_episode", name, x.First.EpisodeOffset + 1);
+            // not counted by AniList yet: what the season has from here to where its next half begins
+            var ends = entry.Parts.Where(y => y.SeasonNumber == x.First.SeasonNumber && y.EpisodeOffset > x.First.EpisodeOffset).Select(y => (int?)y.EpisodeOffset).Min() ?? t.Known.Seasons.FirstOrDefault(y => y.SeasonNumber == x.First.SeasonNumber)?.EpisodeCount ?? 0;
+            var of = Math.Max(x.First.Total ?? ends - x.First.EpisodeOffset, x.First.Progress);
+            return new SeasonTab(t.Href(TitleBody.AniList) + "&" + Which + "=" + x.First.MediaId.ToString(Plain), name, x.First.MediaId == entry.MediaId, x.First.Status is null ? 0 : x.First.Progress, of,
+                x.First.SeasonNumber == 0 ? MediaCards.Plain(t.Texts, "title.specials") : half ? season + "." + (x.First.EpisodeOffset + 1).ToString(Plain) : season, MediaCards.Plain(t.Texts, x.First.Status is null ? "title.anilist.not_there" : "title.anilist.status." + x.First.Status.ToLowerInvariant()));
+        })]);
+    }
+
+    /// <summary>The sentence on how the two stand to each other: the problem that keeps them apart, else who is ahead.</summary>
+    public static string Word(WorkAniListV1 entry) => entry.SyncProblemId switch
+    {
+        AniListSyncProblemType.SignInNeeded => "title.anilist.sign_in", AniListSyncProblemType.Unreachable => "title.anilist.unreachable", AniListSyncProblemType.SendingOff => "title.anilist.sending_off", AniListSyncProblemType.SendFailed => "title.anilist.send_failed",
+        _ => entry.SyncStateId switch { AniListSyncStateType.LocalAhead => "title.anilist.ahead_here", AniListSyncStateType.AniListAhead => "title.anilist.ahead_there", AniListSyncStateType.Synchronized => "title.anilist.in_step", _ => "title.anilist.nothing_here" },
+    };
 
     private static string StatusWord(TitleBody t, string status) => MediaCards.Plain(t.Texts, "title.anilist.status." + status.ToLowerInvariant() + (t.Work.MediaTypeId == MediaType.Book && status == "CURRENT" ? "_read" : ""));
 
     private static PanelCard Entry(TitleBody t, TitleAniListState s)
     {
-        var door = TitleAniListPage.Door(t.Work.Id);
+        var door = TitleAniListPage.Door(t.Work.Id, s.Entry.MediaId);
         IComponent inner;
         // before the first pass has read the whole entry, only what is known can be changed
-        if (s.Entry.Details is null) inner = new El(Tag.Div, new EntryGrid(Status(t, s), Total(s), Progress(t, s)), Foot(t, s)).Class("stack");
+        if (s.Entry.Details is null) inner = new El(Tag.Div, new EntryGrid(Status(t, s), Total(s), Progress(t, s)), Foot(s)).Class("stack");
         else
         {
             // short fields that belong together stand beside each other on a phone: status and score, how far and how often again, begun and finished
             var fields = new EntryGrid(Status(t, s), Total(s), Progress(t, s), Started(s), Finished(s), Repeats(t, s)) { OnPhone = [0, 1, 2, 5, 3, 4] };
-            inner = new ScoreSet(new EntryLayout(fields, Notes(s), s.Categories.Count == 0 ? new Compose((ref Html h) => { }) : new EntryGrid(Categories(s)) { Columns = 4 }, new EntryChecks("title.anilist.f.lists", [.. Lists(s), Private(s)]), Foot(t, s)));
+            inner = new ScoreSet(new EntryLayout(fields, Notes(s), s.Categories.Count == 0 ? new Compose((ref Html h) => { }) : new EntryGrid(Categories(s)) { Columns = 4 }, new EntryChecks("title.anilist.f.lists", [.. Lists(s), Private(s)]), Foot(s)));
         }
         // what the fields that move each other showed: only one the person changed counts, so a save that follows at once does not take back what the last one moved
         return new PanelCard(new Form(door, new HiddenField("back", t.Href()), new HiddenField("whole", s.Entry.Details is null ? "0" : "1"), new HiddenField("was-status", s.Here.Status),
@@ -133,15 +178,7 @@ internal static class TitleAniList
 
     private const string GoneForm = "anilist-gone", UndoForm = "anilist-undo", EntryForm = "anilist-entry";
 
-    private static EntryFoot Foot(TitleBody t, TitleAniListState s)
-    {
-        var words = new Compose((ref Html h) => { h.T(s.IsPreview ? "title.anilist.in_preview" : "title.anilist.by_itself"); if (!s.IsPreview && s.Entry.SyncedAt is { } read) { h.Text(" "); h.T("title.anilist.met"); h.Text(" "); h.Ago(new DateTimeOffset(DateTime.SpecifyKind(read, DateTimeKind.Utc))); h.Text("."); } });
-        var keys = new List<IComponent>(2);
-        if (TitleHead.AniListHref(t.Work) is { } href) keys.Add(new LinkButton(href, "title.anilist.open", ButtonKind.Neutral) { IconName = "external", NewTab = true });
-        keys.Add(new Button("title.anilist.remove", ButtonKind.Neutral) { IconName = Ic.Trash, FormId = GoneForm });
-        if (s.CanUndo) keys.Add(new Button("title.anilist.take_back", ButtonKind.Neutral) { IconName = Ic.Undo, FormId = UndoForm });
-        return new EntryFoot(words, [.. keys]);
-    }
+    private static EntryFoot Foot(TitleAniListState s) => new(new T(s.IsPreview ? "title.anilist.in_preview" : "title.anilist.by_itself"));
 
     // ---- the fields ----
 
@@ -164,6 +201,52 @@ internal static class TitleAniList
     private static FormCheck Private(TitleAniListState s) => new("private", "title.anilist.f.private", FormState.Empty, s.Here.Private);
 }
 
+/// <summary>The line over the AniList tab: the seasons with their own entries, how the entry stands, and what else one does with it. A computer has the keys as one pill at the right; a phone has them beside each other under the fields.</summary>
+internal sealed class AniListHead(SeasonTabs? seasons, AniListLine? line, IComponent[] keys) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        if (seasons is null && line is null) return;
+        h.Use("title-page.css");
+        if (seasons is not null) { h.Use("c/Episodes.css"); h.Open(Tag.Div); h.Class("episode-head"u8); h.Class("ani-seasons"u8); h.Open(Tag.Div); h.Class("episode-choice"u8); seasons.Write(ref h); h.Close(Tag.Div); h.Close(Tag.Div); }
+        if (line is not null) { h.Open(Tag.Div); h.Class("ani-top"u8); line.Write(ref h); h.Close(Tag.Div); }
+        if (keys.Length > 0) { h.Open(Tag.Div); h.Class("ani-keys"u8); foreach (var key in keys) key.Write(ref h); h.Close(Tag.Div); }
+    }
+}
+
+/// <summary>How an entry stands on AniList, in one line at the top: how far it counts, whether the two agree and when that was last looked at. The sign has the colour the episodes have that AniList counts too.</summary>
+internal sealed class AniListLine(WorkAniListV1 entry, TextSet texts) : IComponent
+{
+    /// <summary>Where the line leads (from the episodes to the entry); null on the entry's own tab.</summary>
+    public string? Target { get; init; }
+
+    /// <summary>The key that puts the season on the list; only for one that is not there.</summary>
+    public IComponent? Add { get; init; }
+
+    public void Write(ref Html h)
+    {
+        h.Use("title-page.css");
+        var problem = entry.IsOnList && entry is not { SyncProblemId: null, SyncStateId: AniListSyncStateType.Synchronized or null };
+        h.Open(Target is null || !entry.IsOnList ? Tag.Div : Tag.A); h.Class("ani-line"u8); if (!entry.IsOnList) h.Class("none"u8); else if (problem) h.Class("off"u8);
+        if (Target is not null && entry.IsOnList) h.Set(Attr.Href, Target);
+        h.Open(Tag.Span); h.Class("ani-sign"u8); Icon.WriteSmall(ref h, !entry.IsOnList ? Ic.Minus : problem ? Ic.Alert : Ic.Check); h.Close(Tag.Span);
+        h.Open(Tag.Strong);
+        if (!entry.IsOnList) h.T(entry.MediaId is null ? "title.anilist.season_unknown" : "title.anilist.season_off");
+        else h.Text(entry.Total is { } total ? MediaCards.Fill(texts, "title.anilist.counts", entry.Progress, total) : MediaCards.Fill(texts, "title.anilist.counts_open", entry.Progress));
+        h.Close(Tag.Strong);
+        if (entry.IsOnList)
+        {
+            h.Open(Tag.Span);
+            if (problem) h.T(TitleAniList.Word(entry));
+            else if (entry.SyncedAt is { } read) { h.T("title.anilist.met"); h.Text(" "); h.Ago(new DateTimeOffset(DateTime.SpecifyKind(read, DateTimeKind.Utc))); }
+            else h.T("title.anilist.in_step");
+            h.Close(Tag.Span);
+        }
+        h.Close(Target is null || !entry.IsOnList ? Tag.Div : Tag.A);
+        if (!entry.IsOnList && entry.MediaId is not null) Add?.Write(ref h);
+    }
+}
+
 /// <summary>The one post door of a title's AniList entry: the fields that are sent change, the others stay, and AniList has them at once; <c>gone</c> takes the title off the list; the hint takes the last change back. When AniList does not answer nothing changes, and the page says so.</summary>
 [Page(Start + "{id}" + End, Base.Service.Permissions.Session, MaxBody = 40_000, PostOnly = true), Budget(Calls = 4, Trips = 24)]
 public sealed class TitleAniListPage(BaseSessionBridge bridge, ReadWorkAniListV1 read, SaveWorkAniListEntryV1 save, DeleteWorkAniListEntryV1 remove) : Page
@@ -171,7 +254,8 @@ public sealed class TitleAniListPage(BaseSessionBridge bridge, ReadWorkAniListV1
     private const string Start = TitlePage.Path, End = "/anilist";
     private const int MaxBack = 200, Most = 9999;
 
-    public static string Door(long work) => Start + work.ToString(CultureInfo.InvariantCulture) + End;
+    /// <param name="entry">Which of the title's entries (AniList's own number); null: the one that is being followed.</param>
+    public static string Door(long work, int? entry = null) => Start + work.ToString(CultureInfo.InvariantCulture) + End + "?" + TitleAniList.Which + "=" + entry?.ToString(CultureInfo.InvariantCulture);
 
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
@@ -183,15 +267,16 @@ public sealed class TitleAniListPage(BaseSessionBridge bridge, ReadWorkAniListV1
         if (scope is null) return Base.Ui.PageResult.Fail(Error.Forbidden("no_account"));
         try
         {
-            var state = TitleAniListState.Of(await read.ExecuteAsync<WorkAniListV1>(new WorkParametersV1(id), c.Ct));
+            var which = new WorkAniListParametersV1(id, c.QueryInt(TitleAniList.Which) is > 0 and { } asked ? asked : null);
+            var state = TitleAniListState.Of(await read.ExecuteAsync<WorkAniListV1>(which, c.Ct));
             var undo = c.Query("undo") == "1";
-            var here = undo ? await TitleAniListState.WasAsync(c, id) : form.Get("gone") == "1" ? state.Here with { Gone = true } : Sent(form, state);
+            var here = undo ? await TitleAniListState.WasAsync(c, id, state.Entry.MediaId) : form.Get("gone") == "1" ? state.Here with { Gone = true } : Sent(form, state);
             if (here is null) return Base.Ui.PageResult.Fail(Error.Invalid("invalid", "The entry could not be read."));
-            if (!here.Gone) await save.ExecuteAsync<WorkAniListV1>(new WorkParametersV1(id), state.Wanted(here), c.Ct);
-            else if (!state.Here.Gone) await remove.ExecuteAsync<UpdateResult>(new WorkParametersV1(id), new NoData(), c.Ct);
-            await TitleAniListState.KeepAsync(c, id, undo ? null : state.Here);
+            if (!here.Gone) await save.ExecuteAsync<WorkAniListV1>(which, state.Wanted(here), c.Ct);
+            else if (!state.Here.Gone) await remove.ExecuteAsync<UpdateResult>(which, new NoData(), c.Ct);
+            await TitleAniListState.KeepAsync(c, id, state.Entry.MediaId, undo ? null : state.Here);
             if (undo) return Base.Ui.PageResult.Redirect(back, "title.hint.undone");
-            return Base.Ui.PageResult.Redirect(back, here.Gone ? "title.anilist.hint_removed" : "title.anilist.hint_saved", null, new HintAction(Door(id) + "?undo=1&back=" + Uri.EscapeDataString(back), "title.hint.undo", Post: true));
+            return Base.Ui.PageResult.Redirect(back, here.Gone ? "title.anilist.hint_removed" : "title.anilist.hint_saved", null, new HintAction(Door(id, state.Entry.MediaId) + "&undo=1&back=" + Uri.EscapeDataString(back), "title.hint.undo", Post: true));
         }
         catch (ServiceUnavailableException exception)
         {

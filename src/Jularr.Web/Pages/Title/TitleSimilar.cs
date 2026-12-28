@@ -56,23 +56,17 @@ public sealed class TitleSimilar(BaseSessionBridge bridge, IHttpContextAccessor 
     private string _back = "/";
     private int _size;
     private bool _list;
-    private string _look = "a";
-
-    /// <summary>The draft of the list that is shown, until one is chosen.</summary>
-    public static string LookOf(string? asked) => asked is "b" or "c" ? asked : "a";
-    public static string LookQuery(string look) => look == "a" ? "" : "&art=" + look;
 
     public static string AddressOf(long id) => Route + id.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The tab: the grid or the list, written with the page.</summary>
-    public static Deferred Of(long id, bool list = false, string look = "a") => new(AddressOf(id) + (list ? "?view=list" + LookQuery(look) : ""), 560, 520) { Uses = ["c/MediaBack.js", "c/MediaRow.js", "c/MediaHeart.css"] };
+    public static Deferred Of(long id, bool list = false) => new(AddressOf(id) + (list ? "?view=list" : ""), 560, 520) { Uses = ["c/MediaBack.js", "c/MediaRow.js", "c/MediaHeart.css"] };
 
     public override async ValueTask Load(PageContext c)
     {
         if (!TitlePage.TryId(c.Route("id"), out var id)) { c.Fail(Error.NotFound("title_not_found", "No such title.")); return; }
         _list = c.Query("view") == "list";
-        _look = LookOf(c.Query("art"));
-        _back = TitlePage.AddressOf(id) + "?tab=" + TitleBody.Similar + (_list ? "&view=list" + LookQuery(_look) : "");
+        _back = TitlePage.AddressOf(id) + "?tab=" + TitleBody.Similar + (_list ? "&view=list" : "");
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         _size = await MediaSizes.OfAsync(c);      // as the person set the covers on Discover
         // written into the page, c.Request is base's own copy of the request; the services read the caller of the one that came in, so the session is entered there
@@ -106,6 +100,6 @@ public sealed class TitleSimilar(BaseSessionBridge bridge, IHttpContextAccessor 
     }
 
     public override IComponent Define() => _titles.Count == 0 ? new EmptyState(Ic.Spark, "title.similar_none") { Compact = true }
-        : _list ? new El(Tag.Div, new MediaItemList([.. _titles.Select(x => TitleShelf.Row(x, _texts, _profile, _back))]) { Size = _size, EagerFirst = 8 }).Class("rows-look rows-" + _look)
+        : _list ? new MediaItemList([.. _titles.Select(x => TitleShelf.Row(x, _texts, _profile, _back))]) { Size = _size, EagerFirst = 8 }
         : new MediaRow([.. _titles.Select(x => TitleShelf.Card(x, _texts, _profile, _back))]) { Wrap = true, Size = _size, EagerFirst = 8 };
 }

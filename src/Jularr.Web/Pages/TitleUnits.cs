@@ -14,6 +14,9 @@ public sealed record TitleUnitContext(long WorkId, string Here, string? Picture,
     /// <summary>The person may start a search for what is missing: an administrator, for a title that is looked for at all.</summary>
     public bool Admin { get; init; }
 
+    /// <summary>Whether the person's AniList list counts an episode as seen; null when nothing is known of it.</summary>
+    public Func<decimal, bool>? Counted { get; init; }
+
     /// <summary>The episodes stand in rows: one that is not here says so in words (a tile has the sign on its picture).</summary>
     public bool Rows { get; init; }
 
@@ -52,8 +55,9 @@ public static class TitleUnits
     public static string SheetHref(TitleUnitContext on, long unit, int? season = null) =>
         TitleUnitPage.AddressOf(on.WorkId, unit) + "?" + (season is { } s ? "season=" + s.ToString(CultureInfo.InvariantCulture) + "&" : "") + (on.MayAsk ? "ask=1&" : "") + "back=" + Uri.EscapeDataString(on.Here);
 
-    private static EpisodeSeen Keys(TitleUnitContext on, long unit, EpisodeWord word, bool upTo) =>
-        new(TitleMarkPage.Door(on.WorkId), [.. TitleMarkPage.Fields(on.Here + "#u" + Id(unit), unit, word)]) { Word = word, UpTo = upTo, SwapParts = [ListPart, HeadPart] };
+    private static EpisodeSeen Keys(TitleUnitContext on, long unit, EpisodeWord word, bool upTo, bool counted = false) =>
+        // a tile has no place for a mark of the app's own: this field is what the stylesheet knows an episode by that AniList counts too
+        new(TitleMarkPage.Door(on.WorkId), [.. TitleMarkPage.Fields(on.Here + "#u" + Id(unit), unit, word), .. counted ? new[] { ("anilist", "1") } : []]) { Word = word, UpTo = upTo, SwapParts = [ListPart, HeadPart] };
 
     /// <summary>"4 · Ein Titel" is a tile's name; an episode without a title is "Folge 4".</summary>
     private static (string Label, string Title) Name(TextSet texts, string key, decimal number, string? title) =>
@@ -116,7 +120,7 @@ public static class TitleUnits
         return new EpisodeCard(label, title)
         {
             Id = "u" + Id(x.Id), Image = MediaCards.Image(x.ImageUrl, StillWidth) ?? on.Picture,
-            Facts = Join(on.Rows ? State(texts, here, x.MediaStateTypeId, x.IsUpcoming, x.IsAsked) : null, minutes is { } m ? MediaCards.Fill(texts, "title.minutes", m) : null), Aired = x.ReleasedOn is { } date ? day(date) : null,
+            Facts = Join(on.Rows ? x.IsCompleted ? MediaCards.Plain(texts, "title.unit.seen") : State(texts, here, x.MediaStateTypeId, x.IsUpcoming, x.IsAsked) : null, minutes is { } m ? MediaCards.Fill(texts, "title.minutes", m) : null), Aired = x.ReleasedOn is { } date ? day(date) : null,
             Summary = TitleHead.Synopsis(x.Overview) is { Length: > 0 } about ? about : null,
             State = x.IsCompleted ? EpisodeState.Seen : here ? EpisodeState.New : EpisodeState.Missing,
             Availability = here ? MediaAvailability.Have : x.IsUpcoming ? MediaAvailability.Upcoming : x.MediaStateTypeId == MediaStateType.Requested ? MediaAvailability.Searching : x.IsAsked ? MediaAvailability.Requested : MediaAvailability.Missing,
@@ -124,7 +128,7 @@ public static class TitleUnits
             Progress = Percent(x.ResumePositionMs, x.DurationMs, x.IsCompleted), HereText = x.IsCompleted ? null : Here(texts, on, x.MediaAssetId, MediaCards.LeftText(texts, x.ResumePositionMs, x.DurationMs)),
             PlayHref = x.MediaAssetId is { } asset ? "/Player/" + Id(asset) : null, SheetHref = SheetHref(on, x.Id, x.SeasonNumber),
             // what has not aired cannot be marked
-            SeenPost = x.IsUpcoming && !here ? null : Keys(on, x.Id, EpisodeWord.Seen, upTo: !first),
+            SeenPost = x.IsUpcoming && !here ? null : Keys(on, x.Id, EpisodeWord.Seen, upTo: !first, counted: x.IsCompleted && on.Counted?.Invoke(x.Number) == true),
             MenuItems = Lines(on, x.Id, here ? "/Player/" + Id(x.MediaAssetId!.Value) : null, EpisodeWord.Seen, x.IsCompleted, !first, x.ResumePositionMs is > 0 && !x.IsCompleted, here || !x.IsUpcoming, !here && !x.IsUpcoming, SheetHref(on, x.Id, x.SeasonNumber), on.MayAsk && !here && !x.IsAsked),
         };
     }

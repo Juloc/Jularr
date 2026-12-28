@@ -10,15 +10,11 @@ namespace Jularr.Web.Pages;
 /// </summary>
 internal sealed class TitleEpisodeHead(SeasonTabs? seasons, SeasonTabs? parts, Capsule? view, int size) : IComponent
 {
-    /// <summary>The key that asks for the season that is shown; null when there is nothing of it to ask for.</summary>
-    public PostButton? Ask { get; init; }
-
     public void Write(ref Html h)
     {
         h.Use("c/Media.css"); h.Use("c/Episodes.css");
         h.Open(Tag.Div); h.Class("episode-head"u8);
         if (seasons is not null || parts is not null) { h.Open(Tag.Div); h.Class("episode-choice"u8); seasons?.Write(ref h); parts?.Write(ref h); h.Close(Tag.Div); }
-        if (Ask is not null) { h.Use("title-page.css"); h.Open(Tag.Div); h.Class("season-ask"u8); Ask.Write(ref h); h.Close(Tag.Div); }
         if (view is not null) { Slider(ref h); view.Write(ref h); }
         h.Close(Tag.Div);
     }
@@ -39,13 +35,12 @@ internal sealed class TitleEpisodeHead(SeasonTabs? seasons, SeasonTabs? parts, C
 }
 
 /// <summary>The line over a tab of cards (the similar titles): how large they are, tiles or list. The slider is base's own (<c>MediaView.js</c>), which stands only in a list page's bar there: the same markup, the same kept size.</summary>
-internal sealed class TitleCardsHead(Capsule view, int size, Capsule? drafts = null) : IComponent
+internal sealed class TitleCardsHead(Capsule view, int size) : IComponent
 {
     public void Write(ref Html h)
     {
         h.Use("c/Media.css"); h.Use("c/MediaView.js"); h.Use("kit.js"); h.Use("title-page.css");
         h.Open(Tag.Div); h.Class("cards-head"u8);
-        if (drafts is not null) { h.Open(Tag.Div); h.Class("drafts"u8); drafts.Write(ref h); h.Close(Tag.Div); }
         h.Open(Tag.BViewSize); h.Set(Attr.Data("cookie"), MediaView.SizeCookie); h.Set(Attr.Data("old"), MediaView.OldSizeField); h.Set(Attr.Data("action"), MediaSizePage.Path);
         if (h.FormToken is { } token) { h.Set(Attr.Data("token-name"), RequestChecks.TokenField); h.Set(Attr.Data("token"), token); }
         h.Open(Tag.Div); h.Class("media-view-size"u8);
