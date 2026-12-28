@@ -56,6 +56,7 @@ test('scroll Reader completes only at the loaded final image bottom, including w
         require: name => name.includes('Progress')
             ? { progressReporter: () => (value, leaving) => saves.push({ ...value, leaving }) }
             : name.includes('Range') ? { updateRangeValue() {} }
+            : name.includes('Frame') ? { frame: () => ({ slid() {}, covered: () => false }) }
             : name.includes('bookmarks') ? { initializeBookmarks: () => ({ refresh() {} }) } : { initializeReaderSettings: () => settings },
         Image: TestImage, URL,
         location: { href: 'https://reader.test/read' }, history: { replaceState() {} },

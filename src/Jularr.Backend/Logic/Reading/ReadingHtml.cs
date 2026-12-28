@@ -149,8 +149,10 @@ namespace Jularr.Backend.Logic.Reading
         public static PreparedSection Prepare(string xhtml, string sectionPath, long documentId, IReadOnlyDictionary<string, int> sections, IReadOnlyDictionary<string, string> manifest,
             Func<string, (int Width, int Height)?>? imageSize = null)
         {
-            // SVG covers become plain images before sanitizing.
             var source = Parser.ParseDocument(xhtml);
+            // The sanitizer keeps the words of an element it takes out; the code of a script or a style sheet is no text of the book.
+            foreach (var code in source.QuerySelectorAll("script, style, template").ToArray()) code.Remove();
+            // SVG covers become plain images before sanitizing.
             foreach (var image in source.QuerySelectorAll("svg image").ToArray())
             {
                 var href = image.GetAttribute("xlink:href") ?? image.GetAttribute("href");
