@@ -203,6 +203,13 @@ namespace Jularr.Backend.Tests
             using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/continue");
             var shelf = (await response.Content.ReadFromJsonAsync<BaseDataList<ContinueItemV1>>())!;
             Assert.AreEqual(secondAsset, shelf.Single(item => item.WorkId == show).MediaAssetId);
+
+            // the row of one medium alone
+            foreach (var (query, found) in new[] { ("mediaTypeIds=2", 1), ("mediaTypeIds=1", 0), ("mediaSubtypeIds=1", 0) })
+            {
+                using var one = await host.SendAsync(HttpMethod.Get, "/api/v1/continue?" + query);
+                Assert.AreEqual(found, (await one.Content.ReadFromJsonAsync<BaseDataList<ContinueItemV1>>())!.Count(item => item.WorkId == show), query);
+            }
         }
 
         [TestMethod]

@@ -6,10 +6,12 @@ using Base.Ui;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.User.Collection.V1;
 using Jularr.Backend.Data.User.Discover.V1;
 using Jularr.Backend.Data.User.Library.V1;
 using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.User.Collection.V1;
 using Jularr.Backend.Service.User.Discover.V1;
 using Jularr.Backend.Service.User.Media.V1;
 
@@ -20,7 +22,7 @@ namespace Jularr.Web.Pages;
 /// (<c>back</c>). With <c>season</c> the lines are about that season.
 /// </summary>
 [Part(Route + "{id}", Base.Service.Permissions.Session), Budget(Calls = 5, Trips = 20)]
-public sealed class TitleMenu(BaseSessionBridge bridge, ReadWorkV1 read, ReadWorkSeasonsV1 readSeasons, ReadDiscoverStoredV1 readStored, TextCatalog catalog) : Part
+public sealed class TitleMenu(BaseSessionBridge bridge, ReadWorkV1 read, ReadWorkSeasonsV1 readSeasons, ReadDiscoverStoredV1 readStored, ReadCollectionsV1 readCollections, TextCatalog catalog) : Part
 {
     public const string Route = "/title-menu/";
 
@@ -52,6 +54,7 @@ public sealed class TitleMenu(BaseSessionBridge bridge, ReadWorkV1 read, ReadWor
             var stored = DiscoverQuery.ScopeOf(work.MediaTypeId, work.MediaSubtypeId) is { } kind
                 ? (await readStored.ExecuteAsync<Jularr.Backend.Data.PageResult<DiscoverStoredItemV1>>(new ReadDiscoverStoredDataV1([kind], includeDetails: true, workIds: [id]), c.Ct)).Items.FirstOrDefault() : null;
             Title(work, stored, admin, back);
+            await CollectionsAsync(work, back, c.Ct);
         }
         catch (Exception e) when (e is KeyNotFoundException or SecurityException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
         catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
@@ -74,10 +77,26 @@ public sealed class TitleMenu(BaseSessionBridge bridge, ReadWorkV1 read, ReadWor
         }
         _lines.Add(MenuItem.Post(work.IsWatchlisted ? "title.menu.unlike" : "title.menu.like", FavoriteHeartPage.Door(work.Id), work.IsWatchlisted ? "heart" : Ic.HeartLine, false, ("back", back), (MediaHeart.Field, work.IsWatchlisted ? "false" : "true")));
         if (stored?.PlayAssetId is not null && work.MediaTypeId != MediaType.Game) Mark(work, null, work.ProgressStateId == ProgressStateType.Finished, back);
+        _collections = _lines.Count;
         _lines.Add(MenuItem.Separator());
         _lines.Add(MenuItem.Link("title.unit.details", TitlePage.AddressOf(work.Id), Ic.Info));
         _lines.Add(MenuItem.Link("title.menu.tab", TitlePage.AddressOf(work.Id), "external") with { NewTab = true });
         if (admin) _lines.Add(MenuItem.Link("title.manage", WorkPage.Path + work.Id.ToString(CultureInfo.InvariantCulture), Ic.Sliders));
+    }
+
+    private int _collections;     // where the lines about collections stand
+
+    // from the favourites: into one of the person's collections and out of the one that is shown; the page the person is on takes both (FavoritesPageBase.Post)
+    private async Task CollectionsAsync(WorkDetailsV1 work, string back, CancellationToken ct)
+    {
+        if (!FavoritesPageBase.IsAddress(back, out var shown)) return;
+        IReadOnlyList<CollectionV1> lists;
+        try { lists = [.. await readCollections.ExecuteAsync<BaseDataList<CollectionV1>>(new CollectionsParametersV1(), ct)]; }
+        catch (SecurityException) { return; }     // the module Collections is off
+        var id = work.Id.ToString(CultureInfo.InvariantCulture);
+        List<MenuItem> lines = [MenuItem.Post("favorites.select.to_collection", back, Ic.Folder, false, ("do", "set"), ("id", id))];
+        if (lists.Any(x => x.Id == shown && !x.IsSmart)) lines.Add(MenuItem.Post("title.menu.uncollect", back, Ic.Minus, false, ("do", "remove"), ("id", id)));
+        _lines.InsertRange(_collections, lines);
     }
 
     private void Season(WorkDetailsV1 work, WorkSeasonV1 season, bool admin, string back)

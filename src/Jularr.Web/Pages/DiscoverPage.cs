@@ -262,11 +262,11 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         var kind = _query.Query.Kind;
         MediaType[]? types = kind?.Type is { } type ? [type] : null;
         MediaSubtype[]? subtypes = kind?.Subtype is { } subtype ? [subtype] : null;
-        var continuing = readContinue.ExecuteAsync<BaseDataList<ContinueItemV1>>(new ReadContinueParametersV1(), ct);
+        var continuing = readContinue.ExecuteAsync<BaseDataList<ContinueItemV1>>(StartedTitles.Of(kind), ct);
         var watchlist = readWatchlist.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new ReadWatchlistParametersV1(1, Top, types, subtypes, includeDetails: true), ct);
         var recent = readLibrary.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new ReadLibraryParametersV1(types, pageSize: Top, mediaSubtypeIds: subtypes, includeDetails: true), ct);
         await Task.WhenAll(ReadBannerAsync(ct), continuing, watchlist, recent);
-        _started = [.. (await continuing).Where(x => kind is null || (kind.Type is { } t ? x.MediaTypeId == t && x.MediaSubtypeId is null : x.MediaSubtypeId == kind.Subtype))];
+        _started = [.. await continuing];
         _watchlist = (await watchlist).Items;
         _recent = (await recent).Items;
     }
@@ -393,9 +393,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
         if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(x => MediaCards.Hero(x, _texts, MediaCards.DetailsHref(x.Id), _query.Query.Here))]) { Seconds = 8, Thin = true });
 
-        var go = kind?.Key switch { null => "all", "manga" or "lightnovels" or "buecher" => "read", "musik" => "listen", "spiele" => "play", _ => "watch" };
-        Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Started(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, _query.Query.Here)),
-            (x, _) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, _query.Query.Here)));
+        Row(page, StartedTitles.TextKey(kind), null, _started, (x, _) => StartedTitles.Card(x, _query.Query, _texts), (x, _) => StartedTitles.Item(x, _query.Query, _texts));
         Because(0);
         Row(page, "explore.top10", _query.ListHref("top"), [.. _titles.Take(Top)], (x, at) => Card(x, mixed, at + 1), (x, at) => Item(x, mixed, at + 1));
         Row(page, "explore.watchlist", "/favorites", _watchlist, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
@@ -422,7 +420,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         if (titles.Count == 0) return;
         // the row under the banner is seen when the page opens
         var first = _rows++ == 0 ? MediaListQuery.FirstSeen : 0;
-        if (_query.Query.List) page.Add(new MediaItemList([.. titles.Take(4).Select(item)]) { TitleKey = titleKey, Title = title, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first });
+        if (_query.Query.List) page.Add(new MediaItemList([.. titles.Take(StartedTitles.Rows).Select(item)]) { TitleKey = titleKey, Title = title, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first });
         else page.Add(new MediaRow([.. titles.Select(card)]) { TitleKey = titleKey, Title = title, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first });
     }
 

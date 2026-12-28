@@ -54,7 +54,7 @@ public sealed record LibraryTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnly
                     var titles = read.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(parameters, c.Ct);
                     // the choices are those of the medium, not narrowed by what is chosen already
                     var choosing = options?.ExecuteAsync<LibraryFilterOptionsV1>(new ReadLibraryParametersV1(types, mediaSubtypeIds: subtypes, availabilityTypeIds: f.AvailabilityTypeIds), c.Ct);
-                    var continuing = continueReader?.ExecuteAsync<BaseDataList<ContinueItemV1>>(new ReadContinueParametersV1(), c.Ct);
+                    var continuing = continueReader?.ExecuteAsync<BaseDataList<ContinueItemV1>>(StartedTitles.Of(query.Kind), c.Ct);
                     await Task.WhenAll(titles, choosing ?? Task.CompletedTask, continuing ?? Task.CompletedTask);
                     items = (await titles).Items;
                     if (choosing is not null) choices = await choosing;
@@ -81,7 +81,7 @@ public sealed record LibraryTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnly
 }
 
 /// <summary>
-/// The person's library: <c>/library</c> (every medium mixed, with "continue" on top of the tiles) and <c>/library/{kind}</c>. Search, filter (<see cref="MediaFilter"/>), sort and view (tiles with their size, or a list) live in base's <see cref="MediaListBar"/>;
+/// The person's library: <c>/library</c> (every medium mixed) and <c>/library/{kind}</c>, the started titles on top. Search, filter (<see cref="MediaFilter"/>), sort and view (tiles with their size, or a list) live in base's <see cref="MediaListBar"/>;
 /// the titles come in pages of <see cref="MediaListQuery.PageSize"/>, the next ones added in place by base's <see cref="Pager"/> (<see cref="LibraryRows"/>). /// </summary>
 public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, ReadContinueV1 continueReader, ReadLibraryFilterOptionsV1 options, TextCatalog catalog) : Page
 {
@@ -99,7 +99,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         if (_query.Filter.HasSliderEnds) { c.Redirect(_query.Href); return; }
         _year = DateTime.UtcNow.Year;
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
-        var withStarted = kind is null && !_query.List && _query.Search.Length == 0 && _query.Filter.Count == 0 && _query.Number == 1;
+        var withStarted = _query.Search.Length == 0 && _query.Filter.Count == 0 && _query.Number == 1;
         _titles = await LibraryTitles.ReadAsync(c, _query, bridge, authentication, readProfile, read, withStarted ? continueReader : null, options);
     }
 
@@ -135,14 +135,17 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         var started = titles.Started.Count > 0;
         if (started)
         {
-            page.Add(new MediaRow([.. titles.Started.Select(x => MediaCards.Started(x, _texts, true, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, _query.Here)))]) { TitleKey = "mylibrary.continue", Size = _query.Size, EagerFirst = MediaListQuery.FirstSeen });
+            var titleKey = StartedTitles.TextKey(_query.Kind);
+            page.Add(_query.List
+                ? new MediaItemList([.. titles.Started.Take(StartedTitles.Rows).Select(x => StartedTitles.Item(x, _query, _texts))]) { TitleKey = titleKey, Size = _query.Size, EagerFirst = MediaListQuery.FirstSeen }
+                : new MediaRow([.. titles.Started.Select(x => StartedTitles.Card(x, _query, _texts))]) { TitleKey = titleKey, Size = _query.Size, EagerFirst = MediaListQuery.FirstSeen });
         }
 
-        // the grid has a name only under another row
+        // the titles have a name only under another row
         var name = started ? "mylibrary.all" : null;
         var first = started ? 0 : MediaListQuery.FirstSeen;
         page.Add(_query.List
-            ? new MediaItemList(titles.Rows(_texts, _query)) { ListId = LibraryRows.ListId, Size = _query.Size, EagerFirst = first }
+            ? new MediaItemList(titles.Rows(_texts, _query)) { ListId = LibraryRows.ListId, TitleKey = name, Size = _query.Size, EagerFirst = first }
             : new MediaRow(titles.Cards(_texts, _query)) { Wrap = true, ListId = LibraryRows.ListId, TitleKey = name, Size = _query.Size, EagerFirst = first });
         page.Add(FavoriteHearts.Script);
         page.Add(_query.Next(titles.Items.Count, LibraryRows.Route, LibraryRows.ListId));

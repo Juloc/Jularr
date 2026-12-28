@@ -126,13 +126,13 @@ public sealed class FavoritesPagesTests
             Assert.Contains("action=\"/favorites/heart/802\"", body);
             Assert.Contains("A Made-Up Series zu den Favoriten", body);
         }
-        // the favourites page has no heart: a title leaves by its menu, which posts to the page itself
+        // the favourites have the same heart and no menu of their own
         foreach (var path in new[] { "/favorites", "/favorites?view=liste" })
         {
             var (_, favorites) = await DownloadsPageTests.GetAsync(app, path, member);
-            Assert.Contains("A Made-Up Film", favorites);
-            Assert.DoesNotContain("media-heart", favorites);
-            Assert.Contains("name=\"do\" value=\"remove\"", favorites);
+            Assert.Contains("heart.js", favorites);
+            Assert.Contains("A Made-Up Film aus den Favoriten nehmen", favorites);
+            Assert.DoesNotContain("name=\"do\" value=\"remove\"", favorites);
         }
         // the titles the pager adds have it too, and lead back to the page they are of, not to the part
         var (_, rows) = await DownloadsPageTests.GetAsync(app, "/library-rows?kind=filme", member);
