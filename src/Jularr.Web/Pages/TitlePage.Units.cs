@@ -39,7 +39,7 @@ public sealed partial class TitlePage
         IComponent list = cards.Length == 0 ? new EmptyState(Ic.Film, "title.no_units") { Compact = true } : grid;
         // how the season stands on AniList is said first; the episodes it counts have its colour
         IComponent? sync = episodes && _body?.AniListState?.Entry is { IsConnected: true } entry && (entry.IsOnList || entry.Parts.Count > 0)
-            ? new El(Tag.Div, new AniListLine(entry, _texts) { Target = _body.Href(AniList) + (entry.MediaId is { } id ? "&" + TitleAniList.Which + "=" + id.ToString(CultureInfo.InvariantCulture) : ""), Add = TitleAniList.Add(work.Id, entry.MediaId, on.Here, ButtonKind.Neutral) }).Class("ani-top") : null;
+            ? TitleAniList.Line(entry, _texts, _body.Href(AniList) + (entry.MediaId is { } id ? "&" + TitleAniList.Which + "=" + id.ToString(CultureInfo.InvariantCulture) : ""), TitleAniList.Add(work.Id, entry.MediaId, on.Here, ButtonKind.Neutral)) : null;
         return seasons is not null || blocks.Length > 0 || episodes ? sync is null ? [head, list] : [head, sync, list] : [list];
 
         SeasonTab Kind(WorkUnitType kind, WorkUnitItemV1[] all) => new(Href(kind: kind), MediaCards.Plain(_texts, kind == WorkUnitType.Chapter ? "title.tab.chapters" : "title.tab.volumes"), kind == _kind, all.Count(x => x.IsCompleted), all.Length,
