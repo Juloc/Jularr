@@ -451,6 +451,16 @@ public sealed class TitlePageTests
         Assert.Contains("aria-pressed=\"true\">9<", await Page("/title/502?tab=anilist"));
         await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502) + "?undo=1", member, []);
         Assert.Contains("aria-pressed=\"true\">7<", await Page("/title/502?tab=anilist"));
+
+        // the other form has the fields of AniList's own editor: the total is the average of the categories until the person sets it
+        const string form = "/title/502?tab=anilist&d_anilist=b";
+        Assert.Matches("name=\"score\"[^>]*value=\"7\"", await Page(form));
+        await DownloadsPageTests.PostAsync(app, TitleAniListFormPage.Door(502), member, [("score0", "8"), ("score1", "9")]);
+        Assert.Matches("name=\"score\"[^>]*value=\"8,5\"", await Page(form));
+        await DownloadsPageTests.PostAsync(app, TitleAniListFormPage.Door(502), member, [("own", "1"), ("score", "11")]);
+        Assert.Matches("name=\"score\"[^>]*value=\"8,5\"", await Page(form));
+        await DownloadsPageTests.PostAsync(app, TitleAniListFormPage.Door(502) + "?undo=1", member, []);
+        Assert.Matches("name=\"score\"[^>]*value=\"7\"", await Page(form));
         await app.StopAsync();
     }
 }

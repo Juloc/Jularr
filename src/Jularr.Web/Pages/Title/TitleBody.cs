@@ -69,6 +69,7 @@ internal sealed class TitleBody
     public IReadOnlyDictionary<long, GameV1> Games { get; private set; } = new Dictionary<long, GameV1>();
     public ReadProfileResultV1? Profile { get; private set; }
     public TitleAniListState? AniListState { get; private set; }
+    public AniListFormState? AniListForm { get; private set; }
 
     public WorkDetailsV1 Work => Known.Work;
     public IReadOnlyList<WorkCreditV1> Credits => Known.Credits;
@@ -85,8 +86,8 @@ internal sealed class TitleBody
 
     private static bool IsVolumeWork(WorkDetailsV1 work, IReadOnlyList<WorkUnitItemV1> units) => work.MediaTypeId == MediaType.Book && (work.MediaSubtypeId is MediaSubtype.Manga or MediaSubtype.LightNovel || units.Any(x => x.WorkUnitTypeId == WorkUnitType.Volume));
 
-    /// <summary>DRAFT: the one part one can still choose at: how the AniList tab looks without an account. The three new forms of the tab get their row here.</summary>
-    public static (string Key, string Name, int Count)[] Drafts(WorkDetailsV1 work) => HasAniList(work) ? [("konto", "AniList-Konto (B: nicht verbunden)", 2)] : [];
+    /// <summary>DRAFT: the one part one can still choose at: the AniList tab as it was (A) or as the fields of AniList's own editor (B), and how it looks without an account.</summary>
+    public static (string Key, string Name, int Count)[] Drafts(WorkDetailsV1 work) => HasAniList(work) ? [("anilist", "AniList", 2), ("konto", "AniList-Konto (B: nicht verbunden)", 2)] : [];
 
     public static bool HasAniList(WorkDetailsV1 work) => work.AniListId is not null || work.MediaSubtypeId is not null;
 
@@ -133,7 +134,11 @@ internal sealed class TitleBody
             Known = known, Texts = texts, From = from, Admin = admin, List = c.Query("view") == "list", Listens = c.Query(Listen) == "1", Draft = draft,
             OpenVolume = decimal.TryParse(c.Query(Volume), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, number, out var volume) ? volume : null,
         };
-        if (known.AniList is { } entry) body.AniListState = await TitleAniListState.ReadAsync(c, known.Work.Id, entry);
+        if (known.AniList is { } entry)
+        {
+            body.AniListState = await TitleAniListState.ReadAsync(c, known.Work.Id, entry);
+            if (draft["anilist"] == 'b') body.AniListForm = await AniListFormState.ReadAsync(c, known.Work.Id, entry);
+        }
         body.Tab = c.Query("tab") is { } asked && body.Tabs().Any(tab => tab.Key == asked) ? asked : Over;
         await body.ReadTabAsync(c);
         if (known.Work.MediaTypeId == MediaType.Music && body.Artist is { } artist)
@@ -209,7 +214,7 @@ internal sealed class TitleBody
         Units => TitleVolumes.Shelf(this),
         People => [TitlePeople.All(this)],
         Similar => [TitleSimilar.Of(Work.Id)],
-        AniList => TitleAniList.Show(this),
+        AniList => Draft["anilist"] == 'b' ? TitleAniListForm.Show(this) : TitleAniList.Show(this),
         Series => [Shelf(SeriesTitles)],
         More => OtherTitles.Count == 0 ? [new EmptyState(Ic.Music, "title.more_none") { Compact = true }] : [Shelf(OtherTitles)],
         Saves => TitleGame.Saves(this),
