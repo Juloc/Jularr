@@ -332,7 +332,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             }
 
             var quality = AcquisitionSelectionLogic.QualityKey(AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId, target.IsAudiobook), offer.Title, target.PlatformIgdbId);
-            await _acquisition.GrabAsync(Context, target, offer, quality, clients, CancellationToken, Auth.AccountId);
+            await _acquisition.GrabAsync(Context, target, offer, quality, clients, CancellationToken, Auth.AccountId, chosenByHand: true);
             return new UpdateResult(true);
         }
     }

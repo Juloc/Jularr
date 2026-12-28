@@ -17,5 +17,6 @@ namespace Jularr.Backend.Data.Fields.Media
         public static readonly LongArrayField Ids = new() { Minimum = 1, MaximumLength = 1000 };
         public static readonly BoolField IsProtected = new();
         public static readonly BoolField IsConfirmed = new();
+        public static readonly BoolField IsFromCollection = new();
     }
 }

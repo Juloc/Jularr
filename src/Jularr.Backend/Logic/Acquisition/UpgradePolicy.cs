@@ -105,8 +105,16 @@ namespace Jularr.Backend.Logic.Acquisition
         public static string[] FirstLanguages(QualityProfile profile) =>
             [.. profile.LanguageOrder.Take(Math.Min(profile.FirstLanguages ?? profile.LanguageOrder.Length, profile.LanguageOrder.Length))];
 
-        public static int FirstsCovered(QualityProfile profile, IReadOnlyList<string> languages) =>
-            FirstLanguages(profile).Count(first => languages.Any(language => Same(first, language)));
+        public static string[] FirstsIn(QualityProfile profile, IReadOnlyList<string> languages) =>
+            [.. FirstLanguages(profile).Where(first => Carries(languages, first))];
+
+        public static int FirstsCovered(QualityProfile profile, IReadOnlyList<string> languages) => FirstsIn(profile, languages).Length;
+
+        // The file has a first language the release lacks: it would have to stay beside the release (both audios must be known).
+        public static bool LosesFirstLanguage(QualityProfile profile, IReadOnlyList<string> installed, IReadOnlyList<string> candidate) =>
+            profile.IsVideo && candidate.Count > 0 && FirstsIn(profile, installed).Any(first => !Carries(candidate, first));
+
+        public static bool Carries(IReadOnlyList<string> languages, string wanted) => languages.Any(language => Same(wanted, language));
 
         // A video file whose audio is known but lacks a first language of the chains (one of several first languages too): a release that has it may replace the file.
         public static bool FirstLanguageOpen(QualityProfile profile, IReadOnlyList<string> languages) =>
