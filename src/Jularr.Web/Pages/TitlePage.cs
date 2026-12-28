@@ -52,7 +52,6 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
     private string _back = DefaultBack;
     private string? _from;
     private string _tab = Over;
-    private DraftChoice _draft = null!;
     private string? _firstLanguage, _secondLanguage;
     private TimeZoneInfo _zone = TimeZoneInfo.Utc;
     private bool _list, _admin;
@@ -117,9 +116,8 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
                 try { aniList = await readAniList.ExecuteAsync<WorkAniListV1>(title, c.Ct); }
                 catch (SecurityException) { /* the AniList module is off: the tab has the link alone, the head no sign */ }
             }
-            _draft = DraftChoice.Read(c, TitleBody.Drafts(work));
             // what stands under the head: its tabs, and what the open one needs
-            _body = await TitleBody.ReadAsync(c, new TitleKnown(work, _seasons, _episodes, _units, _credits, _files, _next, aniList), _texts, _draft, _from, _admin);
+            _body = await TitleBody.ReadAsync(c, new TitleKnown(work, _seasons, _episodes, _units, _credits, _files, _next, aniList), _texts, _from, _admin);
             _tab = _body.Tab;
             _work = work;
             if (_seasons.Count > 0) await ReadLanguagesAsync(c);
@@ -181,7 +179,6 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
         // the banner is the head and the name stands once; a phone's bar has the way back and says where one is
         page.HeadInPage(MediaCards.Plain(_texts, kind?.TextKey ?? "mylibrary.all")).Back(_back);
         page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, kind));
-        if (_tab == TitleBody.AniList && TitleBody.HasAniList(work)) page.Add(_draft.Panel());
         page.Add(FavoriteHearts.Script);
         page.Add(CardFeel.Here);
         page.Add(new SwapPart(TitleUnits.HeadPart, new TitleKeys(Hero(work), _direct, _admin)));

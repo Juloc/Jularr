@@ -112,12 +112,9 @@ public sealed partial class TitlePage
     // the quiet sign of the head: said only of a title that is on the person's list and has something to compare
     private MediaSync? Sync()
     {
-        if (_body!.AniListState is not { } place) return null;
-        // DRAFT: what the person changed on the AniList tab is kept there, so the head reads it from the same place
-        if (!place.Changed && place.Entry is not { IsOnList: true, SyncStateId: not null }) return null;
-        var entry = place.Entry;
-        var ok = place.Changed ? !place.Here.Differs(place.There).Any() : entry is { SyncStateId: AniListSyncStateType.Synchronized, SyncProblemId: null };
-        var hint = ok ? place.MetAt is { } at ? MediaCards.Fill(_texts, "title.sync.last", Stamp(at.UtcDateTime)) : MediaCards.Plain(_texts, "title.anilist.in_step") : MediaCards.Plain(_texts, place.Changed ? "title.anilist.ahead_here" : AniListWord(entry));
+        if (_body!.AniListState?.Entry is not { IsOnList: true, SyncStateId: not null } entry) return null;
+        var ok = entry is { SyncStateId: AniListSyncStateType.Synchronized, SyncProblemId: null };
+        var hint = !ok ? MediaCards.Plain(_texts, AniListWord(entry)) : entry.SyncedAt is { } at ? MediaCards.Fill(_texts, "title.sync.last", Stamp(at)) : MediaCards.Plain(_texts, "title.anilist.in_step");
         return new MediaSync(ok, MediaCards.Plain(_texts, ok ? "title.sync.ok" : "title.sync.off"), hint, Href(AniList));
     }
 

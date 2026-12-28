@@ -20,6 +20,7 @@ using Jularr.Backend.Service.User.Listening.V1;
 using Jularr.Backend.Service.User.Media.V1;
 using Jularr.Backend.Service.User.Music.V1;
 using Jularr.Backend.Service.User.Profile.V1;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jularr.Web.Pages;
@@ -39,7 +40,6 @@ internal sealed class TitleBody
 
     public required TitleKnown Known { get; init; }
     public required TextSet Texts { get; init; }
-    public required DraftChoice Draft { get; init; }
 
     /// <summary>The list the person came from; it travels through every link.</summary>
     public string? From { get; init; }
@@ -69,7 +69,6 @@ internal sealed class TitleBody
     public IReadOnlyDictionary<long, GameV1> Games { get; private set; } = new Dictionary<long, GameV1>();
     public ReadProfileResultV1? Profile { get; private set; }
     public TitleAniListState? AniListState { get; private set; }
-    public AniListFormState? AniListForm { get; private set; }
 
     public WorkDetailsV1 Work => Known.Work;
     public IReadOnlyList<WorkCreditV1> Credits => Known.Credits;
@@ -85,9 +84,6 @@ internal sealed class TitleBody
     public AudiobookV1? Listening => Audiobooks.FirstOrDefault(x => x.PositionMs is > 0 && !x.IsCompleted);
 
     private static bool IsVolumeWork(WorkDetailsV1 work, IReadOnlyList<WorkUnitItemV1> units) => work.MediaTypeId == MediaType.Book && (work.MediaSubtypeId is MediaSubtype.Manga or MediaSubtype.LightNovel || units.Any(x => x.WorkUnitTypeId == WorkUnitType.Volume));
-
-    /// <summary>DRAFT: the one part one can still choose at: the AniList tab as it was (A) or as the fields of AniList's own editor (B).</summary>
-    public static (string Key, string Name, int Count)[] Drafts(WorkDetailsV1 work) => HasAniList(work) ? [("anilist", "Bisherige Ansicht|Felder wie auf AniList", 2)] : [];
 
     public static bool HasAniList(WorkDetailsV1 work) => work.AniListId is not null || work.MediaSubtypeId is not null;
 
@@ -125,21 +121,22 @@ internal sealed class TitleBody
 
     public string Day(DateOnly day) => TitlePage.Day(Texts, day);
 
-    public static async Task<TitleBody> ReadAsync(PageContext c, TitleKnown known, TextSet texts, DraftChoice draft, string? from, bool admin)
+    public static async Task<TitleBody> ReadAsync(PageContext c, TitleKnown known, TextSet texts, string? from, bool admin)
     {
         var number = CultureInfo.InvariantCulture;
         var body = new TitleBody
         {
             Size = await MediaSizes.OfAsync(c),
-            Known = known, Texts = texts, From = from, Admin = admin, List = c.Query("view") == "list", Listens = c.Query(Listen) == "1", Draft = draft,
+            Known = known, Texts = texts, From = from, Admin = admin, List = c.Query("view") == "list", Listens = c.Query(Listen) == "1",
             OpenVolume = decimal.TryParse(c.Query(Volume), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, number, out var volume) ? volume : null,
         };
         if (known.AniList is { } entry)
         {
-            body.AniListState = await TitleAniListState.ReadAsync(c, known.Work.Id, entry);
-            if (draft["anilist"] == 'b') body.AniListForm = await AniListFormState.ReadAsync(c, known.Work.Id, entry);
+            body.AniListState = TitleAniListState.Of(entry);
         }
         body.Tab = c.Query("tab") is { } asked && body.Tabs().Any(tab => tab.Key == asked) ? asked : Over;
+        if (body.Tab == AniList && body.AniListState is { Here.Gone: false } place)
+            body.AniListState = place with { CanUndo = await TitleAniListState.WasAsync(c, known.Work.Id) is not null, IsPreview = PreviewMode.IsOn(c.Request.HttpContext.RequestServices.GetRequiredService<IConfiguration>()) };
         await body.ReadTabAsync(c);
         if (known.Work.MediaTypeId == MediaType.Music && body.Artist is { } artist)
         {
@@ -214,7 +211,7 @@ internal sealed class TitleBody
         Units => TitleVolumes.Shelf(this),
         People => [TitlePeople.All(this)],
         Similar => [new TitleCardsHead(new Capsule("title.view", new NavLink(Href(list: false), "title.view.tiles", !List, "grid"), new NavLink(Href(list: true), "title.view.list", List, Ic.List)) { IconsOnly = true }, Size), TitleSimilar.Of(Work.Id, List)],
-        AniList => Draft["anilist"] == 'b' ? TitleAniListForm.Show(this) : TitleAniList.Show(this),
+        AniList => TitleAniList.Show(this),
         Series => [Shelf(SeriesTitles)],
         More => OtherTitles.Count == 0 ? [new EmptyState(Ic.Music, "title.more_none") { Compact = true }] : [Shelf(OtherTitles)],
         Saves => TitleGame.Saves(this),

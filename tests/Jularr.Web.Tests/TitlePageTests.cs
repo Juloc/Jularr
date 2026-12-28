@@ -408,7 +408,7 @@ public sealed class TitlePageTests
     }
 
     [Fact]
-    public async Task ThePeopleOfATitleLeadToTheirPageAndTheAniListEntryIsChangedAndTakenBack()
+    public async Task ThePeopleOfATitleLeadToTheirPageAndTheAniListEntryHasTheFieldsOfThePersonsOwnEditor()
     {
         await using var db = await TestDatabase.CreateAsync();
         await JularrSchema.InstallAsync(db);
@@ -438,30 +438,30 @@ public sealed class TitlePageTests
         Assert.Contains("sized pt-7 po-3", await Page("/person/1"));
         Assert.Contains("sized pt-7 po-3", await Page("/title-similar/502"));
 
-        // without an account one invitation; with one the entry changes field by field, a wrong value changes nothing, and the undo brings the last one back
+        // without an account one invitation; with one the fields of AniList's own editor in the person's scale, categories and lists
         Assert.Contains("automatisch auf deiner Liste", await Page("/title/502?tab=anilist"));
         await db.ExecAsync("""
-            INSERT INTO "AniListConnections" ("ProfileId", "ViewerId", "ViewerName", "ProtectedToken")
-            SELECT profile."ProfileId", 1, 'made-up', '\\x00' FROM "AccountProfiles" AS profile JOIN "Accounts" AS account ON account."Id" = profile."AccountId" WHERE account."Username" = 'ulrich';
-            INSERT INTO "AniListEntries" ("ProfileId", "MediaId", "ListEntryId", "IsManga", "Title", "Status", "Progress", "Score", "TotalCount", "RemoteUpdatedAt") SELECT "ProfileId", 4711, 1, FALSE, 'A Made-Up Film', 'CURRENT', 0, 70, 1, now() FROM "AniListConnections";
+            INSERT INTO "AniListConnections" ("ProfileId", "ViewerId", "ViewerName", "ProtectedToken", "Options")
+            SELECT profile."ProfileId", 1, 'made-up', '\\x00', '{"ScoreFormat": "POINT_10_DECIMAL", "Anime": {"Categories": ["Made-up Story", "Made-up Look"], "Lists": ["A Made-Up List"]}, "Manga": {"Categories": [], "Lists": []}}'
+            FROM "AccountProfiles" AS profile JOIN "Accounts" AS account ON account."Id" = profile."AccountId" WHERE account."Username" = 'ulrich';
             """);
-        Assert.Contains("aria-pressed=\"true\">7<", await Page("/title/502?tab=anilist"));
-        await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502), member, [("score", "9")]);
-        Assert.Contains("aria-pressed=\"true\">9<", await Page("/title/502?tab=anilist"));
-        await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502), member, [("score", "11")]);
-        Assert.Contains("aria-pressed=\"true\">9<", await Page("/title/502?tab=anilist"));
-        await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502) + "?undo=1", member, []);
-        Assert.Contains("aria-pressed=\"true\">7<", await Page("/title/502?tab=anilist"));
-
-        // the other form has the fields of AniList's own editor: the total is the average of the categories until the person sets it
-        const string form = "/title/502?tab=anilist&d_anilist=b";
-        Assert.Matches("name=\"score\"[^>]*value=\"7\"", await Page(form));
-        await DownloadsPageTests.PostAsync(app, TitleAniListFormPage.Door(502), member, [("score0", "8"), ("score1", "9")]);
-        Assert.Matches("name=\"score\"[^>]*value=\"8,5\"", await Page(form));
-        await DownloadsPageTests.PostAsync(app, TitleAniListFormPage.Door(502), member, [("own", "1"), ("score", "11")]);
-        Assert.Matches("name=\"score\"[^>]*value=\"8,5\"", await Page(form));
-        await DownloadsPageTests.PostAsync(app, TitleAniListFormPage.Door(502) + "?undo=1", member, []);
-        Assert.Matches("name=\"score\"[^>]*value=\"7\"", await Page(form));
+        Assert.Contains("name=\"status\" value=\"PLANNING\"", await Page("/title/502?tab=anilist"));
+        await db.ExecAsync("""
+            INSERT INTO "AniListEntries" ("ProfileId", "MediaId", "ListEntryId", "IsManga", "Title", "Status", "Progress", "Score", "TotalCount", "RemoteUpdatedAt", "Fields") SELECT "ProfileId", 4711, 1, FALSE, 'A Made-Up Film', 'CURRENT', 0, 85, 1, now(),
+                '{"Started": "2026-01-02", "Finished": "2026", "Repeats": 0, "Notes": "A made-up note", "IsPrivate": false, "Scores": {"Made-up Story": 8, "Made-up Look": 9}, "Lists": ["A Made-Up List"]}' FROM "AniListConnections";
+            """);
+        var entry = await Page("/title/502?tab=anilist");
+        Assert.Matches("name=\"score\"[^>]*value=\"8,5\"", entry);
+        Assert.Matches("name=\"score1\"[^>]*value=\"9\"", entry);
+        Assert.Matches("name=\"started\"[^>]*value=\"2026-01-02\"", entry);
+        Assert.Matches("name=\"finished\"[^>]*value=\"\"", entry);        // a year alone is no day
+        Assert.Contains("A made-up note", entry);
+        Assert.Contains("A Made-Up List", entry);
+        // the sign-in here cannot be read, so AniList refuses: nothing changes and nothing is there to take back; a wrong value is refused before
+        await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502), member, [("score0", "6")]);
+        Assert.DoesNotContain("Letzte Änderung zurücknehmen", await Page("/title/502?tab=anilist"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502), member, [("score", "11")])).Status);
+        Assert.Matches("name=\"score\"[^>]*value=\"8,5\"", await Page("/title/502?tab=anilist"));
         await app.StopAsync();
     }
 }
