@@ -153,7 +153,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             }
 
             var quality = AcquisitionSelectionLogic.QualityKey(AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId, target.IsAudiobook), offer.Title, target.PlatformIgdbId);
-            var prioritized = await _acquisition.GrabAsync(Context, target, offer, quality, clients, CancellationToken, Auth.AccountId, startsNow: Data.StartsNow);
+            var prioritized = await _acquisition.GrabAsync(Context, target, offer, quality, clients, CancellationToken, Auth.AccountId, startsNow: Data.StartsNow, chosenByHand: true);
             return new GrabWantedReleaseResultV1(true, prioritized);
         }
     }

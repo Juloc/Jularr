@@ -309,6 +309,21 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Media", "Entry fields", "A short entry as the editor of a list has it (decision 1039): EntryLayout puts the short fields (EntryGrid), the note, the scores, the lists (EntryChecks) and the foot (EntryFoot) in level rows, on a very wide screen with the note in the middle, on a phone in one column. ScoreField is a number one types and a slider one pulls; inside a ScoreSet the scores give their average to the total until the person sets it.", typeof(EntryLayout), typeof(EntryGrid), typeof(ScoreSet), typeof(ScoreField), typeof(EntryChecks), typeof(EntryFoot))]
+    private static IComponent EntryFieldsExample()
+    {
+        // show
+        ScoreField Score(string name, decimal? score) => new("entry-" + name, "", FormState.Empty, 10, 0.1m, score) { Label = name, Pull = 0.5m };
+        return new PanelCard(new Form("/base/catalog", new ScoreSet(new EntryLayout(
+            new EntryGrid(new FormSelect("entry-status", "catalog.title", FormState.Empty, [new Choice("now", "", Text: "Watching"), new Choice("done", "", Text: "Done")], "now"),
+                new ScoreField("entry-total", "catalog.media.details", FormState.Empty, 10, 0.1m, 8.2m) { OwnName = "entry-own" }, new FormStepper("entry-n", "catalog.title", FormState.Empty, 0, 25, 14)),
+            new FormControl("entry-note", "catalog.media.details", FormState.Empty, ControlKind.Multiline, 200),
+            new EntryGrid(Score("Story", 8), Score("Characters", 7.5m), Score("Pictures", null), Score("Fun", 9)) { Columns = 4 },
+            new EntryChecks("catalog.title", new FormCheck("entry-list", "", FormState.Empty, true) { PlainLabel = "With friends" }),
+            new EntryFoot(new Text("Every change is saved at once."), Button.Neutral("catalog.media.details", Ic.Trash))))));
+        // end
+    }
+
     [Example("Media", "Continue reading", "The way back to what a person was in the middle of, as a line of the kit's list row: the poster as the lead, the title, the unit (\"Volume 16\", \"S3 · F1\"), the kit's meter, the one link \"Continue\" and the kit's small menu. The row itself is no link, so the menu is a separate control.", typeof(ContinueReading))]
     private static IComponent ContinueReadingExample()
     {
@@ -367,6 +382,27 @@ internal static partial class CatalogueExamples
         return new AppShelf("Family apps", [
             new ShelfApp("Lantern", "/base/catalog") { ImageHref = "/base/app-icons/to-do.svg", Preview = "/icon.svg", Line = "Lists and reminders for the whole house", Tags = [Badge.OfText("Update 2.3")], Action = new LinkButton("/base/catalog", "catalog.media.details") { Mini = true } },
             new ShelfApp("Harbour", "/base/catalog") { ImageHref = "/base/app-icons/calendar.svg", Line = "Dates and birthdays in one view, with the tasks of the day beside them", Action = new LinkButton("/base/catalog", "catalog.media.details") { Mini = true } }]) { Large = true };
+        // end
+    }
+
+    [Example("Media", "App shelf in one column", "The same shelf as a list to read down: OneColumn (one row below the other at every width) and Menus (every row ends in its own \"⋮\"; no place is held for a key). The count stands in the head.", typeof(AppShelf), typeof(ShelfApp))]
+    private static IComponent AppShelfListExample()
+    {
+        // show
+        return new AppShelf("Sources", [
+            new ShelfApp("Lantern apps", "/base/catalog") { Line = "https://apps.example.com/lantern/catalogue.git", Tags = [Badge.OfText("3 apps")], More = new Menu("shell.head_more", MenuItem.Link("catalog.media.details", "/base/catalog", Ic.Info)) },
+            new ShelfApp("Harbour apps", "/base/catalog") { Line = "https://apps.example.com/harbour.git", Tags = [Badge.OfText("Not readable")], More = new Menu("shell.head_more", MenuItem.Link("catalog.media.details", "/base/catalog", Ic.Info)) }]) { OneColumn = true, Menus = true };
+        // end
+    }
+
+    [Example("Media", "App shelf with actions", "A shelf whose apps have more to do than the one key (ShelfApp.Actions with TwoPlaces): the width of the PLATE, not of the window, decides how many of them stand as keys beside it; the rest is in the \"⋯\", and nothing stands in both places. The keys and the \"⋯\" of all plates stand under each other, also where a plate has fewer. In several columns a plate is narrow, so it stays the key and the \"⋯\".", typeof(AppShelf), typeof(ShelfApp))]
+    private static IComponent AppShelfActionsExample()
+    {
+        // show
+        MenuItem open = MenuItem.Link("table.open", "/base/catalog", Ic.External), edit = MenuItem.Link("common.edit", "/base/catalog", Ic.Edit), delete = MenuItem.Link("common.delete", "/base/catalog", Ic.Trash, danger: true);
+        ShelfApp App(string name, params MenuItem[] actions) => new(name, "/base/catalog") { Line = "One line of what it is for", Actions = actions, Action = new LinkButton("/base/catalog", "catalog.media.details") { Mini = true, IconName = Ic.Info, PhoneRound = true } };
+        return new AppShelf("Installed", [App("Lantern", open, edit, delete), App("Harbour", open), App("Quill")]) { TwoPlaces = true, OneColumn = true };
+        // an app: new ShelfApp(app.Name, page) { Action = theKey, Actions = [MenuItem.Link("store.open_tab", at, Ic.External) with { NewTab = true }, ...] } in place of More = new Menu(...)
         // end
     }
 

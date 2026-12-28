@@ -28,7 +28,17 @@ Find code with `rg`; the code is the reference.
 - If `main` or `dev` is red, nobody merges into it until it is green again. An e2e test that turns red without a code cause goes
   into `NIGHTLY_E2E` (`scripts/ci-select-backend-tests.py`) the same day and gets its own fix.
 
+## Speed: seconds, not hours
+
+- A change is seen running within minutes: build only the project you changed, start it with made-up data, look at it at 390, 900 and 1440 px, light and dark, and press what you changed. Nobody waits for tests to look at a page.
+- While you work, run only the tests of what you changed. The long runs (all backend tests, browser walks) belong to GitHub and the night; go on with the next piece meanwhile.
+- **Looks, words and handling** go into `dev` when the build and the tests of what changed are green. **Data, database, sign-in, rights, downloads and deletion** go in only when the full run is green.
+- One piece at a time, small, finished: a real page with made-up data instead of a drawing first. What is broken is taken back, a small flaw is fixed in the next round.
+- No test for its own sake: a test protects data, sign-in, rights or a rule that is easy to break. One that fails now and then without a cause in the code goes to `NIGHTLY_E2E` the same day.
+- Before you say "done": name the three weakest points of what you built and fix them.
+
 ## Checks
 
 - Before a push: the build and the tests of what you changed, plus `node scripts/verify-repository-hygiene.mjs`.
-- The full run is on GitHub, not on the machine: a PR to `dev` with the label `ci/full` for code; merge only when it is green. `scripts/check.sh` stays for a check without GitHub.
+- The full run is on GitHub, not on the machine: a PR to `dev` with the label `ci/full`. It has to be green before the merge for data, database, sign-in, rights, downloads, deletion and a new version of `base/`; for the rest it may finish after the merge, and what it finds is fixed first.
+  `scripts/check.sh` stays for a check without GitHub.

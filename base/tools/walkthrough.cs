@@ -1008,7 +1008,7 @@ var skippedBehaviours = new List<string>();
         // an address nobody answers: the card of the 404, in the look of the others
         await WalkAsync("unknown-address", "/this-address-is-not-a-page", expect: 404, measure: false);
         walkedPages = pages.Where(p => p.StartsWith('/')).Distinct().ToList();
-        if (Environment.GetEnvironmentVariable("WALK_ONLY") is not { Length: > 0 } || Environment.GetEnvironmentVariable("WALK_BEHAVE") is { Length: > 0 }) { await BehaveAsync(); await BehaveFieldsAsync(); await BehaveAppTouchAsync(); await BehaveUnderAsync(); await BehaveFilterChipAsync(); await BehaveCalendarFormsAsync(); await BehaveDoorAsync(); await BehaveJobKeyAsync(); await BehaveRowAirAsync(); await BehaveTabsFitAsync(); await BehaveFilterBackAsync(); }
+        if (Environment.GetEnvironmentVariable("WALK_ONLY") is not { Length: > 0 } || Environment.GetEnvironmentVariable("WALK_BEHAVE") is { Length: > 0 }) { await BehaveAsync(); await BehaveFieldsAsync(); await BehaveAppTouchAsync(); await BehaveUnderAsync(); await BehaveFilterChipAsync(); await BehaveCalendarFormsAsync(); await BehaveDoorAsync(); await BehaveJobKeyAsync(); await BehaveRowAirAsync(); await BehaveTabsFitAsync(); await BehaveFilterBackAsync(); await BehaveBoardsAsync(); }
         if (!pageList.OwnBehaviours) behaviourNote = "The behaviours of the start app's own pages (rows, the head over a long list, a filter bar) are not run: they belong to the base repository; an app that has such pages says so with @behaviours in scripts/walkthrough-pages.txt.";
         return null;
 
@@ -1163,6 +1163,40 @@ var skippedBehaviours = new List<string>();
     }
 
     // tabs on a phone (the catalogue's capsule and tab bar, filled with two, three and nine tabs): tabs that fit share the whole bar and nothing is pale; with more tabs than fit only the side where something is left is soft
+    // a page with a board of cards (decision 1073): at every width from the phone to the owner's screen no text covers another, leaves its card or box, lies under a key or is cut unsaid; looked at and arranged, both devices
+    async Task BehaveBoardsAsync()
+    {
+        var measure = File.ReadAllText(Path.Combine(Path.GetDirectoryName(SourceFile())!, "overlap.js"));
+        await SetView(1440, 900);
+        var boards = new List<string>();
+        await OpenCatalogWith(".wb-board");
+        if (await Eval("!!document.querySelector('.wb-board')") == "true") boards.Add(await Eval("location.pathname + location.search"));
+        foreach (var path in walkedPages)
+        {
+            await Open(address + path);
+            if (await Eval("!!document.querySelector('.wb-board')") == "true" && !boards.Contains(path)) boards.Add(path);
+        }
+        foreach (var board in boards)
+            await Behave($"the board of {board}: no text covers another, leaves its card or lies under a key at any width (MOBILE-02)", async expect =>
+            {
+                var and = board + (board.Contains('?') ? "&" : "?") + "edit=1";
+                foreach (var width in new[] { 375, 600, 760, 900, 1040, 1180, 1300, 1440, 2560 })
+                {
+                    await SetView(width, width == 375 ? 812 : width == 2560 ? 1440 : 900);
+                    foreach (var path in new[] { board, and, and + "&device=phone" })
+                    {
+                        await Open(address + path);
+                        var found = JsonNode.Parse(await Eval("JSON.stringify(" + measure + ")"))!.AsArray();
+                        // a page of the catalogue shows many other parts: of it only the cards count
+                        var lines = found.Select(x => (string)x!).Where(x => !path.StartsWith("/base/catalog", StringComparison.Ordinal) || x.StartsWith("card ", StringComparison.Ordinal)).ToList();
+                        expect(lines.Count == 0, $"at {width} px, {path}: {string.Join("; ", lines.Take(4))} ({lines.Count} found)");
+                    }
+                }
+            });
+    }
+
+    static string SourceFile([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
+
     async Task BehaveTabsFitAsync()
     {
         await BehaveOwn("tabs that fit fill their bar with no soft edge, and only a side with something left is soft, tabs look (375 and 390 px)", async expect =>
@@ -1330,18 +1364,19 @@ var skippedBehaviours = new List<string>();
                     expect(await Eval("window.__mark === 1") == "true", $"{width}: the page was loaded again");
                 }
             });
-            await Behave("job key: a fault stands under the key, try again starts it anew, nothing moves", async expect =>
+            await Behave("job key: a fault takes its own line under the key, covers no other key, and try again starts it anew", async expect =>
             {
                 foreach (var width in new[] { 375, 1440 })
                 {
                     await Fresh(width);
                     await Eval("window.__mark = 1");
-                    var before = await Eval(Places);
                     await Press("c");
                     expect(await Until(State("c") + " === 'failed'", 8000), $"{width}: the job did not fail");
                     expect(await Eval($"{Key("c")}.querySelector('.jk-say').textContent.length > 0 && {Key("c")}.querySelector('.jk-say').getBoundingClientRect().height > 10") == "true", $"{width}: the sentence of the fault is not seen");
                     expect(await Eval($"(() => {{ const s = {Key("c")}.querySelector('.jk-say').getBoundingClientRect(); return s.left >= 0 && s.right <= innerWidth; }})()") == "true", $"{width}: the sentence of the fault reaches out of the window");
-                    expect(await Eval(Places) == before, $"{width}: the fault moved something");
+                    // decision 1038: the sentence takes a line of its own, so what follows moves down by it; what must hold is that it lies on no other key
+                    var others = await Q($"(() => {{ const s = {Key("c")}.querySelector('.jk-say').getBoundingClientRect(); return [...document.querySelectorAll('b-jobkey .jk-key, .btn')].filter((e) => !{Key("c")}.contains(e)).filter((e) => {{ const b = e.getBoundingClientRect(); return b.width && b.left < s.right && b.right > s.left && b.top < s.bottom && b.bottom > s.top; }}).length; }})()");
+                    expect((int)others! == 0, $"{width}: the sentence of the fault covers {others} other keys");
                     await Shot($"jobkey-{width}-failed");
                     await Press("c");
                     expect(await Until(State("c") + " === 'done'", 12000), $"{width}: try again did not end as done: " + await Eval(State("c")));
@@ -2151,13 +2186,12 @@ var skippedBehaviours = new List<string>();
             await Shot("pill-current-phone");
         });
 
-        // the phone bar uses its whole width with 2 to 8 places (decision 818): the places are written into the row before Dock.js runs (names of different length), at 320 to 412 px. When the least widths fit, the slots
-        // fill the inner width exactly (no empty ends), no name is cut, the last place can be scrolled fully into view, and the row scrolls only when they do not fit. With 2 to 5 places all of them fit (decision 976: the room
-        // around a name gets smaller, to 1 px of the slot, Dock.js slotWidths) and no name touches its neighbour; with 6 to 8 every name keeps its room: the key (slot minus 8 px) 10 px at each side of the current name, 8 px between names.
+        // the phone bar with 2 to 8 places (decision 1028), written into the row as the page is read, names of different length, at 320 to 412 px: the stylesheet alone sizes them. No name is cut. Up to five share the
+        // row when they fit in it (the row is filled), from six on each place is (width - 40 px) / 4.5, so the fifth is half in sight, and the row swipes; the last place can always be scrolled fully into view.
         foreach (var width in new[] { 320, 360, 375, 412 })
         {
             await SetView(width, 812);
-            await Behave($"the pill of a phone at {width} px with 2 to 8 places: the slots fill the row, no name is cut, the last place is reachable", async expect =>
+            await Behave($"the pill of a phone at {width} px with 2 to 8 places: no name is cut, up to five share the row, from six on they swipe, the last is reachable", async expect =>
             {
                 var candidates = new[] { startPath }.Concat(pageList.Paths.Select(l => SplitStatus(l)).Where(l => l.Status == 200 && l.Path.StartsWith('/') && !l.Path.Contains("{{", StringComparison.Ordinal)).Select(l => l.Path));
                 var (frame, found) = await FirstShellPage(candidates, async path =>
@@ -2192,25 +2226,21 @@ var skippedBehaviours = new List<string>();
                         var r = await Q("""
                             (() => {
                               const row = document.querySelector('.shell-tabs .tabs-scroll'), tabs = [...row.children], inner = row.clientWidth;
-                              const slots = tabs.map(a => a.getBoundingClientRect().width), need = tabs.map(a => parseFloat(a.style.minWidth) || 46);
+                              const slots = tabs.map(a => a.getBoundingClientRect().width);
+                              const need = tabs.map(a => Math.max(a.querySelector('.tab-pill').getBoundingClientRect().width, a.querySelector(':scope > span:last-child').scrollWidth) + 6);
                               const cut = tabs.filter(a => { const s = a.querySelector(':scope > span:last-child'); return s.scrollWidth > s.clientWidth; }).length;
-                              const cur = row.querySelector('[aria-current="page"]'), cw = cur.getBoundingClientRect().width - 8, cs = cur.querySelector(':scope > span:last-child').scrollWidth;
                               row.scrollLeft = row.scrollWidth;
                               const last = tabs[tabs.length - 1].getBoundingClientRect(), rr = row.getBoundingClientRect();
                               row.scrollLeft = 0;
-                              return { inner, sum: slots.reduce((a, b) => a + b, 0), fits: need.reduce((a, b) => a + b, 0) <= inner + 0.5, scrolls: row.scrollWidth > row.clientWidth + 0.5, cut, keyHolds: cs + 20 <= cw + 0.5, gap: Math.min(99, ...tabs.slice(1).map((a, i) => a.querySelector(':scope > span:last-child').getBoundingClientRect().left - tabs[i].querySelector(':scope > span:last-child').getBoundingClientRect().right)), reach: last.right <= rr.right + 0.5, slots: slots.map(x => Math.round(x)).join('/') };
+                              return { inner, sum: slots.reduce((a, b) => a + b, 0), each: (innerWidth - 40) / 4.5, same: slots.every(x => Math.abs(x - (innerWidth - 40) / 4.5) < 1), fits: need.reduce((a, b) => a + b, 0) <= inner + 0.5, scrolls: row.scrollWidth > row.clientWidth + 0.5, cut, reach: last.right <= rr.right + 0.5, slots: slots.map(x => Math.round(x)).join('/') };
                             })()
                             """);
                         if (r is null) { bad.Add($"{n}: no row"); continue; }
                         var fits = (bool)r["fits"]!;
-                        Console.WriteLine($"bar-measure {width}px {n} places: slots {r["slots"]} = {r["sum"]} of {r["inner"]} px, fits {fits}, scrolls {r["scrolls"]}, cut {r["cut"]}, key holds name+20 {r["keyHolds"]}, least gap between names {r["gap"]} px, last reachable {r["reach"]}");
-                        if (fits && Math.Abs((double)r["sum"]! - (double)r["inner"]!) > 1) bad.Add($"{n} places: the slots add up to {r["sum"]} of {r["inner"]} px");
-                        if (fits && (bool)r["scrolls"]!) bad.Add($"{n} places fit but the row scrolls");
-                        if (!fits && !(bool)r["scrolls"]!) bad.Add($"{n} places do not fit and the row does not scroll");
+                        Console.WriteLine($"bar-measure {width}px {n} places: slots {r["slots"]} = {r["sum"]} of {r["inner"]} px, fits {fits}, scrolls {r["scrolls"]}, cut {r["cut"]}, last reachable {r["reach"]}");
                         if ((int)r["cut"]! > 0) bad.Add($"{n} places: a name is cut ({r["slots"]})");
-                        if (n <= 5 && (!fits || (bool)r["scrolls"]!)) bad.Add($"{n} places do not all stand in the row ({r["slots"]} of {r["inner"]} px)");
-                        if (n > 5 && !(bool)r["keyHolds"]!) bad.Add($"{n} places: the key of the current place has less than 10 px at each side of its name");
-                        if ((double)r["gap"]! < (n <= 5 ? 1 : 8)) bad.Add($"{n} places: two names are {r["gap"]} px apart");
+                        if (n <= 5 && fits && ((bool)r["scrolls"]! || Math.Abs((double)r["sum"]! - (double)r["inner"]!) > 1)) bad.Add($"{n} places fit but do not share the row ({r["slots"]} of {r["inner"]} px)");
+                        if (n > 5 && (!(bool)r["same"]! || !(bool)r["scrolls"]!)) bad.Add($"{n} places are not {r["each"]} px each in a swiping row ({r["slots"]})");
                         if (!(bool)r["reach"]!) bad.Add($"{n} places: the last place cannot be scrolled fully into view");
                     }
                 }
@@ -2914,8 +2944,9 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         });
         await Behave("dropdown with search: same room, filter as you type, arrows, Enter, Escape, nothing found (wide)", async expect =>
         {
-            await OpenCatalogWith("b-dropdown[data-search]");
-            const string dd = "b-dropdown[data-search]";
+            // the months, by name: any list from eight choices on has a search (decision 1062), so the first one on the page may be another
+            await OpenCatalogWith("b-dropdown[data-search]:has(select[name=month])");
+            const string dd = "b-dropdown[data-search]:has(select[name=month])";
             expect(await Eval($"document.querySelector('{dd} .dd-button') !== null") == "true", "no dropdown button was made over the select");
             var room = await Q($"(() => {{ const a = document.querySelector('{dd} select').getBoundingClientRect(), b = document.querySelector('{dd} .dd-button').getBoundingClientRect(); return [a.width, a.height, b.width, b.height]; }})()");
             expect(Math.Abs((double)room![0]! - (double)room[2]!) < 1.5 && Math.Abs((double)room[1]! - (double)room[3]!) < 1.5, $"the button is not the size of the select ({room})");
@@ -2956,8 +2987,8 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         await SetView(375, 812);
         await Behave("dropdown on a phone is a sheet from below with a scrim", async expect =>
         {
-            await OpenCatalogWith("b-dropdown[data-search]");
-            await Click("b-dropdown[data-search] .dd-button");
+            await OpenCatalogWith("b-dropdown[data-search]:has(select[name=month])");
+            await Click("b-dropdown[data-search]:has(select[name=month]) .dd-button");
             // the sheet slides up 24 px (sheet-in); under load it was measured mid-slide, 2 px below the edge, so wait for it to rest
             await Eval("Promise.all((document.querySelector('.dd-list')?.getAnimations() ?? []).map(a => a.finished)).then(() => 1)");
             var sheet = await Q("(() => { const l = document.querySelector('.dd-list'); if (!l) return null; const b = l.getBoundingClientRect(); return [getComputedStyle(l).position, b.bottom, innerHeight, b.width, innerWidth, document.querySelector('.dd-scrim') !== null, !!l.querySelector('.dd-title')]; })()");
@@ -3026,9 +3057,13 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             }
             await Eval($"(() => {{ const a = document.querySelector('{next}'); a.click(); a.click(); a.click(); return 1; }})()");       // from slide 3: 4, 1, 2
             expect(await Until($"{shown} === 1 && {dot} === 1"), "three fast clicks did not land three slides on");
+            expect(await Eval("scrollY === 0 && location.hash === ''") == "true", "the page or its address moved with the arrows");
+            // Click first centres what it clicks, which may scroll the page by itself (the dots stand under the middle of this window): the dot must not move the page on from there
+            await Center(".hero-dot", 3);
+            var scrolled = await Eval("scrollY");
             await Click(".hero-dot", 3);
             expect(await Until($"{shown} === 3 && {dot} === 3"), "the last dot did not lead to the last slide");
-            expect(await Eval("scrollY === 0 && location.hash === ''") == "true", "the page or its address moved with the hero");
+            expect(await Eval($"scrollY === {scrolled} && location.hash === ''") == "true", "the page or its address moved with the hero");
             await Task.Delay(1500);
             expect(await Eval($"{shown} === 3 && {dot} === 3") == "true", "the hero did not stay on the slide it had come to");
             // a finger: from the last slide on to the first, and back again
@@ -3770,7 +3805,7 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
 
         var failed = 0;
         foreach (var flow in flows)
-            foreach (var (width, height) in new[] { (375, 812), (1440, 900) })
+            foreach (var (width, height) in FlowSizes())
             {
                 await cdp.Send("Emulation.setDeviceMetricsOverride", new JsonObject { ["width"] = width, ["height"] = height, ["deviceScaleFactor"] = 1, ["mobile"] = false });
                 await cdp.Send("Page.navigate", new JsonObject { ["url"] = "about:blank" });
@@ -3793,8 +3828,16 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
                     File.AppendAllText(Path.Combine(output, "failures.txt"), line + " | " + picture + "\n");
                 }
             }
-        Console.WriteLine(failed == 0 ? $"flows: green ({flows.Count} flow(s) at 375 and 1440 px)" : $"flows: red ({failed} failed; screenshots and failures.txt in {output})");
+        Console.WriteLine(failed == 0 ? $"flows: green ({flows.Count} flow(s) at {string.Join(", ", FlowSizes().Select(s => s.Width))} px)" : $"flows: red ({failed} failed; screenshots and failures.txt in {output})");
         return failed == 0 ? 0 : 1;
+    }
+
+    // the window sizes of the flows: 375 and 1440, or WIDTHS="600x900 760x900" (to look at one thing at other widths)
+    (int Width, int Height)[] FlowSizes()
+    {
+        var sizes = (Environment.GetEnvironmentVariable("WIDTHS") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Split('x'))
+            .Where(s => s.Length == 2 && int.TryParse(s[0], out _) && int.TryParse(s[1], out _)).Select(s => (int.Parse(s[0]), int.Parse(s[1]))).ToArray();
+        return sizes.Length > 0 ? sizes : [(375, 812), (1440, 900)];
     }
 
     // a real click on the marked element of the flow's document (the mouse goes to where it is on the screen, a frame's own offset added)
