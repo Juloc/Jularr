@@ -228,7 +228,7 @@ internal sealed class VideoView(string program) : IComponent
         new OverPanel("player-settings", "video.settings", [.. settings]).Write(ref h);
 
         new OverPanel("player-quality", "video.quality", Picks("quality", "video.quality", [.. Enum.GetValues<PlaybackQuality>().Select(quality => Pick(quality == Preferences.DeviceQuality, N((byte)quality), "video.quality." + quality.ToString().ToLowerInvariant()))])).Write(ref h);
-        new OverPanel("player-speed", "video.speed", new Part((ref Html h) => Speeds(ref h, speed))).Write(ref h);
+        new OverPanel("player-speed", "video.speed", new Compose((ref Html h) => Speeds(ref h, speed))).Write(ref h);
         new OverPanel("player-audio", "video.sound", Picks("audio", "video.sound", [.. Sound.Select((track, index) => Of(texts, track, index, track.Key[1..], track.IsSelected))]), Offset("audio", "video.sound_later")).Write(ref h);
 
         if (Subtitles.Any())
@@ -243,15 +243,15 @@ internal sealed class VideoView(string program) : IComponent
             }
             new OverPanel("player-subtitles", "video.subtitles", [.. lines]).Write(ref h);
             new OverPanel("player-second", "video.second", Picks("subtitle2", "video.second", [Pick(true, "", "video.subtitles_off"), .. Subtitles.Select((track, index) => Of(texts, track, index, track.Key, false)),
-                .. TranslateInto() is { } into ? new[] { new OverPick("translate") { Text = MediaCards.Fill(texts, "video.translate", TitleHead.Language(texts, into)), Data = Set("subtitle2") } } : []]), new Part(Translating)).Write(ref h);
+                .. TranslateInto() is { } into ? new[] { new OverPick("translate") { Text = MediaCards.Fill(texts, "video.translate", TitleHead.Language(texts, into)), Data = Set("subtitle2") } } : []]), new Compose(Translating)).Write(ref h);
         }
 
         new OverPanel("player-fit", "video.fit", Picks("fit", "video.fit", [.. new[] { "contain", "cover", "original" }.Select(fit => Pick(fit == "contain", fit, "video.fit." + fit))])).Write(ref h);
         new OverPanel("player-skip", "video.skipping", new OverGroup("video.skip_intro"), Skips("skip-intro", "video.skip_intro", Preferences.IntroSkipModeTypeId),
             new OverGroup("video.skip_outro"), Skips("skip-outro", "video.skip_outro", Preferences.OutroSkipModeTypeId)).Write(ref h);
-        new OverPanel("player-info", "video.info", new Part(Info)) { Data = [("role", "info-panel")] }.Write(ref h);
+        new OverPanel("player-info", "video.info", new Compose(Info)) { Data = [("role", "info-panel")] }.Write(ref h);
         if (Chapters.Count > 0) new OverPanel("player-chapters", "video.chapters", [.. Chapters.Select((chapter, index) => ChapterLine(texts, chapter, index))]).Write(ref h);
-        new OverPanel("player-cast", "video.cast", new Part(CastTargets)) { Data = [("chromecast", h.Plain("video.chromecast")), ("tv", h.Plain("video.tv"))] }.Write(ref h);
+        new OverPanel("player-cast", "video.cast", new Compose(CastTargets)) { Data = [("chromecast", h.Plain("video.chromecast")), ("tv", h.Plain("video.tv"))] }.Write(ref h);
     }
 
     private static OverOpens Opens(string name, string? text = null, string? shows = "") =>
@@ -405,10 +405,6 @@ internal sealed class VideoView(string program) : IComponent
     {
         ValueData = [("shows", name + "-offset")], LessData = [("action", name + "-offset"), ("by", "-100")], MoreData = [("action", name + "-offset"), ("by", "100")],
     };
-
-    // A part of a panel that only the player has.
-    private delegate void Draw(ref Html h);
-    private sealed class Part(Draw draw) : IComponent { public void Write(ref Html h) => draw(ref h); }
 
     // ---- the words of the data ----
 
