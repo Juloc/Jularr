@@ -1,560 +1,560 @@
 {
- "hero": "silo",
+ "hero": "varnholm",
  "continueWatching": [
-  "devil",
-  "resident",
-  "cyberpunk",
-  "arcane",
-  "abbott"
+  "nudelladen",
+  "zeitkiosk",
+  "flurfunk",
+  "sternkurier",
+  "glasinsel"
  ],
  "requested": [
-  "godzilla",
-  "doomsday",
-  "odyssee",
-  "frisco"
+  "kupferwald",
+  "letztefaehre",
+  "morgenwind",
+  "wachturm"
  ],
  "topTen": [
-  "odyssee",
-  "esref",
-  "panem",
-  "frisco",
-  "spiderman",
-  "hailmary",
-  "breakingbad",
-  "dragon",
-  "frieren",
-  "shawshank"
+  "morgenwind",
+  "karawane",
+  "neunlaternen",
+  "wachturm",
+  "tarnbucht",
+  "umlaufbahn",
+  "moorgaenger",
+  "staubreiter",
+  "yunasbriefe",
+  "lindqvist"
  ],
  "recentlyAdded": [
-  "dragon",
-  "tedlasso",
-  "peaky",
-  "breakingbad",
-  "onepiece",
-  "titan",
-  "frieren",
-  "apothecary",
-  "godfather",
-  "supernatural"
+  "staubreiter",
+  "kopierraum",
+  "kraehenstein",
+  "moorgaenger",
+  "rotemasken",
+  "funkenschmiede",
+  "yunasbriefe",
+  "himmelsgarten",
+  "papierboote",
+  "wanderuhr"
  ],
  "related": [
-  "breakingbad",
-  "godzilla",
-  "doomsday",
-  "odyssee",
-  "panem",
-  "spiderman"
+  "moorgaenger",
+  "kupferwald",
+  "letztefaehre",
+  "morgenwind",
+  "neunlaternen",
+  "tarnbucht"
  ],
  "titles": [
   {
-   "id": "silo",
-   "title": "Silo",
-   "year": 2023,
-   "rating": 8.2,
+   "id": "varnholm",
+   "title": "Varnholm",
+   "year": 2021,
+   "rating": 8.1,
    "kind": "series",
    "state": "available",
-   "poster": "/8MnXpwNOSuLRmeqhglmOLn1TVjj.jpg",
-   "backdrop": "/lfxJ4XNXClsJTKhweJtV4644lya.jpg",
    "languages": [
     "de"
    ],
-   "overview": "Tausende Menschen leben in einem riesigen Bunker tief unter der Erde. Als der Sheriff eine wichtige Regel bricht, beginnt eine Ingenieurin, nach der Wahrheit zu graben.",
-   "seasons": 2,
+   "overview": "Auf einer Insel im Norden geht jede Nacht ein Leuchtturm an, den es seit hundert Jahren nicht mehr gibt. Eine Vermesserin will wissen, wer ihn anzündet.",
+   "seasons": 3,
    "episodes": [
     {
      "season": 1,
      "number": 1,
-     "name": "Freiheitstag",
-     "minutes": 24,
+     "name": "Das erste Licht",
+     "minutes": 51,
      "progress": 1
     },
     {
      "season": 1,
      "number": 2,
-     "name": "Holstons Wahl",
-     "minutes": 24,
+     "name": "Karten ohne Küste",
+     "minutes": 44,
      "progress": 0
     },
     {
      "season": 2,
      "number": 1,
-     "name": "Der Ingenieur",
-     "minutes": 24,
+     "name": "Ein Boot zu viel",
+     "minutes": 53,
      "progress": 0
     },
     {
      "season": 2,
      "number": 2,
-     "name": "Ordnung",
-     "minutes": 24,
+     "name": "Ebbe",
+     "minutes": 55,
      "progress": 0
     }
-   ]
+   ],
+   "poster": "",
+   "backdrop": ""
   },
   {
-   "id": "devil",
-   "title": "The Devil is a Part-Timer!",
-   "year": 2013,
-   "rating": 7.4,
+   "id": "nudelladen",
+   "title": "Kitsu und der Nudelladen",
+   "year": 2019,
+   "rating": 7.8,
    "kind": "anime",
    "state": "available",
-   "poster": "/55jYHFT8iJuASF8Mzg0V8Dh3N3M.jpg",
-   "backdrop": "/lQoR4D4TJRx4Rm87Jr0e8eQD8RB.jpg",
    "languages": [
     "de",
     "ja"
    ],
-   "overview": "Der Dämonenkönig Satan landet kurz vor seinem Sieg im heutigen Tokio. Ohne Zauberkraft muss er als Aushilfe in einem Schnellrestaurant arbeiten.",
+   "overview": "Ein Fuchsgeist verliert eine Wette und muss ein Jahr lang in einem kleinen Nudelladen aushelfen. Das Geschirr hat Angst vor ihm.",
    "seasons": 2,
    "episodes": [
     {
      "season": 1,
      "number": 1,
-     "name": "Der Dämonenkönig jobbt im Schnellrestaurant",
+     "name": "Eine Wette zu viel",
      "minutes": 24,
      "progress": 1
     },
     {
      "season": 1,
      "number": 2,
-     "name": "Der Held kommt in Sasazuka an",
+     "name": "Brühe für Anfänger",
      "minutes": 24,
      "progress": 1
     },
     {
      "season": 1,
      "number": 3,
-     "name": "Ein Date in Shinjuku",
+     "name": "Der Gast ohne Schatten",
      "minutes": 24,
      "progress": 1
     },
     {
      "season": 2,
-     "number": 4,
-     "name": "Der Dämonenkönig lernt, was ein Verlust bedeutet",
-     "minutes": 24,
-     "progress": 0.38
-    },
-    {
-     "season": 2,
-     "number": 5,
-     "name": "Ohne Wohnung und Arbeit ans Meer",
-     "minutes": 24,
-     "progress": 0
-    },
-    {
-     "season": 2,
      "number": 6,
-     "name": "Der Held hilft im Strandhaus",
+     "name": "Regen über der Laternengasse",
      "minutes": 24,
-     "progress": 0
+     "progress": 0.63
     },
     {
      "season": 2,
      "number": 7,
-     "name": "Abschied vom Sommer",
+     "name": "Das verschwundene Rezept",
      "minutes": 24,
      "progress": 0
     },
     {
      "season": 2,
      "number": 8,
-     "name": "Zurück an die Fritteuse",
+     "name": "Ein freier Abend",
+     "minutes": 24,
+     "progress": 0
+    },
+    {
+     "season": 2,
+     "number": 9,
+     "name": "Der Koch von gegenüber",
+     "minutes": 24,
+     "progress": 0
+    },
+    {
+     "season": 2,
+     "number": 10,
+     "name": "Neujahr mit Fuchs",
      "minutes": 24,
      "progress": 0
     }
    ],
    "resume": {
-    "label": "S2 F4",
-    "secondsLeft": 900,
-    "progress": 0.38
-   }
+    "label": "S2 F6",
+    "secondsLeft": 540,
+    "progress": 0.63
+   },
+   "poster": "",
+   "backdrop": ""
   },
   {
-   "id": "resident",
-   "title": "Resident Evil",
-   "year": 2026,
-   "rating": 7.5,
+   "id": "zeitkiosk",
+   "title": "Der Zeitkiosk",
+   "year": 2017,
+   "rating": 7.6,
    "kind": "movie",
    "state": "available",
-   "poster": "/8L9S1bFMQWu9AY4Hd93A1o4yYOv.jpg",
-   "backdrop": "/3icyRAqgakNcQn6aDVz9libFmBA.jpg",
    "languages": [
     "de"
    ],
-   "overview": "Ein Kurierfahrer soll nur ein Paket abliefern. Kurz darauf gerät die Nacht völlig außer Kontrolle.",
-   "runtimeMinutes": 97,
+   "overview": "Am Bahnhof steht ein Kiosk, der die Zeitung von morgen verkauft. Eine Kundin liest darin ihren eigenen Namen.",
+   "runtimeMinutes": 108,
    "resume": {
     "label": "",
-    "secondsLeft": 5280,
-    "progress": 0.09
-   }
+    "secondsLeft": 3890,
+    "progress": 0.4
+   },
+   "poster": "",
+   "backdrop": ""
   },
   {
-   "id": "cyberpunk",
-   "title": "Cyberpunk: Edgerunners",
-   "year": 2022,
-   "rating": 8.5,
+   "id": "sternkurier",
+   "title": "Sternkurier Nao",
+   "year": 2015,
+   "rating": 8.0,
    "kind": "anime",
    "state": "available",
-   "poster": "/wTUVYRF8LcJj10fORuLI0ucCFQW.jpg",
-   "backdrop": "/bknKZO7DWVYKeByuJMnGI46PFZg.jpg",
    "languages": [
     "de",
     "ja"
    ],
-   "overview": "Ein mittelloser Junge setzt in Night City alles auf ein Implantat und schließt sich Söldnern an.",
+   "overview": "Nao bringt Pakete von Mond zu Mond und kommt grundsätzlich zu spät. Dann hat eine Sendung Beine.",
    "seasons": 1,
    "resume": {
-    "label": "S1 F1",
-    "secondsLeft": 1620,
-    "progress": 0.03
-   }
+    "label": "S1 F9",
+    "secondsLeft": 640,
+    "progress": 0.55
+   },
+   "poster": "",
+   "backdrop": ""
   },
   {
-   "id": "arcane",
-   "title": "Arcane",
-   "year": 2021,
-   "rating": 8.7,
-   "kind": "series",
-   "state": "available",
-   "poster": "/87C0wecB8bHb1PsrKBI4kJiEkgV.jpg",
-   "backdrop": "/5cvnxEHT3e39DvT6ARw4GNCFrB0.jpg",
-   "languages": [
-    "de"
-   ],
-   "overview": "Zwei Schwestern stehen auf verschiedenen Seiten eines Krieges zwischen zwei Städten.",
-   "seasons": 2,
-   "resume": {
-    "label": "S1 F3",
-    "secondsLeft": 2400,
-    "progress": 0.12
-   }
-  },
-  {
-   "id": "abbott",
-   "title": "Abbott Elementary",
-   "year": 2021,
-   "rating": 7.5,
-   "kind": "series",
-   "state": "available",
-   "poster": "/zk2aNVIHoapdWKOcaYp7PhX9SxD.jpg",
-   "backdrop": "/s3owzvmihtDrunVxB2DyGjn9iJt.jpg",
-   "languages": [
-    "de"
-   ],
-   "overview": "Lehrerinnen und Lehrer einer Schule in Philadelphia geben trotz knapper Kasse nicht auf.",
-   "seasons": 5,
-   "resume": {
-    "label": "S3 F7",
-    "secondsLeft": 1260,
-    "progress": 0.4
-   }
-  },
-  {
-   "id": "hailmary",
-   "title": "Der Astronaut – Project Hail Mary",
-   "year": 2026,
-   "rating": 8.6,
-   "kind": "movie",
-   "state": "available",
-   "poster": "/qUraey7aJVaqx6NhlXl5Q7Z1rEX.jpg",
-   "backdrop": "/2I1OFQJ0L9T0dpU6FobKFWV2PxX.jpg",
-   "languages": [
-    "de",
-    "en"
-   ],
-   "overview": "Ryland Grace wacht allein in einem Raumschiff auf und weiß zuerst nicht, warum. Nach und nach wird klar, dass die Erde nur noch ihn hat.",
-   "runtimeMinutes": 156,
-   "cast": [
-    "Ryan Gosling",
-    "Sandra Hüller",
-    "Lionel Boyce",
-    "Milana Vayntrub",
-    "Ken Leung"
-   ]
-  },
-  {
-   "id": "godzilla",
-   "title": "Godzilla Minus Zero",
-   "year": 2026,
-   "rating": 7.6,
-   "kind": "movie",
-   "state": "downloading",
-   "poster": "/hZviv9gguqHGw4GK8gS5d5bDhA4.jpg",
-   "backdrop": "/rV6aarXKIRU5Nk5RfJdbrOLw05a.jpg",
-   "languages": [
-    "de"
-   ],
-   "overview": "Japan hat sich kaum erholt, da taucht das Ungeheuer wieder auf.",
-   "percent": 42,
-   "runtimeMinutes": 135
-  },
-  {
-   "id": "doomsday",
-   "title": "Avengers: Doomsday",
-   "year": 2026,
-   "rating": 6.7,
-   "kind": "movie",
-   "state": "searching",
-   "poster": "/7cdCaKM4dSUkzMOlCinHPuoD4Rk.jpg",
-   "backdrop": "/tXNt66khUBZcusc22INKCeGRr4l.jpg",
-   "languages": [
-    "de"
-   ],
-   "overview": "Die Helden verschiedener Welten müssen sich gegen Doctor Doom zusammentun.",
-   "runtimeMinutes": 150
-  },
-  {
-   "id": "odyssee",
-   "subtitles": [
-    "de"
-   ],
-   "title": "Die Odyssee",
-   "year": 2026,
-   "rating": 8.0,
-   "kind": "movie",
-   "state": "notGerman",
-   "poster": "/4E8Ji8jTcWNncl9PdUCauoj2qh9.jpg",
-   "backdrop": "/CB00q3rBf09v8OC0FVNPlBtwmN.jpg",
-   "languages": [
-    "en"
-   ],
-   "overview": "Odysseus sucht nach dem Krieg um Troja zehn Jahre lang den Weg nach Hause.",
-   "runtimeMinutes": 172
-  },
-  {
-   "id": "frisco",
-   "title": "Frisco King",
-   "year": 2026,
-   "rating": 8.6,
-   "kind": "series",
-   "state": "nowhere",
-   "poster": "/9wNdTWthGpTZZaOBKlO07pK77pU.jpg",
-   "backdrop": "/4rBugdmBu7ZgrWnh5Gp5qgwvdQ.jpg",
-   "languages": [],
-   "overview": "Ein Mann aus Tulsa baut sich in einer Kleinstadt ein neues Reich auf.",
-   "seasons": 1
-  },
-  {
-   "id": "esref",
-   "title": "Eşref Tek",
-   "year": 2026,
-   "rating": 8.7,
-   "kind": "series",
-   "state": "missing",
-   "poster": "/g7HLi8pEZR43E7wEXrJiAk8QzHx.jpg",
-   "backdrop": "/5cVCYkEhGyRCO7VuBttPY1q8BVl.jpg",
-   "languages": [
-    "de"
-   ],
-   "overview": "Ein Unterweltboss sucht nach der Frau, die er seit seiner Jugend nicht vergessen kann.",
-   "seasons": 2
-  },
-  {
-   "id": "spiderman",
-   "title": "Spider-Man: Brand New Day",
-   "year": 2026,
-   "rating": 8.4,
-   "kind": "movie",
-   "state": "missing",
-   "poster": "/h2R2dPbIyjxXorGL6V8Mau01hJy.jpg",
-   "backdrop": "/dzeCorl61ZdxbzfnciUkrc8JSZj.jpg",
-   "languages": [
-    "de"
-   ],
-   "overview": "Niemand erinnert sich mehr an Peter Parker. Er fängt ganz von vorn an.",
-   "runtimeMinutes": 150
-  },
-  {
-   "id": "panem",
-   "title": "Die Tribute von Panem: Sunrise on the Reaping",
-   "year": 2026,
-   "rating": 7.6,
-   "kind": "movie",
-   "state": "available",
-   "poster": "/xiCHNyV8SmZ3tm8JqZp1lQOBj5Q.jpg",
-   "backdrop": "/aqFZcr2dxSZ2UwWSo1WC6C0rwDf.jpg",
-   "languages": [
-    "de"
-   ],
-   "overview": "Der junge Haymitch muss bei den fünfzigsten Hungerspielen antreten.",
-   "runtimeMinutes": 159
-  },
-  {
-   "id": "apothecary",
-   "here": 6,
-   "total": 12,
-   "title": "Die Tagebücher der Apothekerin",
-   "year": 2023,
-   "rating": 8.7,
-   "kind": "anime",
-   "state": "available",
-   "poster": "/6Ph6TDAUYPTYMXp7PhpIrcWxstn.jpg",
-   "backdrop": "/gffVOVZ2Y9cmVIZ26Gt9ByMGCYH.jpg",
-   "languages": [
-    "de",
-    "ja"
-   ],
-   "overview": "Eine junge Apothekerin löst am Kaiserhof Rätsel um Gifte und Krankheiten.",
-   "seasons": 2
-  },
-  {
-   "id": "shawshank",
-   "title": "Die Verurteilten",
-   "year": 1994,
-   "rating": 8.7,
-   "kind": "movie",
-   "state": "available",
-   "poster": "/78Pb6FMLMfpm1jUOKTniwREYgAN.jpg",
-   "backdrop": "/v8xVDqt8uCul3c3mgx4VpGCwxJC.jpg",
-   "languages": [
-    "de"
-   ],
-   "overview": "Ein unschuldig verurteilter Banker verliert im Gefängnis nie die Hoffnung.",
-   "runtimeMinutes": 142
-  },
-  {
-   "id": "godfather",
-   "title": "Der Pate",
-   "year": 1972,
-   "rating": 8.7,
-   "kind": "movie",
-   "state": "available",
-   "poster": "/uumEbSnYqeV1oennyVx8DPVjujF.jpg",
-   "backdrop": "/tSPT36ZKlP2WVHJLM4cQPLSzv3b.jpg",
-   "languages": [
-    "de"
-   ],
-   "overview": "Der jüngste Sohn einer Mafiafamilie wird gegen seinen Willen zu ihrem Kopf.",
-   "runtimeMinutes": 175
-  },
-  {
-   "id": "onepiece",
-   "title": "One Piece",
-   "year": 1999,
-   "rating": 8.8,
-   "kind": "anime",
-   "state": "available",
-   "poster": "/8f33Q5AuM2G5ZqFeusbIqDjr3cI.jpg",
-   "backdrop": "/v38qp4bySLTXYu3MF8r5GD51FN3.jpg",
-   "languages": [
-    "de",
-    "ja"
-   ],
-   "overview": "Ein Junge aus Gummi will König der Piraten werden.",
-   "seasons": 21
-  },
-  {
-   "id": "titan",
-   "title": "Attack on Titan",
-   "year": 2013,
-   "rating": 8.7,
-   "kind": "anime",
-   "state": "available",
-   "poster": "/hTP1DtLGFamjfu8WqjnuQdP1n4i.jpg",
-   "backdrop": "/rqbCbjB19amtOtFQbb3K2lgm2zv.jpg",
-   "languages": [
-    "de",
-    "ja"
-   ],
-   "overview": "Hinter hohen Mauern kämpft die Menschheit gegen Riesen.",
-   "seasons": 4
-  },
-  {
-   "id": "frieren",
-   "here": 6,
-   "total": 12,
-   "title": "Frieren",
-   "year": 2023,
-   "rating": 8.8,
-   "kind": "anime",
-   "state": "available",
-   "poster": "/k1YVj5fGW1oKjZ19oy0PcphKXlj.jpg",
-   "backdrop": "/rBOnrVlck7BIlGeWVlzYiZeg4l2.jpg",
-   "languages": [
-    "de",
-    "ja"
-   ],
-   "overview": "Eine Elfin versteht erst nach Jahrzehnten, was ihre Gefährten ihr bedeutet haben.",
-   "seasons": 2
-  },
-  {
-   "id": "breakingbad",
-   "here": 6,
-   "total": 12,
-   "title": "Breaking Bad",
-   "year": 2008,
-   "rating": 9.0,
-   "kind": "series",
-   "state": "available",
-   "poster": "/anFx9aTOOYqgS3v7x3R84Kz67ly.jpg",
-   "backdrop": "/tsRy63Mu5cu8etL1X7ZLyf7UP1M.jpg",
-   "languages": [
-    "de"
-   ],
-   "overview": "Ein Chemielehrer wird nach einer Krebsdiagnose zum Drogenkoch.",
-   "seasons": 5
-  },
-  {
-   "id": "tedlasso",
-   "title": "Ted Lasso",
+   "id": "glasinsel",
+   "title": "Die Glasinsel",
    "year": 2020,
-   "rating": 8.4,
-   "kind": "series",
-   "state": "available",
-   "poster": "/uRHsiw1wLxPHFXkkv4Ix1s0O6f4.jpg",
-   "backdrop": "/nE94ejEbzNCU48bW1oju0dqBONz.jpg",
-   "languages": [
-    "de"
-   ],
-   "overview": "Ein Football-Trainer übernimmt einen englischen Fußballverein.",
-   "seasons": 3
-  },
-  {
-   "id": "dragon",
-   "title": "House of the Dragon",
-   "year": 2022,
-   "rating": 8.4,
-   "kind": "series",
-   "state": "available",
-   "poster": "/7V0Ebks0GgpKvQ7QbLAIdX5dos4.jpg",
-   "backdrop": "/577eXC8wFQT0eUrJcgznSiFPRmk.jpg",
-   "languages": [
-    "de"
-   ],
-   "overview": "Das Haus Targaryen streitet um den Thron und setzt Drachen ein.",
-   "seasons": 3
-  },
-  {
-   "id": "peaky",
-   "title": "Peaky Blinders",
-   "year": 2013,
-   "rating": 8.5,
-   "kind": "series",
-   "state": "available",
-   "poster": "/vUUqzWa2LnHIVqkaKVlVGkVcZIW.jpg",
-   "backdrop": "/dzq83RHwQcnP6WGJ6YkenIqeaa5.jpg",
-   "languages": [
-    "de"
-   ],
-   "overview": "Eine Familie steigt in Birmingham nach dem Ersten Weltkrieg zur Gang auf.",
-   "seasons": 6
-  },
-  {
-   "id": "supernatural",
-   "title": "Supernatural",
-   "year": 2005,
    "rating": 8.3,
    "kind": "series",
    "state": "available",
-   "poster": "/fOVIpyRhNCUbKTn9ZDxYduyLwB.jpg",
-   "backdrop": "/lirPqYLTtd6XZqGn4cS1wiesTq0.jpg",
    "languages": [
     "de"
    ],
-   "overview": "Zwei Brüder jagen Geister und Dämonen.",
-   "seasons": 15
+   "overview": "Vier Geschwister erben eine Insel, auf der alles aus Glas ist, sogar der Regen.",
+   "seasons": 2,
+   "resume": {
+    "label": "S2 F5",
+    "secondsLeft": 900,
+    "progress": 0.7
+   },
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "flurfunk",
+   "title": "Flurfunk Nordseite",
+   "year": 2018,
+   "rating": 7.4,
+   "kind": "series",
+   "state": "available",
+   "languages": [
+    "de"
+   ],
+   "overview": "Im dritten Stock eines Amtes weiß jeder alles, nur nicht, wofür die Abteilung da ist.",
+   "seasons": 5,
+   "resume": {
+    "label": "S4 F12",
+    "secondsLeft": 1020,
+    "progress": 0.2
+   },
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "umlaufbahn",
+   "title": "Umlaufbahn Neun",
+   "year": 2023,
+   "rating": 8.4,
+   "kind": "movie",
+   "state": "available",
+   "languages": [
+    "de",
+    "en"
+   ],
+   "overview": "Die Besatzung einer alten Raumstation bekommt Funksprüche von einer zweiten Station, die genauso heißt. Kommandantin Voss antwortet.",
+   "runtimeMinutes": 137,
+   "cast": [
+    "Mara Ellingsen",
+    "Tomas Reuterholm",
+    "Ilka Sandvoss",
+    "Jon Aberleth",
+    "Petra Colmsee"
+   ],
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "kupferwald",
+   "title": "Im Kupferwald",
+   "year": 2024,
+   "rating": 7.5,
+   "kind": "movie",
+   "state": "downloading",
+   "languages": [
+    "de"
+   ],
+   "overview": "Ein Förster entdeckt Bäume, die nachts ihren Platz wechseln.",
+   "percent": 64,
+   "runtimeMinutes": 121,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "letztefaehre",
+   "title": "Die letzte Fähre nach Norrby",
+   "year": 2025,
+   "rating": 7.2,
+   "kind": "movie",
+   "state": "searching",
+   "languages": [
+    "de"
+   ],
+   "overview": "Zwölf Fremde warten im Nebel auf ein Schiff, das im Fahrplan nicht mehr steht.",
+   "runtimeMinutes": 112,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "morgenwind",
+   "subtitles": [
+    "de"
+   ],
+   "title": "Café Morgenwind",
+   "year": 2022,
+   "rating": 7.9,
+   "kind": "movie",
+   "state": "notGerman",
+   "languages": [
+    "en"
+   ],
+   "overview": "Am Rand der Wüste öffnet ein Café nur bei Sonnenaufgang.",
+   "runtimeMinutes": 98,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "wachturm",
+   "title": "Wachturm Elf",
+   "year": 2024,
+   "rating": 8.2,
+   "kind": "series",
+   "state": "nowhere",
+   "languages": [],
+   "overview": "Zwei Wächter bewachen eine Grenze, an die sich niemand mehr erinnert.",
+   "seasons": 1,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "karawane",
+   "title": "Karawane ins Eis",
+   "year": 2023,
+   "rating": 7.7,
+   "kind": "series",
+   "state": "missing",
+   "languages": [
+    "de"
+   ],
+   "overview": "Eine Händlerfamilie zieht mit sechzig Schlitten über ein gefrorenes Meer.",
+   "seasons": 2,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "tarnbucht",
+   "title": "Der Schatten über Tarnbucht",
+   "year": 2021,
+   "rating": 7.1,
+   "kind": "movie",
+   "state": "missing",
+   "languages": [
+    "de"
+   ],
+   "overview": "In einem Fischerdorf verschwinden erst die Möwen und dann die Boote.",
+   "runtimeMinutes": 104,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "neunlaternen",
+   "title": "Die Karte der neun Laternen: Aufbruch im Nebel",
+   "year": 2016,
+   "rating": 8.2,
+   "kind": "movie",
+   "state": "available",
+   "languages": [
+    "de"
+   ],
+   "overview": "Eine Kartenzeichnerin folgt neun Lichtern, die auf keiner Karte stehen.",
+   "runtimeMinutes": 154,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "himmelsgarten",
+   "here": 6,
+   "total": 12,
+   "title": "Himmelsgarten 07",
+   "year": 2014,
+   "rating": 8.1,
+   "kind": "anime",
+   "state": "available",
+   "languages": [
+    "de",
+    "ja"
+   ],
+   "overview": "Auf der siebten Plattform über den Wolken wachsen die letzten Apfelbäume, und jemand stiehlt sie.",
+   "seasons": 1,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "lindqvist",
+   "title": "Herr Lindqvist wartet",
+   "year": 2012,
+   "rating": 8.0,
+   "kind": "movie",
+   "state": "available",
+   "languages": [
+    "de"
+   ],
+   "overview": "Ein Rentner setzt sich jeden Tag an dieselbe Haltestelle, obwohl dort kein Bus mehr fährt.",
+   "runtimeMinutes": 95,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "papierboote",
+   "title": "Der Sommer der Papierboote",
+   "year": 2011,
+   "rating": 7.9,
+   "kind": "movie",
+   "state": "available",
+   "languages": [
+    "de"
+   ],
+   "overview": "Drei Kinder schicken Briefe den Fluss hinunter und bekommen eines Tages Antwort.",
+   "runtimeMinutes": 101,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "rotemasken",
+   "title": "Prinz der roten Masken",
+   "year": 2013,
+   "rating": 8.2,
+   "kind": "anime",
+   "state": "available",
+   "languages": [
+    "de",
+    "ja"
+   ],
+   "overview": "Ein Prinz tauscht mit einem Schauspieler die Rollen und findet nicht mehr zurück.",
+   "seasons": 3,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "funkenschmiede",
+   "title": "Funkenschmiede Rin",
+   "year": 2018,
+   "rating": 8.3,
+   "kind": "anime",
+   "state": "available",
+   "languages": [
+    "de",
+    "ja"
+   ],
+   "overview": "Rin schmiedet Werkzeuge, die ihren eigenen Willen haben.",
+   "seasons": 2,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "yunasbriefe",
+   "here": 6,
+   "total": 12,
+   "title": "Yunas Briefe",
+   "year": 2020,
+   "rating": 8.5,
+   "kind": "anime",
+   "state": "available",
+   "languages": [
+    "de",
+    "ja"
+   ],
+   "overview": "Yuna trägt Briefe aus, die nie abgeschickt wurden.",
+   "seasons": 1,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "moorgaenger",
+   "here": 6,
+   "total": 12,
+   "title": "Der Moorgänger",
+   "year": 2019,
+   "rating": 7.8,
+   "kind": "series",
+   "state": "available",
+   "languages": [
+    "de"
+   ],
+   "overview": "Eine Landärztin und ein schweigsamer Führer suchen im Moor nach einem versunkenen Dorf.",
+   "seasons": 2,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "kopierraum",
+   "title": "Kopierraum 3",
+   "year": 2016,
+   "rating": 7.7,
+   "kind": "series",
+   "state": "available",
+   "languages": [
+    "de"
+   ],
+   "overview": "Der einzige funktionierende Kopierer der Firma bringt Menschen zusammen, die sich nicht leiden können.",
+   "seasons": 4,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "staubreiter",
+   "title": "Staubreiter",
+   "year": 2022,
+   "rating": 8.0,
+   "kind": "series",
+   "state": "available",
+   "languages": [
+    "de"
+   ],
+   "overview": "Auf einem trockenen Planeten bringt eine Botin Wasser zu denen, die es nicht bezahlen können.",
+   "seasons": 2,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "kraehenstein",
+   "title": "Internat Krähenstein",
+   "year": 2023,
+   "rating": 7.9,
+   "kind": "series",
+   "state": "available",
+   "languages": [
+    "de"
+   ],
+   "overview": "Die neue Schülerin merkt schnell, dass das Internat mehr Türen hat als Zimmer.",
+   "seasons": 2,
+   "poster": "",
+   "backdrop": ""
+  },
+  {
+   "id": "wanderuhr",
+   "title": "Die Wanderuhr",
+   "year": 2009,
+   "rating": 7.6,
+   "kind": "series",
+   "state": "available",
+   "languages": [
+    "de"
+   ],
+   "overview": "Eine Standuhr zieht von Haus zu Haus und stellt überall die Zeit ein wenig um.",
+   "seasons": 7,
+   "poster": "",
+   "backdrop": ""
   }
  ]
 }

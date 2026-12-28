@@ -18,6 +18,15 @@ export function h(tag, attrs, ...children) {
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** An icon of the sprite: the address of the file and the pack come from the element's data- attributes (written by the server, as it writes every icon). The set has one motif per name (decision 925), so "name-filled" is "name". */
+/** A press beside an open list of a filter bar only closes it: the click that follows does not reach what lies there (a row that would open, and the choice just made would be lost). A press inside the bar goes on as usual. */
+export function onlyCloses(press, bar) {
+  if (!bar || press.button !== 0 || bar.contains(press.target)) return;
+  const stop = (click) => { click.preventDefault(); click.stopImmediatePropagation(); };
+  const end = () => { for (const name of ['pointerup', 'pointercancel']) removeEventListener(name, end, true); setTimeout(() => removeEventListener('click', stop, true), 50); };
+  addEventListener('click', stop, { capture: true, once: true });
+  for (const name of ['pointerup', 'pointercancel']) addEventListener(name, end, true);
+}
+
 export function icon(host, name) {
   const svg = document.createElementNS(SVG, 'svg');
   const filled = host.dataset.pack === 'filled';
@@ -112,6 +121,9 @@ export const nextId = (prefix) => `${prefix}-${++counter}`;
 /** Where this element's room is held: the text of a data- attribute, or '' when the server wrote none. */
 export const word = (el, name) => el.dataset[name] || '';
 
+/** A text as a search compares it: without case and without marks ("grun" finds "Grün"). */
+export const fold = (text) => String(text).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 /**
  * The formatter of a moment as hours, minutes and seconds in the zone the page was written in (data-zone of the element) and the page's language, 24 hour clock. A zone the browser does not know falls back to the
  * browser's own zone and a language it does not know to the browser's own language, each on its own, so one bad value does not lose the other.
@@ -123,3 +135,6 @@ export function clockFormat(el) {
   const make = (l, z) => { try { return new Intl.DateTimeFormat(l, z ? { ...opts, timeZone: z } : opts); } catch { return null; } };
   return make(lang, zone) ?? make(lang, undefined) ?? make(undefined, zone) ?? new Intl.DateTimeFormat(undefined, opts);
 }
+
+// the header of a get that asks for one part, never of a post
+export const PART_ASK = { 'X-Base-Part': '1' };

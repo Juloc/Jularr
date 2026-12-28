@@ -61,7 +61,7 @@ final class FakeServer: @unchecked Sendable {
     }
 
     private func answer(_ path: String, _ whole: String) -> Data {
-        let film = #"{"id":1,"mediaTypeId":1,"title":"Silo","availableUnits":1}"#
+        let film = #"{"id":1,"mediaTypeId":1,"title":"Varnholm","availableUnits":1}"#
         let body: String? = switch path {
         case "/api/v1/localization/locales": #"[{"id":1,"locale":"en","name":"English"}]"#
         case "/api/v1/devices/pairings":
@@ -70,7 +70,7 @@ final class FakeServer: @unchecked Sendable {
         case "/api/v1/profiles": #"{"items":[{"displayName":"Mira"}]}"#
         case "/api/v1/auth": #"{"accountId":1}"#
         case "/api/v1/localization/texts/current": #"{"locale":"de","texts":{}}"#
-        case "/api/v1/library": whole.contains("sil") ? #"{"items":[\#(film)]}"# : #"{"items":[]}"#
+        case "/api/v1/library": whole.contains("var") ? #"{"items":[\#(film)]}"# : #"{"items":[]}"#
         case "/api/v1/discover/suggestions", "/api/v1/discover/search", "/api/v1/discover/catalog/search": "[]"
         default: nil
         }

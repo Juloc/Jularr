@@ -8,6 +8,8 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(UsesBase)' == 'true'">
     <Version>0.1.0</Version>
+    <!-- the family's icon set of Jularr, embedded by base (JularrWebHost.Options.AppIcon) -->
+    <BaseAppIcon>jularr</BaseAppIcon>
   </PropertyGroup>
   <Import Project="base/build/App.props" Condition="'$(UsesBase)' == 'true'" />
 </Project>

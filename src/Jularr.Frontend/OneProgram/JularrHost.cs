@@ -66,7 +66,6 @@ public static class JularrHost
             PoolSize = BasePoolSize,
             BeforeMigrations = start.BackUpAsync
         });
-        services.AddSingleton(new HostedPages { Title = pages.Has(NewPageAreas.Title), Admin = pages.Has(NewPageAreas.Admin) });
 
         var database = builder.Configuration["JULARR_DB"];
         services.AddKeyedSingleton<NpgsqlDataSource>(ServiceApi.BaseDataSource, (_, _) => Base.Data.Database.Create(
@@ -187,6 +186,16 @@ public static class JularrHost
         app.MapJularrPwa();
         app.MapRazorPages();
         // the old host serves the covers and the emulator's files itself: one owner per address
-        if (pages.IsOn) JularrWebHost.MapEndpoints(app, hostServesFiles: true);
+        if (!pages.IsOn) return;
+        JularrWebHost.MapEndpoints(app, hostServesFiles: true);
+        MapWaysToTheOldPages(app, pages);
+    }
+
+    // The new pages link to a title and to a work everywhere. With that area off its address leads on to the old host's page of the same thing.
+    private static void MapWaysToTheOldPages(WebApplication app, NewPages pages)
+    {
+        void Lead(string from, string to) => app.MapGet(from + "{id:long}", (long id) => Results.Redirect(to + id.ToString(CultureInfo.InvariantCulture))).AllowAnonymous();
+        if (!pages.Has(NewPageAreas.Title)) Lead("/title/", "/Details/");
+        if (!pages.Has(NewPageAreas.Admin)) Lead("/works/", "/Admin/Works/");
     }
 }

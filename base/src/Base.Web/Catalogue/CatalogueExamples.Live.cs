@@ -90,6 +90,7 @@ internal static partial class CatalogueExamples
         JobKey Round(JobKeyState state) => Key(state, round: true);
         return new El(Tag.Div,
             new LinkButton("/base/catalog/jobs", "catalog.jobs.title"),
+            new LinkButton("/base/catalog/jobs/panel", "catalog.jobs.panel"),
             new El(Tag.Div, Round(JobKeyState.Ready), Round(JobKeyState.Waiting), Round(JobKeyState.Running(42)), Round(JobKeyState.Running()), Round(JobKeyState.Done()),
                 Round(JobKeyState.Done(href: "/base/catalog")), Round(JobKeyState.RolledBack()), Round(JobKeyState.Failed("err.failed")), Round(JobKeyState.Locked("catalog.live.jobkey.locked"))).Class("cluster"),
             Key(JobKeyState.Ready), Key(JobKeyState.Waiting), Key(JobKeyState.Running(42)), Key(JobKeyState.Running()),
@@ -229,7 +230,9 @@ internal static partial class CatalogueExamples
         ];
         return new El(Tag.Div,
             new CategoryPicker("/base/catalog", "category", items) { SearchAction = "/base/catalog", Fields = [("tx", "42")], Value = "bakery", Recent = ["bakery", "fuel", "rent"], NewHref = "/base/catalog", CancelHref = "/base/catalog" },
-            new CategoryPicker("/base/catalog", "several", items) { SearchAction = "/base/catalog", Query = "ba", Multiple = true, Selected = ["bakery"], AlwaysKey = "catalog.live.picker.always" }).Class("stack");
+            new CategoryPicker("/base/catalog", "several", items) { SearchAction = "/base/catalog", Query = "ba", Multiple = true, Selected = ["bakery"], AlwaysKey = "catalog.live.picker.always" },
+            // no address to ask: from 8 items on the same field narrows them on the page
+            new CategoryPicker("/base/catalog", "local", items) { NewHref = "/base/catalog" }).Class("stack");
         // end
     }
 

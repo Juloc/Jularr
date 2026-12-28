@@ -56,7 +56,7 @@ final class PictureTests: XCTestCase {
 
     func testContextMenu() {
         open("start")
-        let cover = app.buttons["cover-devil"]
+        let cover = app.buttons["cover-nudelladen"]
         XCTAssertTrue(cover.waitForExistence(timeout: 10))
         if !cover.isHittable { app.swipeUp() }
         cover.press(forDuration: 1.3)
@@ -96,7 +96,7 @@ final class PictureTests: XCTestCase {
             picture("angefragt-\(appearance)")
             // The requested row of the start page, where the ring lies on the cover.
             open("start", appearance: appearance)
-            let cover = app.buttons["cover-godzilla"].firstMatch
+            let cover = app.buttons["cover-kupferwald"].firstMatch
             // Clear of the tab bar, not only somewhere on the page.
             for _ in 0..<4 where !(cover.exists && cover.isHittable && cover.frame.maxY < app.frame.maxY - 120) {
                 app.swipeUp()
@@ -147,13 +147,13 @@ final class PictureTests: XCTestCase {
     /// The heart fills and nothing opens; the cover beside it still plays the title.
     func testHeart() {
         open("search-hits")
-        let heart = app.buttons["heart-panem"].firstMatch
-        tap("heart-panem")
+        let heart = app.buttons["heart-neunlaternen"].firstMatch
+        tap("heart-neunlaternen")
         XCTAssertEqual(heart.label, "Aus Favoriten entfernen")
         XCTAssertFalse(app.sliders.firstMatch.exists, "the heart opened the player")
-        XCTAssertTrue(app.buttons["cover-panem"].firstMatch.exists, "the heart opened a page")
+        XCTAssertTrue(app.buttons["cover-neunlaternen"].firstMatch.exists, "the heart opened a page")
         picture("suche-favorit-gesetzt")
-        tap("cover-panem")
+        tap("cover-neunlaternen")
         XCTAssertTrue(app.sliders.firstMatch.waitForExistence(timeout: 10))
     }
 
@@ -216,11 +216,11 @@ final class PictureTests: XCTestCase {
         XCTAssertTrue(app.buttons["accent-violet"].firstMatch.isSelected)
         back()
         tap("settings-close")
-        tap("title-hailmary")
-        tap("person-Ryan Gosling")
+        tap("title-umlaufbahn")
+        tap("person-Mara Ellingsen")
         XCTAssertTrue(app.staticTexts["person-name"].waitForExistence(timeout: 10))
         back()
-        XCTAssertTrue(app.buttons["person-Ryan Gosling"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["person-Mara Ellingsen"].waitForExistence(timeout: 10))
     }
 
     func testPlayer() {

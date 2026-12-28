@@ -44,7 +44,8 @@ public sealed class NewPagesTests
         Assert.NotEmpty(routes);
         var always = routes.Where(route => NewPages.AreasOf(route) == NewPageAreas.None)
             .Where(route => !(route.StartsWith("/settings/", StringComparison.Ordinal) || route.StartsWith("/admin/people/", StringComparison.Ordinal)
-                || route.StartsWith("/Account/", StringComparison.Ordinal) || route.StartsWith("/Error/", StringComparison.Ordinal))).ToList();
+                || route.StartsWith("/Account/", StringComparison.Ordinal) || route.StartsWith("/Error/", StringComparison.Ordinal)
+                || route is "/Player/{id}" or "/Read/{id}")).ToList();
         Assert.Empty(always);
     }
 
@@ -56,12 +57,17 @@ public sealed class NewPagesTests
         var pages = NewPages.Parse(only);
         var places = JularrWebHost.Options.Places;
         var shown = pages.Places(places);
-        Assert.Equal(places.Count, shown.Count);
-        for (var i = 0; i < places.Count; i++)
+        // the media under a place of an area that is off are not shown: the old page chooses the medium
+        var kept = places.Where(p => pages.Serves(p.Path) || p.Under is null).ToList();
+        Assert.True(kept.Count < places.Count, "every medium is still shown");
+        Assert.Equal(kept.Count, shown.Count);
+        for (var i = 0; i < kept.Count; i++)
         {
-            if (pages.Serves(places[i].Path)) Assert.Equal(places[i].Path, shown[i].Path);
-            else Assert.True(shown[i].Path != places[i].Path && shown[i].Path is "/" or ['/', >= 'A' and <= 'Z', ..], places[i].Path + " leads to " + shown[i].Path);
+            if (pages.Serves(kept[i].Path)) Assert.Equal(kept[i].Path, shown[i].Path);
+            else Assert.True(shown[i].Path != kept[i].Path && shown[i].Path is "/" or ['/', >= 'A' and <= 'Z', ..], kept[i].Path + " leads to " + shown[i].Path);
         }
+
+        Assert.All(shown.Where(p => p.Under is not null), p => Assert.Contains(shown, head => head.Path == p.Under));
 
         Assert.Equal(places.Select(p => p.Path), NewPages.Parse("all").Places(places).Select(p => p.Path));
     }

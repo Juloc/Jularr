@@ -28,7 +28,7 @@ internal static class PageDocument
     /// <summary>Whether the client asks for a page: a browser's <c>Accept</c> names <c>text/html</c>. A script or a tool that does not keeps the short plain text.</summary>
     public static bool AcceptsHtml(HttpRequest request) => request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase);
 
-    public static void WriteHead(Html h, string? titleKey, string? titleText, string? appName, TextSet set, Caller? caller, Assets assets, PageUses uses, bool installable = false, Look? look = null, string? styleNonce = null, string? deskOrigin = null, bool designedIcons = false, string? scheme = null, bool keyboardResizes = false, bool appTouch = false)
+    public static void WriteHead(Html h, string? titleKey, string? titleText, string? appName, TextSet set, Caller? caller, Assets assets, PageUses uses, bool installable = false, Look? look = null, string? styleNonce = null, string? deskOrigin = null, bool designedIcons = false, string? scheme = null, bool keyboardResizes = false, bool appTouch = false, bool deskBackOnly = false)
     {
         h.Raw("<!doctype html>"u8);
         h.Open(Tag.Html);
@@ -53,10 +53,12 @@ internal static class PageDocument
             (false, true) => "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no",
             (true, true) => "width=device-width, initial-scale=1, interactive-widget=resizes-content, maximum-scale=1, user-scalable=no",
         });
+        // light or dark before the first stylesheet is there: without it the browser draws the empty page white, a white flash between two pages of a dark app. The scheme the page is fixed to, else the one of the device
+        h.Open(Tag.Meta); h.Set(Attr.NameOf, "color-scheme"); h.Set(Attr.Content, scheme is "light" or "dark" ? scheme : caller?.Theme is "light" or "dark" ? caller.Theme : "light dark");
         // the nonce of a page that declared StyleNonce, for its script to read (SEC-02); no other page has the element
         if (styleNonce is not null) { h.Open(Tag.Meta); h.Set(Attr.NameOf, "style-nonce"); h.Set(Attr.Content, styleNonce); }
         // an app that opted in to the dock (decision 475) names the origin of the desk that frames it, taken from its own settings by the server (the one it allows in frame-ancestors), never from a request; dock.js posts to that origin only
-        if (deskOrigin is not null) { h.Open(Tag.Meta); h.Set(Attr.NameOf, "base-desk"); h.Set(Attr.Content, deskOrigin); }
+        if (deskOrigin is not null) { h.Open(Tag.Meta); h.Set(Attr.NameOf, "base-desk"); h.Set(Attr.Content, deskOrigin); if (deskBackOnly) h.Set(Attr.Data("only"), "back"); }
         h.Open(Tag.Title);
         if (titleKey is not null) h.T(titleKey); else if (titleText is not null) h.Text(titleText);
         if (appName is not null) { if (titleKey is not null || titleText is not null) h.Text(" · "); h.Text(appName); }
@@ -97,6 +99,11 @@ internal static class PageDocument
         if (AccentFile(caller?.Accent) is { } accent)
         {
             h.Open(Tag.Link); h.Set(Attr.Rel, "stylesheet"); h.Set(Attr.Href, "/accent/" + accent + ".css");
+        }
+        // the look of the printed page (decision 951): for paper only, last, so it wins; the browser does not wait for it to show the page
+        if (assets.Has("print.css"))
+        {
+            h.Open(Tag.Link); h.Set(Attr.Rel, "stylesheet"); h.Set(Attr.Href, assets.Url("print.css")); h.Set(Attr.Media, "print");
         }
         // the modules last: a module is deferred by the browser anyway, and a page that used no scripted part links none (CODE-06, PAGE-01)
         if (deskOrigin is not null && assets.Has("dock.js")) { h.Open(Tag.Script); h.Set(Attr.Type, "module"); h.Set(Attr.Src, assets.Url("dock.js")); h.Close(Tag.Script); }      // first, so the page's own modules find baseDock

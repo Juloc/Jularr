@@ -393,6 +393,13 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("Old Film · Old.Film.1999", (await ReadLogsAsync(host, "?search=old.film")).Items.Single().Message);
             Assert.AreEqual(0, (await ReadLogsAsync(host, "?level=Info&source=Application")).Items.Count);
 
+            // Several levels or sources are a union; levels and sources together narrow both.
+            var several = await ReadLogsAsync(host, "?levels=Warning&levels=Info");
+            Assert.IsTrue(several.Items.Count > 0 && several.Items.All(entry => entry.Level != LogLevelType.Error));
+            var sources = await ReadLogsAsync(host, "?sources=Job&sources=Application");
+            CollectionAssert.AreEquivalent(new[] { LogSourceType.Job, LogSourceType.Application }, sources.Items.Select(entry => entry.Source).Distinct().ToArray());
+            Assert.AreEqual(0, (await ReadLogsAsync(host, "?sources=Job&levels=Warning&levels=Info")).Items.Count);
+
             // A page ends where it is full, and the next one goes on.
             var firstPage = await ReadLogsAsync(host, "?pageSize=2");
             var nextPage = await ReadLogsAsync(host, "?pageSize=2&page=2");

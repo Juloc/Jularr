@@ -68,8 +68,8 @@ public static partial class IconSprite
     private static readonly HashSet<string> Yielding = new(StringComparer.Ordinal)
     {
         Ic.ArrowLeft, Ic.ArrowRight, Ic.Ban, Ic.Barcode, Ic.Bed, Ic.Branch, Ic.Bulb, Ic.Calculator, Ic.Camera, Ic.Cards, Ic.Cast, Ic.Chat, Ic.ChefHat, Ic.Code, Ic.Container, Ic.Contrast, Ic.Crop, Ic.Cursor, Ic.Eraser,
-        Ic.FastForward, Ic.FilePlus, Ic.Film, Ic.Flag, Ic.FolderOpen, Ic.FolderPlus, Ic.Fullscreen, Ic.FullscreenExit, Ic.Gauge, Ic.Grip, Ic.History, Ic.Layers, Ic.Library, Ic.MailOpen, Ic.MapPin, Ic.Metronome, Ic.Mic, Ic.MicOff,
-        Ic.MoreVertical, Ic.Network, Ic.Package, Ic.Palette, Ic.Percent, Ic.Pin, Ic.Print, Ic.Qr, Ic.Redo, Ic.Repeat, Ic.Restart, Ic.Rewind, Ic.Rotate, Ic.Save, Ic.Scale, Ic.Scan, Ic.Server, Ic.Settings, Ic.Shuffle, Ic.SkipBack, Ic.SkipNext,
+        Ic.FastForward, Ic.FilePlus, Ic.Film, Ic.Flag, Ic.FolderOpen, Ic.FolderPlus, Ic.Fullscreen, Ic.FullscreenExit, Ic.Gauge, Ic.Grip, Ic.HeartLine, Ic.History, Ic.Layers, Ic.Library, Ic.MailOpen, Ic.MapPin, Ic.Metronome, Ic.Mic, Ic.MicOff,
+        Ic.MoreVertical, Ic.Network, Ic.Package, Ic.Palette, Ic.PaneRight, Ic.PaneBelow, Ic.PaneOff, Ic.Percent, Ic.Pin, Ic.Print, Ic.Qr, Ic.Redo, Ic.Repeat, Ic.Restart, Ic.Rewind, Ic.Rotate, Ic.Save, Ic.Scale, Ic.Scan, Ic.Server, Ic.Settings, Ic.Shuffle, Ic.SkipBack, Ic.SkipNext,
         Ic.Snowflake, Ic.Steps, Ic.Stop, Ic.Table, Ic.Target, Ic.Thermometer, Ic.Timer, Ic.TrendDown, Ic.TrendUp, Ic.Trophy, Ic.Tv, Ic.Undo, Ic.Update, Ic.UserPlus, Ic.Users, Ic.VolumeOff, Ic.WifiOff, Ic.Window,
     };
 
@@ -293,7 +293,7 @@ public static class Ic
     public const string Alert = "alert", Check = "check", CheckCircle = "check-circle", Clock = "clock", Down = "down", Edit = "edit", Eye = "eye", Globe = "globe", Info = "info",
         Inbox = "inbox", Left = "left", List = "list", Lock = "lock", Logout = "logout", Monitor = "monitor", Moon = "moon", More = "more", Plus = "plus", Refresh = "refresh",
         Right = "right", Search = "search", Sliders = "sliders", Sun = "sun", Trash = "trash", User = "user", X = "x", XCircle = "x-circle", Bookmark = "bookmark", Shield = "shield", ShieldUser = "shield-user", Help = "help", Phone = "phone", Laptop = "laptop", Key = "key", Copy = "copy", Bolt = "bolt", Activity = "activity",
-        Bot = "bot", Coin = "coin", Calendar = "calendar", Book = "book", Cpu = "cpu", Memory = "memory", Disk = "disk", Grid = "grid", Bell = "bell", External = "external", Star = "star", Folder = "folder", Minus = "minus", EyeOff = "eye-off", Pause = "pause", Scissors = "scissors", Sort = "sort", Sidebar = "sidebar",
+        Bot = "bot", Coin = "coin", Calendar = "calendar", Book = "book", Cpu = "cpu", Memory = "memory", Plug = "plug", Disk = "disk", Grid = "grid", Bell = "bell", External = "external", Star = "star", Folder = "folder", Minus = "minus", EyeOff = "eye-off", Pause = "pause", Scissors = "scissors", Sort = "sort", Sidebar = "sidebar",
         Image = "image", Video = "video", Music = "music", Archive = "archive", Share = "share", Spark = "spark", Link = "link", Reply = "reply", ReplyAll = "reply-all", Forward = "forward", Send = "send", Paperclip = "paperclip", Draft = "draft",
         Bang = "bang", CheckAll = "check-all", Keyboard = "keyboard", Terminal = "terminal", Volume = "volume", Clipboard = "clipboard", ZoomIn = "zoom-in", ZoomOut = "zoom-out", Gamepad = "gamepad", Headphones = "headphones", Manga = "manga", Novel = "novel", ArrowUp = "arrow-up", ArrowDown = "arrow-down", Filter = "filter", Menu = "menu", Subtitles = "subtitles", Up = "up", Download = "download";
 
@@ -307,7 +307,10 @@ public static class Ic
         SkipNext = "skip-next", Snowflake = "snowflake", Steps = "steps", Stop = "stop", Table = "table", Target = "target", Thermometer = "thermometer", Timer = "timer", TrendDown = "trend-down",
         TrendUp = "trend-up", Trophy = "trophy", Tv = "tv", Undo = "undo", Update = "update", UserPlus = "user-plus", Users = "users", VolumeOff = "volume-off", WifiOff = "wifi-off", Window =
         "window", Expand = "expand", Collapse = "collapse", Bug = "bug", Heart = "heart", HeartLine = "heart-line", StarLine = "star-line", BookmarkLine = "bookmark-line",
-        Wifi = "wifi", PinOff = "pin-off", Restore = "restore", Square = "square", Restart = "restart";
+        Wifi = "wifi", PinOff = "pin-off", Restore = "restore", Square = "square", Restart = "restart", PaneRight = "pane-right", PaneBelow = "pane-below", PaneOff = "pane-off";
+
+    // two arrows against each other: change the width of a card (decision 1064)
+    public const string Arrows = "arrows";
 }
 
 /// <summary>

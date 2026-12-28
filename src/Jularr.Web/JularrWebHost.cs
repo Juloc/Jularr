@@ -4,6 +4,7 @@ using Base.Core;
 using Base.Web;
 using Jularr.Backend.Service.Core;
 using Jularr.Web.Game;
+using Jularr.Web.Pages;
 
 namespace Jularr.Web;
 
@@ -33,6 +34,7 @@ public static class JularrWebHost
         Schema = Schema,
         Embeddable = true,
         ActionsDock = true,
+        AppIcon = AppIdValue,
         Registration = new RegistrationOptions { Role = "member" },
         // The people of the import keep signing in with their old password however late they first come: it counted on this server until then.
         ImportValidFor = TimeSpan.FromDays(3650),
@@ -44,41 +46,8 @@ public static class JularrWebHost
             new("member", new Localized("Member", "Mitglied")),
             new(MediaManagerRole, new Localized("Media manager", "Medienverwaltung")),
         ],
-        // the menu: the places of every signed-in role first (the pages ask only for a session; the backend checks its own right for the mapped account), then the admin places in the owner's order
-        // (docs/plans/admin-menu.md, "On base"): Dashboard and Activity with no heading, then the groups. A place the person may not open is not shown, so a member sees only the first four.
-        // Not yet on base and so not listed: the other acquisition and connection pages.
-        // Maintenance opens its first tab, Server; its other pages (Logs included) light it up through Also.
-        Places =
-        [
-            new Base.Ui.Place(Pages.DiscoverBase.Route, "explore.title", Base.Ui.Ic.Spark, Base.Service.Permissions.Session),
-            new Base.Ui.Place(Pages.MyLibraryPage.Path, "mylibrary.title", Base.Ui.Ic.Archive, Base.Service.Permissions.Session),
-            new Base.Ui.Place("/calendar", "calendar.title", Base.Ui.Ic.Calendar, Base.Service.Permissions.Session),
-            new Base.Ui.Place(Pages.FavoritesPageBase.Path, "favorites.title", "heart", Base.Service.Permissions.Session, [Pages.FavoritesKindPage.Path]),
-            new Base.Ui.Place("/requests", "requests.place", Base.Ui.Ic.Inbox, Base.Service.Permissions.Session),
-            new Base.Ui.Place(Pages.StatisticsPage.Path, "statistics.title", Base.Ui.Ic.Clock, Base.Service.Permissions.Session),
-            new Base.Ui.Place(Pages.AdminDashboardPage.Path, "dashboard.title", Base.Ui.Ic.Grid, Pages.DownloadsPage.Permission),
-            new Base.Ui.Place(Pages.ActivityPage.Path, "activity.title", Base.Ui.Ic.Activity, Pages.DownloadsPage.Permission),
-            new Base.Ui.Place(Pages.WorksPage.Path, "works.title", Base.Ui.Ic.Book, Pages.WorkPage.Permission, [Pages.WorkPage.Path, Pages.UnidentifiedPage.Path, Pages.MatchesPage.Path, Pages.ImportListPage.Path]) { NavGroup = "nav.media" },
-            new Base.Ui.Place(Pages.LibraryPage.Path, "library.title", Base.Ui.Ic.Folder, Pages.DownloadsPage.Permission, [Pages.LibraryFilesPage.Path, Pages.RenamePage.Path]) { NavGroup = "nav.media" },
-            new Base.Ui.Place(Pages.DownloadViews.Overview, "downloads.title", Base.Ui.Ic.Download, Pages.DownloadsPage.Permission) { NavGroup = "nav.acquisition" },
-            new Base.Ui.Place(Pages.WantedPage.Path, "wanted.title", Base.Ui.Ic.Star, Pages.DownloadsPage.Permission),
-            new Base.Ui.Place(Pages.SearchPage.Path, "search.page_title", Base.Ui.Ic.Search, Pages.DownloadsPage.Permission),
-            new Base.Ui.Place(Pages.SourcesPage.Path, "sources.title", Base.Ui.Ic.Globe, Pages.DownloadsPage.Permission, [Pages.SourcesAddPage.Path, Pages.TakeoverPage.Path, Pages.BrowserPage.Path]),
-            new Base.Ui.Place(Pages.ProfilesPage.Path, "profiles.title", Base.Ui.Ic.List, Pages.DownloadsPage.Permission, [Pages.ProfileLanguagesPage.Path, Pages.CustomFormatsPage.Path, Pages.ReleaseGroupsPage.Path, Pages.QualitySizesPage.Path]),
-            new Base.Ui.Place(Pages.ProvidersPage.Path, "integrations.title", Base.Ui.Ic.Link, Pages.DownloadsPage.Permission, [Pages.CatalogPage.Path, Pages.MediaServersPage.Path]) { NavGroup = "nav.connections" },
-            new Base.Ui.Place(Pages.StoragePage.Path, "storage.title", Base.Ui.Ic.Disk, Pages.DownloadsPage.Permission) { NavGroup = "nav.connections" },
-            new Base.Ui.Place(Pages.AiAdminPage.Path, "aiuse.title", Base.Ui.Ic.Spark, Pages.DownloadsPage.Permission) { NavGroup = "nav.connections" },
-            new Base.Ui.Place(Pages.RequestReviewPage.Path, "nav.users", Base.Ui.Ic.User, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
-            new Base.Ui.Place(Pages.InstancePage.Path, "nav.settings", Base.Ui.Ic.Sliders, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
-            new Base.Ui.Place(Pages.LanguagesPage.Path, "nav.languages", Base.Ui.Ic.Globe, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
-            new Base.Ui.Place(Pages.ServerPage.Path, "nav.maintenance", Base.Ui.Ic.Cpu, Pages.DownloadsPage.Permission, [Pages.LogsPage.Path]) { NavGroup = "nav.system" },
-            // settings areas of a person (not in the menu of places): the same data as the old Settings page
-            new Base.Ui.Place(Pages.PlaybackSettingsPage.Path, "playback.title", Base.Ui.Ic.Video, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "playback.sub"),
-            new Base.Ui.Place(Pages.LanguageSettingsPage.Path, "languages.title", Base.Ui.Ic.Globe, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "languages.sub"),
-            new Base.Ui.Place(Pages.AniListSettingsPage.Path, "anilist.title", Base.Ui.Ic.Link, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "anilist.sub"),
-            new Base.Ui.Place(Pages.DevicePairPage.Path, "devices.pair.title", Base.Ui.Ic.Monitor, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "devices.sub"),
-            new Base.Ui.Place(Pages.RemotePage.Path, "remote.title", Base.Ui.Ic.Phone, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "remote.sub"),
-        ],
+        FrameBar = () => new Components.ListenPlayer(),
+        Places = JularrMenu.Places,
     };
 
     /// <summary>The connection string base uses: BASE_DB as given, else JULARR_DB (the database of the old host). Base puts its tables into the schema itself. Null when neither is set.</summary>
@@ -128,10 +97,9 @@ public static class JularrWebHost
         builder.Services.AddSingleton<HostSignIn>(provider => provider.GetRequiredService<OneSignIn>());
         // Jularr's card on base's person page (request rule, blocked media, transcoding priority, source checks), instead of the old Accounts and Request users pages
         builder.Services.AddScoped<IPersonCard, Pages.PersonJularrCard>();
+        builder.Services.AddScoped<Pages.FavoriteReads>();
         builder.Services.AddSingleton<IRegistrationHook, JoinHook>();
         builder.Services.AddSingleton<IPersonDeleting, PersonDeletingHook>();
-        // every page is served here; a host that leaves areas out registers its own after this call
-        builder.Services.AddSingleton(new HostedPages());
     }
 
     /// <summary>
@@ -168,6 +136,7 @@ public static class JularrWebHost
             app.Services.GetRequiredService<PeopleStart>().Step = () => ImportPeopleAsync(app, ct);
         await app.StartBaseAsync();
         ct.ThrowIfCancellationRequested();
+        await LibraryKind.ReadOnAsync(app.Configuration["BASE_DB"]!, ct);
         await StoreRegistrationModeAsync(app, ct);
     }
 

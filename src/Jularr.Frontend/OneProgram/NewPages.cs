@@ -70,6 +70,8 @@ public sealed class NewPages
         return areas == NewPageAreas.None ? throw new InvalidOperationException($"{Setting}: '{value}' names no area. Use off, or a comma list of: {string.Join(", ", Words.Keys)}.") : new NewPages(areas);
     }
 
+    private const NewPageAreas Covers = NewPageAreas.Discover | NewPageAreas.Library | NewPageAreas.Favorites | NewPageAreas.Title;
+
     // The areas a page of the new pages belongs to, by its route; None for a page that is there whenever the switch is on. A page of two areas is there with either.
     public static NewPageAreas AreasOf(string route)
     {
@@ -78,22 +80,28 @@ public sealed class NewPages
         {
             // the card on base's page of a person
             "admin" when segments is [_, "people", ..] => NewPageAreas.None,
+            // the heart and the request on a cover, and taking them back, belong to every page that shows them
+            "favorites" when segments is [_, "heart" or "undo", ..] => Covers,
+            "title" when segments is [_, _, "request"] => Covers,
             "admin" or "works" or "works-more" or "downloads" or "activity" or "maintenance" or "vpn" => NewPageAreas.Admin,
             "calendar" => NewPageAreas.Calendar,
-            "discover" => NewPageAreas.Discover,
+            "discover" or "discover-rows" => NewPageAreas.Discover,
             "library" or "library-rows" or "games" => NewPageAreas.Library,
             // the play screen is reached from the game files and from a title
             "play" => NewPageAreas.Library | NewPageAreas.Title,
-            "favorites" => NewPageAreas.Favorites,
-            "requests" => NewPageAreas.Requests,
+            "favorites" or "favorites-rows" => NewPageAreas.Favorites,
+            "requests" or "requests-rows" => NewPageAreas.Requests,
             "statistics" => NewPageAreas.Statistics,
-            "title" => NewPageAreas.Title,
+            "title" or "title-similar" or "person" or "song-heart" => NewPageAreas.Title,
+            // the size of the covers, for every page that shows some
+            "media-size" => NewPageAreas.All & ~NewPageAreas.Admin,
             _ => NewPageAreas.None
         };
     }
 
-    // Base's host on its own stands in for these old addresses; in the one program they are the old host's (the sign-in ones lead on from there).
-    private static readonly IReadOnlySet<string> OldAddresses = new HashSet<string>(StringComparer.Ordinal) { "/Account/{name}", "/Error/{code?}" };
+    // Base's host on its own stands in for these old addresses; in the one program they are the old host's (the sign-in ones lead on from there, the
+    // player and the reader are its own).
+    private static readonly IReadOnlySet<string> OldAddresses = new HashSet<string>(StringComparer.Ordinal) { "/Account/{name}", "/Error/{code?}", "/Player/{id}", "/Read/{id}" };
 
     public bool Serves(string route) => !OldAddresses.Contains(route) && AreasOf(route) is var areas && (areas == NewPageAreas.None || Has(areas));
 
@@ -124,7 +132,9 @@ public sealed class NewPages
         ["/admin/system"] = "/Admin/System"
     };
 
-    // The menu of the new pages: a place of an area that is off leads to the old page, so nobody meets a half finished one.
+    // The menu of the new pages: a place of an area that is off leads to the old page, so nobody meets a half finished one. The media under it are not
+    // shown then: the old page chooses the medium itself.
     public IReadOnlyList<Place> Places(IReadOnlyList<Place> places) =>
-        [.. places.Select(place => Serves(place.Path) ? place : place with { Path = OldPlaces[place.Path], Also = null })];
+        [.. places.Where(place => Serves(place.Path) || place.Under is null)
+            .Select(place => Serves(place.Path) ? place : place with { Path = OldPlaces[place.Path], Also = null, KeepsPlace = false })];
 }

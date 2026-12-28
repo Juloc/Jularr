@@ -167,6 +167,27 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             }
         }
 
+        // The whole schedule between two moments; AniList's paging ends at 5000 entries, about half a year.
+        public async Task<IReadOnlyList<AniListAiring>> ReadAiringsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
+        {
+            var airings = new List<AniListAiring>();
+            try
+            {
+                for (var page = 1; page <= 100; page++)
+                {
+                    var (read, hasMore) = await aniList.ReadAiringsAsync(from, to, page, ct);
+                    airings.AddRange(read);
+                    if (!hasMore) break;
+                }
+            }
+            catch (AniListException exception)
+            {
+                throw Translate(exception);
+            }
+
+            return airings;
+        }
+
         private static Exception Translate(AniListException exception) => exception.Failure switch
         {
             AniListFailure.NotFound => new KeyNotFoundException("AniList does not know this title."),

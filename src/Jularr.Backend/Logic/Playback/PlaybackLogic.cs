@@ -241,7 +241,7 @@ namespace Jularr.Backend.Logic.Playback
             return (await ctx.ReadRequiredAsync<PlaybackSessionIdData>(sql, ct)).PublicId;
         }
 
-        public static async Task UpdatePlaybackAsync(this LogicContext ctx, PlaybackUpdateData data, CancellationToken ct)
+        public static async Task<bool> UpdatePlaybackAsync(this LogicContext ctx, PlaybackUpdateData data, CancellationToken ct)
         {
             // Only the owning profile's open session moves.
             var sql = new SqlStatement();
@@ -284,7 +284,8 @@ namespace Jularr.Backend.Logic.Playback
                             JOIN "Works" AS work ON work."Id" = asset."WorkId" AND work."MediaTypeId" = 6
                         WHERE
                             asset."Id" = session."MediaAssetId"
-                    ) AS "IsSong";
+                    ) AS "IsSong",
+                    old."PositionMs" <> new."PositionMs" AS "IsMoved";
                 """;
             sql.Parameters.Add(data);
             var session = await ctx.ReadOptionalAsync<PlaybackMovedSessionData>(sql, ct) ?? throw new KeyNotFoundException("The playback session is not active.");
@@ -294,7 +295,7 @@ namespace Jularr.Backend.Logic.Playback
             if (parts.Count > 0)
             {
                 await ctx.SaveListeningPlaceAsync(session.StoredFileId, data, parts, ct);
-                return;
+                return session.IsMoved;
             }
 
             // A song has no place to resume: it counts as a play, and only its completion is kept.
@@ -303,7 +304,7 @@ namespace Jularr.Backend.Logic.Playback
                 await ctx.CountPlayAsync(data, ct);
                 if (!data.IsCompleted)
                 {
-                    return;
+                    return session.IsMoved;
                 }
             }
 
@@ -337,6 +338,8 @@ namespace Jularr.Backend.Logic.Playback
             sql.Parameters.Add(data);
             sql.Parameters.Add(new MediaAssetIdData(session.Id));
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+
+            return session.IsMoved;
         }
 
         // Once per session, when half of the song or four minutes were heard. The source is the queue's that holds the song, else its album.

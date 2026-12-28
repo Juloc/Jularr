@@ -10,8 +10,11 @@ namespace Jularr.Backend.Data.Admin.Request.V1
 {
     public sealed class ReadRequestsParametersV1 : BaseParameters
     {
-        public ReadRequestsParametersV1(int page = 1, int pageSize = 25, RequestTabType requestTabTypeId = RequestTabType.All, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null)
+        public ReadRequestsParametersV1(int page = 1, int pageSize = 25, RequestTabType requestTabTypeId = RequestTabType.All, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null,
+            RequestTabType[]? requestTabTypeIds = null, string? search = null)
         {
+            RequestTabTypeIds = requestTabTypeIds ?? [];
+            Search = search;
             Page = page;
             PageSize = pageSize;
             RequestTabTypeId = requestTabTypeId;
@@ -25,6 +28,14 @@ namespace Jularr.Backend.Data.Admin.Request.V1
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.RequestTabTypeId))]
         public RequestTabType RequestTabTypeId { get; }
 
+        // Requests of one of these tabs; none lets every tab through. They narrow besides the single tab above.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.RequestTabTypeIds))]
+        public RequestTabType[] RequestTabTypeIds { get; }
+
+        // Part of the Work's title.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Search))]
+        public string? Search { get; }
+
         // A type lists its Works without subtype, a subtype lists that subtype across types; none lists everything.
         [DataField(typeof(WorkFields), nameof(WorkFields.MediaTypeIds))]
         public MediaType[] MediaTypeIds { get; }
@@ -35,8 +46,9 @@ namespace Jularr.Backend.Data.Admin.Request.V1
 
     public sealed class ReadRequestsSummaryParametersV1 : BaseParameters
     {
-        public ReadRequestsSummaryParametersV1(MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null)
+        public ReadRequestsSummaryParametersV1(MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null, string? search = null)
         {
+            Search = search;
             MediaTypeIds = mediaTypeIds ?? [];
             MediaSubtypeIds = mediaSubtypeIds ?? [];
         }
@@ -46,6 +58,9 @@ namespace Jularr.Backend.Data.Admin.Request.V1
 
         [DataField(typeof(WorkFields), nameof(WorkFields.MediaSubtypeIds))]
         public MediaSubtype[] MediaSubtypeIds { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Search))]
+        public string? Search { get; }
     }
 
     // The numbers of the request list's filter chips and figures: how many requests each tab holds.

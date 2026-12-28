@@ -127,9 +127,11 @@ public sealed class OneProgramAddressTests
         Assert.Equal(HttpStatusCode.OK, calendar.Status);
         Assert.Contains("href=\"/account\"", calendar.Body);
         Assert.Contains("href=\"/Favorites\"", calendar.Body);
-        Assert.Contains("href=\"/Admin/Works\"", calendar.Body);
         Assert.DoesNotContain("href=\"/favorites\"", calendar.Body);
-        Assert.DoesNotContain("href=\"/works\"", calendar.Body);
+        // the administration is a menu of its own, on base's own page of the people too
+        var people = await browser.GetAsync("/people");
+        Assert.Contains("href=\"/Admin/Works\"", people.Body);
+        Assert.DoesNotContain("href=\"/works\"", people.Body);
 
         // the old page where one has the address, nothing otherwise
         foreach (var (path, old) in new[] { ("/favorites", "/build/assets/"), ("/library", "/build/assets/"), ("/admin/ai", "/build/assets/"), ("/requests", "/build/assets/") })
@@ -138,9 +140,16 @@ public sealed class OneProgramAddressTests
             Assert.True(page.Status == HttpStatusCode.OK && page.Body.Contains(old, StringComparison.Ordinal), $"{path}: {(int)page.Status}");
         }
 
-        foreach (var path in new[] { "/title/1", "/works", "/works/matches", "/downloads", "/activity", "/admin/setup/start", "/play/1" })
+        foreach (var path in new[] { "/works", "/works/matches", "/downloads", "/activity", "/admin/setup/start", "/play/1" })
         {
             Assert.True((await browser.GetAsync(path)).Status == HttpStatusCode.NotFound, path);
+        }
+
+        // a link to a title or a work leads on to the old page of the same thing
+        foreach (var (path, old) in new[] { ("/title/1", "/Details/1"), ("/works/1", "/Admin/Works/1") })
+        {
+            using var led = await browser.SendAsync(HttpMethod.Get, path);
+            Assert.Equal((HttpStatusCode.Found, old), (led.StatusCode, led.Headers.Location?.ToString()));
         }
 
         using var post = await browser.PostBaseAsync("/favorites/heart/1", ("liked", "true"));

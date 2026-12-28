@@ -3,7 +3,7 @@
 // its source when the stream names its region, and every second only while the stream is lost or there is none; one request per source address at a time, whatever the number of keys. A server that is away is asked again quietly.
 import { styled, inert } from './dom.js';
 import { subscribe } from './stream.js';
-import { swapIn, syncBadges } from './Swap.js';
+import { swapIn, syncBadges, showToast } from './Swap.js';
 import { postable, swappable, partNames } from './SwapPlan.js';
 import { POLL_MS, GONE_AFTER_MS, asks, pressable, active, retryMs, announces, ended } from './JobKeyPlan.js';
 
@@ -15,6 +15,27 @@ let clock = null;
 const local = (p) => {
   try { const u = new URL(p, location.href); return u.origin === location.origin ? u : null; } catch { return null; }
 };
+
+// A page's bar writes one job's key once per place (decision 1027): copies with ids of their own and data-job naming the job. An answer that writes the job's one plain key (a part at data-source) is put on as the copy it is for:
+// its id, data-job and the classes of its place stay, the classes of the state come from the answer.
+const STATE = /^(dial-p|jk-unknown)/;
+function asCopy(fresh, old) {
+  const next = document.importNode(fresh, true);
+  next.id = old.id;
+  next.setAttribute('data-job', old.dataset.job);
+  next.className = old.className;
+  for (const part of ['.jk-key', '.jk-link']) {
+    const to = next.querySelector(part), from = old.querySelector(part);
+    if (to && from) to.className = [...[...from.classList].filter((c) => !STATE.test(c)), ...[...to.classList].filter((c) => STATE.test(c))].join(' ');
+  }
+  const say = next.querySelector('.jk-say'), was = old.querySelector('.jk-say');
+  if (say && was?.id) {
+    say.id = was.id;
+    const key = next.querySelector('.jk-key');
+    if (key?.hasAttribute('aria-describedby')) key.setAttribute('aria-describedby', was.id);
+  }
+  return next;
+}
 
 // only attributes, texts and class names: the server writes the same nodes for every state
 function sync(old, next) {
@@ -43,11 +64,14 @@ function changed(doc, names) {
 // the keys of the answer first (in place), then the parts that differ
 function takeOver(doc, names) {
   for (const fresh of doc.querySelectorAll('b-jobkey[id]')) {
-    const old = document.getElementById(fresh.id);
-    if (old instanceof BJobKey && !old.posting) old.take(fresh, !names);
+    const own = document.getElementById(fresh.id);
+    const all = own ? [own] : [...document.querySelectorAll('b-jobkey[data-job]')].filter((k) => k.dataset.job === fresh.id);
+    // of several copies one reads the page again when the job ends
+    all.forEach((old, i) => { if (old instanceof BJobKey && !old.posting) old.take(fresh, !names && i === 0); });
   }
   const parts = changed(doc, names ?? [...doc.querySelectorAll('[data-swap]')].map((n) => n.getAttribute('data-swap')).filter((n) => partNames(n).length));
   if (parts.length) swapIn(doc, parts, document.body, undefined, !!names);      // the body, not the key: a sheet around the key stays open
+  else if (names) showToast(doc);                                              // nothing on the page differs: what the server said about the press is said all the same
 }
 
 async function read(url, headers) {
@@ -141,6 +165,7 @@ class BJobKey extends HTMLElement {
   /** Takes over the key as the server wrote it now. */
   take(fresh, refresh = true) {
     const was = this.dataset.state;
+    if (this.dataset.job && !fresh.getAttribute('data-job')) fresh = asCopy(fresh, this);
     sync(this, fresh);
     const now = this.dataset.state;
     this.#say(was, now);
@@ -198,13 +223,14 @@ class BJobKey extends HTMLElement {
     this.follow(location.href);
   }
 
-  #takePage(doc) {
-    const fresh = this.id ? doc.getElementById(this.id) : null;
-    if (!fresh) return false;
-    this.take(fresh, false);
+  // <here>: the page is the one shown. It may have no key any more (the job ended and a plain link stands there): its named parts and counts are taken over all the same, else they would go on saying "working"
+  #takePage(doc, here = true) {
+    const fresh = this.id ? doc.getElementById(this.id) ?? (this.dataset.job ? doc.getElementById(this.dataset.job) : null) : null;
+    if (!fresh && !(here && partNames(this.dataset.parts).length)) return false;
+    if (fresh) this.take(fresh, false);
     takeOver(doc, partNames(this.dataset.parts));
     syncBadges(doc);                                       // the counts of the menu, also when no part changed
-    if (this.dataset.source && active(this.dataset.state)) ask(this.dataset.source);
+    if (fresh && this.dataset.source && active(this.dataset.state)) ask(this.dataset.source);
     return true;
   }
 
@@ -217,7 +243,7 @@ class BJobKey extends HTMLElement {
     for (let failures = 1; url && this.isConnected; failures++) {
       try {
         const doc = await read(url, {});
-        if (!this.#takePage(doc) && url.href !== location.href) { const here = await read(new URL(location.href), {}); this.#takePage(here); }
+        if (!this.#takePage(doc, url.href === location.href) && url.href !== location.href) { const here = await read(new URL(location.href), {}); this.#takePage(here); }
         break;
       } catch {
         const awayMs = Date.now() - since;
