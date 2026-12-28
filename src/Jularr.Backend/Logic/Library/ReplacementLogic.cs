@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Logic.Acquisition;
@@ -9,11 +11,12 @@ using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Logic.Playback;
+using Jularr.Integrations.Logic.Storage;
 
 namespace Jularr.Backend.Logic.Library
 {
     // An import replaces the earlier file of a film, episode, track or volume, as Sonarr does, unless several releases are kept.
-    internal static class ReplacementLogic
+    internal static partial class ReplacementLogic
     {
         public static Task<ReplacementSettingsData> ReadReplacementSettingsAsync(this LogicContext ctx, CancellationToken ct)
         {
@@ -208,15 +211,29 @@ namespace Jularr.Backend.Logic.Library
             return ctx.ReadSql.ReadListAsync<ReplacedFileData>(sql, ct);
         }
 
-        // The files of one asset with what was read of their tracks, a sound track without a language as null.
+        // The files of one asset with what was read of their tracks (a track without a language as null), where each lies, what recorded it and the episodes the asset covers.
+        // MainAudio leaves out commentary and audio description.
         private static string TracksSql(string asset) =>
             $"""
             SELECT
                 jsonb_agg(jsonb_build_object('RelativePath', heard."RelativePath", 'IsSubtitle', heard."IsSubtitle", 'IsProbed', heard."ProbedAt" IS NOT NULL,
                     'Audio', coalesce((SELECT jsonb_agg(track."Language") FROM "MediaTracks" AS track WHERE track."StoredFileId" = heard."Id" AND track."MediaTrackTypeId" = 2), '[]'),
-                    'Subtitles', heard."SubtitleLanguageCodes"))::text AS "Files"
+                    'MainAudio', coalesce((SELECT jsonb_agg(track."Language") FROM "MediaTracks" AS track WHERE track."StoredFileId" = heard."Id" AND track."MediaTrackTypeId" = 2
+                        AND coalesce(track."Title", '') !~* '(commentary|kommentar|audio[ ._-]?description|descriptive|hörfassung|audiodeskription)'), '[]'),
+                    'Subtitles', heard."SubtitleLanguageCodes",
+                    'SubtitleTracks', coalesce((SELECT jsonb_agg(track."Language") FROM "MediaTracks" AS track WHERE track."StoredFileId" = heard."Id" AND track."MediaTrackTypeId" = 3 AND NOT track."IsForced"), '[]'),
+                    'SizeBytes', heard."SizeBytes", 'DurationMs', heard."DurationMs", 'Release', heard."ReleaseName",
+                    'StorageMountId', place."StorageMountId", 'RootPath', place."RelativePath",
+                    'Imports', coalesce((SELECT jsonb_agg(jsonb_build_object('At', event."OccurredAt", 'ReleaseId', event."AcquisitionReleaseId"))
+                        FROM "ActivityEvents" AS event WHERE event."StoredFileId" = heard."Id" AND event."ActivityEventTypeId" IN (3, 7)), '[]'),
+                    'Units', coalesce((SELECT jsonb_agg(jsonb_build_object('Season', season."Number", 'Number', unit."Number"))
+                        FROM "MediaAssetUnitCoverage" AS coverage
+                            JOIN "WorkUnits" AS unit ON unit."Id" = coverage."WorkUnitId"
+                            LEFT JOIN "WorkUnits" AS season ON season."Id" = unit."ParentWorkUnitId"
+                        WHERE coverage."MediaAssetId" = heard."MediaAssetId"), '[]')))::text AS "Files"
             FROM
                 "StoredFiles" AS heard
+                JOIN "LibraryRoots" AS place ON place."Id" = heard."LibraryRootId"
             WHERE
                 heard."MediaAssetId" = {asset}."Id"
                 AND heard."MissingSince" IS NULL
@@ -545,7 +562,7 @@ namespace Jularr.Backend.Logic.Library
             }
 
             // Tracks that were not surely read on either side remove nothing. An earlier sound track of no language could be any, so it counts as not read.
-            if (ReadLanguages(file.EarlierTracks, everySoundNamed: true) is not { } earlier || ReadLanguages(file.NewTracks, everySoundNamed: false) is not { } replacing)
+            if (ReadLanguages(file.EarlierTracks, everySoundNamed: true) is not { } earlier || ReadLanguages(file.NewTracks, everySoundNamed: false, stays: true) is not { } replacing)
             {
                 return false;
             }
@@ -585,7 +602,7 @@ namespace Jularr.Backend.Logic.Library
         // language the pack's file has. Anything unknown on either side keeps both.
         public static bool MakesNeedless(QualityProfile profile, (string First, string? Second, bool UsesOriginal)[] chains, (string First, string? Second)[] household, ReplacedFileData file)
         {
-            if (ReadLanguages(file.EarlierTracks, everySoundNamed: true) is not { } brought || ReadLanguages(file.NewTracks, everySoundNamed: true) is not { } present
+            if (ReadLanguages(file.EarlierTracks, everySoundNamed: true) is not { } brought || ReadLanguages(file.NewTracks, everySoundNamed: true, stays: true) is not { } present
                 || UpgradePolicy.RankOf(profile, file.EarlierQualityKey) == int.MaxValue || UpgradePolicy.RankOf(profile, file.NewQualityKey) == int.MaxValue
                 || Loses(Wanted(profile, chains, household), brought, present))
             {
@@ -595,6 +612,70 @@ namespace Jularr.Backend.Logic.Library
             return !IsBetter(profile, new ReplacedFileData(file.NewMediaAssetId, file.StoredFileId, file.StorageMountId, file.RootPath, file.RelativePath,
                 file.NewQualityKey, file.NewRevision, file.EarlierQualityKey, file.EarlierRevision, file.NewEvidence, file.EarlierEvidence), present.Sound, brought.Sound);
         }
+
+        // Whether the file that would stay (the "new" side of the data) can stand for the one that would go without losing an episode, a length or a subtitle, whatever the
+        // quality and languages say. A removed file is gone for good, so anything unknown or odd keeps both. The storage is asked apart, right before something goes.
+        public static bool MayTakeItsPlace(ReplacedFileData file)
+        {
+            var goes = ReadFiles(file.EarlierTracks);
+            var stays = ReadFiles(file.NewTracks);
+            var gone = goes.Where(item => !item.IsSubtitle).ToArray();
+            var kept = stays.Where(item => !item.IsSubtitle).ToArray();
+            if (gone.Length == 0 || kept.Length == 0)
+            {
+                return false;
+            }
+
+            // Files of one import are parts, or an extra beside its episode, not versions of each other. The same name and size may be one file reached twice.
+            if (gone.Any(one => kept.Any(other => CameTogether(one, other)
+                || one.SizeBytes == other.SizeBytes && string.Equals(StoragePath.Name(one.RelativePath), StoragePath.Name(other.RelativePath), StringComparison.OrdinalIgnoreCase))))
+            {
+                return false;
+            }
+
+            if (gone.Concat(kept).Any(video => video.DurationMs is null) || kept.Min(video => video.DurationMs!.Value) * 10 < gone.Max(video => video.DurationMs!.Value) * 9)
+            {
+                return false;
+            }
+
+            return !gone.Concat(kept).Any(NamesMoreThanRecorded) && UnknownSubtitles(goes) <= UnknownSubtitles(stays);
+        }
+
+        // The videos of the version that would stay, as the storage must hold them.
+        public static IReadOnlyList<(long StorageMountId, string Path, long SizeBytes)> StayingVideos(ReplacedFileData file) =>
+            [.. ReadFiles(file.NewTracks).Where(item => !item.IsSubtitle).Select(item => (item.StorageMountId, StoragePath.Combine(item.RootPath, item.RelativePath), item.SizeBytes))];
+
+        private static TrackedFile[] ReadFiles(string? tracks) => tracks is null ? [] : JsonSerializer.Deserialize<TrackedFile[]>(tracks)!;
+
+        private static bool CameTogether(TrackedFile one, TrackedFile other) =>
+            one.Release is not null && string.Equals(one.Release, other.Release, StringComparison.OrdinalIgnoreCase)
+            // The files of one import by hand carry their own names: they were recorded in one transaction, or for one grabbed release.
+            || (one.Imports ?? []).Any(first => (other.Imports ?? []).Any(second => first.At == second.At || first.ReleaseId is not null && first.ReleaseId == second.ReleaseId));
+
+        // A file named for an episode it is not recorded for holds more than the library knows.
+        private static bool NamesMoreThanRecorded(TrackedFile video)
+        {
+            var units = video.Units ?? [];
+            var name = Path.GetFileNameWithoutExtension(video.RelativePath);
+            if (EpisodeMarks().Matches(name).Any(mark => mark.Groups["episode"].Captures.Any(episode => !units.Any(unit =>
+                    unit.Season == int.Parse(mark.Groups["season"].Value, CultureInfo.InvariantCulture) && unit.Number == int.Parse(episode.Value, CultureInfo.InvariantCulture)))))
+            {
+                return true;
+            }
+
+            return units.Length > 0 && ReleaseParser.TryParse(name, out var parsed) && parsed.AbsoluteEpisodeEnd - parsed.AbsoluteEpisodeStart >= units.Length;
+        }
+
+        // Every mark of a season and its episodes: S01E01E02, S01E01-E03, S01E01-03, S01E01 + S01E02, 1x01x02.
+        [GeneratedRegex(
+            @"(?<![A-Za-z0-9])(?:S(?<season>\d{1,3})[ ._]?E(?<episode>\d{1,4})(?:[ ._+&~-]{0,3}E(?<episode>\d{1,4})|[-~](?<episode>\d{2,3})(?![\dA-Za-z]))*|(?<season>\d{1,2})x(?<episode>\d{2,3})(?:x(?<episode>\d{2,3}))*(?![\dA-Za-z]))",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex EpisodeMarks();
+
+        // Subtitles that are not forced and name no language, in the video or beside it: each could be a wanted one.
+        private static int UnknownSubtitles(TrackedFile[] files) =>
+            files.Where(file => !file.IsSubtitle).Sum(video => (video.SubtitleTracks ?? []).Count(code => LanguageCodes.ToTwoLetter(code) is null))
+            + files.Where(file => file.IsSubtitle).Select(file => PlaybackTracks.Describe(file.RelativePath)).Count(subtitle => !subtitle.IsForced && subtitle.Language is null);
 
         // Whether every video was analysed and every sound track of it names a language.
         public static bool IsFullyRead(string? tracks) => ReadLanguages(tracks, everySoundNamed: true) is not null;
@@ -620,22 +701,30 @@ namespace Jularr.Backend.Logic.Library
 
         // The sound and subtitle languages of a version, by the tracks read from it and the subtitle files beside it; null unless every video of it was analysed and names a real
         // sound language (with everySoundNamed: no other kind of sound language either).
-        private static (string[] Sound, string[] Subtitles)? ReadLanguages(string? tracks, bool everySoundNamed)
+        // For the file that stays, commentary and audio description are no sound of their language.
+        private static (string[] Sound, string[] Subtitles)? ReadLanguages(string? tracks, bool everySoundNamed, bool stays = false)
         {
-            var files = tracks is null ? [] : JsonSerializer.Deserialize<TrackedFile[]>(tracks)!;
+            var files = ReadFiles(tracks);
             var videos = files.Where(file => !file.IsSubtitle).ToArray();
-            if (videos.Length == 0 || videos.Any(video => !video.IsProbed || !video.Audio.Any(code => LanguageCodes.ToTwoLetter(code) is not null)
+            string?[] SoundOf(TrackedFile video) => stays ? video.MainAudio ?? video.Audio : video.Audio;
+            if (videos.Length == 0 || videos.Any(video => !video.IsProbed || !SoundOf(video).Any(code => LanguageCodes.ToTwoLetter(code) is not null)
                 || everySoundNamed && video.Audio.Any(code => LanguageCodes.ToTwoLetter(code) is null)))
             {
                 return null;
             }
 
             var beside = files.Where(file => file.IsSubtitle).Select(file => PlaybackTracks.Describe(file.RelativePath)).Where(subtitle => !subtitle.IsForced).Select(subtitle => subtitle.Language);
-            return ([.. videos.SelectMany(video => video.Audio).Select(LanguageCodes.ToTwoLetter).OfType<string>().Distinct()],
+            return ([.. videos.SelectMany(SoundOf).Select(LanguageCodes.ToTwoLetter).OfType<string>().Distinct()],
                 [.. videos.SelectMany(video => video.Subtitles).Concat(beside).Select(LanguageCodes.ToTwoLetter).OfType<string>().Distinct()]);
         }
 
-        private sealed record TrackedFile(string RelativePath, bool IsSubtitle, bool IsProbed, string?[] Audio, string[] Subtitles);
+        private sealed record TrackedFile(string RelativePath, bool IsSubtitle, bool IsProbed, string?[] Audio, string[] Subtitles, string?[]? MainAudio = null,
+            string?[]? SubtitleTracks = null, long SizeBytes = 0, long? DurationMs = null, string? Release = null, long StorageMountId = 0, string RootPath = "",
+            TrackedImport[]? Imports = null, TrackedUnit[]? Units = null);
+
+        private sealed record TrackedImport(string At, long? ReleaseId);
+
+        private sealed record TrackedUnit(decimal? Season, decimal Number);
 
         // An import compares the same quality, format and language evidence as selection; later revisions also replace equal versions.
         // When either quality is unknown to the profile, only the administrator decides.

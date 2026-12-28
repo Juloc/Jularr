@@ -497,7 +497,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
 
         // Returns whether the download also went first in its client's queue, when that was asked for.
         public async Task<bool> GrabAsync(LogicContext context, WantedTargetData target, ReleaseOffer offer, string? qualityKey, IReadOnlyList<AcquisitionConnectionData> clients, CancellationToken ct,
-            long? accountId = null, bool automatic = false, bool startsNow = false, IReadOnlyList<string>? languages = null)
+            long? accountId = null, bool automatic = false, bool startsNow = false, IReadOnlyList<string>? languages = null, bool chosenByHand = false)
         {
             // A book is wanted once per language: the grab is for the missing language the release carries (the person chose it by hand: the one its name tags).
             var targetLanguage = target.MissingLanguages.Length == 0 ? null : AcquisitionSelectionLogic.TargetLanguage(target, languages ?? BookReleaseJudge.Parse(offer.Title).Book!.Languages);
@@ -528,7 +528,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 : [];
             var (parent, start, end) = AcquisitionSelectionLogic.ReadCoverage(kind, offer.Title, episodes);
             var grab = new AcquisitionGrabData(target.WantedItemId, offer.ConnectionId <= 0 ? null : offer.ConnectionId, Limit(offer.Identity, 600), Limit(offer.Title, 1000), qualityKey, 0, parent, start, end,
-                requestedByAccountId: accountId) { IndexerFlags = [.. offer.IndexerFlags], RequiresActiveMonitoring = automatic, TargetLanguage = targetLanguage };
+                requestedByAccountId: accountId) { IndexerFlags = [.. offer.IndexerFlags], RequiresActiveMonitoring = automatic, TargetLanguage = targetLanguage, IsChosenByHand = chosenByHand };
             return await SendAsync(context, grab, offer, clients, target.MediaTypeId, target.MediaSubtypeId, ct, startsNow);
         }
 
@@ -582,7 +582,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             var manual = offer.ConnectionId <= 0;
             var grab = new AcquisitionGrabData(reservation.WantedItemId, reservation.IndexerConnectionId, reservation.ReleaseIdentity, reservation.Title, reservation.QualityKey, client.Id,
                 reservation.ParentUnitNumber, reservation.UnitStart, reservation.UnitEnd, reservation.SourceUrl, reservation.RequestedByAccountId)
-                { IndexerFlags = reservation.IndexerFlags, RequiresActiveMonitoring = reservation.RequiresActiveMonitoring, TargetLanguage = reservation.TargetLanguage };
+                { IndexerFlags = reservation.IndexerFlags, RequiresActiveMonitoring = reservation.RequiresActiveMonitoring, TargetLanguage = reservation.TargetLanguage, IsChosenByHand = reservation.IsChosenByHand };
             var operationId = await context.ExecuteBatchAsync(async (ctx, token) =>
             {
                 if (nativePaths is not null) await ctx.RequireDownloadStorageSettingsAsync(nativePaths.Settings, token);

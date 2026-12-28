@@ -720,9 +720,9 @@ namespace Jularr.Backend.Logic.Acquisition
                 WITH release AS (
                     INSERT INTO
                         "AcquisitionReleases" ("WantedItemId", "AcquisitionConnectionId", "ReleaseIdentity", "Title", "SourceUrl", "QualityKey", "ParentUnitNumber", "UnitStart", "UnitEnd",
-                            "AcquisitionReleaseStatusTypeId", "IndexerFlags", "TargetLanguage")
+                            "AcquisitionReleaseStatusTypeId", "IndexerFlags", "TargetLanguage", "IsChosenByHand")
                     VALUES
-                        (@WantedItemId, @IndexerConnectionId, @ReleaseIdentity, @Title, @SourceUrl, @QualityKey, @ParentUnitNumber, @UnitStart, @UnitEnd, 1, @IndexerFlags, @TargetLanguage)
+                        (@WantedItemId, @IndexerConnectionId, @ReleaseIdentity, @Title, @SourceUrl, @QualityKey, @ParentUnitNumber, @UnitStart, @UnitEnd, 1, @IndexerFlags, @TargetLanguage, @IsChosenByHand)
                     ON CONFLICT ("WantedItemId", "ReleaseIdentity") DO UPDATE
                     SET
                         "SourceUrl" = EXCLUDED."SourceUrl",
@@ -730,6 +730,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         "Title" = EXCLUDED."Title",
                         "IndexerFlags" = EXCLUDED."IndexerFlags",
                         "TargetLanguage" = EXCLUDED."TargetLanguage",
+                        "IsChosenByHand" = EXCLUDED."IsChosenByHand",
                         "QualityKey" = EXCLUDED."QualityKey",
                         "ParentUnitNumber" = EXCLUDED."ParentUnitNumber",
                         "UnitStart" = EXCLUDED."UnitStart",
@@ -1023,6 +1024,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     coalesce(operation."DownloadStateTypeId" = 3, FALSE) AS "IsPaused",
                     release."AcquisitionConnectionId" AS "IndexerConnectionId",
                     release."ProtectedDownloadUrl",
+                    release."IsChosenByHand",
                     (
                         SELECT
                             count(*)::integer

@@ -1,6 +1,11 @@
 using Jularr.Backend.Service.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Logic.Library;
+using Jularr.Backend.Data.Logic.Acquisition;
+using Jularr.Backend.Logic.Acquisition;
+using Jularr.Backend.Logic.Library;
+using Jularr.Integrations.Data.Storage;
 using Jularr.Backend.Infrastructure.Sql;
 using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 using TemporaryDirectory = Jularr.Backend.Tests.LibraryTests.TemporaryDirectory;
@@ -16,7 +21,22 @@ namespace Jularr.Backend.Tests
         private const string BluRay = "Bluray-1080p";
 
         // A video of the series: the episodes it holds and the languages of its sound tracks (null: a track without one).
-        private sealed record Video(string Name, int[] Episodes, string Quality, params string?[] Sound);
+        private sealed record Video(string Name, int[] Episodes, string Quality, params string?[] Sound)
+        {
+            public string? File { get; init; }
+            // The release the file was imported as; files of one import share it.
+            public string? Release { get; init; }
+            // The transaction of the import that recorded the file.
+            public string? ImportedAt { get; init; }
+            public long? DurationMs { get; init; } = 2_400_000;
+            // The size the database has, when the storage holds another; NotThere: the storage has no file.
+            public long? RecordedSize { get; init; }
+            public bool NotThere { get; init; }
+            public string?[] SubtitleTracks { get; init; } = [];
+            public string[] Beside { get; init; } = [];
+            // The index of a sound track and its title.
+            public (int Track, string Title)[] Titles { get; init; } = [];
+        }
 
         [TestMethod]
         public Task PackBetter_ReplacesThePresentFile() => CaseAsync([new("old", [1], Web, "ger")], [new("pack", [1], BluRay, "ger")], "pack");
@@ -57,6 +77,105 @@ namespace Jularr.Backend.Tests
         [TestMethod]
         public Task EpisodeThatWasMissing_KeepsThePackFile() => CaseAsync([new("old", [1], BluRay, "ger")], [new("pack1", [1], Web, "ger"), new("pack2", [2], Web, "ger")], "old", "pack2");
 
+        // Two files of one import are parts or an extra and its episode, not versions: neither goes, also not when they are analysed one scan after the other.
+        [TestMethod]
+        public async Task FilesOfOneImport_AreNeverComparedWithEachOther()
+        {
+            const string release = "Example.Show.S01.German.1080p.WEB-DL.H264-GRP";
+            await CaseAsync([new("part1", [1], Web, "ger") { Release = release }], [new("part2", [1], Web, "ger") { Release = release }], "part1", "part2");
+            await CaseAsync([new("part1", [1], Web, "ger") { Release = release }], [new("part2", [1], BluRay, "ger") { Release = release }], "part1", "part2");
+            await CaseAsync([new("part1", [1], Web, "ger") { ImportedAt = "2020-01-02T00:00:00Z" }], [new("part2", [1], BluRay, "ger") { ImportedAt = "2020-01-02T00:00:00Z" }], "part1", "part2");
+            await CaseAsync([new("part1", [1], Web, "ger") { Release = release, ImportedAt = "2020-01-02T00:00:00Z" }],
+                [new("part2", [1], BluRay, "ger") { Release = "Other", ImportedAt = "2020-01-03T00:00:00Z" }], "part2");
+        }
+
+        // The file that stays holds at least nine tenths of the other's length, both read from the files.
+        [TestMethod]
+        public async Task ShorterFile_OrUnknownLength_BothStay()
+        {
+            await CaseAsync([new("old", [1], Web, "ger")], [new("pack", [1], BluRay, "ger") { DurationMs = 1_900_000 }], "old", "pack");
+            await CaseAsync([new("old", [1], Web, "ger") { DurationMs = 1_900_000 }], [new("pack", [1], Web, "ger")], "pack", "old");
+            await CaseAsync([new("old", [1], Web, "ger") { DurationMs = null }], [new("pack", [1], BluRay, "ger")], "old", "pack");
+            await CaseAsync([new("old", [1], Web, "ger")], [new("pack", [1], BluRay, "ger") { DurationMs = null }], "old", "pack");
+            await CaseAsync([new("old", [1], Web, "ger")], [new("pack", [1], BluRay, "ger") { DurationMs = 2_160_000 }], "pack");
+        }
+
+        // The file that takes the place is looked up in the storage: it is there with its recorded size.
+        [TestMethod]
+        public async Task StayingFile_NotInStorageOrOfAnotherSize_NothingGoes()
+        {
+            await CaseAsync([new("old", [1], Web, "ger") { NotThere = true }], [new("pack", [1], Web, "ger")], "pack");
+            await CaseAsync([new("old", [1], BluRay, "ger") { RecordedSize = 999 }], [new("pack", [1], Web, "ger")], "old", "pack");
+            await CaseAsync([new("old", [1], Web, "ger")], [new("pack", [1], BluRay, "ger") { RecordedSize = 999 }], "old", "pack");
+            await CaseAsync([new("old", [1], Web, "ger")], [new("pack", [1], BluRay, "ger") { NotThere = true }], "old");
+        }
+
+        // A name with a mark of an episode that is not recorded for the file holds more than the library knows.
+        [TestMethod]
+        public async Task EpisodeMarksBeyondTheRecordedUnits_NothingGoes()
+        {
+            await CaseAsync([new("old", [1], Web, "ger") { File = "Show.S01E01E02.mkv" }], [new("pack", [1], BluRay, "ger")], "old", "pack");
+            await CaseAsync([new("old", [1], Web, "ger")], [new("pack", [1], BluRay, "ger") { File = "Show.S01E01-02.mkv" }], "old", "pack");
+            await CaseAsync([new("old", [1], BluRay, "ger")], [new("pack", [1], Web, "ger") { File = "Show - S01E01 + S01E03.mkv" }], "old", "pack");
+            await CaseAsync([new("old", [1], Web, "ger") { File = "Show - S02E01.mkv" }], [new("pack", [1], BluRay, "ger")], "old", "pack");
+            await CaseAsync([new("old", [1, 2], Web, "ger") { File = "Show.S01E01-E02.720p-GRP.mkv" }], [new("pack", [1, 2], BluRay, "ger") { File = "Show.S01E01E02.1080p.mkv" }], "pack");
+        }
+
+        // A subtitle of no known language could be a wanted one.
+        [TestMethod]
+        public async Task SubtitlesOfNoKnownLanguage_GoOnlyWhereTheStayingFileHasAsMany()
+        {
+            await CaseAsync([new("old", [1], Web, "ger") { SubtitleTracks = [null] }], [new("pack", [1], BluRay, "ger")], "old", "pack");
+            await CaseAsync([new("old", [1], Web, "ger") { Beside = ["old.srt"] }], [new("pack", [1], BluRay, "ger")], "old", "pack");
+            await CaseAsync([new("old", [1], Web, "ger") { SubtitleTracks = [null], Beside = ["old.srt"] }], [new("pack", [1], BluRay, "ger") { SubtitleTracks = [null] }], "old", "pack");
+            await CaseAsync([new("old", [1], Web, "ger") { SubtitleTracks = [null] }], [new("pack", [1], BluRay, "ger") { Beside = ["pack.srt"] }], "pack");
+            await CaseAsync([new("old", [1], Web, "ger") { Beside = ["old.forced.srt"] }], [new("pack", [1], BluRay, "ger")], "pack");
+        }
+
+        [TestMethod]
+        public async Task SameNameAndSize_ThroughTwoPlaces_BothStay()
+        {
+            await CaseAsync([new("old", [1], Web, "ger") { File = "a/Show.S01E01.mkv" }], [new("old", [1], BluRay, "ger") { File = "b/Show.S01E01.mkv" }], "a/Show.S01E01", "b/Show.S01E01");
+        }
+
+        [TestMethod]
+        public async Task CommentaryTrack_IsNoSoundOfItsLanguageForTheStayingFile()
+        {
+            foreach (var title in new[] { "Director's Commentary", "Kommentar", "Audio Description", "Descriptive", "Hörfassung", "Audiodeskription" })
+            {
+                await CaseAsync([new("old", [1], Web, "ger")], [new("pack", [1], BluRay, "eng", "ger") { Titles = [(1, title)] }], "old", "pack");
+            }
+
+            await CaseAsync([new("old", [1], Web, "ger")], [new("pack", [1], BluRay, "eng", "ger") { Titles = [(1, "Stereo")] }], "pack");
+        }
+
+        [TestMethod]
+        public void ExtrasOfAPack_AreNeverPlaced()
+        {
+            var files = new[] { "Extras/Title.S01E01.mkv", "Title.S01E01.mkv", "Title.S01E02-trailer.mkv", "Title.S01E02.mkv", "Zz/Featurettes/Title.S01E02.mkv" };
+            var units = new[] { new TargetUnit(1, 1, 1, false), new TargetUnit(2, 1, 2, false) };
+            var plan = ImportPlacementLogic.Plan(MediaType.Series, null, "Title", 2020, null, [.. files.Select(file => new StorageFile(file, 100, DateTime.UnixEpoch))],
+                new NamingSet(new Dictionary<(MediaType, MediaSubtype?), string> { [(MediaType.Series, null)] = "{Title}/{Title} S{Season:00}E{Episode:00}" }), null, episodes: units);
+
+            CollectionAssert.AreEquivalent(new[] { "Title.S01E01.mkv", "Title.S01E02.mkv" }, plan.Select(placement => placement.SourcePath).ToArray());
+        }
+
+        [DataTestMethod]
+        [DataRow("Show.S01E01E02E03.1080p", 1, 3)]
+        [DataRow("Show.S01E01-E02-E03.1080p", 1, 3)]
+        [DataRow("Show.S01E01.E02.1080p", 1, 2)]
+        [DataRow("Show.S01E01-S01E02.1080p", 1, 2)]
+        [DataRow("Show.S01E01-E02.1080p", 1, 2)]
+        [DataRow("Show.S01E01-S02E02.1080p", 1, 1)]
+        [DataRow("Show.S01E03.E02.1080p", 3, 3)]
+        [DataRow("Show.S01E01.1080p.E02", 1, 1)]
+        public void SeveralEpisodeMarks_AreTheWholeRange(string name, int first, int last)
+        {
+            var parsed = ReleaseParser.Parse(name);
+
+            Assert.AreEqual(((int?)first, (int?)last), (parsed.EpisodeStart, parsed.EpisodeEnd));
+        }
+
         private static Task CaseAsync(Video[] present, Video[] pack, params string[] stays) => CaseAsync(present, pack, false, stays);
 
         private static async Task CaseAsync(Video[] present, Video[] pack, bool keepsReleases, params string[] stays)
@@ -78,16 +197,26 @@ namespace Jularr.Backend.Tests
                 """);
 
             var id = 0;
+            var paths = new List<(string Path, bool Exists)>();
             foreach (var (video, isBrought) in present.Select(video => (video, false)).Concat(pack.Select(video => (video, true))))
             {
                 id++;
-                var path = video.Name + ".mkv";
-                await File.WriteAllTextAsync(Path.Combine(folder, path), video.Name);
+                var path = video.File ?? video.Name + ".mkv";
+                if (!video.NotThere)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(folder, path))!);
+                    await File.WriteAllTextAsync(Path.Combine(folder, path), video.Name);
+                }
+
+                paths.Add((path, !video.NotThere));
+                var size = video.RecordedSize ?? video.Name.Length;
+                var duration = video.DurationMs?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "NULL";
+                var release = video.Release is { } released ? "'" + released + "'" : "NULL";
                 await host.Fixture.RunSqlAsync($"""
                     INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES ({900 + id}, 901, 901);
                     INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") VALUES ({id}, 901, {900 + id}, {900 + video.Episodes[0]}, 1);
-                    INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt", "ProbedAt", "QualityKey")
-                        VALUES ({id}, {rootId}, '{path}', 1, now(), {id}, now(), now(), '{video.Quality}');
+                    INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt", "ProbedAt", "QualityKey", "DurationMs", "ReleaseName")
+                        VALUES ({id}, {rootId}, '{path}', {size}, now(), {id}, now(), now(), '{video.Quality}', {duration}, {release});
                     """);
                 foreach (var further in video.Episodes.Skip(1))
                 {
@@ -97,7 +226,25 @@ namespace Jularr.Backend.Tests
                 for (var index = 0; index < video.Sound.Length; index++)
                 {
                     var language = video.Sound[index] is { } named ? "'" + named + "'" : "NULL";
-                    await host.Fixture.RunSqlAsync($"""INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced") VALUES ({id}, {index + 1}, 2, {language}, FALSE, FALSE);""");
+                    var title = video.Titles.FirstOrDefault(item => item.Track == index).Title is { } text ? "'" + text.Replace("'", "''") + "'" : "NULL";
+                    await host.Fixture.RunSqlAsync($"""INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "Title", "IsDefault", "IsForced") VALUES ({id}, {index + 1}, 2, {language}, {title}, FALSE, FALSE);""");
+                }
+
+                for (var index = 0; index < video.SubtitleTracks.Length; index++)
+                {
+                    var language = video.SubtitleTracks[index] is { } named ? "'" + named + "'" : "NULL";
+                    await host.Fixture.RunSqlAsync($"""INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced") VALUES ({id}, {20 + index}, 3, {language}, FALSE, FALSE);""");
+                }
+
+                for (var index = 0; index < video.Beside.Length; index++)
+                {
+                    await File.WriteAllTextAsync(Path.Combine(folder, video.Beside[index]), "1");
+                    await host.Fixture.RunSqlAsync($"""INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt") VALUES ({id * 100 + index}, {rootId}, '{video.Beside[index]}', 1, now(), {id}, now());""");
+                }
+
+                if (video.ImportedAt is { } at)
+                {
+                    await host.Fixture.RunSqlAsync($"""INSERT INTO "ActivityEvents" ("ActivityEventTypeId", "OccurredAt", "StoredFileId", "WorkTitle") VALUES (3, '{at}', {id}, 'Example Show');""");
                 }
 
                 if (isBrought)
@@ -106,6 +253,8 @@ namespace Jularr.Backend.Tests
                 }
             }
 
+            var seededFiles = (long)(await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\""))!;
+            var seededEvents = (long)(await host.ScalarAsync("SELECT count(*) FROM \"ActivityEvents\""))!;
             await using (var scope = host.Services.CreateAsyncScope())
             {
                 await using var sql = new SqlContext(host.Fixture.Database);
@@ -114,11 +263,13 @@ namespace Jularr.Backend.Tests
                 await scope.ServiceProvider.GetRequiredService<LibraryReplacements>().ReplaceProbedAsync(context, rootId, default);
             }
 
-            var videos = present.Concat(pack).Select(video => video.Name).ToArray();
-            CollectionAssert.AreEquivalent(stays, videos.Where(name => File.Exists(Path.Combine(folder, name + ".mkv"))).ToArray(), "files");
-            Assert.AreEqual(stays.Length, (int)(long)(await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\""))!);
-            // A file that went was recorded, and the wish is as it was.
-            Assert.AreEqual((long)(videos.Length - stays.Length), await host.ScalarAsync("SELECT count(*) FROM \"ActivityEvents\""));
+            var left = paths.Where(item => File.Exists(Path.Combine(folder, item.Path))).Select(item => item.Path[..^".mkv".Length]).ToArray();
+            // A file the storage never had is not counted among those left.
+            CollectionAssert.AreEquivalent(stays, left, "files");
+            var gone = paths.Count(item => item.Exists) - left.Length;
+            // A file that went was recorded and its row is gone, with its subtitles; the wish is as it was.
+            Assert.AreEqual(seededEvents + gone, await host.ScalarAsync("SELECT count(*) FROM \"ActivityEvents\""));
+            Assert.AreEqual(paths.Count - gone, (int)(long)(await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\" WHERE \"RelativePath\" LIKE '%.mkv'"))!);
             Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"WantedItems\" WHERE \"NextSearchAt\" IS NOT NULL"));
         }
     }

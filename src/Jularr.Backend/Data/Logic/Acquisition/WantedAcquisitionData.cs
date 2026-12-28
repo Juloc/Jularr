@@ -386,6 +386,10 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             DownloadConnectionId = downloadConnectionId;
         }
 
+        // A person picked this release; a search that chooses for itself, also one a person started, is not marked.
+        [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.IsChosenByHand))]
+        public bool IsChosenByHand { get; init; }
+
         // None for a download without a work (the search across the indexers).
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.Id), false)]
         public long? WantedItemId { get; }
@@ -484,8 +488,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public DownloadData(long operationId, long wantedItemId, long workId, MediaType? mediaTypeId, MediaSubtype? mediaSubtypeId, string canonicalTitle, int? releaseYear, long acquisitionConnectionId,
             string? externalId, string title, DateTime startedAt, string? qualityKey, string? author, string? sourceUrl,
             string? sourceLinkUrl, int trackCount, long? gamePlatformId, string? platformName, DateTime? downloadWaitUntil, int? expectedParentUnitNumber = null, int? expectedUnitStart = null, int? expectedUnitEnd = null,
-            bool isPaused = false, long? indexerConnectionId = null, byte[]? protectedDownloadUrl = null)
+            bool isPaused = false, long? indexerConnectionId = null, byte[]? protectedDownloadUrl = null, bool isChosenByHand = false)
         {
+            IsChosenByHand = isChosenByHand;
             IndexerConnectionId = indexerConnectionId;
             ProtectedDownloadUrl = protectedDownloadUrl;
             DownloadWaitUntil = downloadWaitUntil;
@@ -560,6 +565,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
         [DataField(typeof(OperationFields), nameof(OperationFields.SourceLinkUrl))]
         public string? SourceLinkUrl { get; }
+
+        [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.IsChosenByHand))]
+        public bool IsChosenByHand { get; }
 
         // Set while a direct source asks Jularr to wait before its file host is contacted.
         [DataField(typeof(OperationFields), nameof(OperationFields.DownloadWaitUntil), false)]

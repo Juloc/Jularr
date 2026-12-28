@@ -76,8 +76,9 @@ namespace Jularr.Backend.Service.Core
                     var profile = AcquisitionSelectionLogic.ReadProfile(target);
                     var chains = AcquisitionSelectionLogic.Chains(target);
                     // With a pack, a present file only goes when everything about the one that came is known.
-                    await RetireAsync(context, settings, files.Where(file => (!item.IsFromCollection || ReplacementLogic.IsFullyRead(file.NewTracks))
-                        && ReplacementLogic.Replaces(profile, chains, household, file)).ToArray(), ActivityEventType.Upgraded, null, ct);
+                    var replaced = files.Where(file => (!item.IsFromCollection || ReplacementLogic.IsFullyRead(file.NewTracks))
+                        && ReplacementLogic.Replaces(profile, chains, household, file) && ReplacementLogic.MayTakeItsPlace(file));
+                    await RetireAsync(context, settings, await InStorageAsync(context, replaced.ToArray(), ct), ActivityEventType.Upgraded, null, ct);
                     if (item.IsFromCollection)
                     {
                         await RetireNeedlessAsync(context, settings, item.MediaAssetId, file => ReplacementLogic.MakesNeedless(profile, chains, household, file), ct);
@@ -91,16 +92,73 @@ namespace Jularr.Backend.Service.Core
         // Of each episode only the best version stays: a video a pack brought goes when present versions that make it needless hold every episode of it. Never another file.
         private async Task RetireNeedlessAsync(LogicContext context, ReplacementSettingsData settings, long broughtAssetId, Func<ReplacedFileData, bool> makesNeedless, CancellationToken ct)
         {
-            var (needless, units) = await context.ExecuteBatchAsync(async (ctx, token) =>
-            {
-                ReplacedFileData[] beside = [.. (await ctx.ReadPresentBesideAsync(new MediaAssetIdData(broughtAssetId), token)).Where(makesNeedless)];
-                return (beside, await ctx.ReadAssetUnitsAsync(new ReplacingAssetsData([broughtAssetId, .. beside.Select(file => file.NewMediaAssetId).Distinct()], false), token));
-            }, ct);
+            var beside = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadPresentBesideAsync(new MediaAssetIdData(broughtAssetId), token), ct);
+            var needless = await InStorageAsync(context, [.. beside.Where(file => makesNeedless(file) && ReplacementLogic.MayTakeItsPlace(file))], ct);
+            var units = await context.ExecuteBatchAsync((ctx, token) =>
+                ctx.ReadAssetUnitsAsync(new ReplacingAssetsData([broughtAssetId, .. needless.Select(file => file.NewMediaAssetId).Distinct()], false), token), ct);
             var held = units.Where(unit => unit.MediaAssetId != broughtAssetId).Select(unit => unit.WorkUnitId).ToHashSet();
-            if (needless.Length > 0 && units.Where(unit => unit.MediaAssetId == broughtAssetId).All(unit => held.Contains(unit.WorkUnitId)))
+            if (needless.Count > 0 && units.Where(unit => unit.MediaAssetId == broughtAssetId).All(unit => held.Contains(unit.WorkUnitId)))
             {
                 await RetireAsync(context, settings, needless, ActivityEventType.Upgraded, null, ct);
             }
+        }
+
+        // The files of which the one that takes their place is in the storage with its recorded size: one on a dead disk, deleted by hand or removed before the database
+        // knew keeps the other. One look per version that would stay.
+        private async Task<IReadOnlyList<ReplacedFileData>> InStorageAsync(LogicContext context, IReadOnlyList<ReplacedFileData> files, CancellationToken ct)
+        {
+            var open = Connections(context, ct);
+            var there = new Dictionary<long, bool>();
+            var verified = new List<ReplacedFileData>();
+            foreach (var file in files)
+            {
+                if (!there.TryGetValue(file.NewMediaAssetId, out var isThere))
+                {
+                    there[file.NewMediaAssetId] = isThere = await IsInStorageAsync(open, file, ct);
+                }
+
+                if (isThere) verified.Add(file);
+            }
+
+            return verified;
+        }
+
+        private async Task<bool> IsInStorageAsync(Func<long, Task<StorageFiles>> open, ReplacedFileData file, CancellationToken ct)
+        {
+            var videos = ReplacementLogic.StayingVideos(file);
+            try
+            {
+                foreach (var (storageMountId, path, sizeBytes) in videos)
+                {
+                    if (await (await open(storageMountId)).GetAsync(path, ct) is not { IsDirectory: false } entry || entry.Length != sizeBytes)
+                    {
+                        return false;
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
+            {
+                _logger.LogInformation(exception, "A file stays because the one that would take its place cannot be read.");
+                return false;
+            }
+
+            return videos.Count > 0;
+        }
+
+        // The storage connections opened so far, by id.
+        private Func<long, Task<StorageFiles>> Connections(LogicContext context, CancellationToken ct)
+        {
+            var connections = new Dictionary<long, StorageFiles>();
+            return async storageMountId =>
+            {
+                if (!connections.TryGetValue(storageMountId, out var files))
+                {
+                    var mount = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadStorageMountAsync(storageMountId, token), ct);
+                    connections[storageMountId] = files = _storage.Open(mount);
+                }
+
+                return files;
+            };
         }
 
         // An administrator's choice: every other version of the same kind, edition and format goes, whatever its quality.
@@ -163,17 +221,7 @@ namespace Jularr.Backend.Service.Core
         {
             var retired = new List<RetiredFile>();
             var kept = new List<FileKeptReason>();
-            var connections = new Dictionary<long, StorageFiles>();
-            async Task<StorageFiles> OpenAsync(long storageMountId)
-            {
-                if (!connections.TryGetValue(storageMountId, out var files))
-                {
-                    var mount = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadStorageMountAsync(storageMountId, token), ct);
-                    connections[storageMountId] = files = _storage.Open(mount);
-                }
-
-                return files;
-            }
+            var open = Connections(context, ct);
 
             // Once a file of a game's set stays, its other files are left alone too.
             var keptSets = new Dictionary<long, FileKeptReason>();
@@ -195,8 +243,8 @@ namespace Jularr.Backend.Service.Core
                 var source = StoragePath.Combine(file.RootPath, file.RelativePath);
                 try
                 {
-                    var library = await OpenAsync(file.StorageMountId);
-                    var folder = await LibraryRecycleBin.FolderAsync(OpenAsync, settings, file.StorageMountId, file.RootPath, ct);
+                    var library = await open(file.StorageMountId);
+                    var folder = await LibraryRecycleBin.FolderAsync(open, settings, file.StorageMountId, file.RootPath, ct);
                     var target = settings.RecycleModeId == RecycleMode.OwnFolder ? source : file.RelativePath;
                     var recycled = await LibraryRecycleBin.RecycleAsync(library, file.StorageMountId, source, folder, target, _logger, ct);
                     if (recycled.RelativePath is { } path)

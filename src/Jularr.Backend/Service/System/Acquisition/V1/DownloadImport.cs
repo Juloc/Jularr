@@ -232,7 +232,8 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 path => download.MediaTypeId == MediaType.Game ? new ReleaseFact(TextLimit.Cut(Path.GetFileName(path), 500)!, facts.ReleaseGroup, facts.QualityKey, facts.Edition, facts.Revision)
                     : tags?.GetValueOrDefault(path) is { } heard ? facts with { QualityKey = MusicFileQuality.Of(heard, facts.QualityKey) } : facts,
                 download.OperationId, null, mediaType, acquisitionProfile, FinishesDownload: !unmatched,
-                IsFromCollection: mediaType == MediaType.Series && (AcquisitionSelectionLogic.NamesSeveralEpisodes(download.Title)
+                // A pack a person chose keeps its files: only what an automatic choice brought goes again beside a present version.
+                IsFromCollection: mediaType == MediaType.Series && !download.IsChosenByHand && (AcquisitionSelectionLogic.NamesSeveralEpisodes(download.Title)
                     || placements.Where(placement => placement.IsMedia).Sum(placement => 1 + placement.FurtherEpisodes.Count) > 1)), ct);
             // A storage that comes back heals by itself on the next pass; a name conflict or a refused assignment waits for a person, who can import the files by hand from the queue.
             if (commit.FailureKey is { } failure)
