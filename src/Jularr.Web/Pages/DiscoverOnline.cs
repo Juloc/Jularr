@@ -110,5 +110,5 @@ public sealed class DiscoverOnline(BaseSessionBridge bridge, IHttpContextAccesso
         return new El(Tag.Ul, [.. entries]).Class(_query.Query.List ? "media-items" : "media-list");
     }
 
-    private static El Line(string key) => new El(Tag.Li, new Muted(new T(key))).Class("search-line");
+    private static El Line(string key) => new El(Tag.Li, new Muted(key));
 }

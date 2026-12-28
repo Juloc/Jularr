@@ -184,6 +184,9 @@ public sealed class MediaCardsTests
     {
         // an episode: season, episode, what is left (50 of 61 minutes played: 11 left)
         Assert.Equal("S1 · F5 · noch 11 Min.", MediaCards.ContinueText(Item(MediaType.Series, MediaAssetType.Video, WorkUnitType.Episode, 5, 1, 50 * 60000, 61 * 60000, null), De));
+        // on a narrow cover the bar says that the time is what is left; alone it keeps its word
+        Assert.Equal("S1 · F5 · 11 Min.", MediaCards.ContinueText(Item(MediaType.Series, MediaAssetType.Video, WorkUnitType.Episode, 5, 1, 50 * 60000, 61 * 60000, null), De, brief: true));
+        Assert.Equal("noch 44 Min.", MediaCards.ContinueText(Item(MediaType.Movie, MediaAssetType.Video, null, null, null, 56 * 60000, 100 * 60000, null), De, brief: true));
         // a film
         Assert.Equal("noch 44 Min.", MediaCards.ContinueText(Item(MediaType.Movie, MediaAssetType.Video, null, null, null, 56 * 60000, 100 * 60000, null), De));
         // a book with a volume, and one with only a share

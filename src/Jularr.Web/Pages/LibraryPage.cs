@@ -135,7 +135,6 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         var started = titles.Started.Count > 0;
         if (started)
         {
-            page.Add(ContinueCards.Style);
             page.Add(new MediaRow([.. titles.Started.Select(x => MediaCards.Started(x, _texts, true, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, _query.Here)))]) { TitleKey = "mylibrary.continue", Size = _query.Size, EagerFirst = MediaListQuery.FirstSeen });
         }
 
