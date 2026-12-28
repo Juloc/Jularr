@@ -862,6 +862,7 @@ zonepick.found = {zone} erkannt. Du kannst sie ändern.
 media.all = Alles anschauen
 media.like = {title} zu den Favoriten
 media.unlike = {title} aus den Favoriten nehmen
+media.favourite = Favorit
 media.menu = Mehr zu diesem Titel
 media.select = {title} auswählen
 media.progress = Fortschritt

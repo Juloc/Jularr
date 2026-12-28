@@ -190,7 +190,6 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
         page.HeadInPage(MediaCards.Plain(_texts, kind?.TextKey ?? "mylibrary.all")).Back(_back);
         page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, kind));
         page.Add(FavoriteHearts.Script);
-        page.Add(CardFeel.Here);
         page.Add(new SwapPart(TitleUnits.HeadPart, new TitleKeys(Hero(work))));
         var body = _body!;
         var tabs = body.Tabs().ToArray();

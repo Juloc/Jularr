@@ -62,8 +62,8 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 .episode-keys > form { display: contents; }
 .episode-keys .btn { pointer-events: auto; }
 .episode-form, .episode-acts { display: none; }
-.episode-tile .media-corner { --tool-gap: var(--s2); }
-.episode-tile .media-mark { --mark: 1.625rem; font-size: 0.75rem; }
+.episode-tile .media-corner { --tool-gap: var(--s2); --mark: 1.625rem; }
+.episode-tile .media-mark { font-size: 0.75rem; }
 @media (min-width: 600px) {     /* the rule is the width, as for the keys of a media card: a browser that reports no hover has them too */
   /* a computer: the tile answers the pointer and the keyboard: it stays where it is (one that rises leaves the pointer at its lower edge and flickers), the play key comes and fills, the labelled keys stand in one line along the upper edge of the picture, so its middle stays free. Nothing empty stands there otherwise */
   .episode-tile:is(:hover, :focus-within) { box-shadow: var(--plate); }
@@ -132,8 +132,7 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
   .episode-grid.pic-side .episode-pic { width: 7.5rem; }
   .episode-grid.pic-side .episode-menu { margin: 0; }     /* the "⋮" away from the edge: its press area stays inside the row */
   .episode-grid.pic-side .episode-facts > .episode-langs { float: none; }
-  .episode-tile .media-mark { --mark: 1.25rem; }
-  .episode-tile .media-corner { --tool-gap: var(--s1); }
+  .episode-tile .media-corner { --tool-gap: var(--s1); --mark: 1.25rem; }
   button.seen-sign.open { display: none; }
 }
 /* a touch screen or a phone: the picture plays, the words lead to the episode's sheet, where the actions stand */
@@ -181,7 +180,7 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 .season-mark { position: absolute; top: 9px; inset-inline-end: 9px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; }
 .season-mark > .icon { width: 62%; height: 62%; stroke-width: 3.4; }
 .season-mark.have { background: var(--have); color: var(--on-have); }
-.season-mark.partial { background: conic-gradient(var(--partly) 50%, transparent 0); box-shadow: inset 0 0 0 2px var(--partly); }
+.season-mark.partial { --own: var(--partly); background: conic-gradient(var(--own) 50%, transparent 0); box-shadow: var(--ring-own); }
 .season-mark.asked { color: var(--text-2); }
 .season-mark.asked > .icon { width: 100%; height: 100%; stroke-width: 2.4; }
 .season-mark.searching { color: var(--info); }

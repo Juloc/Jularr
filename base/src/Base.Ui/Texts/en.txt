@@ -862,6 +862,7 @@ zonepick.found = {zone} detected. You can change it.
 media.all = See all
 media.like = Add {title} to favourites
 media.unlike = Remove {title} from favourites
+media.favourite = Favourite
 media.menu = More for this title
 media.select = Choose {title}
 media.progress = Progress

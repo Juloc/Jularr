@@ -46,7 +46,18 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Media item", "The list view of media, calm: every title its own plate (the kit's raised surface) with the cover, the title (the one link, stretched over the plate), ONE line of plain facts (the kind as a word or, with KindAsIcon, a small icon, the year, the genre, the star with the rating, then Facts: the length or the number of episodes; no pills; when it is narrow the last facts drop out whole, then the genre ends in \"...\"), the description Text (one line, two from 1400 px, none on a phone) and, only when it is started (Progress above 0), a thin bar with ProgressText. At the right the columns are as wide in every row: the availability (\"Available\" green, \"6 / 12\" orange-yellow, everything else quiet words with a sign), the Languages as flags, then round keys of one size with their icon only: the heart and the main action, Primary (a LinkButton) or, where the tap changes data, PrimaryPost (a MediaPost with PrimaryPostKey and PrimaryPostIcon); the words are the name for a screen reader and the tooltip. A key a row does not have leaves its place empty; MenuItems adds a \"...\". On a phone the availability and the flags stand under the facts and the keys one above the other. Rank puts a big digit in front. The size of the whole list is MediaItemList.Size (0 to 100, the slider of the bar's view panel). MediaItemList has the head of a row (Title, AllHref) without arrows, so a page in list view can show every shelf as its first four items. A whole page of the media parts is at /base/catalog/media (?view=list for this view).", typeof(MediaItem), typeof(MediaItemList), typeof(MediaPost))]
+    [Example("Media", "Media card in a calendar", "Two forms for a calendar of releases. Corners = true: the same places on every card, the key of the cover in its lower corner at the start and the heart in the other, both always there. Slim = true: the compact form for a narrow column (a day of a week), a small cover with When and the info line beside it and the title below; where the card is wide the title stands beside the cover too.", typeof(MediaCard))]
+    private static IComponent MediaCalendarCardExample()
+    {
+        // show
+        MediaCard Card(string title, MediaAvailability state, bool slim) => new(title, "/base/catalog") { Slim = slim, Corners = !slim, When = "17:30", Kind = "Series", KindIcon = Ic.Tv, KindAsIcon = true, Year = "S2 \u00b7 E5", Availability = state, CoverHref = "/base/catalog", Heart = new MediaHeart("/base/catalog", true) };
+        return new El(Tag.Div,
+            new MediaRow(Card("The Long Harbour", MediaAvailability.Have, false), Card("Paper Lanterns", MediaAvailability.Upcoming, false), Card("Lost Reel", MediaAvailability.Missing, false)) { Title = "Today" },
+            new MediaRow(Card("The Long Harbour", MediaAvailability.Have, true), Card("Paper Lanterns", MediaAvailability.Upcoming, true), Card("Lost Reel", MediaAvailability.Missing, true)) { Title = "A day of the week", Wrap = true }).Class("stack");
+        // end
+    }
+
+    [Example("Media", "Media item", "The list view of media, calm: every title its own plate (the kit's raised surface) with the cover, the title (the one link, stretched over the plate), ONE line of plain facts (the kind as a word or, with KindAsIcon, a small icon, the year, the genre, the star with the rating, then Facts: the length or the number of episodes; no pills; when it is narrow the last facts drop out whole, then the genre ends in \"...\"), the description Text (up to two lines, fewer in small rows, none on a phone) and, only when it is started (Progress above 0), a thin bar with ProgressText. At the right the columns are as wide in every row: the availability (\"Available\" green, \"6 / 12\" orange-yellow, everything else quiet words with a sign), the Languages as flags, then the keys, all of one kind with icon and word: the main action, Primary (a LinkButton) or, where the tap changes data, PrimaryPost (a MediaPost with PrimaryPostKey and PrimaryPostIcon), and the heart, under each other in a high row, beside each other in a low one, round with the icon alone in a narrow list; MenuItems adds a \"...\". A press anywhere but on a key opens the title. On a phone the availability and the flags stand under the facts. Rank puts a big digit in front. The size of the whole list is MediaItemList.Size (0 to 100, the slider of the bar's view panel). MediaItemList has the head of a row (Title, AllHref) without arrows, so a page in list view can show every shelf as its first four items. A whole page of the media parts is at /base/catalog/media (?view=list for this view).", typeof(MediaItem), typeof(MediaItemList), typeof(MediaPost))]
     private static IComponent MediaItemExample()
     {
         // show
@@ -163,6 +174,15 @@ internal static partial class CatalogueExamples
             SortFields = [new MediaSortField("catalog.media.sort.rating", "/base/catalog", true), new MediaSortField("catalog.media.sort.year", "/base/catalog"), new MediaSortField("catalog.media.sort.title", "/base/catalog")],
             DirectionHref = "/base/catalog", View = new MediaView(MediaViewMode.Tiles, 40, "/base/catalog", "/base/catalog"),
         };
+        // end
+    }
+
+    [Example("Media", "Size of the titles", "MediaSizer: the size of what a page shows as one slider from 0 to 100 that stands on its own, beside a switch or over a list; the view panel of a MediaListBar has the same one inside. It acts while it is dragged and is kept in a cookie of this device when it is let go, with SaveTo also with the account. ForEpisodes is the slider of an EpisodeGrid with Size, with a cookie of its own. Without script it is not shown.", typeof(MediaSizer))]
+    private static IComponent MediaSizerExample()
+    {
+        // show
+        var cards = MediaSample();
+        return new El(Tag.Div, new MediaSizer(40), new MediaRow(cards[0], cards[1], cards[2], cards[3]) { Title = "Continue watching", Wrap = true, Size = 40 }).Class("stack");
         // end
     }
 
