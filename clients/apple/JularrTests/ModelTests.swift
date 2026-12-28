@@ -61,11 +61,22 @@ struct DemoCatalogTests {
         #expect(catalog.titles.first { $0.id == "kupferwald" }?.state == .downloading(percent: 64))
     }
 
+    /// Drawn by the app itself: no address of a picture elsewhere, and one drawing for every title.
+    @Test func everyDemoPictureIsDrawnHere() throws {
+        for title in try DemoSource().catalog().titles {
+            for url in [try #require(title.posterURL), try #require(title.backdropURL)] {
+                #expect(url.scheme == DemoArt.scheme)
+                let image = try #require(DemoArt.draw(url, filling: CGSize(width: 64, height: 64)))
+                #expect(image.size.width >= 64 && image.size.height >= 64)
+            }
+        }
+    }
+
     @Test func unknownStateIsRefused() {
         let json = """
         {"hero":"a","continueWatching":[],"requested":[],"topTen":[],"recentlyAdded":[],"related":[],
          "titles":[{"id":"a","title":"A","year":2000,"rating":1,"kind":"movie","state":"lost",
-         "poster":"/a","backdrop":"/a","languages":[],"overview":""}]}
+         "motif":"sea","hue":200,"languages":[],"overview":""}]}
         """
         #expect(throws: CatalogError.unknownState("lost")) { try Catalog.parse(Data(json.utf8)) }
     }

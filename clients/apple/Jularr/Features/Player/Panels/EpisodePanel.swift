@@ -47,16 +47,15 @@ struct EpisodePanel: View {
     }
 
     private func row(_ episode: Episode, isRunning: Bool) -> some View {
-        let progress = isRunning && model.duration > 0 ? min(1, model.position / model.duration) : episode.progress
-        return Button {
+        Button {
             if let asset = episode.assetID { model.playEpisode(asset) }
         } label: {
             HStack(spacing: 12) {
                 RemoteImage(url: episode.imageURL ?? model.title.backdropURL)
                     .frame(width: 112, height: 63)
                     .overlay(alignment: .bottom) {
-                        if let progress, !episode.isCompleted || isRunning {
-                            ProgressView(value: progress).tint(.white).padding(.horizontal, 8).padding(.bottom, 6)
+                        if !episode.isCompleted || isRunning {
+                            EpisodeProgress(model: isRunning ? model : nil, stored: episode.progress)
                         }
                     }
                     .clipShape(Theme.episodeShape)
@@ -83,5 +82,23 @@ struct EpisodePanel: View {
         .opacity(episode.assetID == nil ? 0.5 : 1)
         .accessibilityAddTraits(isRunning ? .isSelected : [])
         .accessibilityIdentifier("episode-\(episode.season)-\(episode.number)")
+    }
+}
+
+/// How far an episode is. Its own view: the time runs on several times a second, and only this line follows it, not the whole list.
+private struct EpisodeProgress: View {
+    /// Only for the episode that plays.
+    let model: PlayerModel?
+    let stored: Double?
+
+    private var progress: Double? {
+        guard let model, model.duration > 0 else { return stored }
+        return max(0, min(1, model.position / model.duration))
+    }
+
+    var body: some View {
+        if let progress {
+            ProgressView(value: progress).tint(.white).padding(.horizontal, 8).padding(.bottom, 6)
+        }
     }
 }
