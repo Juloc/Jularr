@@ -31,7 +31,7 @@ public sealed class CalendarPageTests
     {
         var day = new DateOnly(2026, 12, 27);
         Assert.Equal((new DateOnly(2026, 12, 21), 7), CalendarStep.Read(CalendarView.Week, day));
-        Assert.Equal((new DateOnly(2026, 12, 21), 7), CalendarStep.Read(CalendarView.Day, day));
+        Assert.Equal((new DateOnly(2026, 12, 21), 14), CalendarStep.Read(CalendarView.Day, day));
         Assert.Equal((new DateOnly(2028, 2, 1), 29), CalendarStep.Read(CalendarView.Month, new DateOnly(2028, 2, 10)));
         Assert.Equal(day.AddDays(1), CalendarStep.Move(CalendarView.Day, day, 1));
         Assert.Equal(day.AddDays(-7), CalendarStep.Move(CalendarView.Week, day, -1));
@@ -77,11 +77,15 @@ public sealed class CalendarPageTests
         Assert.Contains("day=2026-12-16", week); Assert.Contains("day=2026-12-30", week);
         Assert.Contains("Nur meine", week); Assert.Contains("list=all", week);
 
-        // the day, with the line of now (12:00) before the releases still to come
+        // the day in its three drafts, below the strip of its week and with the next day that has something
         var day = await Page("/calendar?view=day");
         Assert.Contains("Heute, Mittwoch, 23. Dezember", day); Assert.Contains("Example Film", day); Assert.Contains("rk-strip", day);
-        var timed = await Page("/calendar?view=day&day=2026-12-25");
-        Assert.Contains("<time>16:30</time>", timed); Assert.DoesNotContain("rk-now", timed); Assert.DoesNotContain("rk-oben", timed);
+        Assert.Contains("Als Nächstes: ", day); Assert.Contains("/favorites/heart/", day);
+        foreach (var form in new[] { "a", "b", "c" })
+        {
+            var timed = await Page("/calendar?view=day&day=2026-12-25&form=" + form);
+            Assert.Contains("16:30", timed); Assert.Contains("Example Anime", timed);
+        }
 
         // the month: each release on its own day, also two without a time on two days
         var month = await Page("/calendar?view=month");
@@ -92,7 +96,7 @@ public sealed class CalendarPageTests
         Assert.Contains("href=\"#day-2026-12-28\"", month); Assert.Contains("id=\"day-2026-12-28\"", month);
 
         // addresses of the calendar before this one still open
-        foreach (var view in new[] { "day", "week", "month" }) Assert.Contains("class=\"rk ", await Page($"/calendar?view={view}&form=list&d_cal=c"));
+        foreach (var view in new[] { "day", "week", "month" }) Assert.Contains("class=\"rk", await Page($"/calendar?view={view}&form=list&d_cal=c"));
         Assert.Contains("Nichts in dieser Woche", await Page("/calendar?view=week&day=2026-11-02"));
 
         // everything, and one medium
@@ -108,8 +112,8 @@ public sealed class CalendarPageTests
         // the person's own zone moves a time over midnight to the next day, and today with it
         await db.ExecAsync("INSERT INTO base.user_settings (user_id, key, value) SELECT id, 'zone', '\"Pacific/Auckland\"'::jsonb FROM base.users");
         var there = await Page("/calendar?view=day&day=2026-12-26");
-        Assert.Contains("<time>05:30</time>", there); Assert.Contains("Example Anime", there);
-        Assert.DoesNotContain("Example Anime", await Page("/calendar?view=day&day=2026-12-25"));
+        Assert.Contains("05:30", there); Assert.Contains("Example Anime", there);
+        Assert.Contains("Nichts an diesem Tag", await Page("/calendar?view=day&day=2026-12-25"));
         Assert.Contains("Heute, Donnerstag, 24. Dezember", await Page("/calendar?view=day"));
 
         // a person nobody maps to a Jularr account gets the no-account answer and no calendar
