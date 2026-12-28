@@ -1,0 +1,30 @@
+-- For a copy of a Jularr database that a preview (JULARR_PREVIEW=true) runs on: takes out every sign-in, device and stored secret but the password hashes of the
+-- accounts, which the people sign in with. Never run it on the real database. The key folder (DataPath/keys) is not copied either: without it no secret can be read.
+BEGIN;
+DELETE FROM "DevicePairings";
+DELETE FROM "DevicePairingAttempts";
+DELETE FROM "PlaybackCompanionInvitations";
+DELETE FROM "PlaybackCompanionGrants";
+DELETE FROM "PlaybackCompanionStates";
+DELETE FROM "PlaybackCompanionCommands";
+DELETE FROM "PlaybackRemoteTvs";
+DELETE FROM "PlaybackRemoteCommands";
+DELETE FROM "PlaybackLaunches";
+DELETE FROM "PlaybackLaunchTargets";
+DELETE FROM "AccountAuthChallenges";
+DELETE FROM "AccountExternalAuthFlows";
+DELETE FROM "AccountPasskeys";
+DELETE FROM "AccountRecoveryCodes";
+DELETE FROM "AccountTotpFactors";
+DELETE FROM "AccountSessions";
+UPDATE "Accounts" SET "Email" = NULL, "EmailVerifiedAt" = NULL;
+UPDATE "AcquisitionConnections" SET "ProtectedApiKey" = '\x00' WHERE "ProtectedApiKey" IS NOT NULL;
+UPDATE "AcquisitionConnections" SET "ProtectedPassword" = '\x00' WHERE "ProtectedPassword" IS NOT NULL;
+UPDATE "AcquisitionReleases" SET "ProtectedDownloadUrl" = NULL WHERE "ProtectedDownloadUrl" IS NOT NULL;
+UPDATE "AniListConnections" SET "ProtectedToken" = '\x00';
+UPDATE "Providers" SET "ProtectedSecret" = '\x00' WHERE "ProtectedSecret" IS NOT NULL;
+UPDATE "StorageMounts" SET "ProtectedPassword" = '\x00' WHERE "ProtectedPassword" IS NOT NULL;
+UPDATE "StorageMounts" SET "SynologyProtectedPassword" = '\x00' WHERE "SynologyProtectedPassword" IS NOT NULL;
+UPDATE "VpnProfiles" SET "ProtectedConfiguration" = '\x00';
+UPDATE "InstanceSettings" SET "PublicUrl" = NULL;
+COMMIT;
