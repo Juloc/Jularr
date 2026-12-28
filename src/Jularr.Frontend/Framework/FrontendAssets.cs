@@ -72,6 +72,10 @@ namespace Jularr.Frontend.Framework
             return AssetUrl(file);
         }
 
+        // The address of a built program, for a page that loads it itself.
+        public string ScriptUrl(string entry) => Resolve(entry).File is { } file && file.EndsWith(".js", StringComparison.Ordinal)
+            ? AssetUrl(file) : throw new InvalidOperationException("The frontend asset is not a program.");
+
         public IHtmlContent Styles(params string[] entries)
         {
             var builder = new HtmlContentBuilder();

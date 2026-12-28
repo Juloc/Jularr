@@ -147,7 +147,7 @@ The owner's local preview (`scripts/run-main-preview.ps1`) runs only `origin/mai
 
 A trap seen twice becomes a line here; remove lines that no longer apply.
 
-- A change to the web player (`player.entry.ts`) gets the label `ci/full`: the PR checks skip the browser tests, and #2094 stopped every player on main.
+- A change to the web player (`Modules/Player`) gets the label `ci/full`: the PR checks skip the browser tests, and #2094 stopped every player on main.
 - A change to a list's default, bar, tab or label: search `tests/Jularr.E2E.Tests` for it and fix the test in the same PR; main went red this way (#1918, #1929, #1947).
 - E2E checks only its own downloads, commands and rows: the background search or the next release may already have acted (#1872, #1876, #2041).
 - E2E tests switch the keyless catalogs off; otherwise a health check or a live catalog races them (#1866, #1918, #1929).

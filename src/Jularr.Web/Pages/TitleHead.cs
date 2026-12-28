@@ -15,7 +15,7 @@ public sealed record TitleNext(long AssetId, MediaAssetType Asset, WorkUnitType?
 
     public bool Reads => Asset is MediaAssetType.Ebook or MediaAssetType.Comic;
 
-    public string Href => (Asset == MediaAssetType.Game ? "/play/" : Reads ? "/Read/" : "/Player/") + AssetId.ToString(CultureInfo.InvariantCulture);
+    public string Href => MediaCards.PlayHref(Asset, AssetId);
 }
 
 /// <summary>The rules of the head of a title's page, apart from the page: which season and file come next, and the words of the banner (tags, progress, main button) out of the data. No database and no markup.</summary>

@@ -47,7 +47,7 @@ public sealed class TitlePageTests
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/title/501?tab=units&from=%2Flibrary", member);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("A Made-Up Series", body);
-        Assert.Contains("href=\"/Player/72\"", body);
+        Assert.Contains("href=\"/watch/72\"", body);
         Assert.Contains("Weiterschauen · S1 F2", WebUtility.HtmlDecode(body));
         Assert.Contains("1 von 3 Folgen gesehen", body);
         Assert.Contains("noch 15 Min.", body);
@@ -75,7 +75,7 @@ public sealed class TitlePageTests
         // the tabs and what they show are one part that is swapped in place, the menu of an episode sends the form of its keys, and only an administrator may search
         Assert.Contains("<section class=\"tab-panel\" data-swap=\"title-units\">", body);
         Assert.Contains("form=\"u9012-f\" name=\"seen\" value=\"upto\"", body);
-        Assert.Contains("form=\"u9012-f\" name=\"restart\" value=\"/Player/72\"", body);
+        Assert.Contains("form=\"u9012-f\" name=\"restart\" value=\"/watch/72\"", body);
         Assert.DoesNotContain("form=\"u9011-f\" name=\"seen\" value=\"true\"", body);  // the finished one offers to take the mark back
         Assert.Contains("form=\"u9011-f\" name=\"seen\" value=\"false\"", body);
         Assert.DoesNotContain("/works/501/search/", body);
@@ -93,7 +93,7 @@ public sealed class TitlePageTests
 
         // another person has not started it: plain play from the first episode, nothing seen yet; an address of another host is not the way back
         var (_, fresh) = await DownloadsPageTests.GetAsync(app, "/title/501?tab=units&from=https%3A%2F%2Fexample.com", admin);
-        Assert.Contains("href=\"/Player/71\"", fresh);
+        Assert.Contains("href=\"/watch/71\"", fresh);
         Assert.DoesNotContain("Weiterschauen", fresh);
         Assert.Contains("0 von 3 Folgen gesehen", WebUtility.HtmlDecode(fresh).Replace("\u00a0", " "));
         Assert.DoesNotContain("href=\"https://example.com", fresh);      // the draft panel repeats the page's own query, which leads nowhere
@@ -108,7 +108,7 @@ public sealed class TitlePageTests
         // a film: its length, no unit
         var (_, film) = await DownloadsPageTests.GetAsync(app, "/title/502", member);
         Assert.Contains("1 Std. 41 Min.", film);
-        Assert.Contains("href=\"/Player/73\"", film);
+        Assert.Contains("href=\"/watch/73\"", film);
         Assert.DoesNotContain("episode-", film);
         Assert.Contains("tab=like", film);            // the tabs that make sense: no episodes, no people where nobody is known
         Assert.DoesNotContain("tab=units", film);
@@ -118,7 +118,7 @@ public sealed class TitlePageTests
         // one that is not here has nothing to play
         var (missingStatus, missing) = await DownloadsPageTests.GetAsync(app, "/title/503", member);
         Assert.Equal(HttpStatusCode.OK, missingStatus);
-        Assert.DoesNotContain("/Player/", missing);
+        Assert.DoesNotContain("/watch/", missing);
         Assert.Contains("action=\"/title/503/request\"", missing);
         // the key that asks stays after the click and says so, also after a reload; asked for twice it is not
         var (askStatus, _, _) = await DownloadsPageTests.PostAsync(app, "/title/501/request", member, ("back", "/title/501"));
@@ -201,8 +201,8 @@ public sealed class TitlePageTests
         Assert.Equal(["9012:done"], await DoneAsync(db));
         await DownloadsPageTests.PostAsync(app, door, member, [.. fields, ("seen", "false")]);
         Assert.Empty(await DoneAsync(db));
-        (_, _, location) = await DownloadsPageTests.PostAsync(app, door, member, [.. fields, ("restart", "/Player/72")]);
-        Assert.Equal("/Player/72", location);
+        (_, _, location) = await DownloadsPageTests.PostAsync(app, door, member, [.. fields, ("restart", "/watch/72")]);
+        Assert.Equal("/watch/72", location);
 
         // a unit of another title, no mark at all, an address that is no player, another host
         (status, _, _) = await DownloadsPageTests.PostAsync(app, TitleMarkPage.Door(502), member, [.. fields, ("seen", "true")]);

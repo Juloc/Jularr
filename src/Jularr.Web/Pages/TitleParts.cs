@@ -89,7 +89,7 @@ public sealed class TitleMarkPage(BaseSessionBridge bridge, MarkWorkV1 mark, Und
         catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
     }
 
-    private static bool IsPlayer(string address) => (address.StartsWith("/Player/", StringComparison.Ordinal) || address.StartsWith("/Read/", StringComparison.Ordinal))
+    private static bool IsPlayer(string address) => (address.StartsWith("/watch/", StringComparison.Ordinal) || address.StartsWith("/Player/", StringComparison.Ordinal) || address.StartsWith("/Read/", StringComparison.Ordinal))
         && address[(address.LastIndexOf('/') + 1)..] is { Length: > 0 and < 20 } id && id.All(char.IsAsciiDigit);
 
     public override void Define(PageBody page) { }

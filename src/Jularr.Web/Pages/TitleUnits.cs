@@ -59,7 +59,7 @@ public static class TitleUnits
         new(TitleMarkPage.Door(on.WorkId), [.. TitleMarkPage.Fields(on.Here + "#u" + Id(unit), unit, word)]) { Word = word, UpTo = upTo, SwapParts = [ListPart, HeadPart] };
 
     /// <summary>"4 · Ein Titel" is a tile's name; an episode without a title is "Folge 4".</summary>
-    private static (string Label, string Title) Name(TextSet texts, string key, decimal number, string? title) =>
+    internal static (string Label, string Title) Name(TextSet texts, string key, decimal number, string? title) =>
         string.IsNullOrWhiteSpace(title) || title.Trim() == Number(number) ? (MediaCards.Fill(texts, key, Number(number)), "") : (Number(number), title.Trim());
 
     /// <summary>What a unit that cannot be opened says: it is still to come, it is being looked for, or it is not there.</summary>
@@ -125,11 +125,11 @@ public static class TitleUnits
             Availability = here ? MediaAvailability.Have : x.IsUpcoming ? MediaAvailability.Upcoming : x.MediaStateTypeId == MediaStateType.Requested ? MediaAvailability.Searching : x.IsAsked ? MediaAvailability.Requested : MediaAvailability.Missing,
             Languages = MediaCards.Spoken(x.AudioLanguages, x.SubtitleLanguages, on.First, on.Second, texts.Language),
             Progress = Percent(x.ResumePositionMs, x.DurationMs, x.IsCompleted), HereText = x.IsCompleted ? null : Here(texts, on, x.MediaAssetId, MediaCards.LeftText(texts, x.ResumePositionMs, x.DurationMs)),
-            PlayHref = x.MediaAssetId is { } asset ? "/Player/" + Id(asset) : null, SheetHref = SheetHref(on, x.Id, x.SeasonNumber),
+            PlayHref = x.MediaAssetId is { } asset ? VideoPage.AddressOf(asset) : null, SheetHref = SheetHref(on, x.Id, x.SeasonNumber),
             // what has not aired cannot be marked
             SeenPost = x.IsUpcoming && !here ? null : Keys(on, x.Id, EpisodeWord.Seen, upTo: !first),
             Class = x.IsCompleted && on.Counted?.Invoke(x.Number) == true ? "ani-counted" : null,
-            MenuItems = Lines(on, x.Id, here ? "/Player/" + Id(x.MediaAssetId!.Value) : null, EpisodeWord.Seen, x.IsCompleted, !first, x.ResumePositionMs is > 0 && !x.IsCompleted, here || !x.IsUpcoming, !here && !x.IsUpcoming, SheetHref(on, x.Id, x.SeasonNumber), on.MayAsk && !here && !x.IsAsked),
+            MenuItems = Lines(on, x.Id, here ? VideoPage.AddressOf(x.MediaAssetId!.Value) : null, EpisodeWord.Seen, x.IsCompleted, !first, x.ResumePositionMs is > 0 && !x.IsCompleted, here || !x.IsUpcoming, !here && !x.IsUpcoming, SheetHref(on, x.Id, x.SeasonNumber), on.MayAsk && !here && !x.IsAsked),
         };
     }
 

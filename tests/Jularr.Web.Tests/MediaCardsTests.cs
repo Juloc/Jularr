@@ -211,7 +211,7 @@ public sealed class MediaCardsTests
     {
         Assert.Equal("/title/12", MediaCards.DetailsHref(12));
         var play = MediaCards.Started(Item(MediaType.Movie, MediaAssetType.Video, null, null, null, 10, 100, null), De, false, MediaCards.DetailsHref(1), null);
-        Assert.Equal("/Player/9", play.CoverHref);
+        Assert.Equal("/watch/9", play.CoverHref);
         Assert.Equal("play", play.OverlayIcon);
         Assert.Equal(10, play.Progress);
         Assert.NotNull(MediaCards.Item(Item(MediaType.Movie, MediaAssetType.Video, null, null, null, 10, 100, null), De, false, "/title/1").Primary);
