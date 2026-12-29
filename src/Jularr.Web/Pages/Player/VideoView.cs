@@ -276,7 +276,7 @@ internal sealed class VideoView(string program) : IComponent
         h.Open(Tag.Input); h.Class("input player__figure"u8); h.Set(Attr.Type, "text"); h.Set(Role, "sync-figure"); h.AttrT(Attr.AriaLabel, "video.sync.figure"); h.Close(Tag.Input);
         SyncKey(ref h, "by", "video.sync.more", "50"); SyncKey(ref h, "by", "video.sync.more_large", "1000");
         h.Close(Tag.Div);
-        h.Open(Tag.P); h.Class("player__sync-words"u8); h.Set(Role, "sync-words"); h.Set(Attr.AriaLive, "polite"); h.Close(Tag.P);
+        h.Open(Tag.P); h.Class("player__hint player__sync-words"u8); h.Set(Role, "sync-words"); h.Set(Attr.AriaLive, "polite"); h.Close(Tag.P);
         h.Open(Tag.Div); h.Class("player__ruler"u8); h.Set(Role, "sync-ruler"); h.Set(Attr.Role, "slider"); h.Set(Attr.Tabindex, "0"); h.AttrT(Attr.AriaLabel, "video.sync.ruler");
         h.Open(Tag.Div); h.Set(Role, "sync-blocks"); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Div);
         h.Open(Tag.Span); h.Class("player__now"u8); h.Set(Role, "sync-now"); h.Set(Attr.AriaHidden, "true"); h.Flag(Attr.Hidden); h.Close(Tag.Span);

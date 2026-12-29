@@ -49,7 +49,9 @@ export function waveform(ruler: HTMLElement, address: () => string | null, sound
             canvas.width = width;
             canvas.height = height;
             const brush = canvas.getContext("2d")!;
+            // quiet, behind the lines
             brush.fillStyle = getComputedStyle(canvas).color;
+            brush.globalAlpha = 0.4;
             const each = (right - left) / width;
             for (let x = 0; x < width; x++) {
                 const at = Math.floor((left + x * each - held.from) / Peak);
