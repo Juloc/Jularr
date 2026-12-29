@@ -1,6 +1,7 @@
 // The player in the frame's bar (Components/ListenPlayer.cs): one audio, a queue of items with a kind, the small bar, the big player (the page /listen, filled while it is shown) and the panels. The calls are those of the old player:
 // a playback session per part, its stream, the place every 15 s, on pause, when the page hides and on the way out. What differs between audiobooks and music stands in listen-logic.js.
 import { onPage } from './c/dom.js';
+import { focus } from './media-focus.js';
 import { PREPARE_MS, REPEAT, SKIPS_IN_A_ROW, chapterAt, chapterEnd, chapterTarget, clampPlace, clock, current, fade, hoursMinutes, kindOf, nextIndex, nextPart, nextRepeat, partAt, pictureOf, previousIndex, queueOf, resumePlace, sleepLeft, sleepOf, songItem, wholeAt } from './listen-logic.js';
 
 const root = document.querySelector('[data-listen-root]');
@@ -185,10 +186,19 @@ function start(root) {
         if (key === 'waking' && !state.retried) { state.retried = true; const generation = state.generation; setTimeout(() => { if (generation === state.generation) goTo(state.place, true); }, 10000); }
     }
 
-    function say(text) {
+    // "try again" plays the recording anew, so it stands only where that is what failed
+    function say(text, retry = true) {
         set('error', text);
+        for (const key of all('.listen-error [data-act="retry"]')) key.hidden = !retry;
         for (const line of all('.listen-error')) line.hidden = false;
         show();
+    }
+
+    // a choice the server did not take is said, not silently undone
+    function unsaved(error) {
+        if (error.key === 'signed_out') { fail(error.key); return; }
+        say(word('not-saved'), false);
+        setTimeout(hideError, 6000);
     }
 
     function hideError() { for (const line of all('.listen-error')) line.hidden = true; }
@@ -210,7 +220,6 @@ function start(root) {
     // page: the address of the link that asked. A link to a film or an episode looks the same as one to a recording; what is none opens its page
     async function load(assetId, play, at, page) {
         const turn = ++state.turn;
-        if (play) asked();
         if (!page) show();       // from a link the bar waits for the answer: for a film it would only flash
         let detail;
         try { detail = await api(`/api/v1/audiobooks/${assetId}`); }
@@ -252,8 +261,8 @@ function start(root) {
 
     // a small film beside the body (Modules/Player/MiniDock.ts): no song is brought back under it, and pages change softly for it too
     const film = () => document.querySelector(':root > .player-main');
-    // one sound at a time: music that is asked for ends the small film, so the two never lie on each other
-    const asked = () => window.dispatchEvent(new Event('jularr:music'));
+    // one medium at a time (media-focus.js): what takes it over stops the bar for good, also while a part is still on its way
+    const hush = () => { state.wanted = false; audio.pause(); render(); };
     function show() {
         bar.hidden = false;
         bar.toggleAttribute('data-keep-on', !!item() || !!film());
@@ -272,7 +281,7 @@ function start(root) {
         state.rate = value;
         audio.playbackRate = value;
         render();
-        api('/api/v1/playback/preferences/speed', { method: 'PUT', body: { speed: value } }).catch(() => {});
+        api('/api/v1/playback/preferences/speed', { method: 'PUT', body: { speed: value } }).catch(unsaved);
     }
 
     // ---- music: the queue is the profile's, on the server ----
@@ -372,7 +381,6 @@ function start(root) {
     /** A new queue from a page: an album, a playlist or the liked songs (all of it, from one song or shuffled). */
     async function startMusic(body) {
         const turn = ++state.turn;
-        asked();
         report(true);
         state.starting = true;
         // the press is answered at once: the bar is there and its key turns until the sound does
@@ -444,7 +452,7 @@ function start(root) {
     /** The order or the set of the queue was changed here: the server is told, and the list is what the server keeps. */
     async function changeQueue(path, options) {
         try { state.music.version = (await api(path, options)).version; }
-        catch (error) { if (error.key === 'signed_out') fail(error.key); }
+        catch (error) { unsaved(error); }
         await refreshQueue();
     }
 
@@ -597,17 +605,18 @@ function start(root) {
 
     // ---- hearts and playlists ----
 
+    // a song's heart has one door (SongHeartPage); heart.js paints every key and row that shows it, this player's keys too
+    const heartOf = unit => `/song-heart/${unit}`;
+    const heart = (unit, on) => window.dispatchEvent(new CustomEvent('jularr:heart', { detail: { action: heartOf(unit), on } }));
+    addEventListener('jularr:heart', event => {
+        for (const entry of state.queue.items) if (entry.kind === 'music' && heartOf(entry.workUnitId) === event.detail.action) entry.liked = event.detail.on;
+    });
+
     async function like(unit, button) {
         const liked = button.getAttribute('aria-pressed') !== 'true';
-        const mark = on => {
-            for (const key of document.querySelectorAll(`[data-like="${unit}"]`)) press(key, on);
-            for (const entry of state.queue.items) if (entry.kind === 'music' && entry.workUnitId === unit) entry.liked = on;
-            const now = item();
-            if (now?.kind === 'music' && now.workUnitId === unit) for (const key of all('[data-act="like"]')) press(key, on);
-        };
-        mark(liked);
+        heart(unit, liked);
         try { await api(`/api/v1/music/songs/${unit}/like`, { method: liked ? 'PUT' : 'DELETE' }); }
-        catch (error) { mark(!liked); if (error.key === 'signed_out') fail(error.key); }
+        catch (error) { heart(unit, !liked); if (error.key === 'signed_out') fail(error.key); }
     }
 
     // ---- playlists: the window is a page of the server (/playlist-add); while something plays its form is sent from here, so the page under it does not load again ----
@@ -621,7 +630,7 @@ function start(root) {
             if (!answer.ok || !toast) throw new Failure('failed');
             showToast(document.importNode(toast, true), undo => sendPlaylist(undo));
         }
-        catch { say(word('not-added')); }
+        catch { say(word('not-added'), false); }
     }
 
     document.addEventListener('submit', event => {
@@ -752,7 +761,7 @@ function start(root) {
             }
         }
         queueLists();
-        for (const key of all('[data-act="like"]')) press(key, !!now.liked);
+        for (const key of all('[data-act="like"]')) { if (music) key.dataset.heartOf = heartOf(now.workUnitId); press(key, !!now.liked); }
         markSongs(now, playing);
         markLists(now, at);
         if (navigator.mediaSession && !state.loading && Number.isFinite(audio.duration)) {
@@ -932,11 +941,12 @@ function start(root) {
         render();
     });
     audio.addEventListener('play', () => {
+        focus.claim('listen', hush);
         saved = Date.now(); state.wanted = true; render();
         // starting to play tells the server where; after a load or a loss it also takes the queue over, so another device stops
         if (isMusic()) { saveQueue(false, state.claim ? { takeOver: true } : null); state.claim = false; }
     });
-    audio.addEventListener('pause', () => { if (!state.loading && !audio.ended && !audio.error) { state.wanted = false; report(); } render(); });
+    audio.addEventListener('pause', () => { if (!state.loading && !audio.ended && !audio.error) { state.wanted = false; focus.release('listen'); report(); } render(); });
     audio.addEventListener('ended', () => {
         const now = item(), session = state.session;
         if (!now || !session) return;
@@ -956,7 +966,7 @@ function start(root) {
         report(false, false, true);
     });
 
-    // ---- the pages: the play keys and the chapter lines of a page turn on; data-listen names the recording, data-at the place ----
+    // ---- the pages ----
 
     document.addEventListener('click', event => {
         // the card of the queue that runs or stood last: its cover plays on where one is
@@ -967,28 +977,6 @@ function start(root) {
             if (!isMusic()) loadQueue({ play: true }); else if (audio.paused) toggle();
             return;
         }
-        const heart = event.target instanceof Element ? event.target.closest('[data-like]') : null;
-        if (heart && !inside(heart)) { like(Number(heart.dataset.like), heart); return; }
-        // an album, a playlist, the liked songs, an artist or the songs of the page: all of it, shuffled, or from one song
-        const music = event.target instanceof Element ? event.target.closest('[data-listen-album], [data-listen-playlist], [data-listen-liked], [data-listen-artist], [data-listen-songs]') : null;
-        if (music && !inside(music)) {
-            event.preventDefault();
-            const start = Number(music.dataset.song) || null;
-            const data = music.dataset;
-            // the list of all songs has no source of its own: the songs the page shows are queued
-            const source = data.listenAlbum ? { albumWorkId: Number(data.listenAlbum) } : data.listenPlaylist ? { playlistId: Number(data.listenPlaylist) } : data.listenArtist ? { artistId: Number(data.listenArtist) }
-                : data.listenSongs ? { workUnitIds: [...document.querySelectorAll('[data-listen-songs][data-song]')].map(line => Number(line.dataset.song)) } : { liked: true };
-            if (start && isMusic() && item().workUnitId === start) toggle();
-            else startMusic({ ...source, startWorkUnitId: start, shuffle: music.dataset.shuffle !== undefined });
-            return;
-        }
-        const key = event.target instanceof Element ? event.target.closest('[data-listen]') : null;
-        if (!key || inside(key)) return;
-        event.preventDefault();
-        const id = key.dataset.listen, at = key.dataset.at === undefined ? undefined : Number(key.dataset.at);
-        if (item()?.kind !== 'audiobook' || item().assetId !== id) load(id, true, at);
-        else if (at !== undefined) goTo(at, true);
-        else if (audio.paused) toggle();
     }, true);
 
     // the title page (/title/{id}) and the artist page (/person/{id}): a link to /Player/{asset} is a song's row of an album, else a recording's key or chapter; the play form (play, shuffle, from here) becomes the queue
@@ -1051,7 +1039,6 @@ function start(root) {
     }
 
     onPage(() => {
-        for (const line of document.querySelectorAll('.track[data-listen], .music-tracks .track, [data-like]')) line.disabled = false;
         // under the big player nothing of the frame is in reach of the keyboard
         if (stage()) side(!!localStorage.getItem('jularr.listen.side'));
         if (stage()) for (const part of document.querySelectorAll('.side, .shell-head, .shell-tabs, .skip')) part.inert = true;

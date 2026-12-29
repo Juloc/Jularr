@@ -28,10 +28,7 @@ public sealed class PlaylistSongs(string listId, string playForm, bool sorted, s
             h.Close(Tag.Button);
             if (row.Length is not null) new OnlyWide(new Compose((ref Html w) => { w.Open(Tag.Span); w.Class("muted nowrap"u8); w.Text(row.Length); w.Close(Tag.Span); })).Write(ref h);
             // a phone has no room for the heart beside the menu: its menu has it
-            new OnlyWide(new PostButton(row.HeartDoor, row.Liked ? "listen.unlike" : "listen.like")
-            {
-                IconName = row.Liked ? "heart" : Ic.HeartLine, IconOnly = true, Mini = true, Kind = ButtonKind.Neutral, Fields = [(MediaHeart.Field, row.Liked ? "false" : "true"), ("back", here)],
-            }).Write(ref h);
+            new OnlyWide(new HeartKey(new MediaHeart(row.HeartDoor, row.Liked, ("back", here)), row.Name)).Write(ref h);
             // the key is a button, so the list takes no press on it for a drag
             new OverKey("media.episode.menu", Ic.More) { Data = [("act", "more")] }.Write(ref h);
             if (sorted) { h.Open(Tag.Span); h.Class("sort-grip"u8); h.Set(Attr.Tabindex, "0"); h.Set(Attr.Role, "button"); h.AttrT(Attr.AriaLabel, "queue.move"); h.AttrT(Attr.Title, "queue.move"); Icon.Write(ref h, Ic.Sort); h.Close(Tag.Span); }

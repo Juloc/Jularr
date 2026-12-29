@@ -7,9 +7,6 @@ internal static class ProfileViews
 {
     public const string Profiles = "/admin/profiles", Languages = "/admin/profiles/languages", Formats = "/admin/profiles/formats", Groups = "/admin/profiles/groups", Sizes = "/admin/profiles/sizes";
 
-    /// <summary>The old host's list of profiles; its tabs are the address parameter <c>tab</c>.</summary>
-    public const string OldHome = "/Admin/Acquisition/Profiles";
-
     /// <summary>The form of a new profile (it asks for the media type when none is given) and of an existing one.</summary>
     public const string New = Profiles + "/new";
 

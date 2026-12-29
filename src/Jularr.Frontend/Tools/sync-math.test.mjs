@@ -30,7 +30,7 @@ test('The look of the subtitles: the ends stay, a spoiled value is the usual one
 });
 
 test('Sound and subtitles against the picture, with the numbers of the TV app\'s tests', () => {
-    const { twoPoint, startsNow, stepTempo, moved, offsetText, typedOffset, videoTime, trackTime, Tempos } = exports;
+    const { twoPoint, startsNow, stepTempo, moved, offsetText, typedOffset, videoTime, trackTime } = exports;
     const offsetAt = (v, truth, tempo = 1) => ({ videoMs: v, timing: { offsetMs: Math.round(v - (v - truth.offsetMs) * truth.tempo / tempo), tempo } });
     for (const [truth, from, to, used] of [[{ offsetMs: 500, tempo: 0.95904 }, 60_000, 180_000, 1], [{ offsetMs: -800, tempo: 1.04 }, 100_000, 400_000, 1.04271]]) {
         const found = twoPoint(offsetAt(from, truth, used), offsetAt(to, truth, used), 10_000);
@@ -39,7 +39,7 @@ test('Sound and subtitles against the picture, with the numbers of the TV app\'s
     assert.equal(twoPoint({ videoMs: 60_000, timing: { offsetMs: 0, tempo: 1 } }, { videoMs: 660_000, timing: { offsetMs: 600, tempo: 1 } }, 10_000).tempo, 0.999);
     assert.equal(twoPoint({ videoMs: 0, timing: { offsetMs: 0, tempo: 1 } }, { videoMs: 59_999, timing: { offsetMs: 10, tempo: 1 } }, 10_000), 'tooClose');
     assert.equal(twoPoint({ videoMs: 60_000, timing: { offsetMs: 0, tempo: 1 } }, { videoMs: 120_000, timing: { offsetMs: 9_000, tempo: 1 } }, 10_000), 'doesNotFit');
-    assert.deepEqual([stepTempo(1, 1), stepTempo(0.959, 1), stepTempo(Tempos[1], -1), stepTempo(0.9, -1)], [1.001, 0.96, 0.959, 0.9]);
+    assert.deepEqual([stepTempo(1, 1), stepTempo(0.959, 1), stepTempo(0.95904, -1), stepTempo(0.9, -1)], [1.001, 0.96, 0.959, 0.9]);
     assert.equal(moved({ offsetMs: 9_995, tempo: 1 }, 10, 10_000).offsetMs, 10_000);
     assert.equal(videoTime(105_000, { offsetMs: 500, tempo: 1 }), 105_500);
     assert.equal(videoTime(96_000, { offsetMs: 0, tempo: 0.96 }), 100_000);

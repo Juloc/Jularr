@@ -25,7 +25,7 @@ internal sealed class VideoView(string program) : IComponent
 
     private static readonly string[] SpeedSteps = ["0.5", "0.75", "1", "1.25", "1.5", "2", "3"];
     private static readonly string[] Statuses = ["storage_waking", "storage_unavailable", "playback_file_missing", "playback_conversion_unavailable", "playback_capacity_exhausted", "playback_evicted", "playback_reduced", "playback_slow",
-        "cast_unreachable", "cast_insecure", "tv_starting", "tv_unanswered", "not_found", "failed"];
+        "cast_unreachable", "cast_insecure", "tv_starting", "tv_unanswered", "not_found", "failed", "setting_not_saved"];
 
     private static readonly Attr Act = Attr.Data("action"), Role = Attr.Data("role"), Setting = Attr.Data("setting"), Shows = Attr.Data("shows"), Chapter = Attr.Data("chapter");
 

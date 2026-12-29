@@ -45,9 +45,6 @@ internal static class DownloadViews
 
     internal static string ClientKey(DownloadClientV1 client) => ReadDownloadClientsV1.Key(client.DownloadClientKindId, client.AcquisitionConnectionId);
 
-    /// <summary>A client that goes (wholly or in part) through the VPN but has no working tunnel.</summary>
-    internal static bool NoTunnel(DownloadClientV1 client) => client.NetworkPath is NetworkPathType.Vpn or NetworkPathType.Mixed && Tunnel(client) == TunnelState.None;
-
     // SABnzbd and qBittorrent go by their connection's name; Jularr's own Usenet, torrent and direct clients by their kind (their name would be one server's or source's).
     internal static string ClientName(ref Html h, DownloadClientV1 client) => client.DownloadClientKindId switch
     {
@@ -191,7 +188,7 @@ internal static class DownloadViews
     public static void WorkCell(ref Html h, ActivityItemV1 item)
     {
         var title = item.WorkTitle is { Length: > 0 } work ? work : null;
-        if (title is not null && item.WorkId is { } id) { h.Open(Tag.A); h.Set(Attr.Href, "/Admin/Works/" + Number(id)); h.Text(title); h.Close(Tag.A); }
+        if (title is not null && item.WorkId is { } id) { h.Open(Tag.A); h.Set(Attr.Href, WorkPage.Path + Number(id)); h.Text(title); h.Close(Tag.A); }
         else h.Text(title ?? "–");
         var unit = UnitText(ref h, item);
         if (unit.Length > 0) h.Text(" · " + unit);

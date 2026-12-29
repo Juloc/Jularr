@@ -21,7 +21,7 @@ namespace Jularr.Web.Pages;
 public sealed class RenamePage(BaseSessionBridge bridge, ReadLibraryRenamesV1 read) : Page
 {
     public const string Path = "/admin/libraries/rename";
-    public const string NamingPage = "/Admin/Instance/Naming";
+    public const string NamingPage = Pages.NamingPage.Path;
     internal const int PageSize = 50;
     internal const string TickForm = "rename-ticks";
 

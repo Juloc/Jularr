@@ -347,7 +347,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         page.Add(new FilterSheet(SheetId, "mediafilter.title", query.Path)
         {
             Keep = query.SheetKeep, ResetHref = query.FilterHref(query.Filter.Cleared),
-            Sections = query.Filter.Sections(_genres, _sound, _subtitles, [_first, _second], _year, query.FilterHref),
+            Sections = query.Filter.Sections(_texts, _genres, _sound, _subtitles, [_first, _second], _year, query.FilterHref),
         });
         var chips = query.Filter.Chips(_texts, query.FilterHref);
         if (chips.Length > 0) page.Add(new Chips("mediafilter.set", chips));

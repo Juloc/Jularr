@@ -8,9 +8,6 @@ export const choiceOf = (stored: string | null | undefined): ViewChoice => store
 // The view as the server stores it: Smart Book 1, original pages 2, Smart Pages 3, none for automatic.
 export const viewTypeOf = (choice: ViewChoice): number | null => choice === 'smart' ? 1 : choice === 'original' ? 2 : choice === 'smartpages' ? 3 : null;
 
-// Automatic follows the recommendation; a choice always wins. With no recommendation yet the original pages are there without any preparation.
-export const effectiveView = (choice: ViewChoice, recommended: ReadingView | null): ReadingView => choice === 'auto' ? recommended ?? 'original' : choice;
-
 // A better view is offered only to a profile that left the choice to Jularr, in the original pages, once the reading text passed its gate, and not again after it was dismissed.
 export const offersSmartBook = (choice: ViewChoice, current: ReadingView, recommended: ReadingView | null, dismissed: boolean): boolean =>
     choice === 'auto' && current === 'original' && recommended === 'smart' && !dismissed;

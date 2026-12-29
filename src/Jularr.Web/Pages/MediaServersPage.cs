@@ -170,7 +170,7 @@ public sealed class MediaServersPage(BaseSessionBridge bridge, ReadInstanceModul
         page.Title("mediasrv.title").Layout("narrow stack");
         page.Add(IntegrationViews.Tabs(Path));
         var plex = _plex!;
-        page.Add(new Card("mediasrv.name.plex", new Muted("mediasrv.hint.plex"), State(plex.IsEnabled && plex.ExternalId is not null), FactsOf(plex.SyncedAt, ("mediasrv.linked", Plain(plex.LinkedCount.ToString("N0", CultureInfo.CurrentCulture)))),
+        page.Add(new Card("mediasrv.name.plex", new Muted("mediasrv.hint.plex"), State(plex.IsEnabled && plex.ExternalId is not null), FactsOf(plex.SyncedAt, ("mediasrv.linked", new Compose((ref Html h) => h.Num(plex.LinkedCount)))),
             new Compose((ref Html h) =>
             {
                 if (plex.ExternalId is not null) PostButton.Write(ref h, Path, "mediasrv.sync", ButtonKind.Quiet, Ic.Refresh, false, ("do", "plex-sync"));

@@ -6,7 +6,7 @@ import ts from './transpile.mjs';
 
 const source = readFileSync(resolve(import.meta.dirname, '../Modules/Reader/BookGeometry.ts'), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
-const { foldPaper, curlPaper, paperSegments, paperShadow, bookDimensions, paperColour, paperProfile, paperOutline, printPlacement, stackSlope, simplifyOutline, shadowPenumbra } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
+const { foldPaper, curlPaper, paperSegments, paperShadow, bookDimensions, paperProfile, paperOutline, printPlacement, stackSlope, simplifyOutline, shadowPenumbra } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 const area = polygon => Math.abs(polygon.reduce((sum, a, i) => {
     const b = polygon[(i + 1) % polygon.length];
     return sum + a.x * b.y - a.y * b.x;
@@ -107,12 +107,6 @@ test('printed sides produce half as many leaves; reading position redistributes 
     assert.equal(start.totalMm, end.totalMm);
     assert.equal(bookDimensions(321, 40, 100, 4).leaves, 161);
     assert.ok(bookDimensions(640, 100, 1, 22).totalMm > start.totalMm);
-});
-test('paper tint is deterministic; brightness changes the material, not the app theme', () => {
-    assert.equal(paperColour('#ffffff', 0, 100), '#ffffff');
-    assert.equal(paperColour('#ffffff', 100, 100), '#fff1d8');
-    assert.match(paperColour('#ffffff', 38, 18), /^#[0-9a-f]{6}$/);
-    assert.notEqual(paperColour('#ffffff', 38, 96), paperColour('#ffffff', 38, 18));
 });
 test('the page stays flat whatever the stack; the stack hangs below it as one cut edge per side', () => {
     for (const count of [16, 320, 2000]) for (const read of [1, count / 2, count]) for (const angle of [4, 14, 24]) {

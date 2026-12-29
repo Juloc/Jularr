@@ -107,7 +107,7 @@ public sealed record MediaFilter
     /// The sections of the filter sheet. The choices of genres and languages are those of the list (a chosen one that is not among them stays offered), the person's <paramref name="own"/> languages first.
     /// <paramref name="href"/> gives the page's address for a filter (the quick picks of years and rating); a medium page adds its own sections in <paramref name="more"/>.
     /// </summary>
-    public FilterSection[] Sections(IReadOnlyList<string> genres, IReadOnlyList<string> sound, IReadOnlyList<string> subtitles, string?[] own, int currentYear, Func<MediaFilter, string> href, params FilterSection[] more)
+    public FilterSection[] Sections(TextSet texts, IReadOnlyList<string> genres, IReadOnlyList<string> sound, IReadOnlyList<string> subtitles, string?[] own, int currentYear, Func<MediaFilter, string> href, params FilterSection[] more)
     {
         var state = FormState.Empty;
         var sections = new List<FilterSection>();
@@ -128,7 +128,7 @@ public sealed record MediaFilter
         void Language(MediaFilterParts part, string name, string label, IReadOnlyList<string> offered, string[] chosen)
         {
             var ownNames = own.Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => LanguageName(code!)).ToList();
-            var codes = offered.Union(chosen).OrderBy(code => ownNames.IndexOf(LanguageName(code)) is var at && at < 0 ? ownNames.Count : at).ThenBy(LanguageName, StringComparer.CurrentCulture).ToArray();
+            var codes = offered.Union(chosen).OrderBy(code => ownNames.IndexOf(LanguageName(code)) is var at && at < 0 ? ownNames.Count : at).ThenBy(LanguageName, PersonOrder.Of(texts)).ToArray();
             if (Parts.HasFlag(part) && codes.Length > 0)
                 languages.Add(new FormSelect(name, label, state, [.. codes.Select(code => new Choice(code, "", Text: LanguageName(code)))]) { Multiple = true, Dropdown = true, Chosen = chosen });
         }

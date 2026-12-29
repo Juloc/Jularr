@@ -100,7 +100,7 @@ public sealed class NamingPageTests
         Assert.Equal("Made-up music/{Artist}/{Album}/{Track:00} {Track Title} {Release Group}", await OneAsync(db, """SELECT "Pattern" FROM "NamingPatterns" WHERE "MediaTypeId" = 6 AND "MediaSubtypeId" IS NULL"""));
 
         // the hint after the redirect carries the link to the Rename page
-        Assert.Contains("Library", System.Net.WebUtility.UrlDecode(cookies));
+        Assert.Contains("/admin/libraries/rename", System.Net.WebUtility.UrlDecode(cookies));
         await app.StopAsync();
     }
 

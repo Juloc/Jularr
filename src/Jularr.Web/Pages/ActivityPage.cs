@@ -24,7 +24,7 @@ public sealed class ActivityPage(BaseSessionBridge bridge, ReadActivityV1 readAc
 {
     public const string Path = "/activity";
     public const string SchedulePage = SystemViews.Schedule;
-    private const string BookPage = "/Admin/Works/";
+    private const string BookPage = WorkPage.Path;
     private const int TaskSize = 100;
 
     private IReadOnlyList<ActivityItemV1> _tasks = [];

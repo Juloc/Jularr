@@ -119,4 +119,18 @@ public sealed class SchedulePageTests
         Assert.NotEqual(HttpStatusCode.SeeOther, whilePaused);
         await app.StopAsync();
     }
+
+    [Fact]
+    public async Task AFailedJobSaysWhyInWords()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ColumnAsync("""INSERT INTO "WorkerJobs" ("Key", "LastFinishedAt", "LastResultTypeId", "LastErrorKey") VALUES ('backup', NOW(), 2, 'storage_unavailable') RETURNING "Key" """);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+
+        var (_, body) = await DownloadsPageTests.GetAsync(app, Path, admin);
+        Assert.Contains("Der Speicher ist nicht erreichbar.", body);
+        await app.StopAsync();
+    }
 }

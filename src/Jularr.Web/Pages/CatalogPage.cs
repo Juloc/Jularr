@@ -166,10 +166,10 @@ public sealed class CatalogPage(BaseSessionBridge bridge, ReadExternalWorkSyncsV
         var children = new List<IComponent>();
         var counted = sync.CountedAt is not null;
         children.Add(new Facts(
-            ("discover.entries", counted ? Plain(Count(sync.Entries)) : new Muted("discover.counting")),
-            ("discover.pending", counted ? Plain(Count(sync.Pending)) : new Muted("discover.counting")),
+            ("discover.entries", counted ? Count(sync.Entries) : new Muted("discover.counting")),
+            ("discover.pending", counted ? Count(sync.Pending) : new Muted("discover.counting")),
             ("discover.counted_at", counted ? new Compose((ref Html h) => h.Ago(new DateTimeOffset(DateTime.SpecifyKind(sync.CountedAt!.Value, DateTimeKind.Utc)))) : Plain("–")),
-            ("discover.listed_on", Plain(sync.ListedOn is { } date ? date.ToString("d", CultureInfo.CurrentCulture) : "–")),
+            ("discover.listed_on", sync.ListedOn is { } date ? new Compose((ref Html h) => h.ShortDate(date)) : Plain("–")),
             ("discover.mode", new Muted("discover.mode." + ModeName(sync)))));
         children.Add(new FormControl(RateField(ns), "discover.rate", Form, ControlKind.Number, 0, sync.RequestsPerMinute.ToString(CultureInfo.InvariantCulture)).Required().Range("1", "600").Hint("discover.rate_hint"));
         children.Add(new FormSwitch(PauseField(ns), "discover.pauses", Form, sync.PausesWhileUsed));
@@ -191,6 +191,6 @@ public sealed class CatalogPage(BaseSessionBridge bridge, ReadExternalWorkSyncsV
     // a catalogue without a full list stays at "lists only" when the instance keeps the whole
     private static string ModeName(ExternalWorkSyncV1 sync) => sync.Tier switch { CachingTier.Full => "whole", CachingTier.Lean => "live", _ => "lists" };
 
-    private static string Count(long value) => value.ToString("N0", CultureInfo.CurrentCulture);
+    private static IComponent Count(long value) => new Compose((ref Html h) => h.Num(value));
     private static IComponent Plain(string text) => new Compose((ref Html h) => h.Text(text));
 }
