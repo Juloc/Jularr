@@ -46,7 +46,7 @@
 /* a phone: cover, names, line, keys under each other, all as wide as the picture, which a low window makes narrower */
 .listen-stage { --cover: min(430px, 100vw - 2 * var(--s6), 44dvh); display: grid; grid-template-columns: var(--cover); justify-content: center; align-content: start; }
 .listen-now :is(h2, p) { margin: 0; }
-.listen-picture > .icon { scale: 5; }
+.listen-picture > svg { scale: 5; }
 .listen-picture { width: 100%; aspect-ratio: 1; border-radius: var(--r-xl); box-shadow: var(--shadow-float); }
 .listen-dock .listen-keys { flex-wrap: wrap; column-gap: var(--s1); margin-block: var(--s3); }
 @media (max-width: 899.9px), (max-height: 520px) {
@@ -81,7 +81,7 @@
 
 /* ---- in the queue: the song is the row's key; the row's menu opens at its "..." key, not at a summary the list would take for a drag ---- */
 .listen-song { padding: 0; border: 0; background: none; text-align: start; }
-.listen-song > .muted { font-size: var(--text-s); font-weight: 400; }
+.listen-song > :last-child { font-size: var(--text-s); font-weight: 400; }
 .listen-song[aria-current="true"] { color: var(--accent-ink); }
 .sort-row > b-menu { display: none; }
 @media (forced-colors: active) { .listen-ring { border: 1px solid CanvasText; } .listen-backdrop { display: none; } }

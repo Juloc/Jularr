@@ -178,7 +178,7 @@ public sealed class ListenPlayer : IComponent
 
     private static void Volume(ref Html h)
     {
-        h.Open(Tag.Label); h.Class("cluster listen-volume"u8);
+        h.Open(Tag.Label); h.Class("row listen-volume"u8);
         Icon.Write(ref h, Ic.Volume);
         h.Open(Tag.Input); h.Class("rng"u8); PercentClass.Write(ref h, 100); h.Set(Attr.Type, "range"); h.Set(Attr.Min, "0"); h.Set(Attr.Max, "100"); h.Set(Attr.Value, "100"); h.Set(Attr.Data("act"), "volume"); h.AttrT(Attr.AriaLabel, "listen.volume"); h.Close(Tag.Input);
         h.Close(Tag.Label);
