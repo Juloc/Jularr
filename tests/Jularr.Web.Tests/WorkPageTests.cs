@@ -171,7 +171,7 @@ public sealed class WorkPageTests
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/works/501/delete/9001?open=9001", admin);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("action=\"/works/501/delete/9001\"", body);
-        Assert.Contains("0 Datei(en)", body);
+        Assert.Contains("0 Dateien", body);
         Assert.Contains("name=\"open\" value=\"9001\"", body);
         var (memberStatus, _) = await DownloadsPageTests.GetAsync(app, "/works/501/delete/9001", member);
         Assert.NotEqual(HttpStatusCode.OK, memberStatus);
