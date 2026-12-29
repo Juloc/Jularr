@@ -94,6 +94,11 @@ namespace Jularr.E2E.Tests
                 await rowHeart.ClickAsync(new() { Force = true });
                 await Assertions.Expect(barHeart).ToHaveAttributeAsync("aria-pressed", "false");
                 await Assertions.Expect(rowHeart).ToHaveAttributeAsync("aria-pressed", "false");
+                // one medium at a time: the bar's sound takes the focus from a video, and a video takes it back
+                await page.EvaluateAsync("() => { window.stopped = []; globalThis.__jularrFocus.claim('player', () => window.stopped.push('video')); document.querySelector('[data-listen-root] audio').dispatchEvent(new Event('play')); }");
+                Assert.AreEqual("video listen", await page.EvaluateAsync<string>("() => window.stopped.join() + ' ' + globalThis.__jularrFocus.owner()"));
+                await page.EvaluateAsync("() => globalThis.__jularrFocus.claim('player', () => {})");
+                Assert.AreEqual("player", await page.EvaluateAsync<string>("() => globalThis.__jularrFocus.owner()"));
                 await page.GotoAsync("/listen");
 
                 await page.SetViewportSizeAsync(390, 844);
