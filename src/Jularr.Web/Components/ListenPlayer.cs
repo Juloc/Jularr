@@ -99,10 +99,10 @@ public sealed class ListenPlayer : IComponent
             h.Open(Tag.Div); h.Class("row listen-top"u8);
             new OverTool("listen.small", Ic.Collapse) { Href = "/", Data = [("back", ""), ("act", "small")] }.Write(ref h);
             h.Open(Tag.Span); h.Class("g center rn muted"u8); h.Set(Attr.Data("f"), "label"); h.Close(Tag.Span);
-            new OverTool("listen.to_book", Ic.Music) { Href = "/", Data = [("act", "book")] }.Write(ref h);
+            new OverTool("listen.to_book", Ic.Info) { Href = "/", Data = [("act", "book")] }.Write(ref h);
             h.Close(Tag.Div);
 
-            h.Open(Tag.Div); h.Class("listen-none"u8); new EmptyState(Ic.Headphones, "listen.none", "listen.none_text", "/library", "listen.none_go") { Compact = true }.Write(ref h); h.Close(Tag.Div);
+            h.Open(Tag.Div); h.Class("listen-none"u8); new EmptyState(Ic.Headphones, "listen.none", "listen.none_text", "/library", "listen.none_go", Ic.Library) { Compact = true }.Write(ref h); h.Close(Tag.Div);
 
             h.Open(Tag.Div); h.Class("listen-stage"u8);
             h.Open(Tag.Div); h.Class("listen-now"u8);
@@ -115,7 +115,7 @@ public sealed class ListenPlayer : IComponent
             h.Open(Tag.P); h.Class("listen-times muted"u8); Field(ref h, Tag.Span, "elapsed"); Field(ref h, Tag.Span, "to-go"); Field(ref h, Tag.Span, "remaining"); h.Close(Tag.P);
             h.Open(Tag.Div); h.Class("listen-keys"u8); Keys(ref h, OverKeySize.Large); h.Close(Tag.Div);
             Failed(ref h);
-            h.Open(Tag.Div); h.Class("row wrap center"u8);
+            h.Open(Tag.Div); h.Class("cluster"u8);
             Tool("listen.speed", Ic.Gauge, "speed", Audiobook, SpeedId, "speed").Write(ref h);
             Tool("listen.sleep", Ic.Moon, "sleep", Audiobook, SleepId, "sleep").Write(ref h);
             Tool("listen.tab.chapters", Ic.List, "chapters", Audiobook, ChaptersId).Write(ref h);
