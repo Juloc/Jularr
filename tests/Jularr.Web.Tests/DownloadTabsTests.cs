@@ -223,7 +223,7 @@ public sealed class DownloadTabsTests
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/downloads/queue", admin);
         Assert.Equal(HttpStatusCode.OK, status);
         foreach (var header in new[] { "Werk", "Qualität", "Sprache", "Grund" }) Assert.Contains(header, body);
-        Assert.True(body.Contains("href=\"/Admin/Works/1\""), body[Math.Max(0, body.IndexOf("A Made-Up Film", StringComparison.Ordinal) - 300)..Math.Min(body.Length, body.IndexOf("A Made-Up Film", StringComparison.Ordinal) + 300)]);
+        Assert.True(body.Contains("href=\"/works/1\""), body[Math.Max(0, body.IndexOf("A Made-Up Film", StringComparison.Ordinal) - 300)..Math.Min(body.Length, body.IndexOf("A Made-Up Film", StringComparison.Ordinal) + 300)]);
         Assert.Contains("S01E05", body);
         Assert.Contains("WEBDL-1080p", body);
         Assert.Contains("Die Qualität der Dateien erlaubt das Profil nicht", body);

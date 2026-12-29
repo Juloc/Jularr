@@ -83,7 +83,7 @@ public sealed class VpnPageTests
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/downloads/vpn", admin);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("Das VPN-Modul ist aus", body);
-        Assert.Contains("href=\"/Admin/Instance/Modules\"", body);
+        Assert.Contains("href=\"/admin/settings/features\"", body);
         Assert.DoesNotContain("Made-up profile", body);
         Assert.Contains("href=\"/downloads/blocked\"", body);
     }
