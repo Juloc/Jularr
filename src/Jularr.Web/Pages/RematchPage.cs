@@ -70,7 +70,6 @@ public sealed class RematchPage(BaseSessionBridge bridge, Rematch match, Metadat
     private const string VersionField = "version";
 
     private MetadataHit? _detail, _take;
-    private long? _focus;
     private IReadOnlyList<RematchLossV1> _lost = [];
     private string? _problem;
 
@@ -80,7 +79,6 @@ public sealed class RematchPage(BaseSessionBridge bridge, Rematch match, Metadat
         if (await match.LoadAsync(c, again: c.Query("go") is not null) is { } error) { c.Fail(error); return; }
         if (match.Search.State is not { } state) return;
         if (Number(c.Query("hit")) is { } hit) _detail = runs.FindHit(state.Id, hit);
-        _focus = Number(c.Query("at"));
         if (Number(c.Query("take")) is { } take && runs.FindHit(state.Id, take) is { WorkId: null } chosen)
         {
             _take = chosen;
@@ -129,10 +127,10 @@ public sealed class RematchPage(BaseSessionBridge bridge, Rematch match, Metadat
         if (_detail is { } hit) { page.AddDialog(HitView.Card("work.rematch", match.Search, hit)); return; }
 
         var words = new FormControl("q", "works.add.words", FormState.Empty, ControlKind.Search, 200, match.Search.Words).LabelHidden();
-        if (_focus is null) words.Autofocus();
+        words.Autofocus();
         var line = new El(Tag.Div, new El(Tag.Div, words).Class("g"), new Button("works.add.search", ButtonKind.Primary) { IconName = Ic.Search, Name = "go", Value = "1" }).Class("row");
         page.AddDialog(new DialogCard("work.rematch", back,
-            [new Form(Rematch.AddressOf(work.Id), line) { Get = true, Layout = "stack" }, _focus is null ? match.Search.Live() : match.Search.Content(_focus)], [], [], 'w'));
+            [new Form(Rematch.AddressOf(work.Id), line) { Get = true, Layout = "stack" }, match.Search.Live()], [], [], 'w'));
     }
 
     // one question before anything changes: what is replaced, what stays and what goes. No key has the cursor, so Enter takes nothing.
@@ -174,5 +172,5 @@ public sealed class RematchPart(Rematch match) : Part
         else if (match.Search.State is null) c.Fail(Error.Invalid("invalid", "Nothing was searched."));
     }
 
-    public override IComponent Define() => match.Search.Content(null);
+    public override IComponent Define() => match.Search.Content();
 }

@@ -77,15 +77,15 @@ public sealed class TitleSearch(BaseSessionBridge bridge, ReadMetadataSearchProv
         return null;
     }
 
-    public IComponent Live() => new LiveRegion(Region, AddressOf(_partPath, Words, Kind, From), StreamStart + State!.Id, Content(null)) { Readings = true, Waiting = State.IsRunning };
+    public IComponent Live() => new LiveRegion(Region, AddressOf(_partPath, Words, Kind, From), StreamStart + State!.Id, Content()) { Readings = true, Waiting = State.IsRunning };
 
-    public IComponent Content(long? focus)
+    public IComponent Content()
     {
         var state = State!;
         var found = state.Hits.Where(_shows).ToArray();
         var shown = found.Where(hit => From is null || hit.Question.ProviderKey == From).ToArray();
         var parts = new List<IComponent>(3) { new Chips("works.add.catalogs", [.. state.Providers.Select(provider => Catalog(provider, found.Count(hit => hit.Question.ProviderKey == provider.Key)))]) };
-        if (shown.Length > 0) parts.Add(new MetadataHits(shown, TitleAddress, _key, _texts, focus).List());
+        if (shown.Length > 0) parts.Add(new MetadataHits(shown, TitleAddress, _key, _texts).List());
         else if (!state.IsRunning) parts.Add(new EmptyState(Ic.Search, "works.add.none", "works.add.none_text"));
         parts.Add(new Muted(new Compose((ref Html h) => Standing(ref h, state, shown.Length))));
         return new El(Tag.Div, [.. parts]).Class("stack");

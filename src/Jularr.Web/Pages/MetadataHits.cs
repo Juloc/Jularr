@@ -13,9 +13,9 @@ public sealed record HitKey(string TextKey, string Icon, string? Href = null, Me
 
 /// <summary>
 /// The titles a search at the catalogs found, in the list view of the library (<see cref="MediaItemList"/>): cover, title, kind, year, catalog, original title or author and two lines of the description. Where the title of a row
-/// leads and what its key does come from outside: adding a title, matching a work anew. The row named by <paramref name="focus"/> takes the cursor, so a window that is written again after a press shows it.
+/// leads and what its key does come from outside: adding a title, matching a work anew.
 /// </summary>
-public sealed class MetadataHits(IReadOnlyList<MetadataHit> rows, Func<MetadataHit, string> href, Func<MetadataHit, HitKey> key, TextSet texts, long? focus = null)
+public sealed class MetadataHits(IReadOnlyList<MetadataHit> rows, Func<MetadataHit, string> href, Func<MetadataHit, HitKey> key, TextSet texts)
 {
     // from this size on a row of the list view has both lines of the description
     public MediaItemList List() => new([.. rows.Select(Item)]) { Size = 50 };
@@ -45,20 +45,10 @@ public sealed class MetadataHits(IReadOnlyList<MetadataHit> rows, Func<MetadataH
             Image = MediaCards.Image(result.PosterUrl, 250), KindIcon = MediaCards.KindIcon(question.MediaTypeId, question.MediaSubtypeId),
             Kind = MediaCards.Plain(texts, "works.kind." + question.Kind), Year = result.ReleaseYear?.ToString(CultureInfo.InvariantCulture), Facts = Facts(hit),
             Text = result.Overview is { Length: > 0 } overview ? overview : null,
-            Line = hit.Key == focus || hit.Note is not null ? Said(hit, hit.Key == focus) : null,
+            Line = hit.Note is { } note ? new StateChip(note, "fail") : null,
             Primary = action.Href is { } to ? new LinkButton(to, action.TextKey, ButtonKind.Tonal) { IconName = action.Icon, Dialog = action.InWindow } : null,
             State = action.Href is null && action.Post is null ? new StateChip(action.TextKey, "ok") : null,
             PrimaryPost = action.Post, PrimaryPostKey = action.Post is null ? null : action.TextKey, PrimaryPostIcon = action.Post is null ? null : action.Icon,
         };
     }
-
-    // what the last press said, and the place the window scrolls to
-    private static IComponent Said(MetadataHit hit, bool takesFocus) => new Compose((ref Html h) =>
-    {
-        h.Open(Tag.Span);
-        if (takesFocus) { h.Set(Attr.Tabindex, "-1"); h.Flag(Attr.Autofocus); }
-        if (hit.Note is { } note) new StateChip(note, "fail").Write(ref h);
-        else if (hit.IsAdded) new StateChip("works.add.added", "ok").Write(ref h);
-        h.Close(Tag.Span);
-    });
 }

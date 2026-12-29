@@ -33,7 +33,7 @@ internal static class HitView
             }),
             Key = new El(Tag.Div, keys).Class("cluster"),
         };
-        var back = search.Address + "&at=" + hit.Key.ToString(CultureInfo.InvariantCulture);
+        var back = search.Address;
         return new DialogCard(titleKey, back, [card], [], [new LinkButton(back, "works.add.back", ButtonKind.Quiet) { IconName = Ic.Left, Dialog = true }], 'w') { CrossGoesBack = true };
     }
 
