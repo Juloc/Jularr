@@ -11,7 +11,7 @@ import { deviceKind, libassWanted } from "./Device";
 import { Automatic, nextQuality, recordStall, StallSeconds, troubled } from "./AutoQuality";
 import { subtitleLines } from "./SubtitleLines";
 import { lookPanel } from "./SubtitleLook";
-import { AudioLimit, Neutral, splitLanguages, startsNow, SubtitleLimit, videoTime, type Timing } from "./SyncMath";
+import { AudioLimit, Neutral, offsetText as shiftText, splitLanguages, startsNow, SubtitleLimit, videoTime, type Timing } from "./SyncMath";
 import { syncStrip } from "./SyncStrip";
 import { pickSecondSubtitle, pickTranslationSource, SecondSubtitleLine, type SubtitleOption } from "./Subtitles";
 import { healed, AttemptsBeforeNotice, LostProbeSeconds, replanDelay, restartPoint, sessionLost, stallStep } from "./Recovery";
@@ -284,6 +284,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     upright.addEventListener('change', layout, { signal });
     if (episodesPanel) markEpisode(assetOf(player.dataset.startUrl!));
     for (const name of ["audio", "subtitle", "subtitle2", "quality", "fit"]) choices.show(name, choices.selected(name)?.label ?? "");
+    showSync();
     showSpeed(preferredSpeed);
     document.addEventListener('fullscreenchange', () => { layout(); orient(); }, { signal });
     try { player.classList.toggle('player--theater', localStorage.getItem('jularr.player.layout') === 'wide'); } catch { /* Storage is optional. */ }
@@ -519,6 +520,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
                 delivered = { offsetMs: planned.audioOffsetMs ?? 0, tempo: planned.audioTempo ?? 1 };
                 if (!audioKnown) audio = delivered;
                 audioKnown = true;
+                showSync();
                 return planned;
             }
 
@@ -1298,6 +1300,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         choices.set(name, value);
         const fact = name === "audio" || name === "quality" ? player.querySelector(`[data-role=fact-${name}]`) : null;
         if (fact) fact.textContent = choices.selected(name)?.label ?? "";
+        if (name !== "quality" && name !== "fit") showSync();
     }
 
     function firstSubtitle(): { key: string; language: string | undefined } | undefined {
@@ -1508,6 +1511,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         audioKnown = true;
         player.querySelectorAll<HTMLInputElement>("[data-setting=audio-offset]").forEach(input => { input.value = String(audio.offsetMs); });
         choices.show("audio-offset", offsetText(audio.offsetMs));
+        showSync();
         clearTimeout(offsetTimer);
         if (settled) offsetTimer = window.setTimeout(() => void deliverAudio(), 600);
     }
@@ -1550,6 +1554,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     function setTiming(key: string, timing: Timing, settled: boolean): void {
         timings.set(key, timing);
         applySubtitleOffset();
+        showSync();
         if (!settled || !remembered(key)) return;
         clearTimeout(syncSaves.get(key));
         syncSaves.set(key, window.setTimeout(() => void fetch(`${player.dataset.subtitleUrl}${key}/sync`, {
@@ -1566,6 +1571,39 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         choices.show("subtitle-offset", offsetText(offsetMs));
         player.querySelectorAll<HTMLInputElement>("[data-setting=subtitle-offset]").forEach(input => { if (input !== document.activeElement) input.value = String(offsetMs); });
         applySubtitleOffset();
+    }
+
+    // What is moved is seen where it is chosen: the key that sets it, the line of its track, and the line of the settings.
+    function showSync(): void {
+        if (!linesBox) return;
+        const mark = (timing: Timing) => [
+            timing.offsetMs === 0 ? "" : shiftText(timing.offsetMs, document.documentElement.lang || undefined),
+            timing.tempo === 1 ? "" : `${(timing.tempo * 100).toLocaleString(document.documentElement.lang || undefined, { maximumFractionDigits: 1 })} %`
+        ].filter(part => part !== "").join(" · ");
+        const sound = mark(audio), shown = choices.selected("subtitle")?.value ?? "";
+        for (const [action, moved] of [["sync-sound", sound], ["sync-subtitle", shown ? mark(timingOf(shown)) : ""]]) {
+            const word = player.querySelector<HTMLElement>(`[data-action=${action}] > span`);
+            if (!word) continue;
+            word.dataset.word ??= word.textContent ?? "";
+            word.textContent = moved ? `${word.dataset.word}\n${moved}` : word.dataset.word;
+        }
+        player.querySelectorAll<HTMLInputElement>("input[data-setting=audio], input[data-setting=subtitle], input[data-setting=subtitle2]").forEach(input => {
+            // one shift of the sound for the whole file; every subtitle track has its own
+            const moved = input.dataset.setting === "audio" ? input.checked ? sound : "" : input.value ? mark(timingOf(input.value)) : "";
+            const line = input.closest("label")!;
+            let note = line.querySelector<HTMLElement>("[data-role=moved]");
+            if (!note) {
+                if (!moved) return;
+                note = document.createElement("span");
+                note.className = "over-value";
+                note.dataset.role = "moved";
+                line.querySelector(".over-tick")!.before(note);
+            }
+            note.textContent = moved;
+        });
+        for (const [name, moved] of [["audio", sound], ["subtitle", shown ? mark(timingOf(shown)) : ""]]) {
+            choices.show(name, [choices.selected(name)?.label ?? "", moved].filter(part => part !== "").join(" · "));
+        }
     }
 
     // Every cue keeps its own times; its place is worked out from those, so moving it again never adds up.

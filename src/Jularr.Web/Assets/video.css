@@ -117,6 +117,7 @@
 .player__side-head { margin: 0; padding: var(--s3) var(--s4) var(--s2); font-size: var(--text-l); font-weight: 600; }
 .player__hint { margin: var(--s1) var(--s2); color: var(--text-2); }
 .player__tools { display: flex; gap: var(--s1); padding: 0 0 var(--s2); --tool-grow: 1; --tool-way: column; }
+.player__tools span { white-space: pre-line; }     /* a set figure stands under the word of its key */
 .player__chapter-picture { position: relative; flex: none; width: 96px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-m); background: #000; }
 .player__chapter-picture > span { position: absolute; top: 50%; left: 0; width: 100%; background-repeat: no-repeat; translate: 0 -50%; }     /* one tile of the sheet, in the shape of the film */
 .player__chapter:not(.player__chapter--pictured) > .player__chapter-picture { display: none; }
