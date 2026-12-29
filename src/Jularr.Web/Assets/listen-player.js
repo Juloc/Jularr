@@ -1,6 +1,7 @@
 // The player in the frame's bar (Components/ListenPlayer.cs): one audio, a queue of items with a kind, the small bar, the big player (the page /listen, filled while it is shown) and the panels. The calls are those of the old player:
 // a playback session per part, its stream, the place every 15 s, on pause, when the page hides and on the way out. What differs between audiobooks and music stands in listen-logic.js.
 import { onPage } from './c/dom.js';
+import { focus } from './media-focus.js';
 import { PREPARE_MS, REPEAT, SKIPS_IN_A_ROW, chapterAt, chapterEnd, chapterTarget, clampPlace, clock, current, fade, hoursMinutes, kindOf, nextIndex, nextPart, nextRepeat, partAt, pictureOf, previousIndex, queueOf, resumePlace, sleepLeft, sleepOf, songItem, wholeAt } from './listen-logic.js';
 
 const root = document.querySelector('[data-listen-root]');
@@ -210,7 +211,6 @@ function start(root) {
     // page: the address of the link that asked. A link to a film or an episode looks the same as one to a recording; what is none opens its page
     async function load(assetId, play, at, page) {
         const turn = ++state.turn;
-        if (play) asked();
         if (!page) show();       // from a link the bar waits for the answer: for a film it would only flash
         let detail;
         try { detail = await api(`/api/v1/audiobooks/${assetId}`); }
@@ -252,8 +252,8 @@ function start(root) {
 
     // a small film beside the body (Modules/Player/MiniDock.ts): no song is brought back under it, and pages change softly for it too
     const film = () => document.querySelector(':root > .player-main');
-    // one sound at a time: music that is asked for ends the small film, so the two never lie on each other
-    const asked = () => window.dispatchEvent(new Event('jularr:music'));
+    // one medium at a time (media-focus.js): what takes it over stops the bar for good, also while a part is still on its way
+    const hush = () => { state.wanted = false; audio.pause(); render(); };
     function show() {
         bar.hidden = false;
         bar.toggleAttribute('data-keep-on', !!item() || !!film());
@@ -372,7 +372,6 @@ function start(root) {
     /** A new queue from a page: an album, a playlist or the liked songs (all of it, from one song or shuffled). */
     async function startMusic(body) {
         const turn = ++state.turn;
-        asked();
         report(true);
         state.starting = true;
         // the press is answered at once: the bar is there and its key turns until the sound does
@@ -933,11 +932,12 @@ function start(root) {
         render();
     });
     audio.addEventListener('play', () => {
+        focus.claim('listen', hush);
         saved = Date.now(); state.wanted = true; render();
         // starting to play tells the server where; after a load or a loss it also takes the queue over, so another device stops
         if (isMusic()) { saveQueue(false, state.claim ? { takeOver: true } : null); state.claim = false; }
     });
-    audio.addEventListener('pause', () => { if (!state.loading && !audio.ended && !audio.error) { state.wanted = false; report(); } render(); });
+    audio.addEventListener('pause', () => { if (!state.loading && !audio.ended && !audio.error) { state.wanted = false; focus.release('listen'); report(); } render(); });
     audio.addEventListener('ended', () => {
         const now = item(), session = state.session;
         if (!now || !session) return;

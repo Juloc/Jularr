@@ -1,5 +1,4 @@
-// The screen stays on while a video plays or a book is read, and in this browser one medium at a time plays: the player, read aloud
-// and a second tab share it. Nothing here reaches another device.
+// The screen stays on while a video plays or a book is read, and in this browser one medium at a time plays (media-focus.js). Nothing here reaches another device.
 interface Sentinel {
     release(): Promise<void>;
     addEventListener(type: "release", listener: () => void): void;
@@ -54,36 +53,10 @@ export function createAwake(environment: AwakeEnvironment) {
     };
 }
 
-export interface MediaChannel {
-    postMessage(message: string): void;
-    onmessage: ((event: { data: unknown }) => void) | null;
-}
+export { focus } from "./media-focus.js";
 
-// A medium that starts takes the focus; the one that had it pauses. The same goes for another tab of the same browser.
-export function createFocus(channel: MediaChannel | null, tab = Math.random().toString(36).slice(2)) {
-    let current: { id: string; pause: () => void } | null = null;
-    if (channel) {
-        channel.onmessage = event => {
-            if (event.data === tab || !current) return;
-            const loser = current;
-            current = null;
-            loser.pause();
-        };
-    }
-
-    return {
-        claim(id: string, pause: () => void): void {
-            if (current && current.id !== id) current.pause();
-            current = { id, pause };
-            channel?.postMessage(tab);
-        },
-        release(id: string): void { if (current?.id === id) current = null; },
-        owner: () => current?.id ?? null
-    };
-}
-
-// The two shared instances of this page; the player and the reader load them from their own bundles.
-const shared = globalThis as typeof globalThis & { __jularrAwake?: ReturnType<typeof createAwake>; __jularrFocus?: ReturnType<typeof createFocus> };
+// The shared instance of this page; the player and the reader load it from their own bundles.
+const shared = globalThis as typeof globalThis & { __jularrAwake?: ReturnType<typeof createAwake> };
 
 export const awake = shared.__jularrAwake ??= (() => {
     const lock = createAwake({
@@ -96,4 +69,3 @@ export const awake = shared.__jularrAwake ??= (() => {
     return lock;
 })();
 
-export const focus = shared.__jularrFocus ??= createFocus(typeof BroadcastChannel === "function" ? new BroadcastChannel("jularr-media") as unknown as MediaChannel : null);

@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import ts from './transpile.mjs';
+import { createFocus } from '../Modules/Playback/media-focus.js';
 
 const source = readFileSync(new URL('../Modules/Playback/MediaFocus.ts', import.meta.url), 'utf8');
-const script = ts.transpileModule(source.slice(0, source.indexOf('// The two shared instances')), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+const script = ts.transpileModule(source.slice(0, source.indexOf('export { focus }')), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const exports = {};
 runInNewContext(script, { exports, Math });
 
@@ -73,7 +74,7 @@ test('A browser that refuses the lock does not break the owner', async () => {
 
 test('A medium that starts takes the focus and the one that had it pauses, in this page and in another tab', () => {
     const paused = [];
-    const focus = exports.createFocus(null, 'tab');
+    const focus = createFocus(null, 'tab');
     focus.claim('player', () => paused.push('player'));
     focus.claim('player', () => paused.push('again'));
     assert.deepEqual(paused, []);
@@ -85,7 +86,7 @@ test('A medium that starts takes the focus and the one that had it pauses, in th
     assert.equal(focus.owner(), null);
 
     const channel = { postMessage() {}, onmessage: null };
-    const tab = exports.createFocus(channel, 'mine');
+    const tab = createFocus(channel, 'mine');
     tab.claim('player', () => paused.push('mine'));
     channel.onmessage({ data: 'mine' });
     assert.equal(tab.owner(), 'player');

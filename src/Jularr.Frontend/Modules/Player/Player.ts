@@ -1364,7 +1364,6 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     }, { signal });
     enableMiniDrag(host, view, signal);
     // Music that starts ends the small film: one sound at a time, and the one started last is there.
-    window.addEventListener("jularr:music", () => { if (view.mini && frame.staysSmall) void closePlayer(); }, { signal });
 
     // Where the keys of the picture stand in its middle (a finger, a narrow picture) they are the large ones; in the bar the small ones (the stylesheet's limit).
     function keySizes(): void {
