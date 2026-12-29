@@ -60,7 +60,10 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
         showTimer();
     };
     timerChoice.forEach(field => field.addEventListener('change', () => setTimer(timerMinutes(field.value))));
+    // Going to another sentence ends one reading and starts the next: in between the bar stays.
+    let skipping = false;
     const changed = (state: SpeechState) => {
+        if (state === 'idle' && skipping) return;
         if (state === 'idle' || state === 'failed') { setTimer(0); noTimer(); }
         reader.dataset.speechState = state;
         // Reading aloud takes the focus from a playing video and holds the screen on; pausing or ending gives both up.
@@ -69,6 +72,7 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
         transport.hidden = state === 'idle';
         toggle.setAttribute('aria-pressed', String(state === 'speaking' || state === 'paused' || state === 'loading'));
         pause.setAttribute('aria-pressed', String(state === 'paused'));
+        pause.toggleAttribute('data-on', state === 'paused');
         pause.setAttribute('aria-label', state === 'paused' ? reader.dataset.speechResumeLabel! : reader.dataset.speechPauseLabel!);
         status.textContent = state === 'loading' ? reader.dataset.speechLoadingLabel! : state === 'failed' ? reader.dataset.speechFailedLabel! : state === 'paused' ? reader.dataset.speechPausedLabel!
             : state === 'speaking' ? reader.dataset.speechSpeakingLabel! : '';
@@ -110,6 +114,7 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
     const highlight = (item: import('../Speech/DeviceSession').SpeechItem, offset: number, length: number) => {
         const range = speechRange(item.range, offset, length);
         if (!range) return;
+        at = (item as Partial<Sentence>).index ?? at;
         activeWord = range;
         const around = segmenter ? sentenceAround(item.text, offset, text => segmenter.segment(text)) : undefined;
         activeSentence = around ? speechRange(item.range, around.start, around.length) : undefined;
@@ -126,7 +131,33 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
     const device = synth && typeof SpeechSynthesisUtterance !== 'undefined'
         ? new DeviceSession(synth, text => new SpeechSynthesisUtterance(text), changed, highlight) : undefined;
 
-    function* items(): Generator<SpeechItem> {
+    // The sentences of the chapter, in order: what is read one after another and what the keys for one back and one on count.
+    type Sentence = SpeechItem & { index: number };
+    let sentences: Sentence[] = [];
+    let at = 0;
+    const collect = (): void => {
+        sentences = [];
+        const blocks = Array.from(content.querySelectorAll<HTMLElement>('[data-b]')).filter(block => !block.querySelector('[data-b]'));
+        for (const block of blocks) {
+            const whole = document.createRange(); whole.selectNodeContents(block);
+            const text = whole.toString();
+            const parts = segmenter ? Array.from(segmenter.segment(text), part => ({ start: part.index, length: part.segment.length })) : [{ start: 0, length: text.length }];
+            for (const part of parts) {
+                const range = speechRange(whole, part.start, part.length);
+                if (range && range.toString().trim()) sentences.push({ text: range.toString(), range, index: sentences.length });
+            }
+        }
+    };
+    // The first sentence that begins on the page that shows.
+    const top = (): number => {
+        const bounds = content.getBoundingClientRect(), paged = reader.dataset.mode !== 'scroll';
+        const found = sentences.findIndex(sentence => {
+            const box = sentence.range.getClientRects()[0];
+            return box && (paged ? box.right > bounds.left + 24 && box.left < bounds.right - 24 : box.top >= bounds.top - 8);
+        });
+        return found >= 0 ? found : Math.max(0, sentences.findIndex(sentence => first()?.contains(sentence.range.startContainer)));
+    };
+    function* items(from?: number): Generator<SpeechItem> {
         const selection = getSelection();
         if (selection && !selection.isCollapsed && selection.rangeCount && content.contains(selection.getRangeAt(0).commonAncestorContainer)) {
             const range = selection.getRangeAt(0).cloneRange();
@@ -134,12 +165,10 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
             yield { text: range.toString(), range };
             return;
         }
-        const blocks = Array.from(content.querySelectorAll<HTMLElement>('[data-b]')).filter(block => !block.querySelector('[data-b]'));
-        const visible = first();
-        const start = visible ? blocks.findIndex(block => block === visible || visible.contains(block) || block.contains(visible)) : 0;
-        for (let index = Math.max(0, start); index < blocks.length; index++) {
-            const range = document.createRange(); range.selectNodeContents(blocks[index]);
-            yield { text: range.toString(), range };
+        collect();
+        for (let index = from === undefined ? top() : from; index < sentences.length; index++) {
+            at = index;
+            yield sentences[index];
         }
     }
 
@@ -149,12 +178,30 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
         pendingContext = undefined;
     };
     toggle.disabled = false;
-    toggle.addEventListener('click', async () => {
-        if (session?.state === 'speaking' || session?.state === 'loading') { session.pause(); return; }
-        if (session?.state === 'paused') { session.resume(); return; }
+    toggle.addEventListener('click', () => {
+        if (session?.state === 'speaking' || session?.state === 'loading') session.pause();
+        else if (session?.state === 'paused') session.resume();
+        else void begin();
+    });
+    const skip = (delta: number) => { if (sentences.length) void begin(Math.min(sentences.length - 1, Math.max(0, at + delta))); };
+    reader.querySelector('[data-speech-back]')?.addEventListener('click', () => skip(-1));
+    reader.querySelector('[data-speech-forward]')?.addEventListener('click', () => skip(1));
+    // a new speed counts from the sentence that is being read
+    let rate: number | undefined;
+    reader.addEventListener('change', event => {
+        const field = event.target as HTMLInputElement;
+        if (field.name !== 'Rate') return;
+        rate = Number(field.value);
+        const label = reader.querySelector<HTMLElement>('[data-speech-rate]');
+        if (label) label.textContent = field.closest('label')?.textContent?.trim() ?? label.textContent;
+        if (session?.state === 'speaking') skip(0);
+    });
+    async function begin(from?: number): Promise<void> {
+        const stopped = () => { skipping = true; session?.stop(); skipping = false; };
         const version = ++preparing;
         // as they are now: the voice can be chosen beside the open book
         const preferences = JSON.parse(reader.dataset.speechPreferences!) as SpeechPreferences;
+        preferences.rate = rate ?? preferences.rate;
         if (reader.dataset.translationState === 'loading') {
             changed('failed'); status.textContent = reader.dataset.speechTranslationLabel!; return;
         }
@@ -171,10 +218,10 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
                 const model = models.find(model => model.id === preference.modelId && model.voice === preference.voiceId
                     && model.language.toLowerCase().split('-')[0] === language.toLowerCase().split('-')[0]);
                 if (!model) { stop(); changed('failed'); status.textContent = reader.dataset.speechUnavailableLabel!; return; }
-                session?.stop();
+                stopped();
                 session = new NeuralSession(changed, highlight);
                 neuralModel = model.id; pendingContext = undefined;
-                session.start(items(), { rate: preferences.rate, pitch: preferences.pitch, volume: preferences.volume, language }, model, context);
+                session.start(items(from), { rate: preferences.rate, pitch: preferences.pitch, volume: preferences.volume, language }, model, context);
             } catch { if (version === preparing) { stop(); changed('failed'); } }
             return;
         }
@@ -185,10 +232,10 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
             synth.addEventListener('voiceschanged', ready, { once: true });
         });
         if (version !== preparing) return;
-        session?.stop(); session = device; neuralModel = undefined;
-        session.start(items(), { rate: preferences.rate, pitch: preferences.pitch, volume: preferences.volume, language,
+        stopped(); session = device; neuralModel = undefined;
+        session.start(items(from), { rate: preferences.rate, pitch: preferences.pitch, volume: preferences.volume, language,
             voice: deviceVoice(synth.getVoices(), language, preference?.voiceId ?? null) });
-    });
+    }
     pause.addEventListener('click', () => session?.state === 'paused' ? session.resume() : session?.pause());
     reader.querySelector('[data-speech-stop]')!.addEventListener('click', stop);
     reader.querySelectorAll('[data-language-choice]').forEach(button => button.addEventListener('click', stop));

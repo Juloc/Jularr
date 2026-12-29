@@ -4,11 +4,15 @@ export interface Place {
     block: number;
     progression: number;
     title: string | null;
+    /** Whether a block of this chapter is on the page that shows; without it only the block itself counts. */
+    shows?: (block: number) => boolean;
 }
 
 export interface Bookmarks {
     refresh(): void;
 }
+
+import { removeWithUndo } from './Undo';
 
 export function initializeBookmarks(reader: HTMLElement, current: () => Place): Bookmarks {
     const url = reader.dataset.bookmarksUrl!;
@@ -17,8 +21,17 @@ export function initializeBookmarks(reader: HTMLElement, current: () => Place): 
     const list = reader.querySelector<HTMLUListElement>('[data-role=bookmark-list]')!;
     const group = list.closest<HTMLElement>('[data-role=bookmarks]')!;
     const buttons = Array.from(reader.querySelectorAll<HTMLButtonElement>('[data-reader-bookmark]'));
-    const items = () => Array.from(list.querySelectorAll<HTMLLIElement>('li[data-bookmark-id]'));
-    const at = (place: Place) => items().find(item => Number(item.dataset.section) === place.section && Number(item.dataset.block) === place.block);
+    const items = () => Array.from(list.querySelectorAll<HTMLLIElement>('li[data-bookmark-id]:not([data-removed])'));
+    const at = (place: Place) => items().find(item => Number(item.dataset.section) === place.section
+        && (Number(item.dataset.block) === place.block || place.shows?.(Number(item.dataset.block))));
+    // the new page brings the line a bookmark has; the old one gets a plain one
+    const row = reader.querySelector<HTMLTemplateElement>('template[data-role=bookmark-row]')?.content.firstElementChild;
+    const chapterOf = (section: number): string => {
+        try {
+            const chapters = JSON.parse(reader.dataset.chapters ?? '[]') as { section: number; title: string }[];
+            return chapters.filter(chapter => chapter.section <= section).at(-1)?.title ?? '';
+        } catch { return ''; }
+    };
     const share = (progression: number) => `${Math.round(progression * 100)} %`;
 
     function refresh(): void {
@@ -31,7 +44,7 @@ export function initializeBookmarks(reader: HTMLElement, current: () => Place): 
         const feedback = reader.querySelector<HTMLElement>('[data-role=save-error]');
         try {
             const response = await fetch(target, {
-                method,
+                method, keepalive: method === 'DELETE',
                 headers: { 'Content-Type': 'application/json', RequestVerificationToken: antiforgery },
                 body: body ? JSON.stringify(body) : undefined
             });
@@ -44,6 +57,16 @@ export function initializeBookmarks(reader: HTMLElement, current: () => Place): 
     }
 
     function entry(id: number, place: Place): HTMLLIElement {
+        if (row) {
+            const line = row.cloneNode(true) as HTMLLIElement;
+            Object.assign(line.dataset, { bookmarkId: String(id), section: String(place.section), block: String(place.block), progression: String(place.progression) });
+            line.querySelector('a')!.href = images ? `?p=${place.section}` : `?s=${place.section}&b=${place.block}`;
+            line.querySelector('b')!.textContent = chapterOf(place.section);
+            line.querySelector('.reader__words')!.textContent = place.title ?? '';
+            if (images) line.querySelector('[data-page-of]')!.textContent = `${reader.dataset.pageLabel} ${place.section + 1}`;
+            line.querySelector('[data-day]')!.textContent = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date());
+            return line;
+        }
         const item = document.createElement('li');
         item.className = 'reader__note';
         Object.assign(item.dataset, { bookmarkId: String(id), section: String(place.section), block: String(place.block), progression: String(place.progression) });
@@ -87,7 +110,9 @@ export function initializeBookmarks(reader: HTMLElement, current: () => Place): 
         const button = (event.target as Element).closest<HTMLButtonElement>('[data-bookmark-delete]');
         const item = button?.closest<HTMLLIElement>('li[data-bookmark-id]');
         if (!item) return;
-        if (await send(`${url}/${item.dataset.bookmarkId}`, 'DELETE')) item.remove();
+        const remove = async () => Boolean(await send(`${url}/${item.dataset.bookmarkId}`, 'DELETE'));
+        if (removeWithUndo(reader, item, remove, refresh)) return;
+        if (await remove()) item.remove();
         refresh();
     });
     refresh();
