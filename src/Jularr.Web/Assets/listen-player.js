@@ -909,7 +909,7 @@ function start(root) {
         else if (audio.paused) toggle();
     }, true);
 
-    // the title page (/title/{id}): a link to /Player/{asset} is a song's row of an album, else a recording's key or chapter; the play form (play, shuffle, from here) becomes the queue
+    // the title page (/title/{id}) and the artist page (/person/{id}): a link to /Player/{asset} is a song's row of an album, else a recording's key or chapter; the play form (play, shuffle, from here) becomes the queue
     document.addEventListener('click', event => {
         const link = event.target instanceof Element ? event.target.closest('a[href*="/Player/"]') : null;
         if (!link || root.contains(link) || event.button || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -917,10 +917,10 @@ function start(root) {
         if (!asset) return;
         event.preventDefault();
         event.stopPropagation();
-        const row = link.closest('.track-list .episode-row[id^="u"]'), album = location.pathname.match(/^\/title\/(\d+)$/)?.[1];
-        if (row && album) {
-            const song = Number(row.id.slice(1));
-            if (isMusic() && item().workUnitId === song) toggle(); else startMusic({ albumWorkId: Number(album), startWorkUnitId: song, shuffle: false });
+        const row = link.closest('.track-list .episode-row[id^="u"]'), album = location.pathname.match(/^\/title\/(\d+)$/)?.[1], artist = location.pathname.match(/^\/person\/(\d+)$/)?.[1];
+        if (row && (album || artist)) {
+            const song = Number(row.id.slice(1)), source = album ? { albumWorkId: Number(album) } : { artistId: Number(artist) };
+            if (isMusic() && item().workUnitId === song) toggle(); else startMusic({ ...source, startWorkUnitId: song, shuffle: false });
             return;
         }
         const at = url.searchParams.has('t') ? Number(url.searchParams.get('t')) * 1000 : undefined;
@@ -932,22 +932,17 @@ function start(root) {
 
     document.addEventListener('submit', event => {
         const form = event.target, by = event.submitter;
-        const to = new URL(by?.hasAttribute('formaction') ? by.formAction : form.action, location.href).pathname.match(/^\/title\/(\d+)\/play$/);
+        const to = new URL(by?.hasAttribute('formaction') ? by.formAction : form.action, location.href).pathname.match(/^\/(title|person)\/(\d+)\/play$/);
         if (!to) return;
         const data = new FormData(form, by);
         // "play next" and "play later" stay the page's own post: it says so itself, and the queue is read again with the page
         if (data.has('next') || data.has('later')) return;
         event.preventDefault();
         event.stopPropagation();
-        startMusic({ albumWorkId: Number(to[1]), startWorkUnitId: Number(data.get('start')) || null, shuffle: data.get('shuffle') === '1' });
+        startMusic({ ...(to[1] === 'title' ? { albumWorkId: Number(to[2]) } : { artistId: Number(to[2]) }), startWorkUnitId: Number(data.get('start')) || null, shuffle: data.get('shuffle') === '1' });
     }, true);
 
     onPage(() => {
-        // a missing album may have no cover at its source: the card then stays plain instead of showing a broken picture
-        for (const img of document.querySelectorAll('img[src*="/missing/"]')) {
-            if (img.complete && !img.naturalWidth) img.remove();
-            else img.addEventListener('error', () => img.remove(), { once: true });
-        }
         for (const line of document.querySelectorAll('.track[data-listen], .music-tracks .track, [data-like]')) line.disabled = false;
         show();
         if (!item()) { bar.hidden = true; if (sessionStorage.getItem('jularr.listen') === 'music') loadQueue({}); }

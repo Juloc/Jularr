@@ -11,7 +11,7 @@ using Jularr.Backend.Service.Core;
 
 namespace Jularr.Backend.Service.User.Music.V1
 {
-    // Following an artist, per profile (docs/plans/music.md, A2). Only an artist the profile's library shows can be followed; one already followed stays followed.
+    // Following an artist, per profile (docs/plans/music.md, A2). Only an artist the profile knows of can be followed; one already followed stays followed.
     [ServiceEndpoint("GET", "/api/v1/music/artists/{personId:long}/follow")]
     public sealed class ReadMusicFollowV1 : UserService<MusicArtistParametersV1>
     {
@@ -24,7 +24,6 @@ namespace Jularr.Backend.Service.User.Music.V1
             var sql = new SqlStatement();
             sql.Statement =
                 $$"""
-                WITH {{MusicArtistSql.Albums}}
                 SELECT
                     person."Id" AS "PersonId",
                     follow."ProfileId" IS NOT NULL AS "IsFollowing",
@@ -40,7 +39,7 @@ namespace Jularr.Backend.Service.User.Music.V1
                     LEFT JOIN "PersonFollows" AS follow ON follow."PersonId" = person."Id" AND follow."PersonRoleId" = 9 AND follow."ProfileId" = @ProfileId
                 WHERE
                     person."Id" = @PersonId
-                    AND (follow."ProfileId" IS NOT NULL OR person."Id" IN (SELECT "PersonId" FROM albums));
+                    AND {{MusicArtistSql.Known}};
                 """;
             sql.Parameters.Add(Parameters);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
@@ -62,7 +61,6 @@ namespace Jularr.Backend.Service.User.Music.V1
             var sql = new SqlStatement();
             sql.Statement =
                 $$"""
-                WITH {{MusicArtistSql.Albums}}
                 INSERT INTO
                     "PersonFollows" AS follow ("ProfileId", "PersonId", "PersonRoleId", "AccountId", "IsOwnerSession", "LoadsAtOnceSince", "IsAlbumIncluded", "IsEpIncluded",
                         "IsSingleIncluded", "IsLiveIncluded", "IsCompilationIncluded")
@@ -82,10 +80,7 @@ namespace Jularr.Backend.Service.User.Music.V1
                     "People" AS person
                 WHERE
                     person."Id" = @PersonId
-                    AND (
-                        person."Id" IN (SELECT "PersonId" FROM albums)
-                        OR EXISTS (SELECT 1 FROM "PersonFollows" AS known WHERE known."ProfileId" = @ProfileId AND known."PersonId" = person."Id" AND known."PersonRoleId" = @PersonRoleId)
-                    )
+                    AND {{MusicArtistSql.Known}}
                 ON CONFLICT ("ProfileId", "PersonId", "PersonRoleId") DO UPDATE SET
                     "AccountId" = excluded."AccountId",
                     "IsOwnerSession" = excluded."IsOwnerSession",
