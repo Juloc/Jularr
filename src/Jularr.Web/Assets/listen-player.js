@@ -1036,12 +1036,27 @@ function start(root) {
         startMusic({ ...(to[1] === 'title' ? { albumWorkId: Number(to[2]) } : { artistId: Number(to[2]) }), startWorkUnitId: Number(data.get('start')) || null, shuffle: data.get('shuffle') === '1' });
     }, true);
 
+    // an old address of the player (/Player/{file}) leads to the big player with what to start: an album from a song on, or a recording's file
+    let opened = false;
+    function startAsked() {
+        const asked = new URLSearchParams(location.search), file = asked.get('file'), album = Number(asked.get('album'));
+        if (!stage() || !(album || /^\d+$/.test(file ?? ''))) return false;
+        // once: a reload goes on where the player then stands
+        history.replaceState(history.state, '', location.pathname);
+        opened = true;
+        // the page has just been loaded: a read comes first, it brings the token the write of the queue needs
+        if (album) api('/api/v1/music/queue').catch(() => {}).then(() => startMusic({ albumWorkId: album, startWorkUnitId: Number(asked.get('song')) || null, shuffle: false }));
+        else load(file, true, asked.has('t') ? Number(asked.get('t')) * 1000 : undefined);
+        return true;
+    }
+
     onPage(() => {
         for (const line of document.querySelectorAll('.track[data-listen], .music-tracks .track, [data-like]')) line.disabled = false;
         // under the big player nothing of the frame is in reach of the keyboard
         if (stage()) side(!!localStorage.getItem('jularr.listen.side'));
         if (stage()) for (const part of document.querySelectorAll('.side, .shell-head, .shell-tabs, .skip')) part.inert = true;
         show();
+        if (startAsked()) return;
         if (!item()) { bar.hidden = true; markEmpty(); if (!film() && sessionStorage.getItem('jularr.listen') === 'music') loadQueue({}); }
         else { render(); if (isMusic()) refreshQueue(); }
     });
@@ -1050,5 +1065,5 @@ function start(root) {
     addEventListener('pagehide', () => sessionStorage.setItem('jularr.place', JSON.stringify([location.pathname + location.search, scrollY])));
 
     const last = sessionStorage.getItem('jularr.listen');
-    (film() ? Promise.resolve() : last && /^\d+$/.test(last) ? load(last, false) : loadQueue({})).finally(() => { state.looked = true; markEmpty(); });
+    (film() || opened ? Promise.resolve() : last && /^\d+$/.test(last) ? load(last, false) : loadQueue({})).finally(() => { state.looked = true; markEmpty(); });
 }

@@ -8,7 +8,7 @@
     }
     try {
         sessionStorage.setItem('jularr.companion.pendingInvite.v1', code);
-        window.location.replace('/Companion');
+        window.location.replace('/settings/remote');
     } catch {
         status.textContent = 'Der Browser verhindert das Kopplungsverfahren. Erlaube Sitzungsspeicher und scanne erneut.';
     }

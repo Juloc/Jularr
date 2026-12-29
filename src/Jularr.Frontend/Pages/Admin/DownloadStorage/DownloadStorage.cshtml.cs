@@ -107,7 +107,7 @@ namespace Jularr.Frontend.Pages.Admin.DownloadStorage
 
         public async Task<IActionResult> OnGetAsync()
         {
-            if (!texts.Can("acquisition.manage", "Acquisition")) return LocalRedirect(IsSetup ? "/Setup/Progress" : "/Settings");
+            if (!texts.Can("acquisition.manage", "Acquisition")) return LocalRedirect(IsSetup ? "/Setup/Progress" : "/account");
             await LoadDataAsync();
             PreparePage();
             return Page();

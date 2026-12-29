@@ -1829,7 +1829,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
                 // The remote page reads the same grant a QR pairing leaves there.
                 sessionStorage.setItem("jularr.companion.grant.v1", JSON.stringify({ id: state.companionId, playbackSessionId }));
                 closePlayer();
-                void frame.visit("/Companion");
+                void frame.visit("/settings/remote");
                 return;
             }
             show("tv_unanswered");

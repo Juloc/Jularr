@@ -60,7 +60,7 @@ public sealed class AniListSettingsPage(BaseSessionBridge bridge, ReadAniListCon
 
     public override void Define(PageBody page)
     {
-        page.Title("anilist.title").Back("/settings").Layout("narrow stack");
+        page.Title("anilist.title").Back("/account").Layout("narrow stack");
         if (_account is not { } account) { page.Add(new EmptyState(Ic.Link, "anilist.off", "anilist.off_text")); return; }
         if (!account.IsConnected)
         {

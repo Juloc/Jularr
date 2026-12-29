@@ -33,7 +33,7 @@ namespace Jularr.Frontend.Pages.Account.DeviceLink
             page.Content.Add(new P(new ValueText(_code)).Attribute("aria-live", "polite"));
             if (_pairAddress is { } address)
             {
-                page.Content.Add(new QrCode(address + "Devices/Pair?code=" + _code, "devices.link.qr"));
+                page.Content.Add(new QrCode(address + "settings/devices?code=" + _code, "devices.link.qr"));
             }
         }
 

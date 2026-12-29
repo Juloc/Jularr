@@ -86,7 +86,7 @@ public sealed class DevicePairPage(BaseSessionBridge bridge, ReadInstanceCapabil
 
     public override void Define(PageBody page)
     {
-        page.Title("devices.pair.title").Back("/settings").Layout("narrow stack");
+        page.Title("devices.pair.title").Back("/account").Layout("narrow stack");
         if (_problem is not null) page.Add(Notice.Danger(new Compose((ref Html h) => h.T(KnownProblems.Contains(_problem) ? "devices.err." + _problem : "err.failed"))));
         if (_device is { } device)
         {

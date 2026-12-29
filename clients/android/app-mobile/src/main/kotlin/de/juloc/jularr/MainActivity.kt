@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
     /** The website's pairing page, with the code filled in. The code is public; the pairing id never leaves the app. */
     private fun openBrowser(origin: String, code: String) {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$origin/Devices/Pair?code=$code")))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$origin/settings/devices?code=$code")))
         } catch (_: ActivityNotFoundException) {
             // Without a browser the code on the screen still works at a computer.
         }

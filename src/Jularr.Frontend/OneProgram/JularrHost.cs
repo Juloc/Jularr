@@ -128,6 +128,8 @@ public static class JularrHost
         app.UseAuthentication();
         app.UseOneSignInAddresses();
         app.UseJularrSetupGate();
+        // behind the gate, so an unfinished setup still leads to it; before authorization, so a visitor signs in on the way to the new address
+        app.UseOldPageAddresses();
         app.UseAuthorization();
 
         // Every page's server time against its budget; the shell and the page handler report their parts.

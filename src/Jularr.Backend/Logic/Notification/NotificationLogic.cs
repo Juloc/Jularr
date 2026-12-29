@@ -81,7 +81,7 @@ namespace Jularr.Backend.Logic.Notification
         {
             if (recipients.FirstOrDefault() is { } work)
             {
-                await ctx.NotifyProfilesAsync(new NotificationBatchData(type, [.. recipients.Select(recipient => recipient.ProfileId)], work.WorkId, work.Subject, "/Details/" + work.WorkId), ct);
+                await ctx.NotifyProfilesAsync(new NotificationBatchData(type, [.. recipients.Select(recipient => recipient.ProfileId)], work.WorkId, work.Subject, "/title/" + work.WorkId), ct);
             }
         }
 

@@ -37,10 +37,10 @@ namespace Jularr.Backend.Tests
                 """);
             await DecideAsync(host, 103, AcquisitionRequestStatusType.Approved);
             Assert.AreEqual(2, await UnreadAsync(host));
-            var notice = (await ReadAsync<PageResult<NotificationV1>>(host, "/api/v1/notifications")).Items.Single(item => item.Link == "/Details/10");
+            var notice = (await ReadAsync<PageResult<NotificationV1>>(host, "/api/v1/notifications")).Items.Single(item => item.Link == "/title/10");
             Assert.AreEqual(NotificationType.RequestApproved, notice.NotificationTypeId);
             Assert.AreEqual("<Work>", notice.Subject);
-            Assert.AreEqual("/Details/10", notice.Link);
+            Assert.AreEqual("/title/10", notice.Link);
             Assert.AreEqual((short)2, await host.ScalarAsync("SELECT \"NotificationTypeId\" FROM \"Notifications\" WHERE \"ProfileId\" = 202"));
 
             // The shell shows the count; the inbox encodes the subject.

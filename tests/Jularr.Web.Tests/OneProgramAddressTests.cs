@@ -146,6 +146,41 @@ public sealed class OneProgramAddressTests
         Assert.Equal((HttpStatusCode.Found, "/Admin/Works/1"), (led.StatusCode, led.Headers.Location?.ToString()));
     }
 
+    // an old address answers with a redirect a browser asks again; what a handler reads stays on the old page
+    [Fact]
+    public async Task OldAddressesOfTheUserPagesLeadOnForAReadAlone()
+    {
+        await using var install = await Install.ExistingAsync();
+        await install.Db.ExecAsync("""
+            insert into "Works" ("Id", "MediaTypeId", "CanonicalTitle") values (501, 1, 'Made-up Film');
+            insert into "WorkEditions" ("Id", "WorkId") values (501, 501);
+            insert into "WorkVersions" ("Id", "WorkId", "WorkEditionId") values (501, 501, 501);
+            insert into "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") values (501, 501, 501, 1);
+            update "InstanceModules" set "IsEnabled" = true where "Key" in ('Devices', 'Library', 'Requests', 'Calendar', 'Statistics', 'Notifications', 'Playback', 'Emulation');
+            """);
+        await using var program = await install.StartAsync(null);
+        var visitor = program.Browser();
+        using (var led = await visitor.SendAsync(HttpMethod.Get, "/Library?type=anime"))
+        {
+            Assert.Equal((HttpStatusCode.MovedPermanently, "/library/anime"), (led.StatusCode, led.Headers.Location?.ToString()));
+            Assert.True(led.Headers.CacheControl?.NoCache);
+        }
+
+        var browser = await program.SignedInAsync("olivia", Install.OwnerPassword);
+        Assert.Equal("/watch/501", (await browser.GetAsync("/Player/501")).Location);
+        // a handler of an old page is not led away: what casting reads
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/Player/501?handler=Queue&count=1")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/Devices/Link")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/Account/Sessions")).Status);
+        // no redirect goes round in circles: every new address of the table answers itself
+        foreach (var old in new[] { "/", "/Library", "/Requests", "/Favorites", "/Calendar", "/Statistics", "/Settings", "/Notifications", "/Companion", "/Devices/Pair", "/Account/Logout", "/Games/Files" })
+        {
+            var led = (await browser.GetAsync(old)).Location!;
+            var there = await browser.GetAsync(led);
+            Assert.True(there.Status == HttpStatusCode.OK, $"{old} -> {led}: {(int)there.Status} {there.Location}");
+        }
+    }
+
     [Fact]
     public async Task TheOldAdminMenuLeadsTheOwnerAloneToTheNewAdministration()
     {
