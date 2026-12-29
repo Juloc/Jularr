@@ -138,7 +138,7 @@ export function pictureOf(url, width) {
 export function songItem({ itemId, song }, fallbackTitle) {
     return {
         kind: 'music', itemId, workUnitId: song.workUnitId, assetId: song.mediaAssetId ? String(song.mediaAssetId) : null,
-        title: song.title || fallbackTitle, authors: (song.artists || []).join(', '), album: song.albumTitle || '', liked: !!song.isLiked,
+        title: song.title || fallbackTitle, authors: (song.artists || []).join(', '), artistRefs: song.artistRefs || [], album: song.albumTitle || '', liked: !!song.isLiked,
         cover: pictureOf(song.coverUrl, 500), href: `/title/${song.albumWorkId}`,
         parts: [{ number: 1, offsetMs: 0, durationMs: song.durationMs || 0 }], totalMs: song.durationMs || 0, chapters: []
     };

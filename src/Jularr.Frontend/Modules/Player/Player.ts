@@ -125,7 +125,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     }
     frame.keepAddress(playerAddress, () => expand(false), () => { view.pushed = false; shrink(); });
     // A film or an episode wants the whole screen, a song stays in the bar.
-    if (keepView && !isAudio && view.mini) expand(true);
+    if (keepView && !isAudio && view.mini && !frame.staysSmall) expand(true);
     // Everything that listens beyond the player's own elements ends with it.
     const lifetime = new AbortController();
     const { signal } = lifetime;
@@ -299,13 +299,14 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     video.playbackRate = preferredSpeed;
     // The keys below answer once something plays. The way out answers from the start: also while a storage wakes up, and when nothing can be played.
     const waiting = new AbortController();
-    player.querySelector("[data-action=close]")?.addEventListener("click", () => {
+    player.querySelectorAll("[data-action=close]").forEach(key => key.addEventListener("click", () => {
         waiting.abort();
         lifetime.abort();
         clearTimeout(loadingTimer);
+        frame.releaseAddress();
         takeAway();
         leave(view.mini, player.dataset.back || "/");
-    }, { signal: waiting.signal });
+    }, { signal: waiting.signal }));
     // The new page has no token in it; every answer of the server brings one.
     if (!antiforgery) antiforgery = (await fetch(TvAddress, { credentials: "same-origin" }).catch(() => null))?.headers.get("RequestVerificationToken") ?? "";
     plan = await requestPlan(audioIndex, quality);
@@ -346,9 +347,9 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         if (!sourceReady || escalating) return;
         report(true);
         // An album continues with the next track at once; a season's next episode follows after a countdown, and not at all when the profile turned autoplay off.
-        // The mini player of an episode stops where it is; a song's bar goes on.
+        // The mini player of an episode on an old page stops where it is; a song's bar goes on.
         const href = player.querySelector<HTMLElement>("[data-action=next][data-href]")?.dataset.href;
-        if (!href || view.mini && countdownSeconds !== 0) return;
+        if (!href || view.mini && !frame.staysSmall && countdownSeconds !== 0) return;
         if (countdownSeconds === 0) void openEpisode(href);
         else if (autoplay) startCountdown(href);
     });
@@ -1105,6 +1106,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         const set = (role: string, value: string) => { const target = player.querySelector(`[data-role=${role}]`); if (target) target.textContent = value; };
         set("time", clock(position));
         if (!Number.isFinite(duration) || duration <= 0) return;
+        player.style.setProperty("--at", `${position / duration * 100}%`);
         set("duration", clock(duration));
         set("remaining", "\u2212" + clock(duration - position));
     }
@@ -1164,6 +1166,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
                 showTransportFeedback("pause");
             }
         },
+        "mini-toggle": () => actions.toggle(),
         back: () => seek(-10),
         forward: () => seek(30),
         mute: () => { if (casting) castSender?.setMuted(!castState.muted); else video.muted = !video.muted; },
@@ -1342,7 +1345,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         const keys: Record<string, () => void> = {
             " ": actions.toggle, k: actions.toggle, ArrowLeft: () => seek(-10), j: () => seek(-10), ArrowRight: () => seek(30), l: () => seek(30),
             ArrowUp: () => setVolume((casting ? castState.volume : video.volume) + 0.05), ArrowDown: () => setVolume((casting ? castState.volume : video.volume) - 0.05),
-            m: actions.mute, f: actions.fullscreen, c: actions["subtitle-toggle"]
+            m: actions.mute, f: actions.fullscreen, c: actions["subtitle-toggle"], i: view.mini ? actions.expand : actions.minimize
         };
         const handler = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
         if (!handler) return;
@@ -1380,6 +1383,8 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         if (href === playerAddress) { if (view.mini) expand(true); } else void openEpisode(href);
     }, { signal });
     enableMiniDrag(host, view, signal);
+    // Music that starts ends the small film: one sound at a time, and the one started last is there.
+    window.addEventListener("jularr:music", () => { if (view.mini && frame.staysSmall) void closePlayer(); }, { signal });
 
     // A long list of episodes opens at the one that plays.
     function showCurrent(): void {
@@ -1422,7 +1427,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
             view.pushed = false;
             history.back();
         } else if (frame.ownPage()) {
-            void frame.visit(backHref);
+            void frame.visit(frame.returnAddress?.(backHref) ?? backHref);
         }
     }
 
@@ -2043,6 +2048,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         if (playing) { awake.hold("player"); focus.claim("player", () => video.pause()); }
         else { awake.drop("player"); focus.release("player"); }
         toggle.toggleAttribute("data-on", playing);
+        player.querySelector("[data-action=mini-toggle]")?.toggleAttribute("data-on", playing);
         toggle.title = (playing ? toggle.dataset.labelPause : toggle.dataset.labelPlay) ?? "";
         toggle.setAttribute("aria-label", toggle.title);
         wake();

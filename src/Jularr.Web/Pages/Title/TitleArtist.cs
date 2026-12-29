@@ -194,6 +194,7 @@ internal static class TitleArtist
                     MenuItem.Post("title.play_from_here", play, "play", false, ("back", a.Here), ("start", id)),
                     MenuItem.Post("title.play_next", album, Ic.SkipNext, false, ("back", a.Here), ("next", id)),
                     MenuItem.Post("title.play_later", album, Ic.List, false, ("back", a.Here), ("later", id)),
+                    MenuItem.Link("listen.add", PlaylistAddPage.Song(x.WorkUnitId, a.Here), Ic.Plus, dialog: true),
                     MenuItem.Link("artist.to_album", TitlePage.AddressOf(x.AlbumWorkId) + "?from=" + Uri.EscapeDataString(a.Here), Ic.Music),
                     .. others.Select(other => ArtistLink(a.Texts, other, a.Here)),
                 ],
