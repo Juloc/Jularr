@@ -67,7 +67,12 @@ namespace Jularr.Backend.Service.User.Music.V1
                     1
                 FROM
                     "WorkPeople" AS known
-                    JOIN "ProfileWorks" AS shown ON shown."WorkId" = known."WorkId" AND shown."ProfileId" = @ProfileId AND shown."MediaTypeId" = 6 AND NOT shown."IsHidden"
+                    -- Driven by the person's credits; OFFSET 0 keeps the view from being built for every title of a large catalog.
+                    CROSS JOIN LATERAL (
+                        SELECT 1 FROM "ProfileWorks" AS shown
+                        WHERE shown."ProfileId" = @ProfileId AND shown."WorkId" = known."WorkId" AND shown."MediaTypeId" = 6 AND NOT shown."IsHidden"
+                        OFFSET 0
+                    ) AS visible
                 WHERE
                     known."PersonId" = person."Id"
                     AND known."PersonRoleId" = 9
@@ -248,15 +253,18 @@ namespace Jularr.Backend.Service.User.Music.V1
                         FROM
                             (
                                 SELECT DISTINCT
-                                    shown."WorkId",
-                                    shown."Title"
+                                    credit."WorkId"
                                 FROM
                                     "WorkPeople" AS credit
-                                    JOIN "ProfileWorks" AS shown ON shown."WorkId" = credit."WorkId" AND shown."ProfileId" = @ProfileId AND shown."MediaTypeId" = 6 AND NOT shown."IsHidden"
                                 WHERE
                                     credit."PersonId" = @PersonId
                                     AND credit."PersonRoleId" = 9
                                     AND credit."WorkUnitId" IS NULL
+                            ) AS credited
+                            CROSS JOIN LATERAL (
+                                SELECT shown."WorkId", shown."Title" FROM "ProfileWorks" AS shown
+                                WHERE shown."ProfileId" = @ProfileId AND shown."WorkId" = credited."WorkId" AND shown."MediaTypeId" = 6 AND NOT shown."IsHidden"
+                                OFFSET 0
                             ) AS album
                             JOIN "Works" AS work ON work."Id" = album."WorkId"
                             LEFT JOIN "MusicAlbums" AS facts ON facts."WorkId" = album."WorkId"
