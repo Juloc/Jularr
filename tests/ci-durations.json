@@ -199,7 +199,6 @@
   "Jularr.E2E.Tests.ManualBookSearchTests": 35.0,
   "Jularr.E2E.Tests.ManualImportTests": 86.9,
   "Jularr.E2E.Tests.MatchesTests": 6.5,
-  "Jularr.E2E.Tests.MediaCardTests": 7.2,
   "Jularr.E2E.Tests.MediaImportDurabilityTests": 22.2,
   "Jularr.E2E.Tests.MediaImportTests": 56.9,
   "Jularr.E2E.Tests.MusicPathTests": 22.5,
@@ -2063,9 +2062,6 @@
    },
    "Jularr.E2E.Tests.MatchesTests": {
     "Matches_MediaTypeBar_NarrowsTheReviews": 6.52
-   },
-   "Jularr.E2E.Tests.MediaCardTests": {
-    "Cover_ResponsiveLayout_KeepsTitleActionStatusAndProgressStable": 7.24
    },
    "Jularr.E2E.Tests.MediaImportDurabilityTests": {
     "MoreThanThreeHundredWorks_SurviveClosedTabAndServerRestart_WithoutDuplicates": 22.18

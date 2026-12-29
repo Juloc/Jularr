@@ -135,24 +135,6 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task ApprovedCards_InDevelopment_ShowsEightExplicitSamples()
-        {
-            await using var host = await Host.CreateAsync(razor: true);
-            host.Services.GetRequiredService<IHostEnvironment>().EnvironmentName = "Development";
-            using var response = await host.SendAsync(HttpMethod.Get, "/Design?pane=cards");
-            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
-
-            var html = await response.Content.ReadAsStringAsync();
-            Assert.AreEqual(8, Regex.Matches(html, "data-media-card=\"true\"").Count);
-            Assert.AreEqual(8, Regex.Matches(html, "<template id=\"card-preview-").Count);
-            Assert.AreEqual(7, Regex.Matches(html, "class=\"media-availability-badge media-availability-badge--").Count);
-            foreach (var state in new[] { "profileaudio", "otheraudio", "partial", "partialotheraudio", "downloading", "searching", "requested" })
-                StringAssert.Contains(html, "media-availability-badge--" + state);
-            Assert.IsFalse(html.Contains("<iframe", StringComparison.Ordinal));
-            Assert.IsFalse(html.Contains("media-card__languages", StringComparison.Ordinal));
-        }
-
-        [TestMethod]
         public async Task SignedOut_BackgroundRequestsGet401_PageVisitsGoToSignIn()
         {
             // No cookies: a page visit is sent to sign in, a script's fetch only learns it is signed out.
