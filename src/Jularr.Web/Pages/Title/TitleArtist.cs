@@ -208,7 +208,7 @@ internal static class TitleArtist
     public static MenuItem ArtistLink(TextSet texts, MusicArtistRefV1 artist, string from) =>
         MenuItem.Link(null, PersonPage.AddressOf(artist.Id, from), Ic.User, text: MediaCards.Fill(texts, "artist.go_to", artist.Name));
 
-    // the songs of this artist the profile has played most, as the rows of an album: a row leads to the song's place on its record; none played: no section
+    // the songs of this artist the profile has played most, as the rows of an album: the number plays from there on, the row leads to the song's place on its record; none played: no section
     private static PanelPart? MostPlayed(ArtistView a)
     {
         if (a.Songs.Count == 0) return null;
@@ -221,10 +221,9 @@ internal static class TitleArtist
             return new Track((at + 1).ToString(CultureInfo.InvariantCulture), string.IsNullOrWhiteSpace(x.Title) ? MediaCards.UnitText(a.Texts, WorkUnitType.Track, x.Number, null)! : x.Title,
                 TitlePage.AddressOf(x.AlbumWorkId) + "?from=" + Uri.EscapeDataString(a.Here) + "&" + TitleBody.SongWord + "=" + id + "#u" + id, x.DurationMs is > 0 and { } length ? TitleUnits.Clock(length) : null)
             {
-                Id = "u" + id, Artists = others.Length == 0 ? x.AlbumTitle : x.AlbumTitle + " \u00b7 " + string.Join(", ", others.Select(other => other.Name)), Heart = new MediaHeart(SongHeartPage.Door(x.WorkUnitId), x.IsLiked, ("back", a.Here)),
+                Id = "u" + id, Play = new MediaPost(play, ("back", a.Here), ("start", id)), Artists = others.Length == 0 ? x.AlbumTitle : x.AlbumTitle + " \u00b7 " + string.Join(", ", others.Select(other => other.Name)), Heart = new MediaHeart(SongHeartPage.Door(x.WorkUnitId), x.IsLiked, ("back", a.Here)),
                 MenuItems =
                 [
-                    MenuItem.Post("title.play_from_here", play, "play", false, ("back", a.Here), ("start", id)),
                     MenuItem.Post("title.play_next", album, Ic.SkipNext, false, ("back", a.Here), ("next", id)),
                     MenuItem.Post("title.play_later", album, Ic.List, false, ("back", a.Here), ("later", id)),
                     MenuItem.Link("listen.add", PlaylistAddPage.Song(x.WorkUnitId, a.Here), Ic.Plus, dialog: true),
