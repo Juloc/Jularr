@@ -170,7 +170,7 @@ internal static class TitleArtist
 
     /// <summary>A line of a song's menu that leads to one of its artists.</summary>
     public static MenuItem ArtistLink(TextSet texts, MusicArtistRefV1 artist, string from) =>
-        MenuItem.Link("artist.go_to", PersonPage.AddressOf(artist.Id, from), Ic.User) with { Text = MediaCards.Fill(texts, "artist.go_to", artist.Name) };
+        MenuItem.Link(null, PersonPage.AddressOf(artist.Id, from), Ic.User, text: MediaCards.Fill(texts, "artist.go_to", artist.Name));
 
     // the songs of this artist the profile has played most, as the rows of an album; none played: no section
     private static PanelPart? MostPlayed(ArtistView a)

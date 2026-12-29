@@ -5,7 +5,7 @@ import { askPart } from './c/Swap.js';
 
 const OWN = 'b-menu:has(> details > .menu)';
 const SEASON = 'a.season-tab:not([href*="part="], [href*="kind="])';
-const THING = '.media-card, .media-item, .media-hero, .episode-tile, .title-head, li, tr';      // what is about one title as a whole, its keys included
+const THING = '.media-card, .media-item, .media-hero, .episode-tile, .episode-row, .title-head, li, tr';      // what is about one title as a whole, its keys included
 const idOf = (address) => /^\/title\/(\d+)$/.exec(new URL(address, location.href).pathname)?.[1];
 const place = document.createElement('div');
 place.className = 'context-place';

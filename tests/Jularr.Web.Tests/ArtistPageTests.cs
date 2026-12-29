@@ -88,6 +88,7 @@ public sealed class ArtistPageTests
         Assert.Contains("Meistgehört", page);
         Assert.Contains("A Made-Up Song", page);
         Assert.Contains("href=\"/person/2?from=", page);
+        Assert.Contains("Zu Made-Up Guest", page);
 
         // the album: every artist is a link, a track's own too, and there is no tab "More by"
         var album = await PageAsync(app, "/title/801", member);
