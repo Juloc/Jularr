@@ -55,9 +55,11 @@ export function highlights(reader: HTMLElement, content: HTMLElement, section: n
     document.addEventListener("selectionchange", () => window.setTimeout(offer, 0), { signal });
     toolbar.addEventListener("mousedown", event => event.preventDefault());
     toolbar.querySelectorAll<HTMLButtonElement>("[data-color]").forEach(button => button.addEventListener("click", () => void create(Number(button.dataset.color), null)));
+    const removeKey = () => popover.querySelector<HTMLElement>("[data-role=delete-note]")!;
     toolbar.querySelector<HTMLButtonElement>("[data-role=add-note]")?.addEventListener("click", () => {
         if (!pending) return;
         open = undefined;
+        removeKey().hidden = true;
         noteField.value = "";
         show(popover, toolbar.getBoundingClientRect());
         noteField.focus();
@@ -71,6 +73,7 @@ export function highlights(reader: HTMLElement, content: HTMLElement, section: n
         if (!open) return;
         pending = undefined;
         noteField.value = open.note ?? "";
+        removeKey().hidden = false;
         show(popover, mark.getBoundingClientRect());
         event.stopPropagation();
     });
@@ -263,7 +266,7 @@ export function highlights(reader: HTMLElement, content: HTMLElement, section: n
         note() {
             toolbar.hidden = true;
             noteField.value = open?.note ?? "";
-            popover.querySelector<HTMLElement>("[data-role=delete-note]")!.hidden = !open;
+            removeKey().hidden = !open;
             show(popover, anchor);
             noteField.focus();
         },

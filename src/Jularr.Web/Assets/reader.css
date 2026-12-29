@@ -13,7 +13,6 @@
 }
 .reader[data-mode="scroll"] { background: var(--reader-paper); }
 .reader[data-mode="scroll"] > :is(.reader__top, .reader__foot, .reader__tools) { color: var(--reader-ink); }
-.reader[data-format="comic"] { --reader-page-fill: none; }
 .reader [hidden] { display: none; }
 .reader__canvas { grid-area: 2 / 1 / 3 / -1; padding: var(--s3) 64px var(--s5); outline: none; }
 /* the open book is drawn smaller than its place, from the top, to leave room for the pages that hang below: half of what is left goes above it */
@@ -24,7 +23,6 @@
 
 /* ---- above ---- */
 .reader__top { grid-area: 1 / 1 / 2 / -1; display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 56px; padding: 0 var(--s2); }
-.reader__heading { flex: 1; min-width: 0; }
 .reader__title, .reader__chapter { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-m); }
 .reader__chapter { font-size: var(--text-s); opacity: 0.75; }
 .reader__tools { grid-area: 5 / 1 / 6 / -1; --tool-grow: 1 1 auto; --tool-way: column; --tool-gap: 2px; --tool-text: var(--text-xs); --tool-pad: 2px; padding: 0 var(--s1) calc(var(--s1) + env(safe-area-inset-bottom)); }
@@ -49,6 +47,7 @@
 
 /* ---- marking a passage ---- */
 .reader__toolbar, .reader__popover { position: fixed; z-index: 4; max-width: min(320px, calc(100vw - 16px)); }
+.reader__popover { width: 100%; max-height: calc(100dvh - 16px); overflow: auto; }
 .reader [data-color="1"] { --mark: #facc15; }
 .reader [data-color="2"] { --mark: #4ade80; }
 .reader [data-color="3"] { --mark: #60a5fa; }
@@ -64,7 +63,6 @@
 .reader__done { display: block; height: 3px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--done, 0%), var(--slider-rail) var(--done, 0%)); }
 .reader__notes { margin: 0; padding: 0; list-style: none; }
 .reader__entry { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
-.reader__entry > a { flex: 1; min-width: 0; }
 .reader__quote[data-color] { border-left: 4px solid var(--mark); padding-left: var(--s2); }
 :is(.reader__notes:has(li), [data-role="bookmarks"]:not([hidden]), [data-role="voices"]:has(label + label)) ~ .reader__hint, .reader__hint:empty { display: none; }
 

@@ -128,7 +128,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
     {
         h.Open(Tag.Header); h.Class("reader__top"u8);
         new OverTool("common.back", Ic.Left) { Href = TitlePage.AddressOf(Source.WorkId), Data = [("reader-back", "")] }.Write(ref h);
-        h.Open(Tag.Div); h.Class("reader__heading"u8);
+        h.Open(Tag.Div); h.Class("reader__heading grow"u8);
         h.Open(Tag.H1); h.Class("reader__title"u8); h.Text(Book.Title); h.Close(Tag.H1);
         if (Text?.Section.Title is { Length: > 0 } chapter && chapter != Book.Title) { h.Open(Tag.P); h.Class("reader__chapter"u8); h.Open(Tag.Span); h.Class("truncated__text"u8); h.Text(chapter); h.Close(Tag.Span); h.Close(Tag.P); }
         h.Close(Tag.Div);
@@ -461,7 +461,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         var chapter = mark is null ? null : Contents.LastOrDefault(entry => entry.Level == 0 && entry.SectionIndex <= mark.SectionIndex)?.Title;
         h.Open(Tag.Li); h.Class("reader__entry"u8);
         if (mark is not null) { Data(ref h, "bookmark-id", N(mark.Id)); Data(ref h, "section", N(mark.SectionIndex)); Data(ref h, "block", N(mark.Block)); Data(ref h, "progression", mark.Progression.ToString(CultureInfo.InvariantCulture)); }
-        h.Open(Tag.A); h.Class("over-line"u8); if (mark is not null) h.Set(Attr.Href, pictures ? "?p=" + N(mark.SectionIndex) : "?s=" + N(mark.SectionIndex) + "&b=" + N(mark.Block));
+        h.Open(Tag.A); h.Class("over-line grow"u8); if (mark is not null) h.Set(Attr.Href, pictures ? "?p=" + N(mark.SectionIndex) : "?s=" + N(mark.SectionIndex) + "&b=" + N(mark.Block));
         h.Open(Tag.Span); h.Class("over-name"u8);
         h.Open(Tag.B); if (chapter is not null) h.Text(chapter); h.Close(Tag.B); h.Open(Tag.Br);
         h.Open(Tag.Span); h.Class("reader__words muted"u8); if (mark?.Title is { } words && words != chapter) h.Text(words); h.Close(Tag.Span);
@@ -483,7 +483,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         foreach (var note in Text!.Notes)
         {
             h.Open(Tag.Li); h.Class("reader__entry"u8);
-            h.Open(Tag.A); h.Class("over-line"u8); h.Set(Attr.Href, ReaderPage.AddressOf(asset, note.SectionIndex) + "&b=" + N(note.StartBlock));
+            h.Open(Tag.A); h.Class("over-line grow"u8); h.Set(Attr.Href, ReaderPage.AddressOf(asset, note.SectionIndex) + "&b=" + N(note.StartBlock));
             h.Open(Tag.Span); h.Class("over-name"u8);
             h.Open(Tag.Span); h.Class("reader__quote"u8); h.Set(Colour, N((byte)note.HighlightColorTypeId)); h.Text(note.Quote); h.Close(Tag.Span);
             if (note.Note is { } said) { h.Open(Tag.Br); h.Open(Tag.Span); h.Class("muted"u8); h.Text(said); h.Close(Tag.Span); }
@@ -513,9 +513,13 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         Word(ref h, "add-note", "reader.note", Ic.Edit);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("card stack reader__popover"u8); h.Set(Role, "popover"); h.Flag(Attr.Hidden);
-        h.Open(Tag.Textarea); h.Class("input"u8); h.Set(Attr.Rows, "4"); h.Set(Attr.Maxlength, "4000"); h.AttrT(Attr.AriaLabel, "reader.note"); h.AttrT(Attr.Placeholder, "reader.note"); h.Close(Tag.Textarea);
-        h.Open(Tag.Div); Colours(ref h); h.Close(Tag.Div);
-        h.Open(Tag.Div); Word(ref h, "save-note", "common.save", Ic.Check); Word(ref h, "delete-note", "reader.remove", Ic.Trash); h.Close(Tag.Div);
+        // the kit's text area: without a class of its own it has the radius of areas and grows with the words
+        h.Open(Tag.Textarea); h.Set(Attr.Rows, "4"); h.Set(Attr.Maxlength, "4000"); h.AttrT(Attr.AriaLabel, "reader.note"); h.AttrT(Attr.Placeholder, "reader.note"); h.Close(Tag.Textarea);
+        h.Open(Tag.Div); h.Class("cluster"u8); Colours(ref h); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("cluster"u8);
+        h.Open(Tag.Button); h.Class("btn go grow"u8); h.Set(Attr.Type, "button"); h.Set(Role, "save-note"); h.T("common.save"); h.Close(Tag.Button);
+        h.Open(Tag.Button); h.Class("btn quiet danger-ink"u8); h.Set(Attr.Type, "button"); h.Set(Role, "delete-note"); h.T("reader.remove"); h.Close(Tag.Button);
+        h.Close(Tag.Div);
         h.Close(Tag.Div);
 
         static void Colours(ref Html h)
