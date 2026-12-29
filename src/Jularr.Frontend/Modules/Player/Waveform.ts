@@ -7,13 +7,22 @@ import { trackTime, type Timing } from "./SyncMath";
 // What one request holds, how much of it lies before "now", and how long one peak lasts (the server's).
 const Window = 90_000, Behind = 25_000, Peak = 50;
 
+/** What counts as silence and as loud in these peaks: a film mixed quietly fills the ruler as well as a loud one, and the noise under the voices stays low. */
+export function levels(peaks: Uint8Array): { floor: number; top: number } {
+    const sorted = Uint8Array.from(peaks).sort();
+    const at = (share: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 0;
+    const floor = at(0.2), top = at(0.98);
+    // an even sound has no quiet part to take away
+    return top - floor < 24 ? { floor: 0, top: Math.max(top, 24) } : { floor, top };
+}
+
 export function waveform(ruler: HTMLElement, address: () => string | null, sound: () => Timing): Backdrop {
     // made here: it says nothing to a page without the program
     const canvas = document.createElement("canvas");
     canvas.setAttribute("aria-hidden", "true");
     canvas.hidden = true;
     ruler.prepend(canvas);
-    let held: { url: string; from: number; peaks: Uint8Array } | null = null;
+    let held: { url: string; from: number; peaks: Uint8Array; floor: number; top: number } | null = null;
     let loading: AbortController | null = null;
     let failed = "";
     let drawn = "";
@@ -23,7 +32,8 @@ export function waveform(ruler: HTMLElement, address: () => string | null, sound
         try {
             const response = await fetch(`${url}?from=${from}&length=${Window}`, { credentials: "same-origin", signal: request.signal });
             if (!response.ok) throw new Error("waveform");
-            held = { url, from, peaks: new Uint8Array(await response.arrayBuffer()) };
+            const peaks = new Uint8Array(await response.arrayBuffer());
+            held = { url, from, peaks, ...levels(peaks) };
         } catch {
             if (!request.signal.aborted) failed = url;
         } finally {
@@ -49,14 +59,16 @@ export function waveform(ruler: HTMLElement, address: () => string | null, sound
             canvas.width = width;
             canvas.height = height;
             const brush = canvas.getContext("2d")!;
-            // quiet, behind the lines
+            // it stands on the lower edge, under the words of the lines
             brush.fillStyle = getComputedStyle(canvas).color;
-            brush.globalAlpha = 0.4;
+            const room = height * 0.62;
             const each = (right - left) / width;
             for (let x = 0; x < width; x++) {
                 const at = Math.floor((left + x * each - held.from) / Peak);
-                const loud = at < 0 || at >= held.peaks.length ? 0 : held.peaks[at] / 255;
-                if (loud > 0) brush.fillRect(x, (height - Math.max(1, loud * height)) / 2, 1, Math.max(1, loud * height));
+                if (at < 0 || at >= held.peaks.length) continue;
+                const loud = Math.min(1, Math.max(0, (held.peaks[at] - held.floor) / (held.top - held.floor)));
+                const tall = Math.max(1, loud * room);
+                brush.fillRect(x, height - tall, 1, tall);
             }
         },
         close() {

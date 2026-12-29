@@ -414,7 +414,7 @@ namespace Jularr.Integrations.Logic.Media
                             peak = Math.Max(peak, Math.Abs((int)BitConverter.ToInt16(buffer, i)));
                         }
 
-                        peaks.Add((byte)Math.Min(255, peak * 255 / short.MaxValue));
+                        peaks.Add((byte)Math.Min(255, 255 * Math.Sqrt(peak / (double)short.MaxValue)));     // the root keeps apart what is quiet: speech in a film lies far below the loudest
                     }
 
                     // What lies past the asked length is not wanted.
