@@ -20,7 +20,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 65536)]
 public sealed class NamingPage(BaseSessionBridge bridge, ReadNamingPatternsV1 readPatterns, ReadNamingSettingsV1 readSettings, ReadNamingPreviewV1 preview, UpdateNamingPatternV1 updatePattern,
-    UpdateNamingSubtypePatternV1 updateSubtypePattern, UpdateNamingSettingsV1 updateSettings) : Page
+    UpdateNamingSubtypePatternV1 updateSubtypePattern, UpdateNamingSettingsV1 updateSettings) : JularrPage(bridge)
 {
     public const string Path = SystemViews.Naming;
 
@@ -51,9 +51,7 @@ public sealed class NamingPage(BaseSessionBridge bridge, ReadNamingPatternsV1 re
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        (_patterns, _settings) = await ReadAsync(c.Ct);
+        await Loading(c, async () => { (_patterns, _settings) = await ReadAsync(c.Ct); });
     }
 
     private async Task<(IReadOnlyList<NamingPatternV1>, IReadOnlyList<NamingSettingsV1>)> ReadAsync(CancellationToken ct) =>
@@ -87,95 +85,96 @@ public sealed class NamingPage(BaseSessionBridge bridge, ReadNamingPatternsV1 re
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var (patterns, settings) = await ReadAsync(c.Ct);
-        var wrong = new Dictionary<string, string>();
-
-        var typedSettings = new List<TypedSettings>();
-        foreach (var s in settings)
+        return await Posting(c, async () =>
         {
-            var p = SettingsPrefix(s.MediaTypeId);
-            if (form.GetAll(p + "-version").Count == 0) continue;
-            if (!long.TryParse(form.Get(p + "-version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0
-                || !Enum.TryParse<ColonReplacement>(form.Get(p + "-colon"), out var colon) || !Enum.IsDefined(colon)
-                || !Enum.TryParse<MultiEpisodeStyle>(s.MediaTypeId == MediaType.Series ? form.Get(p + "-multi") : Num((byte)s.MultiEpisodeStyleId), out var multi) || !Enum.IsDefined(multi))
-                return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-            var custom = Blank(form.Get(p + "-custom"));
-            if (custom is { Length: > 40 }) wrong[p + "-custom"] = "too_long";
-            var specials = s.MediaTypeId == MediaType.Series ? Blank(form.Get(p + "-specials")) : null;
-            if (specials is { Length: > 100 }) wrong[p + "-specials"] = "too_long";
-            typedSettings.Add(new TypedSettings(s, form.Get(p + "-renames") == "1", form.Get(p + "-illegal") == "1", colon, custom, specials, multi, version));
-        }
+            var (patterns, settings) = await ReadAsync(c.Ct);
+            var wrong = new Dictionary<string, string>();
 
-        var typedPatterns = new List<Typed>();
-        foreach (var pattern in patterns)
-        {
-            var p = Prefix(pattern.MediaTypeId, pattern.MediaSubtypeId);
-            if (form.GetAll(p + "-version").Count == 0) continue;
-            if (!long.TryParse(form.Get(p + "-version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-            var series = pattern.MediaTypeId == MediaType.Series;
-            var t = new Typed(pattern, Blank(form.Get(p + "-folder")), form.Get(p + "-file").Trim(), series && pattern.MediaSubtypeId is null ? Blank(form.Get(p + "-daily")) : null, series ? Blank(form.Get(p + "-season")) : null, version);
-            if (t.File.Length == 0) wrong[p + "-file"] = "required";
-            foreach (var (name, text) in new[] { ("-folder", t.Folder), ("-season", t.Season), ("-file", t.File), ("-daily", t.Daily) })
+            var typedSettings = new List<TypedSettings>();
+            foreach (var s in settings)
             {
-                if (text is { Length: > 300 }) wrong[p + name] = "too_long";
+                var p = SettingsPrefix(s.MediaTypeId);
+                if (form.GetAll(p + "-version").Count == 0) continue;
+                if (!long.TryParse(form.Get(p + "-version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0
+                    || !Enum.TryParse<ColonReplacement>(form.Get(p + "-colon"), out var colon) || !Enum.IsDefined(colon)
+                    || !Enum.TryParse<MultiEpisodeStyle>(s.MediaTypeId == MediaType.Series ? form.Get(p + "-multi") : Num((byte)s.MultiEpisodeStyleId), out var multi) || !Enum.IsDefined(multi))
+                    return Unreadable();
+                var custom = Blank(form.Get(p + "-custom"));
+                if (custom is { Length: > 40 }) wrong[p + "-custom"] = "too_long";
+                var specials = s.MediaTypeId == MediaType.Series ? Blank(form.Get(p + "-specials")) : null;
+                if (specials is { Length: > 100 }) wrong[p + "-specials"] = "too_long";
+                typedSettings.Add(new TypedSettings(s, form.Get(p + "-renames") == "1", form.Get(p + "-illegal") == "1", colon, custom, specials, multi, version));
             }
 
-            if (!wrong.ContainsKey(p + "-file") && Join(t).Length > 500) wrong[p + "-file"] = "too_long";
-            typedPatterns.Add(t);
-        }
-
-        // Check everything that changed with the backend's own rules before anything is written: a wrong value refuses the whole save.
-        var changedSettings = typedSettings.Where(Changed).ToList();
-        foreach (var t in changedSettings)
-        {
-            var type = t.Settings.MediaTypeId;
-            var stored = patterns.First(x => x.MediaTypeId == type && x.MediaSubtypeId is null);
-            var (folder, season) = Parts(stored);
-            var problem = await PreviewAsync(new NamingPreviewParametersV1(type, Blank(folder), stored.File, stored.DailyFile, Blank(season), null, t.Illegal, t.Colon, t.Custom, t.Specials, t.Renames, t.Multi), c.Ct);
-            if (problem is null) continue;
-            var p = SettingsPrefix(type);
-            wrong[p + (problem is "naming_invalid_folder" or "naming_unknown_token" or "too_long" ? "-specials" : "-custom")] = problem;
-        }
-
-        var changedPatterns = typedPatterns.Where(Changed).ToList();
-        foreach (var t in changedPatterns)
-        {
-            var p = Prefix(t.Pattern.MediaTypeId, t.Pattern.MediaSubtypeId);
-            if (wrong.Keys.Any(k => k.StartsWith(p + "-", StringComparison.Ordinal))) continue;
-            var own = settings.First(x => x.MediaTypeId == t.Pattern.MediaTypeId);
-            NamingPreviewParametersV1 Ask(string? daily) => new(t.Pattern.MediaTypeId, t.Folder, t.File, daily, t.Season, t.Pattern.MediaSubtypeId, own.ReplacesIllegalCharacters, own.ColonReplacementId, own.CustomColonReplacement, own.SpecialsFolder, own.RenamesFiles, own.MultiEpisodeStyleId);
-            var problem = await PreviewAsync(Ask(t.Daily), c.Ct);
-            if (problem is null) continue;
-            // a problem that stays without the daily file is the pattern's, else the daily file's
-            wrong[p + (t.Daily is not null && await PreviewAsync(Ask(null), c.Ct) is null ? "-daily" : "-file")] = problem;
-        }
-
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
-
-        try
-        {
-            foreach (var t in changedPatterns)
+            var typedPatterns = new List<Typed>();
+            foreach (var pattern in patterns)
             {
-                var data = new UpdateNamingPatternDataV1(t.Folder, t.File, t.Version, t.Daily, t.Season);
-                if (t.Pattern.MediaSubtypeId is { } subtype) await updateSubtypePattern.ExecuteAsync<UpdateResult>(new NamingSubtypePatternParametersV1(t.Pattern.MediaTypeId, subtype), data, c.Ct);
-                else await updatePattern.ExecuteAsync<UpdateResult>(new NamingPatternParametersV1(t.Pattern.MediaTypeId), data, c.Ct);
+                var p = Prefix(pattern.MediaTypeId, pattern.MediaSubtypeId);
+                if (form.GetAll(p + "-version").Count == 0) continue;
+                if (!long.TryParse(form.Get(p + "-version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return Unreadable();
+                var series = pattern.MediaTypeId == MediaType.Series;
+                var t = new Typed(pattern, Blank(form.Get(p + "-folder")), form.Get(p + "-file").Trim(), series && pattern.MediaSubtypeId is null ? Blank(form.Get(p + "-daily")) : null, series ? Blank(form.Get(p + "-season")) : null, version);
+                if (t.File.Length == 0) wrong[p + "-file"] = "required";
+                foreach (var (name, text) in new[] { ("-folder", t.Folder), ("-season", t.Season), ("-file", t.File), ("-daily", t.Daily) })
+                {
+                    if (text is { Length: > 300 }) wrong[p + name] = "too_long";
+                }
+
+                if (!wrong.ContainsKey(p + "-file") && Join(t).Length > 500) wrong[p + "-file"] = "too_long";
+                typedPatterns.Add(t);
             }
 
+            // Check everything that changed with the backend's own rules before anything is written: a wrong value refuses the whole save.
+            var changedSettings = typedSettings.Where(Changed).ToList();
             foreach (var t in changedSettings)
             {
-                await updateSettings.ExecuteAsync<UpdateResult>(new NamingSettingsParametersV1(t.Settings.MediaTypeId),
-                    new UpdateNamingSettingsDataV1(t.Illegal, t.Colon, t.Custom, t.Specials, t.Version, t.Renames, t.Multi), c.Ct);
+                var type = t.Settings.MediaTypeId;
+                var stored = patterns.First(x => x.MediaTypeId == type && x.MediaSubtypeId is null);
+                var (folder, season) = Parts(stored);
+                var problem = await PreviewAsync(new NamingPreviewParametersV1(type, Blank(folder), stored.File, stored.DailyFile, Blank(season), null, t.Illegal, t.Colon, t.Custom, t.Specials, t.Renames, t.Multi), c.Ct);
+                if (problem is null) continue;
+                var p = SettingsPrefix(type);
+                wrong[p + (problem is "naming_invalid_folder" or "naming_unknown_token" or "too_long" ? "-specials" : "-custom")] = problem;
             }
-        }
-        catch (DataValidationException exception)
-        {
-            // a page that changed since it was shown (version), or a rule only the save knows (a name that no longer tells releases apart)
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The naming could not be saved.", TextKey: "naming.err." + exception.Code));
-        }
 
-        return PageResult.Redirect(Path, "naming.hint.saved", null, new HintAction(RenamePath, "naming.rename_link"));
+            var changedPatterns = typedPatterns.Where(Changed).ToList();
+            foreach (var t in changedPatterns)
+            {
+                var p = Prefix(t.Pattern.MediaTypeId, t.Pattern.MediaSubtypeId);
+                if (wrong.Keys.Any(k => k.StartsWith(p + "-", StringComparison.Ordinal))) continue;
+                var own = settings.First(x => x.MediaTypeId == t.Pattern.MediaTypeId);
+                NamingPreviewParametersV1 Ask(string? daily) => new(t.Pattern.MediaTypeId, t.Folder, t.File, daily, t.Season, t.Pattern.MediaSubtypeId, own.ReplacesIllegalCharacters, own.ColonReplacementId, own.CustomColonReplacement, own.SpecialsFolder, own.RenamesFiles, own.MultiEpisodeStyleId);
+                var problem = await PreviewAsync(Ask(t.Daily), c.Ct);
+                if (problem is null) continue;
+                // a problem that stays without the daily file is the pattern's, else the daily file's
+                wrong[p + (t.Daily is not null && await PreviewAsync(Ask(null), c.Ct) is null ? "-daily" : "-file")] = problem;
+            }
+
+            if (wrong.Count > 0) return WrongFields(wrong);
+
+            try
+            {
+                foreach (var t in changedPatterns)
+                {
+                    var data = new UpdateNamingPatternDataV1(t.Folder, t.File, t.Version, t.Daily, t.Season);
+                    if (t.Pattern.MediaSubtypeId is { } subtype) await updateSubtypePattern.ExecuteAsync<UpdateResult>(new NamingSubtypePatternParametersV1(t.Pattern.MediaTypeId, subtype), data, c.Ct);
+                    else await updatePattern.ExecuteAsync<UpdateResult>(new NamingPatternParametersV1(t.Pattern.MediaTypeId), data, c.Ct);
+                }
+
+                foreach (var t in changedSettings)
+                {
+                    await updateSettings.ExecuteAsync<UpdateResult>(new NamingSettingsParametersV1(t.Settings.MediaTypeId),
+                        new UpdateNamingSettingsDataV1(t.Illegal, t.Colon, t.Custom, t.Specials, t.Version, t.Renames, t.Multi), c.Ct);
+                }
+            }
+            catch (DataValidationException exception)
+            {
+                // a page that changed since it was shown (version), or a rule only the save knows (a name that no longer tells releases apart)
+                return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The naming could not be saved.", TextKey: "naming.err." + exception.Code));
+            }
+
+            return PageResult.Redirect(Path, "naming.hint.saved", null, new HintAction(RenamePath, "naming.rename_link"));
+        });
     }
 
     private static string Join(Typed t) => string.Join('/', new[] { t.Folder, t.Season, t.File }.Where(x => !string.IsNullOrEmpty(x)));

@@ -20,7 +20,7 @@ namespace Jularr.Web.Pages;
 // one management read is several statements (facts, units, files, tracks, and editions or platforms for books and games)
 [Budget(Calls = 2, Trips = 10)]
 [Page(Path + "{id}", Permission)]
-public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read, ReadWantedItemV1 readWanted, TextCatalog catalog) : Page
+public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read, ReadWantedItemV1 readWanted, TextCatalog catalog) : JularrPage(bridge)
 {
     public const string Path = "/works/";
 
@@ -37,16 +37,17 @@ public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read
     public override async ValueTask Load(PageContext c)
     {
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) { c.Fail(Error.NotFound("work_not_found", "No such title.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _work = await read.ExecuteAsync<WorkManagementV1>(new WorkParametersV1(id), c.Ct); }
-        catch (KeyNotFoundException) { c.Fail(Error.NotFound("work_not_found", "No such title.")); return; }
-        // the title's own switch needs its state (paused or not); the unit rows have theirs
-        _wantedId = _work.WantedItemId;
-        if (_wantedId is { } wanted) _paused = (await readWanted.ExecuteAsync<WantedDetailsV1>(new WantedItemParametersV1(wanted), c.Ct)).IsPaused;
-        _open = long.TryParse(c.Query("open"), NumberStyles.None, CultureInfo.InvariantCulture, out var open) ? open : 0;
-        _after = Math.Clamp(c.QueryInt(WorkUnits.AfterField) ?? 0, 0, 100_000);
+        if (Id(c) is not { } id) { c.Fail(Error.NotFound("work_not_found", "No such title.")); return; }
+        await Loading(c, async () =>
+        {
+            try { _work = await read.ExecuteAsync<WorkManagementV1>(new WorkParametersV1(id), c.Ct); }
+            catch (KeyNotFoundException) { c.Fail(Error.NotFound("work_not_found", "No such title.")); return; }
+            // the title's own switch needs its state (paused or not); the unit rows have theirs
+            _wantedId = _work.WantedItemId;
+            if (_wantedId is { } wanted) _paused = (await readWanted.ExecuteAsync<WantedDetailsV1>(new WantedItemParametersV1(wanted), c.Ct)).IsPaused;
+            _open = long.TryParse(c.Query("open"), NumberStyles.None, CultureInfo.InvariantCulture, out var open) ? open : 0;
+            _after = Math.Clamp(c.QueryInt(WorkUnits.AfterField) ?? 0, 0, 100_000);
+        });
     }
 
     public override void Define(PageBody page)

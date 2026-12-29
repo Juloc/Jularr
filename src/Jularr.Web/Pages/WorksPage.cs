@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // the mapped account, one count per type (Anime, Manga and Light novels count apart from their parent types), the first rows
 [Page(Path, WorkPage.Permission), Budget(Calls = 12, Trips = 12)]
-public sealed class WorksPage(BaseSessionBridge bridge, ReadWorksV1 read, ReadWorksSummaryV1 readSummary) : Page
+public sealed class WorksPage(BaseSessionBridge bridge, ReadWorksV1 read, ReadWorksSummaryV1 readSummary) : JularrPage(bridge)
 {
     public const string Path = "/works";
 
@@ -33,13 +33,14 @@ public sealed class WorksPage(BaseSessionBridge bridge, ReadWorksV1 read, ReadWo
         _types = WorksList.Chosen(c);
         _q = (c.Query("q") ?? "").Trim();
         _number = Math.Clamp(c.QueryInt("page") ?? 1, 1, 100000);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        var counts = new List<(string, int)>();
-        foreach (var kind in WorksList.Kinds)
-            counts.Add((kind.Key, (await readSummary.ExecuteAsync<WorksSummaryV1>(new ReadWorksParametersV1(1, 1, kind.Types, kind.Subtypes, query: _q.Length == 0 ? null : _q), c.Ct)).TotalCount));
-        _counts = [.. counts];
-        _items = await WorksList.ReadAsync(read, _types, _q, _number, c.Ct);
+        await Loading(c, async () =>
+        {
+            var counts = new List<(string, int)>();
+            foreach (var kind in WorksList.Kinds)
+                counts.Add((kind.Key, (await readSummary.ExecuteAsync<WorksSummaryV1>(new ReadWorksParametersV1(1, 1, kind.Types, kind.Subtypes, query: _q.Length == 0 ? null : _q), c.Ct)).TotalCount));
+            _counts = [.. counts];
+            _items = await WorksList.ReadAsync(read, _types, _q, _number, c.Ct);
+        });
     }
 
     public override void Define(PageBody page)
@@ -82,9 +83,7 @@ public sealed class WorksMorePart(BaseSessionBridge bridge, ReadWorksV1 read) : 
         _types = WorksList.Chosen(c);
         _q = (c.Query("q") ?? "").Trim();
         _number = Math.Clamp(c.QueryInt("page") ?? 2, 2, 100000);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _items = await WorksList.ReadAsync(read, _types, _q, _number, c.Ct);
+        await bridge.LoadingAsync(c, async () => { _items = await WorksList.ReadAsync(read, _types, _q, _number, c.Ct); });
     }
 
     public override IComponent Define()
