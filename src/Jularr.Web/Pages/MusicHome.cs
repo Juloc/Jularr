@@ -90,19 +90,19 @@ public sealed class MusicHome
 
     private const int Most = 12;
 
-    // asked for (or played) as on the artist's page; the menu puts the proposal away for good
+    // as on the artist's page: name and picture lead to the record's own page, the menu asks for it or puts the proposal away for good
     private static MediaCard New(MusicNewReleaseV1 x, MediaListQuery query, TextSet texts)
     {
-        var fields = new[] { ("release", x.ReleaseGroupId), ("back", query.Here) };
-        var door = PersonWishPage.Door(x.PersonId);
+        var fields = new[] { ("release", x.ReleaseGroupId), ("back", query.Here), (PersonWishPage.Ask, "1") };
         var asks = x.WorkId is null;
-        return new MediaCard(x.Title, x.WorkId is { } work ? TitlePage.AddressOf(work) + "?from=" + Uri.EscapeDataString(query.Here) : PersonPage.AddressOf(x.PersonId, query.Here))
+        var page = x.WorkId is { } work ? TitlePage.AddressOf(work) + "?from=" + Uri.EscapeDataString(query.Here) : MusicReleasePage.AddressOf(x.PersonId, x.ReleaseGroupId, query.Here);
+        return new MediaCard(x.Title, page)
         {
             Shape = MediaShape.Square, KindIcon = Ic.Music, Image = x.CoverUrl + "?w=250", Sources = [new(250, x.CoverUrl + "?w=250"), new(500, x.CoverUrl + "?w=500")], Kind = x.ArtistName,
-            Availability = asks ? MediaAvailability.Requestable : MediaAvailability.None, CoverPost = asks ? new MediaPost(door, fields) : null, CoverKey = asks ? "media.cover.request" : "media.cover.play",
+            Availability = asks ? MediaAvailability.Requestable : MediaAvailability.None, CoverHref = asks ? page : null, CoverKey = asks ? "artist.open_release" : "media.cover.play",
             MenuItems =
             [
-                .. asks ? new[] { MenuItem.Post("artist.wish", door, Ic.Plus, false, fields) } : [],
+                .. asks ? new[] { MenuItem.Post("artist.wish", PersonWishPage.Door(x.PersonId), Ic.Plus, false, fields) } : [],
                 MenuItem.Post("music.hide_release", MusicReleaseHidePage.Door(x.Id), Ic.X, false, ("back", query.Here)),
             ],
         };

@@ -52,7 +52,7 @@ internal static class TitleAlbum
         var album = string.Join(", ", t.Artists.Select(artist => artist.Name));
         return new Track(TitleUnits.Number(x.Number), name, x.MediaAssetId is { } asset ? "/Player/" + asset.ToString(CultureInfo.InvariantCulture) : null, x.DurationMs is > 0 and { } length ? TitleUnits.Clock(length) : null)
         {
-            Id = "u" + id, Current = x.WorkUnitId == t.Known.Next?.UnitId && t.Work.ProgressStateId == ProgressStateType.InProgress, Artists = artists.Length > 0 && artists != album ? artists : null, Note = MediaCards.Plain(t.Texts, "title.unit.missing"),
+            Id = "u" + id, Current = t.Song is { } asked ? x.WorkUnitId == asked : x.WorkUnitId == t.Known.Next?.UnitId && t.Work.ProgressStateId == ProgressStateType.InProgress, Artists = artists.Length > 0 && artists != album ? artists : null, Note = MediaCards.Plain(t.Texts, "title.unit.missing"),
             Heart = new MediaHeart(SongHeartPage.Door(x.WorkUnitId), x.IsLiked, ("back", here)),
             MenuItems =
             [

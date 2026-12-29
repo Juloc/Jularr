@@ -43,21 +43,35 @@ public sealed class TitleRequest(BaseSessionBridge bridge, ReadAuthenticationV1 
         // the undo of the hint posts no fields: then the address has them
         var sent = form.Get("back") is { Length: > 0 } field ? field : c.Query("back");
         var back = RequestChecks.LocalOrNull(sent) is { Length: <= MaxBack } local ? local : MediaCards.DetailsHref(id);
+        if (!long.TryParse(c.Query("undo"), NumberStyles.None, CultureInfo.InvariantCulture, out var request) || request <= 0)
+            return await AskAsync(c, id, back, TitlePage.TryId(form.Get(Unit), out var unit) ? [unit] : []);
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await AnswerAsync(id, back, async () =>
         {
-            if (long.TryParse(c.Query("undo"), NumberStyles.None, CultureInfo.InvariantCulture, out var request) && request > 0)
-            {
-                await withdraw.ExecuteAsync<UpdateResult>(new RequestParametersV1(request), default, c.Ct);
-                return PageResult.Redirect(back, "request.undone");
-            }
+            await withdraw.ExecuteAsync<UpdateResult>(new RequestParametersV1(request), default, c.Ct);
+            return PageResult.Redirect(back, "request.undone");
+        });
+    }
+
+    /// <summary>Asks for the title (some of its parts, or with none for all of it) and leads to <paramref name="back"/> with what came of it.</summary>
+    public async ValueTask<PageResult> AskAsync(PageContext c, long id, string back, long[] units)
+    {
+        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
+        return await AnswerAsync(id, back, async () =>
+        {
             var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
             if (who.UiLocaleId is not { } locale) return PageResult.Fail(Error.Forbidden("no_account"));
-            var made = await create.ExecuteAsync<CreateRequestResultV1>(new CreateRequestParametersV1(id), new CreateRequestDataV1(locale, workUnitIds: TitlePage.TryId(form.Get(Unit), out var unit) ? [unit] : null), c.Ct);
+            var made = await create.ExecuteAsync<CreateRequestResultV1>(new CreateRequestParametersV1(id), new CreateRequestDataV1(locale, workUnitIds: units.Length > 0 ? units : null), c.Ct);
             return PageResult.Redirect(back, "request.sent", null,
                 new HintAction(UndoAddress(id, made.Id, back), "request.undo", Post: true));
-        }
+        });
+    }
+
+    private static async ValueTask<PageResult> AnswerAsync(long id, string back, Func<ValueTask<PageResult>> act)
+    {
+        try { return await act(); }
         catch (DataValidationException e) when (e.Code is "request_limit" or "request_media_blocked") { return PageResult.Redirect(back, "request.refused." + e.Code); }
         catch (DataValidationException e) when (e is { Code: "required", Field: nameof(CreateRequestDataV1.GamePlatformId) }) { return PageResult.Redirect(TitleGameRequestPage.AddressOf(id)); }
         catch (DataValidationException e) when (e.Code == "invalid_transition") { return PageResult.Redirect(back, "request.undo_late"); }
