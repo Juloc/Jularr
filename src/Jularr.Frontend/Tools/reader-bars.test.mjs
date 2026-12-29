@@ -26,6 +26,8 @@ test('the line shows where chapters begin and tints the one being read; a book o
     assert.equal(groove.split('var(--surface)').length - 1, 2);
     assert.match(groove, /45%, transparent\) calc\(25\.000% \+ 4\.50px\) calc\(50\.000% \+ 0\.00px\)/);
     assert.match(line.chapterGroove([0, .5], 0, true), /to left/);
+    const many = Array.from({ length: 70 }, (_, index) => index / 70);
+    assert.equal(line.chapterGroove(many, 0, false, 200).split('var(--surface)').length - 1, 23);
 });
 
 test('a mouse asks for the bars only at the top or the bottom of the window', () => {

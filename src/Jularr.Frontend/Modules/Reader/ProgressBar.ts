@@ -45,7 +45,7 @@ export function initializeProgressBar(reader: HTMLElement, paging: Paging) {
         input.valueAsNumber = value;
         frame().slid(input);
         // the new page draws the chapters into the line itself
-        if (!ticks) input.style.setProperty('--groove', chapterGroove(chapters.map(chapter => chapter.before), fraction, reader.dataset.direction === 'rtl'));
+        if (!ticks) input.style.setProperty('--groove', chapterGroove(chapters.map(chapter => chapter.before), fraction, reader.dataset.direction === 'rtl', input.clientWidth));
         const label = `${Math.round(fraction * 100)} %`;
         input.setAttribute('aria-valuetext', label);
         if (percent) percent.textContent = label;

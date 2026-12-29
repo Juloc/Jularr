@@ -105,7 +105,7 @@ export function initializeComicPages(reader: HTMLElement): void {
         seek.disabled = count <= 1;
         frame().slid(seek);
         const starts = (JSON.parse(reader.dataset.chapters ?? '[]') as { section: number }[]).map(chapter => chapter.section / Math.max(1, count - 1));
-        seek.style.setProperty('--groove', chapterGroove(starts, page / Math.max(1, count - 1), settings.direction === 'rtl'));
+        seek.style.setProperty('--groove', chapterGroove(starts, page / Math.max(1, count - 1), settings.direction === 'rtl', seek.clientWidth));
         marks.refresh();
         const atStart = page === 0, atEnd = current.at(-1)! + 1 >= count;
         if (previous) previous.hidden = atStart;
