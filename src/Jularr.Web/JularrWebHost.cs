@@ -33,6 +33,8 @@ public static class JularrWebHost
     {
         Description = new Localized("Your own media library.", "Deine eigene Medienbibliothek."),
         Schema = Schema,
+        // under the mouse the accent itself (base decision 1141): the owner looks at it here first
+        Look = Look.Default with { Hover = Hover.Strong },
         Embeddable = true,
         ActionsDock = true,
         // the voices that read a book aloud, the translation of a book and the drawn subtitles of a video run in the browser as WebAssembly: on these two pages and in the workers of their programs, nowhere else
