@@ -9,6 +9,8 @@ import { awake, focus } from "../Playback/MediaFocus";
 import type { StyledSubtitles } from "./StyledSubtitles";
 import { deviceKind, libassWanted } from "./Device";
 import { Automatic, nextQuality, recordStall, StallSeconds, troubled } from "./AutoQuality";
+import { subtitleLines } from "./SubtitleLines";
+import { splitLanguages } from "./SyncMath";
 import { pickSecondSubtitle, pickTranslationSource, SecondSubtitleLine, type SubtitleOption } from "./Subtitles";
 import { healed, AttemptsBeforeNotice, LostProbeSeconds, replanDelay, restartPoint, sessionLost, stallStep } from "./Recovery";
 import { activeMarker, chapterIndexAt, markerKey, modeFor, parseMarkers, parseMode, shouldAutoSkip, skipPlan, skipShown, SkipShowSeconds, type Marker } from "./Skip";
@@ -98,6 +100,9 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     const host = player.closest<HTMLElement>(".player-main") ?? player;
     const playerAddress = player.dataset.address || location.pathname + location.search;
     const choices = new Choices(player);
+    // A key the browser cannot serve stands hidden, on the new page with the element around it.
+    const offerKey = (key: Element, visible: boolean) => { (key.closest<HTMLElement>("[data-when]") ?? key as HTMLElement).hidden = !visible; };
+    player.querySelectorAll<HTMLButtonElement>("button[data-none]").forEach(key => { key.disabled = true; });
     // The folder of the player's address: the page of another file stands beside this one.
     const addressOf = (assetId: number) => playerAddress.replace(/\d+(?=$|\?)/, String(assetId));
     const assetAt = (href: string) => Number(/\/(\d+)(?=$|\?)/.exec(href)?.[1]);
@@ -120,6 +125,8 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     // Everything that listens beyond the player's own elements ends with it.
     const lifetime = new AbortController();
     const { signal } = lifetime;
+    const linesBox = player.querySelector<HTMLElement>("[data-role=lines]");
+    const lines = subtitleLines(video, linesBox, signal);
     let loadingTimer = 0;
     let feedbackTimer = 0;
     let lastPointerType = "mouse";
@@ -216,7 +223,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     const markers = parseMarkers(player.dataset.markers);
     let introMode = parseMode(player.dataset.skipIntro);
     let outroMode = parseMode(player.dataset.skipOutro);
-    const skip = player.querySelector<HTMLButtonElement>("[data-action=skip]")!;
+    const skip = player.querySelector<HTMLElement>("[data-action=skip]")!;
     const skipped = player.querySelector<HTMLElement>("[data-role=skipped]")!;
     const chapters = Array.from(player.querySelectorAll<HTMLButtonElement>(".player__chapter[data-chapter]"));
     const handled = new Set<string>();
@@ -260,6 +267,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     });
     player.querySelectorAll('[popover]').forEach(panel => panel.addEventListener('toggle', wake));
     player.querySelector('#player-episodes')?.addEventListener('toggle', showCurrent);
+    player.querySelectorAll<HTMLElement>("[data-sorted]").forEach(panel => panel.addEventListener("beforetoggle", event => { if ((event as ToggleEvent).newState === "open") arrangeLanguages(panel); }));
     narrow.addEventListener('change', layout, { signal });
     upright.addEventListener('change', layout, { signal });
     roomy.addEventListener('change', paintChapters, { signal });
@@ -649,6 +657,8 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     // Subtitles are WebVTT tracks on the same video, ASS and SSA ones are drawn by libass; Off removes them.
     function showSubtitle(key: string, language: string | undefined): void {
         video.querySelectorAll("track:not([data-second])").forEach(track => track.remove());
+        const note = player.querySelector<HTMLElement>("[data-role=subtitle-state]");
+        if (note) note.hidden = true;
         firstSubtitleShown = !!key;
         if (key && key === secondKey) showSecondSubtitle("");
         syncSecondSubtitle();
@@ -685,6 +695,8 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         track.addEventListener("load", () => { raise(); syncSecondSubtitle(); });
         track.addEventListener("error", () => { track.remove(); secondKey = ""; setChoice("subtitle2", ""); });
         video.append(track);
+        lines.add(track);
+        tellSubtitles(track);
         syncSecondSubtitle();
     }
 
@@ -692,7 +704,9 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     const placed = new WeakSet<TextTrackCue>();
     let raised = 0;
     function placeCues(): void {
-        const keys = player.classList.contains("player--idle") ? 0 : player.querySelector<HTMLElement>(".player__bottom")?.offsetHeight ?? 0;
+        let keys = player.classList.contains("player--idle") ? 0 : player.querySelector<HTMLElement>(".player__bottom")?.offsetHeight ?? 0;
+        // drawn here they stand right above the bar; the browser's own only know whole lines
+        if (linesBox) { linesBox.style.setProperty("--bar-now", `${keys}px`); keys = 0; }
         // a line of a subtitle is a little over a twentieth of the picture's height
         raised = keys === 0 ? 0 : Math.ceil(keys / Math.max(1, video.clientHeight * 0.0533));
         for (const element of Array.from(video.querySelectorAll<HTMLTrackElement>("track"))) {
@@ -707,8 +721,47 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     }
 
     function syncSecondSubtitle(): void {
-        for (const track of Array.from(video.querySelectorAll<HTMLTrackElement>("track[data-second]"))) track.track.mode = firstSubtitleShown ? "showing" : "hidden";
+        for (const track of Array.from(video.querySelectorAll<HTMLTrackElement>("track[data-second]"))) track.track.mode = firstSubtitleShown ? lines.mode() : "disabled";
+        lines.paint();
     }
+
+    // A track that takes its time says that it loads, one that fails says so.
+    function tellSubtitles(track: HTMLTrackElement): void {
+        const note = player.querySelector<HTMLElement>("[data-role=subtitle-state]");
+        if (!note) return;
+        const say = (words: string | undefined) => { note.textContent = words ?? ""; note.hidden = !words; };
+        const wait = window.setTimeout(() => say(note.dataset.loading), 600);
+        say(undefined);
+        track.addEventListener("load", () => { clearTimeout(wait); say(undefined); });
+        track.addEventListener("error", () => { clearTimeout(wait); say(note.dataset.failed); window.setTimeout(() => say(undefined), 8_000); });
+    }
+
+    // The person's languages and what runs stand first in the list, the rest is folded away, with a field to find one among many.
+    function arrangeLanguages(panel: HTMLElement): void {
+        const list = panel.querySelector<HTMLElement>("[data-choices]");
+        const fold = panel.querySelector<HTMLDetailsElement>("details[data-more]");
+        if (!list || !fold) return;
+        const entries = Array.from(list.querySelectorAll<HTMLElement>("label.over-line")).map((line, place) => {
+            const input = line.querySelector<HTMLInputElement>("input")!;
+            line.dataset.order ??= String(place);
+            line.hidden = false;
+            return { line, language: input.dataset.language, label: line.querySelector(".over-name")?.textContent ?? "", chosen: input.value === "" || input.checked };
+        }).sort((a, b) => Number(a.line.dataset.order) - Number(b.line.dataset.order));
+        const wanted = [...(player.dataset.languages ?? "").split(","), document.documentElement.lang.slice(0, 2)].filter(code => code !== "");
+        const { near, more } = splitLanguages(entries, wanted);
+        // "Off" stays on top.
+        near.sort((a, b) => Number(b.line.querySelector("input")!.value === "") - Number(a.line.querySelector("input")!.value === ""));
+        list.append(...near.map(entry => entry.line), fold);
+        const body = fold.querySelector<HTMLElement>(".fold-quiet-body")!;
+        body.append(...more.map(entry => entry.line));
+        const find = body.querySelector<HTMLInputElement>("input[type=search]")!;
+        find.value = "";
+        (find.closest<HTMLElement>(".search") ?? find).hidden = more.length < 12;
+        fold.hidden = more.length === 0;
+        const summary = fold.querySelector("summary")!;
+        summary.replaceChildren(summary.firstElementChild!, (fold.dataset.more ?? "").replace("{0}", String(more.length)));
+    }
+
 
     // The local model translates a subtitle into the profile's language: the server works in the background, the player follows its status and then shows the result as the second subtitle.
     let translating = false;
@@ -782,15 +835,17 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         track.src = (player.dataset.subtitleUrl ?? "") + encodeURIComponent(key);
         if (language) track.srclang = language;
         track.default = true;
-        track.addEventListener("load", () => { track.track.mode = "showing"; });
+        track.addEventListener("load", () => { track.track.mode = lines.mode(); });
         track.addEventListener("error", () => {
-            show("failed");
+            if (!linesBox) show("failed");
             track.remove();
             setChoice("subtitle", "");
             player.querySelector('[data-action=subtitle-toggle]')?.setAttribute('aria-pressed', 'false');
         });
         video.append(track);
-        track.track.mode = "showing";
+        lines.add(track);
+        tellSubtitles(track);
+        track.track.mode = lines.mode();
         track.addEventListener("load", () => { applySubtitleOffset(); placeCues(); });
         applySubtitleOffset();
     }
@@ -878,7 +933,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         for (let index = 0; index < video.buffered.length; index++) {
             if (video.buffered.start(index) <= video.currentTime + 0.5) end = Math.max(end, video.buffered.end(index));
         }
-        timeline.parentElement!.style.setProperty("--buffered", `${Math.min(100, end / Math.max(1, Number(timeline.max)) * 100)}%`);
+        (linesBox ? timeline : timeline.parentElement!).style.setProperty("--buffered", `${Math.min(100, end / Math.max(1, Number(timeline.max)) * 100)}%`);
     }
 
     // Chapter ticks stand at their share of the duration once it is known.
@@ -900,7 +955,11 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         if (marker === offered) return;
         offered = marker;
         ageSkip();
-        if (marker) skip.querySelector<HTMLElement>("[data-role=skip-text]")!.textContent = text("data-skip-label", marker.kind);
+        if (!marker) return;
+        // The old page has one key with changing words, the new one a key for each kind.
+        const words = skip.querySelector<HTMLElement>("[data-role=skip-text]");
+        if (words) words.textContent = text("data-skip-label", marker.kind);
+        else skip.querySelectorAll<HTMLElement>("[data-skip-kind]").forEach(key => { key.hidden = key.dataset.skipKind !== marker.kind; });
     }
 
     // The button shows for a few seconds when a stretch begins; afterwards it returns only while the controls are shown and the stretch lasts.
@@ -914,7 +973,8 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     function refreshSkip(): void {
         skip.hidden = !skipShown(offered !== null, skipAged, !player.classList.contains("player--idle"));
     }
-    const controlsWatch = new MutationObserver(() => { refreshSkip(); if (raised > 0 === player.classList.contains("player--idle")) placeCues(); });
+    const controlsWatch = new MutationObserver(() => { refreshSkip(); if (linesBox || raised > 0 === player.classList.contains("player--idle")) placeCues(); });
+    window.addEventListener("resize", () => placeCues(), { signal });
     controlsWatch.observe(player, { attributes: true, attributeFilter: ["class"] });
     signal.addEventListener("abort", () => { clearTimeout(skipAgeTimer); controlsWatch.disconnect(); awake.drop("player"); focus.release("player"); styledSubtitles?.destroy(); });
 
@@ -1006,15 +1066,15 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         }
         player.classList.toggle("player--chapters", open && !roomy.matches);
         paintChapters();
-        if (raised > 0) placeCues();
+        if (linesBox || raised > 0) placeCues();
         wake();
     }
 
     // How much of a line lies behind its knob.
     function fill(line: HTMLInputElement): void {
         const share = `${(Number(line.value) - Number(line.min)) / Math.max(1, Number(line.max) - Number(line.min)) * 100}%`;
-        // the line of the picture lies under its marks, so the element around it draws it
-        (line === timeline ? timeline.parentElement! : line).style.setProperty("--played", share);
+        // the old page's line of the picture lies under its marks, so the element around it draws it
+        (line === timeline && !linesBox ? timeline.parentElement! : line).style.setProperty("--played", share);
         line.style.setProperty("--p", share);
     }
 
@@ -1032,6 +1092,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         volume.value = String(muted ? 0 : level);
         fill(volume);
         mute.setAttribute("aria-pressed", String(muted));
+        mute.toggleAttribute("data-on", muted);
         player.classList.toggle("player--muted", muted);
         player.dataset.volumeLevel = muted || level === 0 ? "0" : level > 0.66 ? "3" : level > 0.33 ? "2" : "1";
     }
@@ -1052,8 +1113,8 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     timeline.addEventListener('pointercancel', () => { seeking = false; timeline.value = String(Math.floor(video.currentTime)); wake(); });
     void previews();
     volume.addEventListener("input", () => setVolume(Number(volume.value)));
-    player.querySelector<HTMLElement>("[data-action=pip]")!.hidden = !document.pictureInPictureEnabled;
-    player.querySelector<HTMLElement>('[data-action=fullscreen]')!.hidden = !document.fullscreenEnabled;
+    offerKey(player.querySelector("[data-action=pip]")!, document.pictureInPictureEnabled);
+    offerKey(player.querySelector("[data-action=fullscreen]")!, document.fullscreenEnabled);
     showVolume(video.volume, video.muted);
 
     const actions: Record<string, (from?: HTMLElement) => void> = {
@@ -1121,7 +1182,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         }
 
         // The usual speeds are one tap away.
-        const point = target.closest<HTMLElement>(".player__speed-point");
+        const point = target.closest<HTMLElement>(".player__speed-point[data-speed]");
         if (point) { setSpeed(Number(point.dataset.speed), true); return; }
 
         const episode = target.closest<HTMLAnchorElement>(".player__episodes a[href]");
@@ -1175,7 +1236,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
             }
             case "chapter-row": showChapters((field as HTMLInputElement).checked); break;
             case "subtitle2": if (field.value === "translate") { setChoice("subtitle2", secondKey); void translateSubtitle(); } else showSecondSubtitle(field.value); break;
-            case "speed-range": case "speed-number": setSpeed(Number(field.value), true); break;
+            case "speed-range": case "speed-number": case "rate": setSpeed(Number(field.value), true); break;
             case "fit": setChoice("fit", field.value); for (const mode of ["cover", "original"]) player.classList.toggle(`player--fit-${mode}`, field.value === mode); break;
             case "autoplay": autoplay = (field as HTMLInputElement).checked; break;
             case "libass": {
@@ -1193,6 +1254,10 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     player.addEventListener("input", event => {
         const field = event.target as HTMLInputElement;
         if (field.dataset.setting === "speed-range") setSpeed(Number(field.value), false);
+        if (field.type === "search") {
+            const wanted = field.value.trim().toLocaleLowerCase();
+            field.closest("details")?.querySelectorAll<HTMLElement>("label.over-line").forEach(line => { line.hidden = !line.textContent!.toLocaleLowerCase().includes(wanted); });
+        }
     });
 
     // One speed for every control that shows it; the profile remembers it once the viewer has chosen.
@@ -1215,9 +1280,14 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     function showSpeed(speed: number): void {
         player.querySelectorAll<HTMLInputElement>("[data-setting^=speed-]").forEach(input => {
             if (input !== document.activeElement || input.type === "range") input.value = String(speed);
-            if (input.type === "range") { updateRangeValue(input); fill(input); }
+            if (input.type !== "range") return;
+            updateRangeValue(input);
+            fill(input);
+            const number = input.parentElement?.querySelector<HTMLElement>("[data-over-number]");
+            if (number) number.textContent = speed.toLocaleString(document.documentElement.lang || undefined) + "\u00d7";
         });
         player.querySelectorAll<HTMLElement>("[data-speed]").forEach(item => item.setAttribute("aria-pressed", String(Number(item.dataset.speed) === speed)));
+        choices.set("rate", String(speed));
         choices.show("speed", speed.toLocaleString(document.documentElement.lang || undefined) + "\u00d7");
     }
 
@@ -1441,7 +1511,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     // Every cue keeps its own times; the offset is added to those, so moving it again never adds up.
     function applySubtitleOffset(): void {
         styledSubtitles?.setOffset(subtitleOffset / 1000);
-        for (const showing of Array.from(video.textTracks).filter(track => track.mode === "showing")) {
+        for (const showing of Array.from(video.textTracks).filter(track => track.mode !== "disabled")) {
             for (const cue of Array.from(showing.cues ?? [])) {
                 let base = cueBase.get(cue);
                 if (!base) { base = { start: cue.startTime, end: cue.endTime }; cueBase.set(cue, base); }
@@ -1531,16 +1601,16 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     function airplaySupport(): void {
         const button = player.querySelector<HTMLElement>("[data-action=airplay]");
         if (!button || typeof (video as AirPlayVideo).webkitShowPlaybackTargetPicker !== "function") return;
-        video.addEventListener("webkitplaybacktargetavailabilitychanged", event => { button.hidden = (event as Event & { availability?: string }).availability !== "available"; }, { signal });
+        video.addEventListener("webkitplaybacktargetavailabilitychanged", event => { offerKey(button, (event as Event & { availability?: string }).availability === "available"); }, { signal });
     }
 
     // The Cast button shows where Chrome and a secure page allow it; Google's library loads only when it is pressed.
     function castSupport(): void {
         const button = player.querySelector<HTMLElement>("[data-action=cast]");
         // Chrome shows the button; on an address that is not secure it says what is missing instead of vanishing.
-        if (button) button.hidden = !chromecastPossible();
+        if (button) offerKey(button, chromecastPossible());
         // An open Jularr TV of this account and profile shows it in any browser.
-        void tvTargets().then(targets => { if (button && targets.length) button.hidden = false; });
+        void tvTargets().then(targets => { if (button && targets.length) offerKey(button, true); });
     }
 
     // A function declaration, not a const: castSupport() runs while the player starts, before this line is reached.
@@ -1857,7 +1927,9 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         // A playing video keeps the screen on and takes the focus from another medium of this browser; a paused one gives both up.
         if (playing) { awake.hold("player"); focus.claim("player", () => video.pause()); }
         else { awake.drop("player"); focus.release("player"); }
-        toggle.setAttribute("aria-label", (playing ? toggle.dataset.labelPause : toggle.dataset.labelPlay) ?? "");
+        toggle.toggleAttribute("data-on", playing);
+        toggle.title = (playing ? toggle.dataset.labelPause : toggle.dataset.labelPlay) ?? "";
+        toggle.setAttribute("aria-label", toggle.title);
         wake();
     }
 
