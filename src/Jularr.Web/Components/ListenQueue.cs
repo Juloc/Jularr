@@ -11,7 +11,6 @@ public sealed class ListenQueue(string labelKey) : IComponent
     public void Write(ref Html h)
     {
         h.Use("c/SortableList.js");
-        h.Use("c/CoverThumb.css");
         h.Open(Tag.BSortable); h.AttrT(Attr.Data("moved"), "sort.moved");
         h.Open(Tag.Ol); h.Class("list sortable"u8); h.Set(Attr.Data("list"), "queue"); h.AttrT(Attr.AriaLabel, labelKey); h.Close(Tag.Ol);
         h.Open(Tag.Span); h.Class("sr-only"u8); h.Set(Attr.Role, "status"); h.Set(Attr.AriaLive, "polite"); h.Close(Tag.Span);
@@ -23,7 +22,8 @@ public sealed class ListenQueue(string labelKey) : IComponent
         h.Open(Tag.Template); h.Set(Attr.Id, id);
         h.Open(Tag.Li); h.Class("sort-row"u8);
         h.Open(Tag.Div); h.Class("row"u8);
-        h.Open(Tag.Span); h.Class("cover-thumb"u8); h.Set(Attr.AriaHidden, "true"); h.Open(Tag.Img); h.Class("cover-img"u8); h.Set(Attr.Alt, ""); h.Close(Tag.Img); h.Close(Tag.Span);
+        // the kit's square cover with its sign; the script gives the picture its address, without one the sign shows
+        new CoverThumb("/") { Square = true, Sign = Ic.Music }.Write(ref h);
         h.Open(Tag.Button); h.Class("g listen-song"u8); h.Set(Attr.Type, "button");
         h.Open(Tag.Span); h.Class("rn"u8); h.Close(Tag.Span); h.Open(Tag.Span); h.Class("rm"u8); h.Close(Tag.Span);
         h.Close(Tag.Button);
