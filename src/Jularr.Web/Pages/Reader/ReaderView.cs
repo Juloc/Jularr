@@ -138,6 +138,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         new OverTool("reader.contents", Ic.List) { Opens = ContentsId }.Write(ref h);
         new OverTool("reader.look_of", Ic.Palette) { Opens = LookId }.Write(ref h);
         if (Text is not null) new OverTool("reader.speech", Ic.Headphones) { Pressed = false, Data = [("speech-toggle", "")] }.Write(ref h);
+        if (Text is not null) new OverTool("reader.mark", Ic.Edit) { Pressed = false, Data = [("reader-select", "")] }.Write(ref h);
         new OverTool("reader.bookmark", Ic.BookmarkLine) { Pressed = false, Data = [("reader-bookmark", "")] }.Write(ref h);
         new OverTool("reader.fullscreen", Ic.Fullscreen) { Pressed = false, Data = [("reader-fullscreen", ""), ("wide", "")] }.Write(ref h);
         new OverTool("reader.pin", Ic.Pin) { Pressed = false, Data = [("reader-pin", ""), ("wide", "")] }.Write(ref h);
@@ -355,7 +356,6 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         lines.Add(new OverAct("reader.fullscreen") { IconName = Ic.Fullscreen, Pressed = false, Data = [("reader-fullscreen", ""), ("narrow", "")] });
         lines.Add(new OverAct("reader.pin") { IconName = Ic.Pin, Pressed = false, Data = [("reader-pin", ""), ("narrow", "")] });
         if (text is not null && Offered(text, h.Texts.Language).Count > 0) lines.Add(new OverOpens("reader-language", "reader.language") { IconName = Ic.Globe });
-        if (text is not null) lines.Add(new OverAct("reader.select") { IconName = Ic.Edit, Pressed = false, Data = [("reader-select", "")] });
         if (Source.HasPdf) lines.Add(new OverAct("reader.original_pages") { IconName = Ic.Image, Href = ReaderPage.Original(asset) });
         if (Source.ReadingFormatTypeId == ReadingFormatType.Pdf) lines.Add(new OverAct("reader.save_epub") { IconName = Ic.Download, Href = Document + "/ebook", Download = true });
         foreach (var code in Book.TranslatedLanguages)
