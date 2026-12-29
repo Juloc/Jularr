@@ -11,8 +11,9 @@ import { deviceKind, libassWanted } from "./Device";
 import { Automatic, nextQuality, recordStall, StallSeconds, troubled } from "./AutoQuality";
 import { subtitleLines } from "./SubtitleLines";
 import { lookPanel } from "./SubtitleLook";
-import { AudioLimit, lineStartsNow, Neutral, splitLanguages, SubtitleLimit, videoTime, type Timing } from "./SyncMath";
+import { AudioLimit, Neutral, offsetText as shiftText, splitLanguages, startsNow, SubtitleLimit, videoTime, type Timing } from "./SyncMath";
 import { syncStrip } from "./SyncStrip";
+import { waveform } from "./Waveform";
 import { pickSecondSubtitle, pickTranslationSource, SecondSubtitleLine, type SubtitleOption } from "./Subtitles";
 import { healed, AttemptsBeforeNotice, LostProbeSeconds, replanDelay, restartPoint, sessionLost, stallStep } from "./Recovery";
 import { activeMarker, chapterIndexAt, markerKey, modeFor, parseMarkers, parseMode, shouldAutoSkip, skipPlan, skipShown, SkipShowSeconds, type Marker } from "./Skip";
@@ -131,12 +132,18 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     const { signal } = lifetime;
     const linesBox = player.querySelector<HTMLElement>("[data-role=lines]");
     const lines = subtitleLines(video, linesBox, signal);
+    // the wave of the sound behind the strip's ruler: of the track that plays, moved as the sound is
+    const ruler = player.querySelector<HTMLElement>("[data-role=sync-ruler]");
+    const wave = ruler ? waveform(ruler, () => {
+        const stream = choices.selected("audio")?.value;
+        return stream ? `${(player.dataset.startUrl ?? "").replace(/sessions$/, "audio")}/${stream}/waveform` : null;
+    }, () => audio) : undefined;
     const strip = syncStrip(player, video, () => {
         placeCues();
         // drawn as in the file again after the lines were set
         const current = choices.selected("subtitle");
         if (!strip?.isOpen && current?.styled && libassOn()) showSubtitle(current.value, current.language);
-    }, signal);
+    }, signal, wave);
     lookPanel(player, lines);
     let loadingTimer = 0;
     let feedbackTimer = 0;
@@ -257,11 +264,6 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     // The new page shows its episodes in a panel over the picture, and a phone held upright under it: one list, carried to where the window has it. The old page has its own.
     const episodesPanel = player.querySelector<HTMLElement>('#player-episodes.over-panel');
     const upright = matchMedia('(max-width: 699.9px) and (orientation: portrait)');
-    // The new page has its chapters as a row under the keys. A window at least this high shows it until the person hides it; a lower one only when asked.
-    const chapterRow = player.querySelector<HTMLElement>('#player-strip');
-    const roomy = matchMedia('(min-width: 700px) and (min-height: 620px), (orientation: landscape) and (min-height: 620px)');
-    const ChaptersKey = "jularr.player.chapters";
-    try { player.classList.toggle('player--no-chapters', localStorage.getItem(ChaptersKey) === 'hidden'); } catch { /* Storage is optional. */ }
     player.querySelectorAll<HTMLElement>('[data-player-tabs]').forEach(wrapper => {
         const nav = wrapper.querySelector<HTMLElement>('nav')!;
         nav.setAttribute('role', 'tablist');
@@ -282,13 +284,14 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     });
     player.querySelectorAll('[popover]').forEach(panel => panel.addEventListener('toggle', wake));
     player.querySelector('#player-episodes')?.addEventListener('toggle', showCurrent);
+    const chapterPanel = player.querySelector<HTMLElement>('#player-chapters.over-panel');
+    chapterPanel?.addEventListener('toggle', showChapter);
     player.querySelectorAll<HTMLElement>("[data-sorted]").forEach(panel => panel.addEventListener("beforetoggle", event => { if ((event as ToggleEvent).newState === "open") arrangeLanguages(panel); }));
     narrow.addEventListener('change', layout, { signal });
     upright.addEventListener('change', layout, { signal });
-    roomy.addEventListener('change', paintChapters, { signal });
     if (episodesPanel) markEpisode(assetOf(player.dataset.startUrl!));
-    paintChapters();
     for (const name of ["audio", "subtitle", "subtitle2", "quality", "fit"]) choices.show(name, choices.selected(name)?.label ?? "");
+    showSync();
     showSpeed(preferredSpeed);
     document.addEventListener('fullscreenchange', () => { layout(); orient(); }, { signal });
     try { player.classList.toggle('player--theater', localStorage.getItem('jularr.player.layout') === 'wide'); } catch { /* Storage is optional. */ }
@@ -486,7 +489,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
 
     // Each chapter shows the small picture from just after its start.
     function paintChapterPictures(url: string, sheets: Layout): void {
-        chapterRow?.querySelectorAll<HTMLElement>(".player__chapter").forEach(card => {
+        chapterPanel?.querySelectorAll<HTMLElement>(".player__chapter").forEach(card => {
             const picture = card.querySelector<HTMLElement>(".player__chapter-picture > span")!;
             const frame = Math.min(sheets.frames - 1, Math.floor(Number(card.dataset.chapter) / sheets.intervalSeconds) + 1);
             const perSheet = sheets.columns * sheets.rows;
@@ -524,6 +527,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
                 delivered = { offsetMs: planned.audioOffsetMs ?? 0, tempo: planned.audioTempo ?? 1 };
                 if (!audioKnown) audio = delivered;
                 audioKnown = true;
+                showSync();
                 return planned;
             }
 
@@ -773,7 +777,11 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         const { near, more } = splitLanguages(entries, wanted);
         // "Off" stays on top.
         near.sort((a, b) => Number(b.line.querySelector("input")!.value === "") - Number(a.line.querySelector("input")!.value === ""));
-        list.append(...near.map(entry => entry.line), fold);
+        // the person's own languages have a heading, under "Off"
+        const heading = panel.querySelector<HTMLElement>("h3.over-group");
+        const own = near.filter(entry => entry.line.querySelector("input")!.value !== "");
+        if (heading) heading.hidden = own.length === 0;
+        list.append(...near.filter(entry => !own.includes(entry)).map(entry => entry.line), ...heading ? [heading] : [], ...own.map(entry => entry.line), fold);
         const body = fold.querySelector<HTMLElement>(".fold-quiet-body")!;
         body.append(...more.map(entry => entry.line));
         const find = body.querySelector<HTMLInputElement>("input[type=search]")!;
@@ -959,10 +967,18 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         (linesBox ? timeline : timeline.parentElement!).style.setProperty("--buffered", `${Math.min(100, end / Math.max(1, Number(timeline.max)) * 100)}%`);
     }
 
-    // Chapter ticks stand at their share of the duration once it is known.
+    // Once the duration is known the chapters show on the line: here as thin gaps in it at their starts, on the old page as ticks over it.
     function placeMarks(): void {
+        if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+        if (linesBox) {
+            // where the knob stands at that second: its 18 px travel inside the line's ends
+            const places = chapters.map(chapter => Number(chapter.dataset.chapter) / video.duration).filter(share => share > 0 && share < 1)
+                .map(share => `calc(${share * 100}% + ${(9 - share * 18).toFixed(2)}px`);
+            if (places.length > 0) timeline.style.setProperty("--gaps", `linear-gradient(to right, #0000 0, ${places.map(at => `#0000 ${at} - 1.5px), rgb(0 0 0 / 0.85) 0 ${at} + 1.5px), #0000 0`).join(", ")})`);
+            return;
+        }
         const marks = player.querySelector<HTMLElement>(".player__marks");
-        if (!marks || !Number.isFinite(video.duration) || video.duration <= 0) return;
+        if (!marks) return;
         marks.querySelectorAll<HTMLElement>("[data-chapter]").forEach(mark => mark.style.setProperty("--at", String(Number(mark.dataset.chapter) / video.duration * 100)));
         marks.dataset.ready = "";
     }
@@ -1057,40 +1073,15 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         currentChapter = index;
         const now = player.querySelector<HTMLElement>("[data-role=chapter-now]");
         if (now) { now.textContent = chapterTitleAt(video.currentTime); now.hidden = index < 0; }
-        chapters.forEach((chapter, position) => chapter.setAttribute("aria-pressed", String(position === index)));
+        chapters.forEach((chapter, position) => chapter.setAttribute(chapterPanel ? "aria-current" : "aria-pressed", String(position === index)));
         showChapter();
     }
 
-    // The row of chapters keeps the one that plays in sight.
+    // The list of chapters opens at the one that plays.
     function showChapter(): void {
-        const card = chapterRow && chapters[currentChapter];
-        if (card && chapterRow.clientWidth > 0) chapterRow.scrollLeft = card.offsetLeft - (chapterRow.clientWidth - card.offsetWidth) / 2;
-    }
-
-    function chaptersShown(): boolean {
-        return !!chapterRow && getComputedStyle(chapterRow.parentElement!).display !== "none";
-    }
-
-    function paintChapters(): void {
-        if (!chapterRow) return;
-        const shown = chaptersShown();
-        player.querySelector("[data-action=chapters]")?.setAttribute("aria-pressed", String(shown));
-        const line = player.querySelector<HTMLInputElement>("[data-setting=chapter-row]");
-        if (line) line.checked = shown;
-        showChapter();
-    }
-
-    // A high window remembers a hidden row; a low one opens it for the moment.
-    function showChapters(open: boolean): void {
-        if (!chapterRow) return;
-        if (roomy.matches) {
-            player.classList.toggle("player--no-chapters", !open);
-            try { localStorage.setItem(ChaptersKey, open ? "shown" : "hidden"); } catch { /* Storage is optional. */ }
-        }
-        player.classList.toggle("player--chapters", open && !roomy.matches);
-        paintChapters();
-        if (linesBox || raised > 0) placeCues();
-        wake();
+        const card = chapters[currentChapter];
+        const box = card?.closest<HTMLElement>("#player-chapters.over-panel > .over-body");
+        if (box && box.clientHeight > 0) box.scrollTop += card.getBoundingClientRect().top - box.getBoundingClientRect().top - (box.clientHeight - card.offsetHeight) / 2;
     }
 
     // How much of a line lies behind its knob.
@@ -1147,7 +1138,6 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         "sync-sound": syncSound,
         "sync-subtitle": () => syncSubtitles(),
         "sync-second": () => syncSubtitles(true),
-        chapters: () => showChapters(!chaptersShown()),
         "audio-offset-reset": () => void resetAudio(),
         "subtitle-offset-reset": () => setSubtitleOffset(0),
         airplay: () => (video as AirPlayVideo).webkitShowPlaybackTargetPicker?.(),
@@ -1204,8 +1194,6 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         if (chapter) {
             video.currentTime = Number(chapter.dataset.chapter);
             chapter.closest<HTMLElement>("[popover]")?.hidePopover();
-            // A picture too low for the keys and the row at once closes the row again (the stylesheet's limit).
-            if (chapterRow && player.querySelector<HTMLElement>(".player__stage")!.clientHeight <= 320) showChapters(false);
             return;
         }
 
@@ -1262,7 +1250,6 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
                 else showSubtitle(field.value, language);
                 break;
             }
-            case "chapter-row": showChapters((field as HTMLInputElement).checked); break;
             case "subtitle2": if (field.value === "translate") { setChoice("subtitle2", secondKey); void translateSubtitle(); } else showSecondSubtitle(field.value); break;
             case "speed-range": case "speed-number": case "rate": setSpeed(Number(field.value), true); break;
             case "fit": setChoice("fit", field.value); for (const mode of ["cover", "original"]) player.classList.toggle(`player--fit-${mode}`, field.value === mode); break;
@@ -1324,6 +1311,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         choices.set(name, value);
         const fact = name === "audio" || name === "quality" ? player.querySelector(`[data-role=fact-${name}]`) : null;
         if (fact) fact.textContent = choices.selected(name)?.label ?? "";
+        if (name !== "quality" && name !== "fit") showSync();
     }
 
     function firstSubtitle(): { key: string; language: string | undefined } | undefined {
@@ -1338,10 +1326,6 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         if (focused?.matches("input[type=range]") ? event.key.startsWith("Arrow") : focused?.matches("button, a") ? event.key === " " : focused) return;
         if (player.classList.contains("player--mini") && !player.contains(event.target as Node)) return;
-        // In a low window the row of chapters is closed: arrow down opens it, Escape closes it (a panel closes first, by the browser itself).
-        const low = !!chapterRow && !roomy.matches && !player.querySelector(":popover-open");
-        if (low && event.key === "Escape" && chaptersShown()) { event.preventDefault(); showChapters(false); return; }
-        if (low && event.key === "ArrowDown" && !chaptersShown()) { event.preventDefault(); showChapters(true); return; }
         const keys: Record<string, () => void> = {
             " ": actions.toggle, k: actions.toggle, ArrowLeft: () => seek(-10), j: () => seek(-10), ArrowRight: () => seek(30), l: () => seek(30),
             ArrowUp: () => setVolume((casting ? castState.volume : video.volume) + 0.05), ArrowDown: () => setVolume((casting ? castState.volume : video.volume) - 0.05),
@@ -1354,15 +1338,11 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         wake();
     }, { signal });
 
-    // The wheel turned down opens the row of chapters in a low window, turned up closes it; over the row it moves the row (the kit), over a panel or the episodes it scrolls them.
-    player.addEventListener('wheel', event => {
-        if (!chapterRow || roomy.matches || event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || (event.target as Element).closest(".over-panel, .player__side, .player__strip-box")) return;
-        if (event.deltaY > 0 !== chaptersShown()) showChapters(event.deltaY > 0);
-    }, { passive: true });
     // Chrome hides only while playing without an open panel.
     player.addEventListener("pointermove", event => { if (event.pointerType !== "touch") wake(); });
     player.addEventListener("pointerdown", event => { lastPointerType = event.pointerType; if (event.pointerType === "touch" && event.target !== video) wake(); }, { capture: true });
     deviceLayout();
+    keySizes();
     touchGestures();
     mediaSession();
     castSupport();
@@ -1385,6 +1365,25 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     enableMiniDrag(host, view, signal);
     // Music that starts ends the small film: one sound at a time, and the one started last is there.
     window.addEventListener("jularr:music", () => { if (view.mini && frame.staysSmall) void closePlayer(); }, { signal });
+
+    // Where the keys of the picture stand in its middle (a finger, a narrow picture) they are the large ones; in the bar the small ones (the stylesheet's limit).
+    function keySizes(): void {
+        const stage = player.querySelector<HTMLElement>(".player__stage");
+        if (!stage || !linesBox) return;
+        const watch = new ResizeObserver(() => {
+            const big = matchMedia("(pointer: coarse)").matches || stage.clientWidth < 700;
+            player.classList.toggle("player--big", big);
+            player.querySelectorAll<HTMLElement>(".player__middle .over-key").forEach(key => {
+                const main = key.dataset.action === "toggle";
+                key.classList.toggle("large", big && !main);
+                key.classList.toggle("main", big && main);
+                key.classList.toggle("go", main);
+                key.classList.toggle("in-bar", !big && main);
+            });
+        });
+        watch.observe(stage);
+        signal.addEventListener("abort", () => watch.disconnect());
+    }
 
     // A long list of episodes opens at the one that plays.
     function showCurrent(): void {
@@ -1523,6 +1522,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         audioKnown = true;
         player.querySelectorAll<HTMLInputElement>("[data-setting=audio-offset]").forEach(input => { input.value = String(audio.offsetMs); });
         choices.show("audio-offset", offsetText(audio.offsetMs));
+        showSync();
         clearTimeout(offsetTimer);
         if (settled) offsetTimer = window.setTimeout(() => void deliverAudio(), 600);
     }
@@ -1565,6 +1565,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     function setTiming(key: string, timing: Timing, settled: boolean): void {
         timings.set(key, timing);
         applySubtitleOffset();
+        showSync();
         if (!settled || !remembered(key)) return;
         clearTimeout(syncSaves.get(key));
         syncSaves.set(key, window.setTimeout(() => void fetch(`${player.dataset.subtitleUrl}${key}/sync`, {
@@ -1581,6 +1582,39 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         choices.show("subtitle-offset", offsetText(offsetMs));
         player.querySelectorAll<HTMLInputElement>("[data-setting=subtitle-offset]").forEach(input => { if (input !== document.activeElement) input.value = String(offsetMs); });
         applySubtitleOffset();
+    }
+
+    // What is moved is seen where it is chosen: the key that sets it, the line of its track, and the line of the settings.
+    function showSync(): void {
+        if (!linesBox) return;
+        const mark = (timing: Timing) => [
+            timing.offsetMs === 0 ? "" : shiftText(timing.offsetMs, document.documentElement.lang || undefined),
+            timing.tempo === 1 ? "" : `${(timing.tempo * 100).toLocaleString(document.documentElement.lang || undefined, { maximumFractionDigits: 1 })} %`
+        ].filter(part => part !== "").join(" · ");
+        const sound = mark(audio), shown = choices.selected("subtitle")?.value ?? "";
+        for (const [action, moved] of [["sync-sound", sound], ["sync-subtitle", shown ? mark(timingOf(shown)) : ""]]) {
+            const word = player.querySelector<HTMLElement>(`[data-action=${action}] > span`);
+            if (!word) continue;
+            word.dataset.word ??= word.textContent ?? "";
+            word.textContent = moved ? `${word.dataset.word}\n${moved}` : word.dataset.word;
+        }
+        player.querySelectorAll<HTMLInputElement>("input[data-setting=audio], input[data-setting=subtitle], input[data-setting=subtitle2]").forEach(input => {
+            // one shift of the sound for the whole file; every subtitle track has its own
+            const moved = input.dataset.setting === "audio" ? input.checked ? sound : "" : input.value ? mark(timingOf(input.value)) : "";
+            const line = input.closest("label")!;
+            let note = line.querySelector<HTMLElement>("[data-role=moved]");
+            if (!note) {
+                if (!moved) return;
+                note = document.createElement("span");
+                note.className = "over-value";
+                note.dataset.role = "moved";
+                line.querySelector(".over-tick")!.before(note);
+            }
+            note.textContent = moved;
+        });
+        for (const [name, moved] of [["audio", sound], ["subtitle", shown ? mark(timingOf(shown)) : ""]]) {
+            choices.show(name, [choices.selected(name)?.label ?? "", moved].filter(part => part !== "").join(" · "));
+        }
     }
 
     // Every cue keeps its own times; its place is worked out from those, so moving it again never adds up.
@@ -1608,7 +1642,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         strip?.open({
             name: player.dataset.syncSound ?? "", limit: AudioLimit,
             get: () => audio, set: setAudio, reset: () => void resetAudio(),
-            state: () => (audio.offsetMs === delivered.offsetMs && audio.tempo === delivered.tempo && !switching ? player.dataset.syncKept : player.dataset.syncLoading) ?? ""
+            note: () => audio.offsetMs === delivered.offsetMs && audio.tempo === delivered.tempo && !switching ? "" : player.dataset.syncLoading ?? ""
         });
     }
 
@@ -1622,7 +1656,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
             return { start: base.start * 1000, end: base.end * 1000, text: (cue as VTTCue).text.replace(/<[^>]*>/g, "") };
         });
         strip.open({
-            name: `${player.dataset.syncSubtitles ?? ""}: ${name ?? ""}`, limit: SubtitleLimit,
+            name: `${(second ? player.dataset.syncSecond : player.dataset.syncSubtitles) ?? ""}: ${name ?? ""}`, limit: SubtitleLimit,
             get: () => timingOf(key), set: (timing, settled) => setTiming(key, timing, settled),
             reset: () => {
                 clearTimeout(syncSaves.get(key));
@@ -1630,12 +1664,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
                 if (remembered(key)) void forget(`${player.dataset.subtitleUrl}${key}/sync`);
             },
             lines: own,
-            lineNow: () => {
-                const timing = lineStartsNow(own().map(line => line.start), video.currentTime * 1000, timingOf(key));
-                if (timing) setTiming(key, timing, true);
-                return !!timing;
-            },
-            state: () => (remembered(key) ? player.dataset.syncKept : "") ?? ""
+            startLine: start => setTiming(key, startsNow(start, video.currentTime * 1000, timingOf(key)), true)
         });
         // the ruler needs the lines themselves, which the file's own drawing does not give
         if (!track()) showSubtitle(key, choices.selected("subtitle")?.language);

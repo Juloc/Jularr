@@ -344,7 +344,7 @@ namespace Jularr.Backend.Tests
         [TestMethod]
         public void Transcoder_AudioOffset_DelaysOrTrimsTheEncodedAudio()
         {
-            var later = MediaTranscoder.BuildArguments(new TranscodeRequest("/media/film.mkv", "/cache/s", 10, 6, 0, 1, true, false, [], []) { AudioOffsetMs = 250 }).ToList();
+            var later = MediaTranscoder.BuildArguments(new TranscodeRequest("/media/film.mkv", "/cache/s", 0, 6, 0, 1, true, false, [], []) { AudioOffsetMs = 250 }).ToList();
             Assert.AreEqual("adelay=250:all=1", later[later.IndexOf("-af") + 1]);
             var earlier = MediaTranscoder.BuildArguments(new TranscodeRequest("/media/film.mkv", "/cache/s", 0, 6, 0, 1, true, false, [], []) { AudioOffsetMs = -1500 }).ToList();
             Assert.AreEqual("atrim=start=1.5,asetpts=PTS-STARTPTS", earlier[earlier.IndexOf("-af") + 1]);
@@ -359,7 +359,8 @@ namespace Jularr.Backend.Tests
         [DataRow(0, "1", 0, "0", null, null)]
         [DataRow(0, "1", 100, "600", null, null)]
         [DataRow(500, "1", 0, "0", null, "adelay=500:all=1")]
-        [DataRow(500, "1", 100, "600", null, "adelay=500:all=1")]
+        // after a jump a later audio is read from earlier in the file instead of starting with silence
+        [DataRow(500, "1", 100, "600", "599.5", null)]
         [DataRow(-500, "1", 0, "0", null, "atrim=start=0.5,asetpts=PTS-STARTPTS")]
         [DataRow(-500, "1", 100, "600", null, "atrim=start=0.5,asetpts=PTS-STARTPTS")]
         [DataRow(0, "0.95904", 0, "0", "0", "atempo=0.95904")]

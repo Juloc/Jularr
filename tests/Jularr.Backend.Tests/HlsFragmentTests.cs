@@ -81,7 +81,7 @@ namespace Jularr.Backend.Tests
         [TestMethod]
         public void Arguments_Fragments_CopyFromTheKeyframeIntoOnePiecePerKeyframe()
         {
-            var request = new TranscodeRequest("/media/film.mkv", "/cache/s", 2, 6, 0, 1, true, false, [], []) { Fragmented = new FragmentedOutput(20.8m, true), AudioOffsetMs = 250 };
+            var request = new TranscodeRequest("/media/film.mkv", "/cache/s", 2, 6, 0, 1, true, false, [], []) { Fragmented = new FragmentedOutput(20.8m, true) };
 
             var arguments = MediaTranscoder.BuildArguments(request).ToList();
 

@@ -81,7 +81,8 @@ test('player planning network failure displays the localized status', async () =
             : name === './SubtitleLines' ? { subtitleLines: () => ({}) }
             : name === './SubtitleLook' ? { lookPanel() {} }
             : name === './SyncMath' ? { Neutral: { offsetMs: 0, tempo: 1 } }
-            : name === './SyncStrip' ? { syncStrip: () => null } : {},
+            : name === './SyncStrip' ? { syncStrip: () => null }
+            : name === './Waveform' ? { waveform: () => undefined } : {},
         location: { pathname: '/Player/1', search: '' },
         document: {
             querySelector: () => player, getElementById: () => null, createElement: () => ({ canPlayType: () => '' }), addEventListener() {},
