@@ -11,7 +11,8 @@ import { deviceKind, libassWanted } from "./Device";
 import { Automatic, nextQuality, recordStall, StallSeconds, troubled } from "./AutoQuality";
 import { subtitleLines } from "./SubtitleLines";
 import { lookPanel } from "./SubtitleLook";
-import { splitLanguages } from "./SyncMath";
+import { AudioLimit, lineStartsNow, Neutral, splitLanguages, SubtitleLimit, videoTime, type Timing } from "./SyncMath";
+import { syncStrip } from "./SyncStrip";
 import { pickSecondSubtitle, pickTranslationSource, SecondSubtitleLine, type SubtitleOption } from "./Subtitles";
 import { healed, AttemptsBeforeNotice, LostProbeSeconds, replanDelay, restartPoint, sessionLost, stallStep } from "./Recovery";
 import { activeMarker, chapterIndexAt, markerKey, modeFor, parseMarkers, parseMode, shouldAutoSkip, skipPlan, skipShown, SkipShowSeconds, type Marker } from "./Skip";
@@ -24,6 +25,8 @@ interface PlaybackPlan {
     resumePositionMs: number;
     isReduced?: boolean;
     // The Owner's choices: seconds to load ahead, seconds of a standing picture before asking after the session.
+    audioOffsetMs?: number;
+    audioTempo?: number;
     bufferSeconds?: number;
     reconnectSeconds?: number;
 }
@@ -128,6 +131,12 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     const { signal } = lifetime;
     const linesBox = player.querySelector<HTMLElement>("[data-role=lines]");
     const lines = subtitleLines(video, linesBox, signal);
+    const strip = syncStrip(player, video, () => {
+        placeCues();
+        // drawn as in the file again after the lines were set
+        const current = choices.selected("subtitle");
+        if (!strip?.isOpen && current?.styled && libassOn()) showSubtitle(current.value, current.language);
+    }, signal);
     lookPanel(player, lines);
     let loadingTimer = 0;
     let feedbackTimer = 0;
@@ -210,10 +219,14 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     const countdownSeconds = Number(player.dataset.countdown) || 0;
     let autoplay = player.dataset.autoplay === "true";
     let audioIndex: number | null = selectedAudio();
-    // Audio and subtitles moved against the picture, in milliseconds: the audio is delivered by a new conversion, the subtitles are shifted in the browser.
-    let audioOffset = 0;
-    let subtitleOffset = 0;
-    let deliveredOffset = 0;
+    // Sound and subtitles moved against the picture: the sound is delivered by a new conversion, the subtitles are shifted in the browser. What the person set on this file
+    // before comes with the plan (sound) and with the page (each subtitle track).
+    let audio: Timing = Neutral;
+    let delivered: Timing = Neutral;
+    let audioKnown = false;
+    const timings = new Map<string, Timing>();
+    let oldOffset = 0;
+    const syncSaves = new Map<string, number>();
     let offsetTimer = 0;
     const cueBase = new WeakMap<TextTrackCue, { start: number; end: number }>();
     let quality: number | null = null;
@@ -245,7 +258,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     const episodesPanel = player.querySelector<HTMLElement>('#player-episodes.over-panel');
     const upright = matchMedia('(max-width: 699.9px) and (orientation: portrait)');
     // The new page has its chapters as a row under the keys. A window at least this high shows it until the person hides it; a lower one only when asked.
-    const strip = player.querySelector<HTMLElement>('#player-strip');
+    const chapterRow = player.querySelector<HTMLElement>('#player-strip');
     const roomy = matchMedia('(min-width: 700px) and (min-height: 620px), (orientation: landscape) and (min-height: 620px)');
     const ChaptersKey = "jularr.player.chapters";
     try { player.classList.toggle('player--no-chapters', localStorage.getItem(ChaptersKey) === 'hidden'); } catch { /* Storage is optional. */ }
@@ -472,7 +485,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
 
     // Each chapter shows the small picture from just after its start.
     function paintChapterPictures(url: string, sheets: Layout): void {
-        strip?.querySelectorAll<HTMLElement>(".player__chapter").forEach(card => {
+        chapterRow?.querySelectorAll<HTMLElement>(".player__chapter").forEach(card => {
             const picture = card.querySelector<HTMLElement>(".player__chapter-picture > span")!;
             const frame = Math.min(sheets.frames - 1, Math.floor(Number(card.dataset.chapter) / sheets.intervalSeconds) + 1);
             const perSheet = sheets.columns * sheets.rows;
@@ -500,12 +513,16 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
                 method: "POST",
                 credentials: "same-origin",
                 headers: { "Content-Type": "application/json", RequestVerificationToken: antiforgery },
-                body: JSON.stringify({ ...capabilities(), audioStreamIndex, quality: qualityChoice, audioOffsetMs: audioOffset })
+                // without a value of its own the server takes what it remembers for this file
+                body: JSON.stringify({ ...capabilities(), audioStreamIndex, quality: qualityChoice, ...audioKnown ? { audioOffsetMs: audio.offsetMs, audioTempo: audio.tempo } : {} })
             });
             if (response.ok) {
                 status.hidden = true;
                 const planned = await response.json() as PlaybackPlan;
                 if (planned.isReduced) notice("playback_reduced");
+                delivered = { offsetMs: planned.audioOffsetMs ?? 0, tempo: planned.audioTempo ?? 1 };
+                if (!audioKnown) audio = delivered;
+                audioKnown = true;
                 return planned;
             }
 
@@ -669,10 +686,10 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         styledSubtitles = undefined;
         player.querySelector('[data-action=subtitle-toggle]')?.setAttribute('aria-pressed', String(!!key));
         if (!key) return;
-        if (choices.all("subtitle").find(item => item.value === key)?.styled && libassOn() && typeof WebAssembly === "object" && typeof OffscreenCanvas === "function") {
+        if (choices.all("subtitle").find(item => item.value === key)?.styled && libassOn() && timingOf(key).tempo === 1 && !strip?.isOpen && typeof WebAssembly === "object" && typeof OffscreenCanvas === "function") {
             const version = styledVersion;
             void import("./StyledSubtitles")
-                .then(async module => module.showStyledSubtitles(video, (player.dataset.subtitleUrl ?? "") + encodeURIComponent(key) + "?styled=true", subtitleOffset / 1000, await embeddedFonts()))
+                .then(async module => module.showStyledSubtitles(video, (player.dataset.subtitleUrl ?? "") + encodeURIComponent(key) + "?styled=true", timingOf(key).offsetMs / 1000, await embeddedFonts()))
                 .then(styled => { if (version === styledVersion) styledSubtitles = styled; else styled.destroy(); })
                 .catch(() => { if (version === styledVersion) showPlainSubtitle(key, language); });
             return;
@@ -689,6 +706,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         const track = document.createElement("track");
         track.kind = "subtitles";
         track.dataset.second = "true";
+        track.dataset.key = key;
         track.src = (player.dataset.subtitleUrl ?? "") + encodeURIComponent(key);
         const raise = () => {
             placeCues();
@@ -707,6 +725,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     let raised = 0;
     function placeCues(): void {
         let keys = player.classList.contains("player--idle") ? 0 : player.querySelector<HTMLElement>(".player__bottom")?.offsetHeight ?? 0;
+        if (strip?.isOpen) keys = Math.max(0, linesBox!.getBoundingClientRect().bottom - player.querySelector<HTMLElement>("[data-role=sync]")!.getBoundingClientRect().top);
         // drawn here they stand right above the bar; the browser's own only know whole lines
         if (linesBox) { linesBox.style.setProperty("--bar-now", `${keys}px`); keys = 0; }
         // a line of a subtitle is a little over a twentieth of the picture's height
@@ -834,6 +853,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     function showPlainSubtitle(key: string, language: string | undefined): void {
         const track = document.createElement("track");
         track.kind = "subtitles";
+        track.dataset.key = key;
         track.src = (player.dataset.subtitleUrl ?? "") + encodeURIComponent(key);
         if (language) track.srclang = language;
         track.default = true;
@@ -1042,16 +1062,16 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
 
     // The row of chapters keeps the one that plays in sight.
     function showChapter(): void {
-        const card = strip && chapters[currentChapter];
-        if (card && strip.clientWidth > 0) strip.scrollLeft = card.offsetLeft - (strip.clientWidth - card.offsetWidth) / 2;
+        const card = chapterRow && chapters[currentChapter];
+        if (card && chapterRow.clientWidth > 0) chapterRow.scrollLeft = card.offsetLeft - (chapterRow.clientWidth - card.offsetWidth) / 2;
     }
 
     function chaptersShown(): boolean {
-        return !!strip && getComputedStyle(strip.parentElement!).display !== "none";
+        return !!chapterRow && getComputedStyle(chapterRow.parentElement!).display !== "none";
     }
 
     function paintChapters(): void {
-        if (!strip) return;
+        if (!chapterRow) return;
         const shown = chaptersShown();
         player.querySelector("[data-action=chapters]")?.setAttribute("aria-pressed", String(shown));
         const line = player.querySelector<HTMLInputElement>("[data-setting=chapter-row]");
@@ -1061,7 +1081,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
 
     // A high window remembers a hidden row; a low one opens it for the moment.
     function showChapters(open: boolean): void {
-        if (!strip) return;
+        if (!chapterRow) return;
         if (roomy.matches) {
             player.classList.toggle("player--no-chapters", !open);
             try { localStorage.setItem(ChaptersKey, open ? "shown" : "hidden"); } catch { /* Storage is optional. */ }
@@ -1120,10 +1140,13 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     showVolume(video.volume, video.muted);
 
     const actions: Record<string, (from?: HTMLElement) => void> = {
-        "audio-offset": from => void setAudioOffset(audioOffset + Number(from?.dataset.by)),
-        "subtitle-offset": from => setSubtitleOffset(subtitleOffset + Number(from?.dataset.by)),
+        "audio-offset": from => setAudioOffset(audio.offsetMs + Number(from?.dataset.by)),
+        "subtitle-offset": from => setSubtitleOffset(oldOffset + Number(from?.dataset.by)),
+        "sync-sound": syncSound,
+        "sync-subtitle": () => syncSubtitles(),
+        "sync-second": () => syncSubtitles(true),
         chapters: () => showChapters(!chaptersShown()),
-        "audio-offset-reset": () => void setAudioOffset(0),
+        "audio-offset-reset": () => setAudioOffset(0),
         "subtitle-offset-reset": () => setSubtitleOffset(0),
         airplay: () => (video as AirPlayVideo).webkitShowPlaybackTargetPicker?.(),
         cast: () => { if (casting) castSender?.stop(); else void chooseCastTarget(); },
@@ -1179,7 +1202,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
             video.currentTime = Number(chapter.dataset.chapter);
             chapter.closest<HTMLElement>("[popover]")?.hidePopover();
             // A picture too low for the keys and the row at once closes the row again (the stylesheet's limit).
-            if (strip && player.querySelector<HTMLElement>(".player__stage")!.clientHeight <= 320) showChapters(false);
+            if (chapterRow && player.querySelector<HTMLElement>(".player__stage")!.clientHeight <= 320) showChapters(false);
             return;
         }
 
@@ -1313,7 +1336,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         if (focused?.matches("input[type=range]") ? event.key.startsWith("Arrow") : focused?.matches("button, a") ? event.key === " " : focused) return;
         if (player.classList.contains("player--mini") && !player.contains(event.target as Node)) return;
         // In a low window the row of chapters is closed: arrow down opens it, Escape closes it (a panel closes first, by the browser itself).
-        const low = !!strip && !roomy.matches && !player.querySelector(":popover-open");
+        const low = !!chapterRow && !roomy.matches && !player.querySelector(":popover-open");
         if (low && event.key === "Escape" && chaptersShown()) { event.preventDefault(); showChapters(false); return; }
         if (low && event.key === "ArrowDown" && !chaptersShown()) { event.preventDefault(); showChapters(true); return; }
         const keys: Record<string, () => void> = {
@@ -1330,7 +1353,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
 
     // The wheel turned down opens the row of chapters in a low window, turned up closes it; over the row it moves the row (the kit), over a panel or the episodes it scrolls them.
     player.addEventListener('wheel', event => {
-        if (!strip || roomy.matches || event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || (event.target as Element).closest(".over-panel, .player__side, .player__strip-box")) return;
+        if (!chapterRow || roomy.matches || event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || (event.target as Element).closest(".over-panel, .player__side, .player__strip-box")) return;
         if (event.deltaY > 0 !== chaptersShown()) showChapters(event.deltaY > 0);
     }, { passive: true });
     // Chrome hides only while playing without an open panel.
@@ -1477,7 +1500,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         showTime(time, video.duration);
     }
 
-    // The two offset fields: the audio asks the server for a new conversion that plays on from here, the subtitles move at once.
+    // The offset fields of the old page: the sound asks the server for a new conversion that plays on from here, the subtitles move at once.
     function offsetFields(): void {
         const value = (input: HTMLInputElement) => Math.max(-10_000, Math.min(10_000, Math.round(Number(input.value) || 0)));
         // Both delays stand in the Audio and the Subtitles tab; every field of one delay shows and sets the same value.
@@ -1485,42 +1508,128 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         player.querySelectorAll<HTMLInputElement>("[data-setting=subtitle-offset]").forEach(input => input.addEventListener("input", () => setSubtitleOffset(value(input))));
     }
 
-    // Every step shows at once; the new conversion waits until the person has stopped tapping.
-    async function setAudioOffset(milliseconds: number): Promise<void> {
-        const wanted = Math.max(-10_000, Math.min(10_000, milliseconds));
-        const tell = () => {
-            player.querySelectorAll<HTMLInputElement>("[data-setting=audio-offset]").forEach(input => { input.value = String(audioOffset); });
-            choices.show("audio-offset", offsetText(audioOffset));
-        };
-        audioOffset = wanted;
-        tell();
+    function setAudioOffset(milliseconds: number): void {
+        setAudio({ ...audio, offsetMs: Math.max(-AudioLimit, Math.min(AudioLimit, milliseconds)) });
+    }
+
+    // Every step shows at once; the new conversion waits until the person has stopped.
+    function setAudio(timing: Timing, settled = true): void {
+        audio = timing;
+        audioKnown = true;
+        player.querySelectorAll<HTMLInputElement>("[data-setting=audio-offset]").forEach(input => { input.value = String(audio.offsetMs); });
+        choices.show("audio-offset", offsetText(audio.offsetMs));
         clearTimeout(offsetTimer);
-        await new Promise(resolve => { offsetTimer = window.setTimeout(resolve, 600); });
-        if (audioOffset === deliveredOffset || signal.aborted) return;
-        if (await replan(audioIndex, quality)) deliveredOffset = wanted;
-        else { audioOffset = deliveredOffset; tell(); }
+        if (settled) offsetTimer = window.setTimeout(() => void deliverAudio(), 600);
+    }
+
+    async function deliverAudio(): Promise<void> {
+        const wanted = audio;
+        if (signal.aborted || wanted.offsetMs === delivered.offsetMs && wanted.tempo === delivered.tempo) return;
+        // while another new conversion is on its way this one waits for it
+        if (switching) { offsetTimer = window.setTimeout(() => void deliverAudio(), 600); return; }
+        if (!await replan(audioIndex, quality)) setAudio(delivered, false);
+    }
+
+    // Back to the file's own sound: what was remembered is forgotten.
+    async function resetAudio(): Promise<void> {
+        await forget((player.dataset.startUrl ?? "").replace(/sessions$/, "audio-sync"));
+        setAudio(Neutral);
+    }
+
+    function forget(url: string): Promise<unknown> {
+        return fetch(url, { method: "DELETE", credentials: "same-origin", headers: { RequestVerificationToken: antiforgery } }).catch(() => undefined);
     }
 
     function offsetText(milliseconds: number): string { return `${milliseconds > 0 ? "+" : milliseconds < 0 ? "\u2212" : ""}${Math.abs(milliseconds)} ms`; }
 
+    // The timing of one subtitle track: as set here, else as the page says it was set before.
+    function timingOf(key: string): Timing {
+        const known = timings.get(key);
+        if (known) return known;
+        const entry = player.querySelector<HTMLInputElement>(`input[data-setting=subtitle][value="${CSS.escape(key)}"]`);
+        return { offsetMs: Number(entry?.dataset.offset ?? 0), tempo: Number(entry?.dataset.tempo ?? 1) };
+    }
+
+    // A translation is no track of the file, so nothing is remembered for it.
+    const remembered = (key: string) => /^[sf]\d+$/.test(key);
+
+    function setTiming(key: string, timing: Timing, settled: boolean): void {
+        timings.set(key, timing);
+        applySubtitleOffset();
+        if (!settled || !remembered(key)) return;
+        clearTimeout(syncSaves.get(key));
+        syncSaves.set(key, window.setTimeout(() => void fetch(`${player.dataset.subtitleUrl}${key}/sync`, {
+            method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json", RequestVerificationToken: antiforgery },
+            body: JSON.stringify({ offsetMs: timing.offsetMs, tempo: timing.tempo })
+        }).catch(() => undefined), 800));
+    }
+
+    // The old page moves both subtitles that show by the same figure.
     function setSubtitleOffset(milliseconds: number): void {
-        subtitleOffset = Math.max(-10_000, Math.min(10_000, milliseconds));
-        choices.show("subtitle-offset", offsetText(subtitleOffset));
-        player.querySelectorAll<HTMLInputElement>("[data-setting=subtitle-offset]").forEach(input => { if (input !== document.activeElement) input.value = String(subtitleOffset); });
+        const offsetMs = Math.max(-10_000, Math.min(10_000, milliseconds));
+        for (const track of Array.from(video.querySelectorAll<HTMLTrackElement>("track[data-key]"))) timings.set(track.dataset.key!, { offsetMs, tempo: 1 });
+        oldOffset = offsetMs;
+        choices.show("subtitle-offset", offsetText(offsetMs));
+        player.querySelectorAll<HTMLInputElement>("[data-setting=subtitle-offset]").forEach(input => { if (input !== document.activeElement) input.value = String(offsetMs); });
         applySubtitleOffset();
     }
 
-    // Every cue keeps its own times; the offset is added to those, so moving it again never adds up.
+    // Every cue keeps its own times; its place is worked out from those, so moving it again never adds up.
     function applySubtitleOffset(): void {
-        styledSubtitles?.setOffset(subtitleOffset / 1000);
-        for (const showing of Array.from(video.textTracks).filter(track => track.mode !== "disabled")) {
-            for (const cue of Array.from(showing.cues ?? [])) {
-                let base = cueBase.get(cue);
-                if (!base) { base = { start: cue.startTime, end: cue.endTime }; cueBase.set(cue, base); }
-                cue.startTime = Math.max(0, base.start + subtitleOffset / 1000);
-                cue.endTime = Math.max(cue.startTime, base.end + subtitleOffset / 1000);
+        styledSubtitles?.setOffset(timingOf(choices.selected("subtitle")?.value ?? "").offsetMs / 1000);
+        for (const element of Array.from(video.querySelectorAll<HTMLTrackElement>("track[data-key]"))) {
+            const timing = timingOf(element.dataset.key!);
+            for (const cue of Array.from(element.track.cues ?? [])) {
+                const base = baseOf(cue);
+                cue.startTime = Math.max(0, videoTime(base.start * 1000, timing) / 1000);
+                cue.endTime = Math.max(cue.startTime, videoTime(base.end * 1000, timing) / 1000);
             }
         }
+        lines.paint();
+    }
+
+    function baseOf(cue: TextTrackCue): { start: number; end: number } {
+        let base = cueBase.get(cue);
+        if (!base) { base = { start: cue.startTime, end: cue.endTime }; cueBase.set(cue, base); }
+        return base;
+    }
+
+    // The strip over the picture: what it moves, sound or one of the subtitles that show.
+    function syncSound(): void {
+        strip?.open({
+            name: player.dataset.syncSound ?? "", limit: AudioLimit,
+            get: () => audio, set: setAudio, reset: () => void resetAudio(),
+            state: () => (audio.offsetMs === delivered.offsetMs && audio.tempo === delivered.tempo && !switching ? player.dataset.syncKept : player.dataset.syncLoading) ?? ""
+        });
+    }
+
+    function syncSubtitles(second = false): void {
+        const key = second ? secondKey : choices.selected("subtitle")?.value ?? "";
+        const track = () => video.querySelector<HTMLTrackElement>(`track[data-key="${CSS.escape(key)}"]`);
+        if (!strip || !key) return;
+        const name = choices.all(second ? "subtitle2" : "subtitle").find(choice => choice.value === key)?.label;
+        const own = (): { start: number; end: number; text: string }[] => Array.from(track()?.track.cues ?? []).map(cue => {
+            const base = baseOf(cue);
+            return { start: base.start * 1000, end: base.end * 1000, text: (cue as VTTCue).text.replace(/<[^>]*>/g, "") };
+        });
+        strip.open({
+            name: `${player.dataset.syncSubtitles ?? ""}: ${name ?? ""}`, limit: SubtitleLimit,
+            get: () => timingOf(key), set: (timing, settled) => setTiming(key, timing, settled),
+            reset: () => {
+                clearTimeout(syncSaves.get(key));
+                setTiming(key, Neutral, false);
+                if (remembered(key)) void forget(`${player.dataset.subtitleUrl}${key}/sync`);
+            },
+            lines: own,
+            lineNow: () => {
+                const timing = lineStartsNow(own().map(line => line.start), video.currentTime * 1000, timingOf(key));
+                if (timing) setTiming(key, timing, true);
+                return !!timing;
+            },
+            state: () => (remembered(key) ? player.dataset.syncKept : "") ?? ""
+        });
+        // the ruler needs the lines themselves, which the file's own drawing does not give
+        if (!track()) showSubtitle(key, choices.selected("subtitle")?.language);
     }
 
     // The Info pane: what the server knows of the file and its conversion, and what the player measures meanwhile, refreshed every second while the settings are open.

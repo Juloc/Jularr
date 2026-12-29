@@ -1,7 +1,7 @@
 /* The player of a film or an episode (Pages/Player): the picture fills the window, the keys and the panels lie over it. The page is always dark.
  * One bar at the bottom: the line, the row of the keys, the row of the chapters. The episodes come as a panel over the picture; a phone held upright has them under it. Nothing moves when something is opened. */
 .player-main { height: 100dvh; overflow: hidden; background: #000; color: var(--text); }
-.player { --bar: 140px; --over-w: 400px; --over-bottom: var(--bar); --over-max: calc(100dvh - var(--bar) - 80px); --over-sheet: calc(100dvh - 56.25vw); --over-fill: color-mix(in oklab, var(--surface-1) 88%, transparent); display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; }
+.player { position: relative; --bar: 140px; --over-w: 400px; --over-bottom: var(--bar); --over-max: calc(100dvh - var(--bar) - 80px); --over-sheet: calc(100dvh - 56.25vw); --over-fill: color-mix(in oklab, var(--surface-1) 88%, transparent); display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; }
 .player [hidden] { display: none; }
 .player__stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #000; container: stage / size; }
 .player__video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
@@ -99,6 +99,21 @@
   .player__chapter-picture { height: 68px; }
   .player:has(.player__strip-box).player--chapters { --bar: 266px; }
 }
+
+/* ---- the strip that sets sound or subtitles against the picture: the keys give way to it, the film stays in sight ---- */
+.player__sync { position: absolute; z-index: 2; inset: auto 0 0; display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) var(--s3); background: var(--over-fill); color: var(--text); }
+.player--sync .player__chrome { visibility: hidden; }
+.player__sync-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s2); }
+.player__sync-row > h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--text-l); }
+.player__figure { width: 7.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.player__ruler { position: relative; height: 56px; overflow: hidden; border-radius: var(--r-m); background: rgb(0 0 0 / 0.55); cursor: grab; touch-action: none; user-select: none; }
+.player__ruler::after { content: ""; position: absolute; inset-block: 0; left: 50%; width: 2px; background: var(--accent); translate: -1px 0; }
+.player__block { position: absolute; inset-block: var(--s1); overflow: hidden; padding: 0 var(--s1); border-radius: var(--r-s); background: rgb(255 255 255 / 0.18); font-size: var(--text-s); line-height: 40px; white-space: nowrap; }
+.player__tick { position: absolute; inset-block: 0 auto; height: 16px; background: rgb(255 255 255 / 0.5); color: var(--text-2); font-size: var(--text-s); line-height: 80px; text-indent: -0.5em; white-space: nowrap; }
+.player__now { position: absolute; top: var(--s1); left: 50%; padding: 0 var(--s1); border-radius: var(--r-s); background: var(--accent); color: var(--on-accent); font-weight: 600; font-variant-numeric: tabular-nums; translate: -50% 0; z-index: 1; }
+@media (max-width: 699.9px) { .player__sync-row > h2 { flex-basis: 100%; } .player__sync-keys > [data-sync="line"] { order: 1; flex-basis: 100%; text-align: center; } }
+.player__sync > .player__hint { min-height: 1.5em; margin: 0; text-align: center; }
+@media (pointer: coarse) { .player__ruler { height: 72px; } .player__block { line-height: 56px; } .player__sync-keys { --btn-h: 52px; } }
 
 /* ---- what the picture says by itself ---- */
 .player__offers { position: absolute; right: var(--s4); bottom: var(--bar); left: var(--s4); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2); pointer-events: none; }

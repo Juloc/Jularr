@@ -55,6 +55,8 @@ internal sealed class VideoView(string program) : IComponent
         h.Set(Attr.Data("autoplay"), Preferences.AutoplayNext ? "true" : "false"); h.Set(Attr.Data("countdown"), Item.WorkUnitTypeId == WorkUnitType.Episode ? N(CountdownSeconds) : "0");
         h.Set(Attr.Data("skip-intro"), Preferences.IntroSkipModeTypeId.ToString()); h.Set(Attr.Data("skip-outro"), Preferences.OutroSkipModeTypeId.ToString());
         h.Set(Attr.Data("markers"), JsonSerializer.Serialize(Markers.Select(marker => new { kind = marker.MediaMarkerKindTypeId.ToString(), start = marker.StartMs / 1000d, end = marker.EndMs / 1000d })));
+        h.Set(Attr.Data("sync-sound"), h.Plain("video.sync.sound")); h.Set(Attr.Data("sync-subtitles"), h.Plain("video.subtitles"));
+        h.Set(Attr.Data("sync-kept"), h.Plain("video.sync.kept")); h.Set(Attr.Data("sync-loading"), h.Plain("video.sync.loading"));
         h.Set(Attr.Data("second-language"), Preferences.SecondSubtitleLanguage ?? "");
         h.Set(Attr.Data("languages"), string.Join(',', new[] { Preferences.SubtitleLanguage, Preferences.ProfileLanguage, Preferences.SecondSubtitleLanguage, Preferences.AudioLanguage }.Where(code => !string.IsNullOrEmpty(code)).Distinct()));
         if (TranslateInto() is { } into)
@@ -65,6 +67,7 @@ internal sealed class VideoView(string program) : IComponent
 
         Stage(ref h);
         Side(ref h);
+        SyncStrip(ref h);
         h.Close(Tag.Div);
         h.Close(Tag.Main);
     }
@@ -242,6 +245,52 @@ internal sealed class VideoView(string program) : IComponent
         static void Line(ref Html h, string name, string value, string text) { h.Open(Tag.Span); h.Set(Attr.Data(name), value); h.T(text); h.Close(Tag.Span); }
     }
 
+    // ---- the strip that sets sound or subtitles against the picture ----
+
+    private static readonly string[] TempoNames = ["off", "25_23", "23_25", "24_25", "25_24"];
+    private static readonly string[] TempoValues = ["1", "0.95904", "1.04271", "1.04167", "0.96"];
+
+    private static void SyncStrip(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("player__sync"u8); h.Set(Role, "sync"); h.Flag(Attr.Hidden);
+        h.Open(Tag.Div); h.Class("player__sync-row"u8);
+        h.Open(Tag.H2); h.Set(Role, "sync-title"); h.Close(Tag.H2);
+        h.Open(Tag.Input); h.Class("input player__figure"u8); h.Set(Attr.Type, "text"); h.Set(Role, "sync-figure"); h.AttrT(Attr.AriaLabel, "video.sync.figure"); h.Close(Tag.Input);
+        new OverTool("video.sync.tempo", Ic.Gauge) { Opens = "player-tempo", Text = "", TextData = [("shows", "sync-tempo")] }.Write(ref h);
+        SyncKey(ref h, "fits", "video.sync.fits"); SyncKey(ref h, "reset", "video.look.reset");
+        new OverKey("common.close", Ic.X) { Data = [("sync", "close")] }.Write(ref h);
+        h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("player__ruler"u8); h.Set(Role, "sync-ruler"); h.Set(Attr.Role, "slider"); h.Set(Attr.Tabindex, "0"); h.AttrT(Attr.AriaLabel, "video.sync.ruler");
+        h.Open(Tag.Div); h.Set(Role, "sync-blocks"); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Div);
+        h.Open(Tag.Span); h.Class("player__now"u8); h.Set(Role, "sync-now"); h.Set(Attr.AriaHidden, "true"); h.Flag(Attr.Hidden); h.Close(Tag.Span);
+        h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("player__sync-row player__sync-keys"u8);
+        SyncKey(ref h, "by", "video.sync.less_large", "-1000"); SyncKey(ref h, "by", "video.sync.less", "-50");
+        SyncKey(ref h, "line", "video.sync.line");
+        SyncKey(ref h, "by", "video.sync.more", "50"); SyncKey(ref h, "by", "video.sync.more_large", "1000");
+        h.Close(Tag.Div);
+        h.Open(Tag.P); h.Class("player__hint"u8); h.Set(Role, "sync-note"); h.Set(Attr.AriaLive, "polite"); h.Close(Tag.P);
+        foreach (var word in (ReadOnlySpan<string>)["off", "first", "fitted", "tooClose", "doesNotFit", "noLine"])
+        {
+            h.Open(Tag.Span); h.Set(Attr.Data("sync-word"), word); h.Flag(Attr.Hidden); h.T("video.sync." + word.ToLowerInvariant()); h.Close(Tag.Span);
+        }
+        h.Close(Tag.Div);
+
+        new OverPanel("player-tempo", "video.sync.tempo",
+            new OverPicks("player-sync-tempo", "video.sync.tempo", [.. TempoValues.Select((value, index) => new OverPick(value, "video.sync.tempo." + TempoNames[index]))]),
+            new OverStep("video.sync.tempo.own", "", "video.sync.slower", "video.sync.faster")
+            {
+                ValueData = [("shows", "sync-tempo")], LessData = [("sync", "tempo-by"), ("by", "-1")], MoreData = [("sync", "tempo-by"), ("by", "1")],
+            }).Write(ref h);
+    }
+
+    private static void SyncKey(ref Html h, string what, string text, string? by = null)
+    {
+        h.Open(Tag.Span); h.Set(Attr.Data("sync"), what); if (by is not null) h.Set(Attr.Data("by"), by);
+        new Button(text, ButtonKind.Neutral).Write(ref h);
+        h.Close(Tag.Span);
+    }
+
     // ---- the panels ----
 
     // The settings come first: a panel opened from them lies over them and leads back to them.
@@ -264,7 +313,7 @@ internal sealed class VideoView(string program) : IComponent
         new OverPanel("player-speed", "video.speed",
             new OverRange("player-speed-range", "video.speed", 0.25m, 4m, Preferences.Speed) { Step = 0.05m, Unit = "×", Data = [("setting", "speed-range")] },
             Picks("rate", "video.speed", [.. SpeedSteps.Select(value => new OverPick(value) { Text = Shown(texts, value), Chosen = value == speed })])).Write(ref h);
-        new OverPanel("player-audio", "video.sound", Picks("audio", "video.sound", [.. Sound.Select((track, index) => Of(texts, track, index, track.Key[1..], track.IsSelected))]), Offset("audio", "video.sound_later")).Write(ref h);
+        new OverPanel("player-audio", "video.sound", new Compose(SoundTools), Picks("audio", "video.sound", [.. Sound.Select((track, index) => Of(texts, track, index, track.Key[1..], track.IsSelected))])).Write(ref h);
 
         if (Subtitles.Any())
         {
@@ -275,12 +324,12 @@ internal sealed class VideoView(string program) : IComponent
             lines.Add(MoreLanguages(texts));
             if (Subtitles.Any(track => track.IsSupported))
             {
-                lines.Add(Offset("subtitle", "video.subtitles_later"));
             }
             new OverPanel("player-subtitles", "video.subtitles", [.. lines]) { Data = [("sorted", "subtitle")] }.Write(ref h);
             new OverPanel("player-look", "video.look", Look()) { Data = [("example", h.Plain("video.look.example")), ("example-second", h.Plain("video.look.example_second"))] }.Write(ref h);
             new OverPanel("player-second", "video.second", Picks("subtitle2", "video.second", [Pick(true, "", "video.subtitles_off"), .. Subtitles.Select((track, index) => Of(texts, track, index, track.Key, false)),
-                .. TranslateInto() is { } into ? new[] { new OverPick("translate") { Text = MediaCards.Fill(texts, "video.translate", TitleHead.Language(texts, into)), Data = Set("subtitle2") } } : []]), new Compose(Translating)).Write(ref h);
+                .. TranslateInto() is { } into ? new[] { new OverPick("translate") { Text = MediaCards.Fill(texts, "video.translate", TitleHead.Language(texts, into)), Data = Set("subtitle2") } } : []]), new Compose(Translating),
+                new OverAct("video.sync_second") { IconName = Ic.Timer, Data = [("action", "sync-second")] }).Write(ref h);
         }
 
         new OverPanel("player-fit", "video.fit", Picks("fit", "video.fit", [.. new[] { "contain", "cover", "original" }.Select(fit => Pick(fit == "contain", fit, "video.fit." + fit))])).Write(ref h);
@@ -300,8 +349,16 @@ internal sealed class VideoView(string program) : IComponent
     private static void SubtitleTools(ref Html h)
     {
         h.Open(Tag.Div); h.Class("player__tools"u8);
+        new OverTool("video.sync_short", Ic.Timer) { Data = [("action", "sync-subtitle")] }.Write(ref h);
         new OverTool("video.look_short", Ic.Palette) { Opens = "player-look", Data = [("action", "look")] }.Write(ref h);
         new OverTool("video.second_short", Ic.Layers) { Opens = "player-second", Data = [("action", "second")] }.Write(ref h);
+        h.Close(Tag.Div);
+    }
+
+    private static void SoundTools(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("player__tools"u8);
+        new OverTool("video.sync_short", Ic.Timer) { Data = [("action", "sync-sound")] }.Write(ref h);
         h.Close(Tag.Div);
     }
 
@@ -463,12 +520,6 @@ internal sealed class VideoView(string program) : IComponent
     private static OverPicks Picks(string setting, string label, IReadOnlyList<OverPick> picks) =>
         new("player-" + setting, label, [.. picks.Select(pick => pick with { Data = [.. pick.Data, ("setting", setting), .. pick.Chosen ? [("chosen", "true")] : Array.Empty<(string, string)>()] })]) { Data = [("choices", setting)] };
 
-    // Sound or subtitles come a little later or earlier than the picture, by tenths of a second.
-    private static OverStep Offset(string name, string text) => new(text, "0 ms", "video.earlier", "video.later")
-    {
-        ValueData = [("shows", name + "-offset")], LessData = [("action", name + "-offset"), ("by", "-100")], MoreData = [("action", name + "-offset"), ("by", "100")],
-    };
-
     // ---- the words of the data ----
 
     private static OverPick Of(TextSet texts, PlaybackTrackV1 track, int index, string key, bool chosen)
@@ -480,6 +531,8 @@ internal sealed class VideoView(string program) : IComponent
         if (code is not null) data.Add(("language", code));
         if (track.IsStyled) data.Add(("styled", "true"));
         if (track.IsForced) data.Add(("forced", "true"));
+        if (track.OffsetMs != 0) data.Add(("offset", N(track.OffsetMs)));
+        if (track.Tempo != 1m) data.Add(("tempo", track.Tempo.ToString("0.######", CultureInfo.InvariantCulture)));
         return new(key)
         {
             Text = code is null ? MediaCards.Fill(texts, "video.track", index + 1) : TitleHead.Language(texts, code), Note = notes.Length == 0 ? null : string.Join(" · ", notes),
