@@ -92,7 +92,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 // An ASS file is drawn by the player as it is, so it needs no conversion.
                 var supported = PlaybackTracks.IsTextFile(row.RelativePath!) && (canConvert || row.RelativePath!.EndsWith(".srt", StringComparison.OrdinalIgnoreCase)
                     || row.RelativePath!.EndsWith(".vtt", StringComparison.OrdinalIgnoreCase) || PlaybackTracks.IsStyledFile(row.RelativePath!));
-                return new PlaybackTrackV1(PlaybackTracks.FileKey(fileId), MediaTrackType.Subtitle, language, null, null, false, isForced, supported, false, supported && PlaybackTracks.IsStyledFile(row.RelativePath!), LanguageCodes.ToTwoLetter(language))
+                return new PlaybackTrackV1(PlaybackTracks.FileKey(fileId), MediaTrackType.Subtitle, language, PlaybackTracks.IsForTheHardOfHearing(row.RelativePath!) ? "SDH" : null, null, false, isForced, supported, false, supported && PlaybackTracks.IsStyledFile(row.RelativePath!), LanguageCodes.ToTwoLetter(language))
                 { OffsetMs = row.OffsetMs ?? 0, Tempo = row.Tempo ?? 1m };
             }
 

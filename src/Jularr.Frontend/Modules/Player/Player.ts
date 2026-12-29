@@ -770,7 +770,11 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         const { near, more } = splitLanguages(entries, wanted);
         // "Off" stays on top.
         near.sort((a, b) => Number(b.line.querySelector("input")!.value === "") - Number(a.line.querySelector("input")!.value === ""));
-        list.append(...near.map(entry => entry.line), fold);
+        // the person's own languages have a heading, under "Off"
+        const heading = panel.querySelector<HTMLElement>("h3.over-group");
+        const own = near.filter(entry => entry.line.querySelector("input")!.value !== "");
+        if (heading) heading.hidden = own.length === 0;
+        list.append(...near.filter(entry => !own.includes(entry)).map(entry => entry.line), ...heading ? [heading] : [], ...own.map(entry => entry.line), fold);
         const body = fold.querySelector<HTMLElement>(".fold-quiet-body")!;
         body.append(...more.map(entry => entry.line));
         const find = body.querySelector<HTMLInputElement>("input[type=search]")!;

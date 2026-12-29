@@ -472,6 +472,10 @@ namespace Jularr.Backend.Tests
         {
             Assert.AreEqual(("de", true), PlaybackTracks.Describe("Film (2001)/Film.de.forced.srt"));
             Assert.AreEqual(("pt-br", false), PlaybackTracks.Describe("Film.pt-br.sdh.srt"));
+            Assert.IsTrue(PlaybackTracks.IsForTheHardOfHearing("Film.en.SDH.srt"));
+            Assert.IsTrue(PlaybackTracks.IsForTheHardOfHearing("Film.cc.de.ass"));
+            Assert.IsFalse(PlaybackTracks.IsForTheHardOfHearing("Film.hi.srt"));
+            Assert.IsFalse(PlaybackTracks.IsForTheHardOfHearing("Sdh.de.srt"));
             Assert.AreEqual(((string?)null, false), PlaybackTracks.Describe("Film (2001)/Film.srt"));
             Assert.AreEqual(((string?)null, false), PlaybackTracks.Describe("Film.The.Cut.srt"));
             StringAssert.Contains(PlaybackTracks.SrtToVtt("1\n0:00:01,000 --> 0:00:02,000\nHi\n"), "00:00:01.000 --> 00:00:02.000");

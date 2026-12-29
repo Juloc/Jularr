@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Base.Ui;
 using Jularr.Backend.Data.Enums.Account;
 using Jularr.Backend.Data.Enums.Library;
@@ -342,6 +343,7 @@ internal sealed class VideoView(string program) : IComponent
             var off = !Subtitles.Any(track => track.IsSelected);
             List<IComponent> lines = [];
             if (Subtitles.Any(track => track.IsSupported)) lines.Add(new Compose(SubtitleTools));
+            lines.Add(new OverGroup("video.your_languages"));
             lines.Add(Picks("subtitle", "video.subtitles", [Pick(off, "", "video.subtitles_off"), .. Subtitles.Select((track, index) => Of(texts, track, index, track.Key, track.IsSelected))]));
             lines.Add(MoreLanguages(texts));
             if (Subtitles.Any(track => track.IsSupported))
@@ -349,7 +351,7 @@ internal sealed class VideoView(string program) : IComponent
             }
             new OverPanel("player-subtitles", "video.subtitles", [.. lines]) { Data = [("sorted", "subtitle")] }.Write(ref h);
             new OverPanel("player-look", "video.look", Look()) { Data = [("example", h.Plain("video.look.example")), ("example-second", h.Plain("video.look.example_second"))] }.Write(ref h);
-            new OverPanel("player-second", "video.second", Picks("subtitle2", "video.second", [Pick(true, "", "video.subtitles_off"), .. Subtitles.Select((track, index) => Of(texts, track, index, track.Key, false)),
+            new OverPanel("player-second", "video.second", new Compose(SecondHint), Picks("subtitle2", "video.second", [Pick(true, "", "video.subtitles_off"), .. Subtitles.Select((track, index) => Of(texts, track, index, track.Key, false)),
                 .. TranslateInto() is { } into ? new[] { new OverPick("translate") { Text = MediaCards.Fill(texts, "video.translate", TitleHead.Language(texts, into)), Data = Set("subtitle2") } } : []]), new Compose(Translating),
                 new OverAct("video.sync_second") { IconName = Ic.Timer, Data = [("action", "sync-second")] }).Write(ref h);
         }
@@ -432,6 +434,8 @@ internal sealed class VideoView(string program) : IComponent
     {
         Quiet = true, TitleText = "", Data = [("data-more", MediaCards.Plain(texts, "video.more_languages"))],
     };
+
+    private static void SecondHint(ref Html h) { h.Open(Tag.P); h.Class("player__hint"u8); h.T("video.second_hint"); h.Close(Tag.P); }
 
     private static void Translating(ref Html h) { h.Open(Tag.P); h.Class("player__hint"u8); h.Set(Role, "translate-status"); h.Set(Attr.AriaLive, "polite"); h.Flag(Attr.Hidden); h.Close(Tag.P); }
 
@@ -546,11 +550,20 @@ internal sealed class VideoView(string program) : IComponent
 
     // ---- the words of the data ----
 
+    // track titles that say what their flags may not
+    private static readonly Regex HardOfHearing = new(@"\b(sdh|cc|hearing.?impaired|hard of hearing|hörgeschädigte)\b", RegexOptions.IgnoreCase);
+    private static readonly Regex PartOnly = new(@"\b(forced|signs?|songs?|foreign|erzwungen)\b", RegexOptions.IgnoreCase);
+
     private static OverPick Of(TextSet texts, PlaybackTrackV1 track, int index, string key, bool chosen)
     {
         var code = track.LanguageCode ?? track.Language;
         var channels = track.Channels switch { null => null, 1 => "Mono", 2 => "Stereo", 6 => "5.1", 8 => "7.1", { } n => MediaCards.Fill(texts, "video.channels", n) };
-        var notes = new[] { track.Title, channels, track.IsForced ? MediaCards.Plain(texts, "video.forced") : null }.Where(note => !string.IsNullOrWhiteSpace(note)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        // what a subtitle is; an embedded track says it with its flag, a file beside the video only with its name, else nothing is claimed
+        var sounds = track.Title is { } title && HardOfHearing.IsMatch(title);
+        var kind = track.MediaTrackTypeId != MediaTrackType.Subtitle ? null : track.IsForced ? "video.kind.forced" : sounds ? "video.kind.sounds"
+            : track.Key.StartsWith('s') && !(track.Title is { } own && PartOnly.IsMatch(own)) ? "video.kind.full" : null;
+        var notes = new[] { sounds && track.Title!.Length <= 3 ? null : track.Title, channels, kind is null ? null : MediaCards.Plain(texts, kind) }
+            .Where(note => !string.IsNullOrWhiteSpace(note)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         List<(string, string)> data = [];
         if (code is not null) data.Add(("language", code));
         if (track.IsStyled) data.Add(("styled", "true"));
