@@ -20,7 +20,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // eight trips: the mapped account, the capabilities, the state (the claim, the command and the revoke take a few more of their own)
 [Page(Path, Permissions.Session, MaxBody = 4096), Budget(Trips = 8)]
-public sealed class RemotePage(BaseSessionBridge bridge, TimeProvider time, ReadInstanceCapabilitiesV1 capabilities, ClaimCompanionV1 claim, ReadCompanionStateV1 read, QueueCompanionCommandV1 queue, RevokeCompanionV1 revoke) : Page
+public sealed class RemotePage(BaseSessionBridge bridge, TimeProvider time, ReadInstanceCapabilitiesV1 capabilities, ClaimCompanionV1 claim, ReadCompanionStateV1 read, QueueCompanionCommandV1 queue, RevokeCompanionV1 revoke) : JularrPage(bridge)
 {
     public const string Path = "/settings/remote";
 
@@ -41,23 +41,24 @@ public sealed class RemotePage(BaseSessionBridge bridge, TimeProvider time, Read
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await Loading(c, async () =>
         {
-            if (!await OnAsync(c.Ct)) { _off = true; return; }
-            if (c.Query("grant") is not { Length: > 0 } text) return;
-            if (!Guid.TryParse(text, out var id)) { _ended = true; return; }
             try
             {
-                _state = await read.ExecuteAsync<CompanionStateV1>(new CompanionGrantParametersV1(id), c.Ct);
-                _grant = id;
+                if (!await OnAsync(c.Ct)) { _off = true; return; }
+                if (c.Query("grant") is not { Length: > 0 } text) return;
+                if (!Guid.TryParse(text, out var id)) { _ended = true; return; }
+                try
+                {
+                    _state = await read.ExecuteAsync<CompanionStateV1>(new CompanionGrantParametersV1(id), c.Ct);
+                    _grant = id;
+                }
+                // gone, ended, or the grant of somebody else: the backend answers all three alike
+                catch (KeyNotFoundException) { _ended = true; }
             }
-            // gone, ended, or the grant of somebody else: the backend answers all three alike
-            catch (KeyNotFoundException) { _ended = true; }
-        }
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
-        catch (SecurityException) { _off = true; }
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+            catch (SecurityException) { _off = true; }
+        });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -66,7 +67,7 @@ public sealed class RemotePage(BaseSessionBridge bridge, TimeProvider time, Read
         if (what == "claim")
         {
             var token = form.Get("token").Trim();
-            if (token.Length is 0 or > MaxToken) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", new Dictionary<string, string> { ["token"] = token.Length == 0 ? "required" : "invalid" }));
+            if (token.Length is 0 or > MaxToken) return WrongFields(new Dictionary<string, string> { ["token"] = token.Length == 0 ? "required" : "invalid" });
             return await RunAsync(c, async () =>
             {
                 var grant = await claim.ExecuteAsync<CompanionGrantV1>(new ClaimCompanionParametersV1(), new ClaimCompanionDataV1(token), c.Ct);
@@ -75,12 +76,12 @@ public sealed class RemotePage(BaseSessionBridge bridge, TimeProvider time, Read
         }
 
         if (!Guid.TryParse(form.Get("grant"), out var id) || what is not ("play" or "pause" or "seek" or "disconnect"))
-            return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+            return Unreadable();
         long? position = null;
         if (what == "seek")
         {
             position = ParsePosition(form.Get("to"));
-            if (position is null) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", new Dictionary<string, string> { ["to"] = "invalid" }));
+            if (position is null) return WrongFields(new Dictionary<string, string> { ["to"] = "invalid" });
         }
 
         return await RunAsync(c, async () =>
@@ -103,20 +104,21 @@ public sealed class RemotePage(BaseSessionBridge bridge, TimeProvider time, Read
     // the one place that turns the refusals of the services into answers
     private async ValueTask<PageResult> RunAsync(PageContext c, Func<Task<PageResult>> action, Guid? grant = null)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
-            if (!await OnAsync(c.Ct)) return PageResult.Fail(Error.Forbidden("module_off"));
-            return await action();
-        }
-        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off")); }
-        // an unknown, used or expired invite; or a grant that ended meanwhile
-        catch (KeyNotFoundException) { return grant is null ? PageResult.Again(Problem("invite", ErrorKind.Invalid)) : PageResult.Redirect(Path, "remote.hint.ended"); }
-        // the player is silent or still busy with an earlier command, or the invite is not readable
-        catch (DataValidationException exception) { return PageResult.Again(Problem(grant is null ? "invite" : "busy", ErrorKind.Invalid, exception.Code)); }
-        catch (ServiceUnavailableException exception) { return PageResult.Again(Problem("busy", ErrorKind.Unavailable, exception.Code)); }
+            try
+            {
+                if (!await OnAsync(c.Ct)) return PageResult.Fail(Error.Forbidden("module_off"));
+                return await action();
+            }
+            catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
+            catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off")); }
+            // an unknown, used or expired invite; or a grant that ended meanwhile
+            catch (KeyNotFoundException) { return grant is null ? PageResult.Again(Problem("invite", ErrorKind.Invalid)) : PageResult.Redirect(Path, "remote.hint.ended"); }
+            // the player is silent or still busy with an earlier command, or the invite is not readable
+            catch (DataValidationException exception) { return PageResult.Again(Problem(grant is null ? "invite" : "busy", ErrorKind.Invalid, exception.Code)); }
+            catch (ServiceUnavailableException exception) { return PageResult.Again(Problem("busy", ErrorKind.Unavailable, exception.Code)); }
+        });
     }
 
     private static Error Problem(string key, ErrorKind kind, string? code = null) => new(kind, code ?? key, "The remote could not do that.", TextKey: "remote.err." + key);

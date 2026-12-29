@@ -21,7 +21,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // the mapped account (two trips through the session bridge), the game, its title and its saves
 [Page(Path, Permissions.Session), Budget(Trips = 8)]
-public sealed partial class GamePlayPage(BaseSessionBridge bridge, ReadGameV1 readGame, ReadWorkV1 readWork, ReadGameSaveEntriesV1 readSaves) : Page
+public sealed partial class GamePlayPage(BaseSessionBridge bridge, ReadGameV1 readGame, ReadWorkV1 readWork, ReadGameSaveEntriesV1 readSaves) : JularrPage(bridge)
 {
     public const string Path = "/play/{mediaAssetId:long}";
 
@@ -38,19 +38,20 @@ public sealed partial class GamePlayPage(BaseSessionBridge bridge, ReadGameV1 re
         if (!long.TryParse(c.Route("mediaAssetId"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) { c.Fail(Error.NotFound("game_not_found", "No such game.")); return; }
         _person = c.Caller!.UserId;
         _token = c.Caller.FormToken;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await Loading(c, async () =>
         {
-            _game = await readGame.ExecuteAsync<GameV1>(new GameParametersV1(id), c.Ct);
-            _work = await readWork.ExecuteAsync<WorkDetailsV1>(new WorkParametersV1(_game.WorkId), c.Ct);
-            if (_game.Emulator is not null) _saves = [.. await readSaves.ExecuteAsync<BaseDataList<GameSaveEntryV1>>(new GameParametersV1(id), c.Ct)];
-            _state = StateOf(c.Query("state"), _saves);
-        }
-        catch (KeyNotFoundException) { c.Fail(Error.NotFound("game_not_found", "No such game.")); }
-        catch (SecurityException) { _off = true; }
-        // an account without its one profile cannot use the user services: the same answer as no account
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+            try
+            {
+                _game = await readGame.ExecuteAsync<GameV1>(new GameParametersV1(id), c.Ct);
+                _work = await readWork.ExecuteAsync<WorkDetailsV1>(new WorkParametersV1(_game.WorkId), c.Ct);
+                if (_game.Emulator is not null) _saves = [.. await readSaves.ExecuteAsync<BaseDataList<GameSaveEntryV1>>(new GameParametersV1(id), c.Ct)];
+                _state = StateOf(c.Query("state"), _saves);
+            }
+            catch (KeyNotFoundException) { c.Fail(Error.NotFound("game_not_found", "No such game.")); }
+            catch (SecurityException) { _off = true; }
+            // an account without its one profile cannot use the user services: the same answer as no account
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
     public override void Define(PageBody page)

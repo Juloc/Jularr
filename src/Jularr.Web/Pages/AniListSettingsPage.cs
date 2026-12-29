@@ -16,7 +16,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // four trips: the mapped account, then the connection
 [Page(Path, Permissions.Session, MaxBody = 8192), Budget(Trips = 4)]
-public sealed class AniListSettingsPage(BaseSessionBridge bridge, ReadAniListConnectionV1 read, ConnectAniListV1 connect, UpdateAniListPushV1 push) : Page
+public sealed class AniListSettingsPage(BaseSessionBridge bridge, ReadAniListConnectionV1 read, ConnectAniListV1 connect, UpdateAniListPushV1 push) : JularrPage(bridge)
 {
     public const string Path = "/settings/anilist";
 
@@ -24,32 +24,27 @@ public sealed class AniListSettingsPage(BaseSessionBridge bridge, ReadAniListCon
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _account = await read.ExecuteAsync<AniListConnectionV1>(new AniListParametersV1(), c.Ct); }
-        catch (SecurityException) { /* the module or the right is off: the empty state says so */ }
-        // an account without its one profile cannot use the user services: the same answer as no account
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        await Loading(c, async () =>
+        {
+            try { _account = await read.ExecuteAsync<AniListConnectionV1>(new AniListParametersV1(), c.Ct); }
+            catch (SecurityException) { /* the module or the right is off: the empty state says so */ }
+            // an account without its one profile cannot use the user services: the same answer as no account
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var what = form.Get("do");
-        if (what is not ("connect" or "push")) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+        if (what is not ("connect" or "push")) return Unreadable();
         var code = form.Get("code").Trim();
-        if (what == "connect" && code.Length == 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", new Dictionary<string, string> { ["code"] = "required" }));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        if (what == "connect" && code.Length == 0) return WrongFields(new Dictionary<string, string> { ["code"] = "required" });
+        return await Posting(c, async () =>
         {
             if (what == "connect") await connect.ExecuteAsync<UpdateResult>(new AniListParametersV1(), new ConnectAniListDataV1(code), c.Ct);
             else await push.ExecuteAsync<UpdateResult>(new AniListParametersV1(), new UpdateAniListPushDataV1(form.Get("push") == "1"), c.Ct);
-        }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden()); }
-        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
-        catch (ServiceUnavailableException exception) { return PageResult.Again(Problem(exception.Code, ErrorKind.Unavailable)); }
-        catch (DataValidationException exception) { return PageResult.Again(Problem(exception.Code, ErrorKind.Invalid)); }
-        return PageResult.Redirect(Path, what == "connect" ? "anilist.hint.connected" : "anilist.hint.saved");
+            return PageResult.Redirect(Path, what == "connect" ? "anilist.hint.connected" : "anilist.hint.saved");
+        }, new() { Off = Error.Forbidden(), SignedOut = true, Invalid = exception => PageResult.Again(Problem(exception.Code, ErrorKind.Invalid)), Unavailable = exception => PageResult.Again(Problem(exception.Code, ErrorKind.Unavailable)) });
     }
 
     // the words of AniList's own failures; a code without words shows "went wrong"
@@ -89,24 +84,22 @@ public sealed class AniListSettingsPage(BaseSessionBridge bridge, ReadAniListCon
 
 /// <summary>The question before AniList is disconnected: progress stops going out, progress in Jularr stays. A get only asks; the post runs <see cref="DisconnectAniListV1"/>.</summary>
 [Page(Path, Permissions.Session, MaxBody = 1024), Budget(Trips = 4)]
-public sealed class AniListDisconnectPage(BaseSessionBridge bridge, DisconnectAniListV1 disconnect) : Page
+public sealed class AniListDisconnectPage(BaseSessionBridge bridge, DisconnectAniListV1 disconnect) : JularrPage(bridge)
 {
     public const string Path = AniListSettingsPage.Path + "/disconnect";
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) c.Fail(Error.Forbidden("no_account"));
+        await Loading(c, () => ValueTask.CompletedTask);
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await disconnect.ExecuteAsync<UpdateResult>(new AniListParametersV1(), default(NoData), c.Ct); }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden()); }
-        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
-        return PageResult.Redirect(AniListSettingsPage.Path, "anilist.hint.disconnected");
+        return await Posting(c, async () =>
+        {
+            await disconnect.ExecuteAsync<UpdateResult>(new AniListParametersV1(), default(NoData), c.Ct);
+            return PageResult.Redirect(AniListSettingsPage.Path, "anilist.hint.disconnected");
+        }, new() { Off = Error.Forbidden(), SignedOut = true });
     }
 
     public override void Define(PageBody page) =>

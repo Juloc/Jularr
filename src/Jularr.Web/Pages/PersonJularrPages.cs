@@ -86,7 +86,7 @@ public sealed class PersonJularrCard(BaseSessionBridge bridge, PersonChangeAccou
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 8192), Budget(Trips = 10)]
 public sealed class PersonJularrPage(BaseSessionBridge bridge, PersonChangeAccounts accounts, ReadAccountV1 account, ReadProfileMediaAccessV1 media, ReadAccountRequestRuleV1 rule, ReadRequestRulesV1 rules,
-    ReadAcquisitionProfilesV1 profiles, UpdateAccountFlagsV1 updateFlags, UpdateProfileMediaAccessV1 updateMedia, SaveAccountRequestRuleV1 saveRule) : Page
+    ReadAcquisitionProfilesV1 profiles, UpdateAccountFlagsV1 updateFlags, UpdateProfileMediaAccessV1 updateMedia, SaveAccountRequestRuleV1 saveRule) : JularrPage(bridge)
 {
     public const string Path = "/admin/people/{id:guid}/jularr";
 
@@ -116,77 +116,79 @@ public sealed class PersonJularrPage(BaseSessionBridge bridge, PersonChangeAccou
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        if (!await ReadAsync(c)) c.Fail(NoAccount);
+        await Loading(c, async () =>
+        {
+            if (!await ReadAsync(c)) c.Fail(NoAccount);
+        });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        if (!await ReadAsync(c)) return PageResult.Fail(NoAccount);
-        var data = _data!;
-        var wrong = new Dictionary<string, string>();
-        var blocked = form.GetAll("blocked").Distinct().ToArray();
-        if (blocked.Any(key => data.Media.All(x => x.Key != key))) wrong["blocked"] = "invalid";
-
-        SaveAccountRequestRuleDataV1? ruleData = null;
-        if (data.Rule is { } current)
+        return await Posting(c, async () =>
         {
-            long? ruleId = null;
-            if (form.Get("rule") is { Length: > 0 } ruleText && ruleText != "default")
-            {
-                if (long.TryParse(ruleText, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && _rules.Any(x => x.Id == id)) ruleId = id; else wrong["rule"] = "invalid";
-            }
+            if (!await ReadAsync(c)) return PageResult.Fail(NoAccount);
+            var data = _data!;
+            var wrong = new Dictionary<string, string>();
+            var blocked = form.GetAll("blocked").Distinct().ToArray();
+            if (blocked.Any(key => data.Media.All(x => x.Key != key))) wrong["blocked"] = "invalid";
 
-            var own = form.Get("override") == "1";
-            // the own limits are read only while they are on; a hidden block's fields are posted too and are ignored then
-            int? limit = current.RequestLimit;
-            var period = current.PeriodDays;
-            var approval = current.IsAutomaticApproval;
-            string[] mediaKeys = current.AllowedMediaKeys;
-            long[] profileIds = current.AcquisitionProfileIds;
-            if (own)
+            SaveAccountRequestRuleDataV1? ruleData = null;
+            if (data.Rule is { } current)
             {
-                limit = null;
-                if (form.Get("limit").Trim() is { Length: > 0 } limitText)
+                long? ruleId = null;
+                if (form.Get("rule") is { Length: > 0 } ruleText && ruleText != "default")
                 {
-                    if (!int.TryParse(limitText, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n is < 1 or > 10000) wrong["limit"] = "out_of_range"; else limit = n;
+                    if (long.TryParse(ruleText, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && _rules.Any(x => x.Id == id)) ruleId = id; else wrong["rule"] = "invalid";
                 }
 
-                if (!int.TryParse(form.Get("period").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out period) || period is < 1 or > 365) wrong["period"] = "out_of_range";
-                approval = form.Get("approval") == "1";
-                mediaKeys = [.. form.GetAll("media").Distinct().Take(50)];
-                if (mediaKeys.Any(x => x.Length is 0 or > 32)) wrong["media"] = "invalid";
-                var chosen = new List<long>();
-                foreach (var text in form.GetAll("profiles").Distinct().Take(200))
+                var own = form.Get("override") == "1";
+                // the own limits are read only while they are on; a hidden block's fields are posted too and are ignored then
+                int? limit = current.RequestLimit;
+                var period = current.PeriodDays;
+                var approval = current.IsAutomaticApproval;
+                string[] mediaKeys = current.AllowedMediaKeys;
+                long[] profileIds = current.AcquisitionProfileIds;
+                if (own)
                 {
-                    if (long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var p) && p > 0) chosen.Add(p); else wrong["profiles"] = "invalid";
+                    limit = null;
+                    if (form.Get("limit").Trim() is { Length: > 0 } limitText)
+                    {
+                        if (!int.TryParse(limitText, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n is < 1 or > 10000) wrong["limit"] = "out_of_range"; else limit = n;
+                    }
+
+                    if (!int.TryParse(form.Get("period").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out period) || period is < 1 or > 365) wrong["period"] = "out_of_range";
+                    approval = form.Get("approval") == "1";
+                    mediaKeys = [.. form.GetAll("media").Distinct().Take(50)];
+                    if (mediaKeys.Any(x => x.Length is 0 or > 32)) wrong["media"] = "invalid";
+                    var chosen = new List<long>();
+                    foreach (var text in form.GetAll("profiles").Distinct().Take(200))
+                    {
+                        if (long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var p) && p > 0) chosen.Add(p); else wrong["profiles"] = "invalid";
+                    }
+
+                    profileIds = [.. chosen];
                 }
 
-                profileIds = [.. chosen];
+                ruleData = new SaveAccountRequestRuleDataV1(ruleId, own, limit, period, approval, mediaKeys, profileIds);
             }
 
-            ruleData = new SaveAccountRequestRuleDataV1(ruleId, own, limit, period, approval, mediaKeys, profileIds);
-        }
+            if (wrong.Count > 0) return WrongFields(wrong);
+            var a = data.Account;
+            try
+            {
+                // only the switches: name, role and state are base's and are not written, so a block or role change by another admin in between stays
+                await updateFlags.ExecuteAsync<UpdateResult>(new AccountParametersV1(a.Id), new UpdateAccountFlagsDataV1(form.Get("confirm") == "1", form.Get("priority") == "1", form.Get("download") == "1"), c.Ct);
+                if (data.Media.Count > 0)
+                    await updateMedia.ExecuteAsync<UpdateResult>(new ProfileMediaAccessParametersV1(data.Media[0].ProfileId), new UpdateProfileMediaAccessDataV1(blocked), c.Ct);
+                if (ruleData is not null) await saveRule.ExecuteAsync<UpdateResult>(new AccountRequestRuleParametersV1(a.Id), ruleData, c.Ct);
+            }
+            catch (DataValidationException exception)
+            {
+                return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The settings could not be saved.", TextKey: "rules.err." + exception.Code));
+            }
 
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
-        var a = data.Account;
-        try
-        {
-            // only the switches: name, role and state are base's and are not written, so a block or role change by another admin in between stays
-            await updateFlags.ExecuteAsync<UpdateResult>(new AccountParametersV1(a.Id), new UpdateAccountFlagsDataV1(form.Get("confirm") == "1", form.Get("priority") == "1", form.Get("download") == "1"), c.Ct);
-            if (data.Media.Count > 0)
-                await updateMedia.ExecuteAsync<UpdateResult>(new ProfileMediaAccessParametersV1(data.Media[0].ProfileId), new UpdateProfileMediaAccessDataV1(blocked), c.Ct);
-            if (ruleData is not null) await saveRule.ExecuteAsync<UpdateResult>(new AccountRequestRuleParametersV1(a.Id), ruleData, c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The settings could not be saved.", TextKey: "rules.err." + exception.Code));
-        }
-
-        return PageResult.Redirect("/people/" + _person.ToString("D", CultureInfo.InvariantCulture), "person.hint.saved");
+            return PageResult.Redirect("/people/" + _person.ToString("D", CultureInfo.InvariantCulture), "person.hint.saved");
+        });
     }
 
     public override void Define(PageBody page)
