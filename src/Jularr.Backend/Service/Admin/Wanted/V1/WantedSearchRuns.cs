@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using Jularr.Backend.Data.Admin.Wanted.V1;
 using Jularr.Backend.Data.Common;
@@ -25,20 +24,13 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
     // who may see one is decided by the service that lists the sources, which every page calls first.
     public sealed class WantedSearchRuns
     {
-        private const int MaximumRuns = 40;
-        private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
-
-        private readonly ConcurrentDictionary<string, Run> _runs = new(StringComparer.Ordinal);
-        private readonly object _gate = new();
-        private readonly IServiceScopeFactory _scopes;
+        private readonly KeptRuns<Run> _runs;
         private readonly TimeProvider _time;
-        private readonly ILogger<WantedSearchRuns> _logger;
 
         public WantedSearchRuns(IServiceScopeFactory scopes, TimeProvider time, ILogger<WantedSearchRuns> logger)
         {
-            _scopes = scopes;
             _time = time;
-            _logger = logger;
+            _runs = new KeptRuns<Run>(scopes, time, logger, TimeSpan.FromMinutes(15), name => Changed?.Invoke(name));
         }
 
         // The search of this name has something new.
@@ -56,62 +48,20 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         public WantedSearchState Start(long wantedItemId, int? parentUnitNumber, int? unitNumber, IReadOnlyList<WantedSearchSourceV1> sources, bool again = false)
         {
             var name = NameOf(wantedItemId, parentUnitNumber, unitNumber);
-            Run run;
-            lock (_gate)
-            {
-                var now = _time.GetUtcNow();
-                foreach (var old in _runs.Values.Where(known => now - known.StartedAt > Lifetime).Concat(_runs.Values.OrderByDescending(known => known.StartedAt).Skip(MaximumRuns)).ToArray())
-                {
-                    _runs.TryRemove(old.Name, out _);
-                }
-
-                if (_runs.TryGetValue(name, out var last) && (!again || last.IsRunning))
-                {
-                    return last.Read();
-                }
-
-                run = new Run(name, wantedItemId, parentUnitNumber, unitNumber, sources, now);
-                _runs[name] = run;
-            }
-
-            // The questions belong to nobody's request: they go on when the page is closed.
-            using (ExecutionContext.IsFlowSuppressed() ? default : ExecutionContext.SuppressFlow())
-            {
-                foreach (var source in sources)
-                {
-                    _ = Task.Run(() => AskAsync(run, source.Id));
-                }
-            }
-
-            return run.Read();
+            return _runs.Start(name, again, now => new Run(name, wantedItemId, parentUnitNumber, unitNumber, sources, now), [.. sources.Select(source => source.Id)], (services, run, sourceId) =>
+                services.GetRequiredService<SearchWantedSourceV1>().ExecuteAsync<UpdateResult>(new WantedItemParametersV1(run.WantedItemId),
+                    new SearchWantedDataV1(run.ParentUnitNumber, run.UnitNumber, null, sourceId), CancellationToken.None)).Read();
         }
 
         internal bool Answer(string name, long sourceId, WantedTargetData target, UnitScope? scope, WantedSearchResult result, long? usenetBytesPerSecond)
         {
-            if (!_runs.TryGetValue(name, out var run)) return false;
+            if (_runs.Find(name) is not { } run) return false;
             run.Add(sourceId, target, scope, result, usenetBytesPerSecond, _time.GetUtcNow());
             Changed?.Invoke(name);
             return true;
         }
 
-        private async Task AskAsync(Run run, long sourceId)
-        {
-            try
-            {
-                await using var scope = _scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<SearchWantedSourceV1>().ExecuteAsync<UpdateResult>(new WantedItemParametersV1(run.WantedItemId),
-                    new SearchWantedDataV1(run.ParentUnitNumber, run.UnitNumber, null, sourceId), CancellationToken.None);
-            }
-            catch (Exception exception)
-            {
-                _logger.LogWarning(exception, "A source could not be asked in the manual search {Search}.", run.Name);
-            }
-
-            // A source that ended without an answer has failed.
-            if (run.Fail(sourceId, _time.GetUtcNow())) Changed?.Invoke(run.Name);
-        }
-
-        private sealed class Run
+        private sealed class Run : IKeptRun
         {
             private readonly object _gate = new();
             private readonly Dictionary<long, WantedSearchAnswer> _answers;
