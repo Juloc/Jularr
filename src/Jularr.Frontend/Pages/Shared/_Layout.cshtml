@@ -2,9 +2,8 @@
 @inject UiText T
 @inject FrontendAssets Assets
 @{
-    var isPreview = ViewData["ShellPreview"] is true;
     var currentPage = ViewContext.ViewData.Model as JularrPage;
-    var showShell = (User.Identity?.IsAuthenticated == true || isPreview)
+    var showShell = User.Identity?.IsAuthenticated == true
         && (currentPage?.Definition.Shell ?? true);
     var isPlayer = currentPage?.Definition.IsPlayer ?? false;
     var isReader = currentPage?.Definition.IsReader ?? false;
@@ -54,7 +53,7 @@
     {
         @Assets.Scripts("Modules/Navigation/navigation.entry.ts")
     }
-    @if (showShell && !isPreview && !isReader)
+    @if (showShell && !isReader)
     {
         @Assets.Scripts("Framework/Components/ContinueReadingBar.entry.ts")
     }
