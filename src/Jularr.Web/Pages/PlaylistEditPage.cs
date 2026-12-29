@@ -64,7 +64,9 @@ public sealed class PlaylistEditPage(BaseSessionBridge bridge, ReadPlaylistV1 re
             if (_do == Fresh)
             {
                 if (name.Length == 0) return Base.Ui.PageResult.Redirect(MyLibraryPage.Path + "/musik", "playlist.hint.no_name");
-                return Base.Ui.PageResult.Redirect(PlaylistPage.AddressOf((await create.ExecuteAsync<CreatePlaylistResultV1>(new MusicParametersV1(), new CreatePlaylistDataV1(name), c.Ct)).PlaylistId));
+                var made = (await create.ExecuteAsync<CreatePlaylistResultV1>(new MusicParametersV1(), new CreatePlaylistDataV1(name), c.Ct)).PlaylistId;
+                // a save leads back to where the person was; the message opens the new one
+                return Base.Ui.PageResult.Redirect(MyLibraryPage.Path + "/musik", "listen.hint.saved", action: new HintAction(PlaylistPage.AddressOf(made), "playlist.open"));
             }
             var list = _list!;
             var id = list.Id!.Value;
