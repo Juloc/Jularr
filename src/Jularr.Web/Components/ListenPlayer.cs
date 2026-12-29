@@ -21,6 +21,7 @@ public sealed class ListenPlayer : IComponent
     {
         h.Use("listen-player.css");
         h.Use("listen-player.js");
+        h.Use("heart.js");     // the bar's heart and the hearts of a page are painted by one place
         // the bar is what every page has: so a right click on a title opens its menu everywhere
         h.Use("context.css"); h.Use("context.js"); h.Use("c/Menu.js"); h.Use("c/DialogHost.js");
         h.Use("kit.js");      // the filled part of the sliders follows the knob

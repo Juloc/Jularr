@@ -84,6 +84,18 @@ namespace Jularr.E2E.Tests
                 await Assertions.Expect(page.Locator("dialog[open]")).ToContainTextAsync("Example Mix");
                 await page.Keyboard.PressAsync("Escape");
 
+                // the heart in the bar and the heart in the album's row are one: a tap on either shows on both
+                await page.GotoAsync("/title/9201");
+                var barHeart = page.Locator(".listen-bar [data-act=like]").First;
+                var rowHeart = page.Locator("#u92011 .media-heart button");
+                await Assertions.Expect(rowHeart).ToHaveAttributeAsync("aria-pressed", "false");
+                await barHeart.ClickAsync();
+                await Assertions.Expect(rowHeart).ToHaveAttributeAsync("aria-pressed", "true");
+                await rowHeart.ClickAsync(new() { Force = true });
+                await Assertions.Expect(barHeart).ToHaveAttributeAsync("aria-pressed", "false");
+                await Assertions.Expect(rowHeart).ToHaveAttributeAsync("aria-pressed", "false");
+                await page.GotoAsync("/listen");
+
                 await page.SetViewportSizeAsync(390, 844);
                 await Assertions.Expect(page.Locator(".listen-dock [data-act=add]")).ToBeVisibleAsync();
                 await next.ClickAsync();

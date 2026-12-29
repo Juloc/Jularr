@@ -597,17 +597,18 @@ function start(root) {
 
     // ---- hearts and playlists ----
 
+    // a song's heart has one door (SongHeartPage); heart.js paints every key and row that shows it, this player's keys too
+    const heartOf = unit => `/song-heart/${unit}`;
+    const heart = (unit, on) => window.dispatchEvent(new CustomEvent('jularr:heart', { detail: { action: heartOf(unit), on } }));
+    addEventListener('jularr:heart', event => {
+        for (const entry of state.queue.items) if (entry.kind === 'music' && heartOf(entry.workUnitId) === event.detail.action) entry.liked = event.detail.on;
+    });
+
     async function like(unit, button) {
         const liked = button.getAttribute('aria-pressed') !== 'true';
-        const mark = on => {
-            for (const key of document.querySelectorAll(`[data-like="${unit}"]`)) press(key, on);
-            for (const entry of state.queue.items) if (entry.kind === 'music' && entry.workUnitId === unit) entry.liked = on;
-            const now = item();
-            if (now?.kind === 'music' && now.workUnitId === unit) for (const key of all('[data-act="like"]')) press(key, on);
-        };
-        mark(liked);
+        heart(unit, liked);
         try { await api(`/api/v1/music/songs/${unit}/like`, { method: liked ? 'PUT' : 'DELETE' }); }
-        catch (error) { mark(!liked); if (error.key === 'signed_out') fail(error.key); }
+        catch (error) { heart(unit, !liked); if (error.key === 'signed_out') fail(error.key); }
     }
 
     // ---- playlists: the window is a page of the server (/playlist-add); while something plays its form is sent from here, so the page under it does not load again ----
@@ -752,7 +753,7 @@ function start(root) {
             }
         }
         queueLists();
-        for (const key of all('[data-act="like"]')) press(key, !!now.liked);
+        for (const key of all('[data-act="like"]')) { if (music) key.dataset.heartOf = heartOf(now.workUnitId); press(key, !!now.liked); }
         markSongs(now, playing);
         markLists(now, at);
         if (navigator.mediaSession && !state.loading && Number.isFinite(audio.duration)) {
@@ -967,8 +968,6 @@ function start(root) {
             if (!isMusic()) loadQueue({ play: true }); else if (audio.paused) toggle();
             return;
         }
-        const heart = event.target instanceof Element ? event.target.closest('[data-like]') : null;
-        if (heart && !inside(heart)) { like(Number(heart.dataset.like), heart); return; }
         // an album, a playlist, the liked songs, an artist or the songs of the page: all of it, shuffled, or from one song
         const music = event.target instanceof Element ? event.target.closest('[data-listen-album], [data-listen-playlist], [data-listen-liked], [data-listen-artist], [data-listen-songs]') : null;
         if (music && !inside(music)) {
@@ -1037,7 +1036,7 @@ function start(root) {
     }, true);
 
     onPage(() => {
-        for (const line of document.querySelectorAll('.track[data-listen], .music-tracks .track, [data-like]')) line.disabled = false;
+        for (const line of document.querySelectorAll('.track[data-listen], .music-tracks .track')) line.disabled = false;
         // under the big player nothing of the frame is in reach of the keyboard
         if (stage()) side(!!localStorage.getItem('jularr.listen.side'));
         if (stage()) for (const part of document.querySelectorAll('.side, .shell-head, .shell-tabs, .skip')) part.inert = true;
