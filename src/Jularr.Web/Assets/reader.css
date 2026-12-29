@@ -22,7 +22,7 @@
 .reader:not([data-bars="shown"]) > :is(.reader__top, .reader__foot, .reader__tools) { opacity: 0; pointer-events: none; }
 
 /* ---- above ---- */
-.reader__top { grid-area: 1 / 1 / 2 / -1; display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 56px; padding: 0 var(--s2); }
+.reader__top { grid-area: 1 / 1 / 2 / -1; display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 64px; padding: 0 var(--s2); }
 .reader__title, .reader__chapter { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-m); }
 .reader__chapter { font-size: var(--text-s); opacity: 0.75; }
 .reader__tools { grid-area: 5 / 1 / 6 / -1; --tool-grow: 1 1 auto; --tool-way: column; --tool-gap: 2px; --tool-text: var(--text-xs); --tool-pad: 2px; padding: 0 var(--s1) calc(var(--s1) + env(safe-area-inset-bottom)); }
@@ -74,6 +74,9 @@
 @media (min-width: 1100px) {
   .reader[data-contents="held"] { padding-left: 360px; }
   .reader[data-contents="held"] > [data-panel="contents"] { position: absolute; inset: 8px auto 8px 8px; width: 344px; height: auto; max-height: none; }
+}
+/* the words beside the signs only where eight keys, the title and the open contents all have room */
+@media (min-width: 1800px) {
   .reader__tools { --tool-way: row; --tool-gap: 8px; --tool-text: var(--text-m); --tool-pad: 12px; }
 }
 
