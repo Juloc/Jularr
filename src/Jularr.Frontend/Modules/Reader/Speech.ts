@@ -74,6 +74,7 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
         pause.setAttribute('aria-pressed', String(state === 'paused'));
         pause.toggleAttribute('data-on', state === 'paused');
         pause.setAttribute('aria-label', state === 'paused' ? reader.dataset.speechResumeLabel! : reader.dataset.speechPauseLabel!);
+        if (status.dataset.aside !== undefined) status.classList.toggle('sr-only', state !== 'loading' && state !== 'failed');
         status.textContent = state === 'loading' ? reader.dataset.speechLoadingLabel! : state === 'failed' ? reader.dataset.speechFailedLabel! : state === 'paused' ? reader.dataset.speechPausedLabel!
             : state === 'speaking' ? reader.dataset.speechSpeakingLabel! : '';
         if (state === 'idle' || state === 'failed') clear();

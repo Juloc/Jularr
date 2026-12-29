@@ -18,14 +18,10 @@ export function removeWithUndo(reader: HTMLElement, item: HTMLElement, remove: (
     item.dataset.removed = 'true';
     changed();
     message.hidden = false;
-    // A message outside an open panel lies under it: as a popover of its own it is on top.
-    message.popover = 'manual';
-    message.showPopover?.();
     const close = () => {
         window.clearTimeout(waiting?.timer);
         waiting = undefined;
         message.hidden = true;
-        if (message.matches(':popover-open')) message.hidePopover();
     };
     const back = () => {
         close();

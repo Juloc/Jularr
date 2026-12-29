@@ -296,6 +296,7 @@ function initializeText(reader: HTMLElement, address: URL): void {
         if (feedback) {
             feedback.textContent = reader.dataset.languageSavingLabel ?? '';
             delete feedback.dataset.tone;
+            feedback.classList.remove('danger');
             feedback.hidden = false;
         }
         try {
@@ -315,6 +316,7 @@ function initializeText(reader: HTMLElement, address: URL): void {
             if (feedback) {
                 feedback.textContent = reader.dataset.translationFailedLabel ?? '';
                 feedback.dataset.tone = 'danger';
+                feedback.classList.add('danger');
                 feedback.hidden = false;
             }
         } finally {
