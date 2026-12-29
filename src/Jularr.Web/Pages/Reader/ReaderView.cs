@@ -138,7 +138,8 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
 
         // the keys: in the bar above, on a narrow window a row of their own below
         h.Open(Tag.Nav); h.Class("reader__tools"u8); h.AttrT(Attr.AriaLabel, "reader.tools");
-        h.Open(Tag.Div); h.Class("pill inline"u8);
+        // on the narrowest phones the plate takes a second row rather than pushing the words into one another
+        h.Open(Tag.Div); h.Class("pill inline cluster"u8);
         new OverTool("reader.contents", Ic.List) { Opens = ContentsId }.Write(ref h);
         new OverTool("reader.look_of", Ic.Palette) { Opens = LookId }.Write(ref h);
         if (Text is not null) new OverTool("reader.speech", Ic.Headphones) { Pressed = false, Data = [("speech-toggle", "")] }.Write(ref h);
