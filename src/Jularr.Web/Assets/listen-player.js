@@ -703,7 +703,7 @@ function start(root) {
         const chapter = now.chapters[at];
         const from = chapter ? chapter.startMs : 0, to = chapter ? chapterEnd(now.chapters, at, now.totalMs) : now.totalMs;
         const span = Math.max(1, to - from), into = Math.min(span, Math.max(0, state.place - from));
-        credits('title', now, now.title);
+        credits('title', now, music ? now.authors : now.title);
         credits('sub', now, chapter ? now.title : now.authors);
         set('label', music ? now.album : word('book'));
         set('chapter', chapter ? chapter.title : now.title);
