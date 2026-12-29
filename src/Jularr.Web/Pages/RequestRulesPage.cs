@@ -20,7 +20,7 @@ namespace Jularr.Web.Pages;
 /// A per-person override is not here (it goes to the person's page).
 /// </summary>
 [Page(Path, DownloadsPage.Permission)]
-public sealed class RequestRulesPage(BaseSessionBridge bridge, ReadRequestRulesV1 read) : Page
+public sealed class RequestRulesPage(BaseSessionBridge bridge, ReadRequestRulesV1 read) : JularrPage(bridge)
 {
     public const string Path = "/admin/requests/rules";
     internal const string New = Path + "/new";
@@ -31,9 +31,7 @@ public sealed class RequestRulesPage(BaseSessionBridge bridge, ReadRequestRulesV
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _rules = [.. await read.ExecuteAsync<BaseDataList<RequestRuleDetailsV1>>(new ReadRequestRulesParametersV1(), c.Ct)];
+        await Loading(c, async () => { _rules = [.. await read.ExecuteAsync<BaseDataList<RequestRuleDetailsV1>>(new ReadRequestRulesParametersV1(), c.Ct)]; });
     }
 
     public override void Define(PageBody page)
@@ -78,31 +76,21 @@ public sealed class RequestRulesPage(BaseSessionBridge bridge, ReadRequestRulesV
 /// lists of check boxes (base has no multi-select). The default rule stays the default (another rule takes its place by being made the default) and cannot be deleted.
 /// </summary>
 [Page(RequestRulesPage.Path + "/{id}", DownloadsPage.Permission, MaxBody = 8192), Budget(Trips = 4)]
-public sealed class RequestRuleEditPage(BaseSessionBridge bridge, ReadRequestRulesV1 read, ReadInstanceMediaV1 readMedia, ReadAcquisitionProfilesV1 readProfiles, CreateRequestRuleV1 create, UpdateRequestRuleV1 update) : Page
+public sealed class RequestRuleEditPage(BaseSessionBridge bridge, ReadRequestRulesV1 read, ReadInstanceMediaV1 readMedia, ReadAcquisitionProfilesV1 readProfiles, CreateRequestRuleV1 create, UpdateRequestRuleV1 update) : EditPage<RequestRuleDetailsV1>(bridge)
 {
-    private bool _isNew;
-    private long _id;
-    private RequestRuleDetailsV1? _rule;
     private IReadOnlyList<InstanceMediaDetailsV1> _media = [];
     private IReadOnlyList<AcquisitionProfileDetailsV1> _profiles = [];
 
-    // "new" or a positive id
-    private static bool TryKey(string? key, out bool isNew, out long id)
-    {
-        id = 0;
-        isNew = key == "new";
-        return isNew || (long.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out id) && id > 0);
-    }
+    protected override Error NotThere => Error.NotFound("rule_not_found", "No such rule.");
 
-    public override async ValueTask Load(PageContext c)
+    protected override Refusals Reading => new();
+
+    protected override async ValueTask Read(PageContext c)
     {
-        if (!TryKey(c.Route("id"), out _isNew, out _id)) { c.Fail(Error.NotFound("rule_not_found", "No such rule.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        if (!_isNew)
+        if (!IsNew)
         {
-            _rule = (await read.ExecuteAsync<BaseDataList<RequestRuleDetailsV1>>(new ReadRequestRulesParametersV1(), c.Ct)).FirstOrDefault(x => x.Id == _id);
-            if (_rule is null) { c.Fail(Error.NotFound("rule_not_found", "No such rule.")); return; }
+            Item = (await read.ExecuteAsync<BaseDataList<RequestRuleDetailsV1>>(new ReadRequestRulesParametersV1(), c.Ct)).FirstOrDefault(x => x.Id == Key);
+            if (Item is null) { c.Fail(Error.NotFound("rule_not_found", "No such rule.")); return; }
         }
 
         _media = [.. await readMedia.ExecuteAsync<BaseDataList<InstanceMediaDetailsV1>>(new ReadInstanceMediaParametersV1(), c.Ct)];
@@ -112,9 +100,9 @@ public sealed class RequestRuleEditPage(BaseSessionBridge bridge, ReadRequestRul
     }
 
     // What the form posts, checked here; the backend checks again (unknown media or profiles, a taken name).
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    protected override async ValueTask<PageResult> Save(PageContext c, FormData form)
     {
-        if (!TryKey(c.Route("id"), out var isNew, out var id)) return PageResult.Fail(Error.NotFound("rule_not_found", "No such rule."));
+        var (isNew, id) = (IsNew, Key);
         var wrong = new Dictionary<string, string>();
         var name = form.Get("name").Trim();
         if (name.Length == 0) wrong["name"] = "required"; else if (name.Length > 60) wrong["name"] = "too_long";
@@ -145,15 +133,13 @@ public sealed class RequestRuleEditPage(BaseSessionBridge bridge, ReadRequestRul
         long? version = null;
         if (!isNew)
         {
-            if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var v) || v <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+            if (Version(form) is not { } v) return Unreadable();
             version = v;
         }
 
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
+        if (wrong.Count > 0) return WrongFields(wrong);
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
             if (isNew)
             {
@@ -168,19 +154,14 @@ public sealed class RequestRuleEditPage(BaseSessionBridge bridge, ReadRequestRul
                 var data = new SaveRequestRuleDataV1(name, description.Length == 0 ? null : description, limit, period, form.Get("approval") == "1", media, [.. profiles], current.IsDefault || form.Get("default") == "1", version);
                 await update.ExecuteAsync<UpdateResult>(new RequestRuleParametersV1(id), data, c.Ct);
             }
-        }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The rule could not be saved.", TextKey: "rules.err." + exception.Code));
-        }
-
-        return PageResult.Redirect(RequestRulesPage.Path, "rules.hint.saved");
+            return PageResult.Redirect(RequestRulesPage.Path, "rules.hint.saved");
+        }, new() { Invalid = exception => PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The rule could not be saved.", TextKey: "rules.err." + exception.Code)) });
     }
 
     public override void Define(PageBody page)
     {
         page.Title("rules.rule").Back(RequestRulesPage.Path).Layout("narrow stack");
-        var rule = _rule;
+        var rule = Item;
         var allowed = rule?.AllowedMediaKeys ?? [];
         var mediaRows = _media.Select(item => new CheckRow(item.Key, MediaKeys.Contains(item.Key) ? "rules.media." + item.Key.ToLowerInvariant() : null, rule is null || allowed.Contains(item.Key), MediaKeys.Contains(item.Key) ? null : item.Key)).ToArray();
         var profileRows = _profiles.Select(item => new CheckRow(item.Id.ToString(CultureInfo.InvariantCulture), null, rule?.AcquisitionProfileIds.Contains(item.Id) ?? false, item.Name)).ToArray();
@@ -197,7 +178,7 @@ public sealed class RequestRuleEditPage(BaseSessionBridge bridge, ReadRequestRul
         var bar = new List<IComponent> { new LinkButton(RequestRulesPage.Path, "common.cancel", ButtonKind.Quiet), new Button("common.save", ButtonKind.Primary) };
         if (rule is { IsDefault: false }) bar.Insert(0, new LinkButton(RequestRuleDeletePage.Address(rule.Id), "rules.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash });
         children.Add(new ActionBar(null, null, [.. bar]));
-        page.Add(new Form(_isNew ? RequestRulesPage.New : RequestRulesPage.Edit(_id), [.. children]));
+        page.Add(new Form(IsNew ? RequestRulesPage.New : RequestRulesPage.Edit(Key), [.. children]));
         if (rule is { IsDefault: true }) page.Add(new Muted("rules.default_no_delete"));
     }
 
@@ -207,52 +188,35 @@ public sealed class RequestRuleEditPage(BaseSessionBridge bridge, ReadRequestRul
 
 /// <summary>The question before a rule is deleted (DIALOG-01): the people who use it fall back to the default rule. The default rule cannot be deleted and the page says so.</summary>
 [Page(RequestRulesPage.Path + "/{id}/delete", DownloadsPage.Permission, MaxBody = 1024)]
-public sealed class RequestRuleDeletePage(BaseSessionBridge bridge, ReadRequestRulesV1 read, DeleteRequestRuleV1 delete) : Page
+public sealed class RequestRuleDeletePage(BaseSessionBridge bridge, ReadRequestRulesV1 read, DeleteRequestRuleV1 delete) : DeletePage<RequestRuleDetailsV1>(bridge)
 {
     internal static string Address(long id) => RequestRulesPage.Edit(id) + "/delete";
 
-    private RequestRuleDetailsV1? _rule;
+    protected override Error NotThere => Error.NotFound("rule_not_found", "No such rule.");
 
-    public override async ValueTask Load(PageContext c)
+    protected override Refusals Reading => new();
+
+    // the default rule (the backend refuses it) or a rule that changed since the question was shown
+    protected override Refusals Removing => new() { Invalid = exception => PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The rule could not be deleted.", TextKey: "rules.err." + exception.Code)) };
+
+    protected override async ValueTask<RequestRuleDetailsV1?> Read(PageContext c, long id) =>
+        (await read.ExecuteAsync<BaseDataList<RequestRuleDetailsV1>>(new ReadRequestRulesParametersV1(), c.Ct)).FirstOrDefault(x => x.Id == id);
+
+    protected override async ValueTask<PageResult> Remove(PageContext c, long id, long version)
     {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) { c.Fail(Error.NotFound("rule_not_found", "No such rule.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _rule = (await read.ExecuteAsync<BaseDataList<RequestRuleDetailsV1>>(new ReadRequestRulesParametersV1(), c.Ct)).FirstOrDefault(x => x.Id == id);
-        if (_rule is null) c.Fail(Error.NotFound("rule_not_found", "No such rule."));
-    }
-
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
-    {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("rule_not_found", "No such rule."));
-        if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await delete.ExecuteAsync<UpdateResult>(new DeleteRequestRuleParametersV1(id, version), default(NoData), c.Ct); }
-        catch (DataValidationException exception)
-        {
-            // the default rule (the backend refuses it) or a rule that changed since the question was shown
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The rule could not be deleted.", TextKey: "rules.err." + exception.Code));
-        }
-
+        await delete.ExecuteAsync<UpdateResult>(new DeleteRequestRuleParametersV1(id, version), default(NoData), c.Ct);
         return PageResult.Redirect(RequestRulesPage.Path, "rules.hint.deleted");
     }
 
     public override void Define(PageBody page)
     {
-        var rule = _rule!;
-        if (rule.IsDefault)
+        if (Item.IsDefault)
         {
-            page.Title("rules.delete").Back(RequestRulesPage.Edit(rule.Id));
+            page.Title("rules.delete").Back(RequestRulesPage.Edit(Item.Id));
             page.Add(new Muted("rules.default_no_delete"));
             return;
         }
 
-        page.Title("rules.delete").AddDialog(new ConfirmDialog("rules.delete_title", [new Muted(new Say("rules.delete_text", ("name", rule.Name), ("count", DownloadViews.Number(rule.AccountCount))))], "rules.delete",
-            Address(rule.Id), RequestRulesPage.Edit(rule.Id), icon: Ic.Trash, problem: Form.Problem)
-        {
-            Fields = [new HiddenField("version", rule.Version.ToString(CultureInfo.InvariantCulture))],
-            TitleValues = [("name", rule.Name)],
-        });
+        Ask(page, "rules.delete", new Muted(new Say("rules.delete_text", ("name", Item.Name), ("count", DownloadViews.Number(Item.AccountCount)))), "rules.delete", Address(Item.Id), RequestRulesPage.Edit(Item.Id), Item.Version, Item.Name);
     }
 }

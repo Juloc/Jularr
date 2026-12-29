@@ -80,7 +80,7 @@ internal sealed class StorageUses
 /// (<see cref="StorageDeletePage"/>). Libraries are still created under Library. The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 6)]
-public sealed class StoragePage(BaseSessionBridge bridge, ReadStorageMountsV1 read, ReadLibraryRootsV1 readRoots, ReadDownloadStorageSettingsV1 readAreas, ReadReplacementSettingsV1 readRecycle) : Page
+public sealed class StoragePage(BaseSessionBridge bridge, ReadStorageMountsV1 read, ReadLibraryRootsV1 readRoots, ReadDownloadStorageSettingsV1 readAreas, ReadReplacementSettingsV1 readRecycle) : JularrPage(bridge)
 {
     public const string Path = "/admin/storage";
     internal const string OldPage = "/Admin/Storage";
@@ -99,10 +99,11 @@ public sealed class StoragePage(BaseSessionBridge bridge, ReadStorageMountsV1 re
     public override async ValueTask Load(PageContext c)
     {
         _number = Math.Clamp(c.QueryInt("page") ?? 1, 1, 1000);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _mounts = (await read.ExecuteAsync<PageResult<StorageMountDetailsV1>>(new ReadStorageMountsParametersV1(_number, PageSize), c.Ct)).Items;
-        _uses = await StorageUses.LoadAsync(readRoots, readAreas, readRecycle, c.Ct);
+        await Loading(c, async () =>
+        {
+            _mounts = (await read.ExecuteAsync<PageResult<StorageMountDetailsV1>>(new ReadStorageMountsParametersV1(_number, PageSize), c.Ct)).Items;
+            _uses = await StorageUses.LoadAsync(readRoots, readAreas, readRecycle, c.Ct);
+        });
     }
 
     public override void Define(PageBody page)
@@ -176,41 +177,32 @@ public sealed class StoragePage(BaseSessionBridge bridge, ReadStorageMountsV1 re
 
 /// <summary>The post door of "Check": Jularr looks at the connection now (the same check the background does), then back to <see cref="StoragePage"/>. An unreachable connection is a result, not an error: the card shows it.</summary>
 [Page(StoragePage.Path + "/{id}/check", DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
-public sealed class StorageCheckPage(BaseSessionBridge bridge, CheckStorageMountV1 check) : Page
+public sealed class StorageCheckPage(BaseSessionBridge bridge, CheckStorageMountV1 check) : JularrPostPage(bridge)
 {
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("storage_not_found", "No such connection."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await check.ExecuteAsync<StorageMountStatusV1>(new StorageMountParametersV1(id), default(NoData), c.Ct); }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("storage_not_found", "No such connection.")); }
-        return PageResult.Redirect(StoragePage.Path, "storage.hint.checked");
+        if (Id(c) is not { } id) return PageResult.Fail(Error.NotFound("storage_not_found", "No such connection."));
+        return await Posting(c, async () =>
+        {
+            await check.ExecuteAsync<StorageMountStatusV1>(new StorageMountParametersV1(id), default(NoData), c.Ct);
+            return PageResult.Redirect(StoragePage.Path, "storage.hint.checked");
+        }, new() { Missing = Error.NotFound("storage_not_found", "No such connection.") });
     }
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>The post door of "Wake": the wake packet goes to the device of the connection (the backend refuses a connection without one), then back to <see cref="StoragePage"/>.</summary>
 [Page(StoragePage.Path + "/{id}/wake", DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
-public sealed class StorageWakePage(BaseSessionBridge bridge, WakeStorageMountV1 wake) : Page
+public sealed class StorageWakePage(BaseSessionBridge bridge, WakeStorageMountV1 wake) : JularrPostPage(bridge)
 {
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("storage_not_found", "No such connection."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await wake.ExecuteAsync<UpdateResult>(new StorageMountParametersV1(id), default(NoData), c.Ct); }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("storage_not_found", "No such connection.")); }
-        catch (DataValidationException) { return PageResult.Fail(Error.Invalid("storage_no_wake", "This connection has no device to wake.")); }
-        return PageResult.Redirect(StoragePage.Path, "storage.hint.woken");
+        if (Id(c) is not { } id) return PageResult.Fail(Error.NotFound("storage_not_found", "No such connection."));
+        return await Posting(c, async () =>
+        {
+            await wake.ExecuteAsync<UpdateResult>(new StorageMountParametersV1(id), default(NoData), c.Ct);
+            return PageResult.Redirect(StoragePage.Path, "storage.hint.woken");
+        }, new() { Missing = Error.NotFound("storage_not_found", "No such connection."), Invalid = _ => PageResult.Fail(Error.Invalid("storage_no_wake", "This connection has no device to wake.")) });
     }
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>
@@ -218,43 +210,33 @@ public sealed class StorageWakePage(BaseSessionBridge bridge, WakeStorageMountV1
 /// something it knows of is not named here); only an unused connection can be removed. Removing a connection never touches the files on it.
 /// </summary>
 [Page(StoragePage.Path + "/{id}/delete", DownloadsPage.Permission, MaxBody = 1024), Budget(Trips = 8)]
-public sealed class StorageDeletePage(BaseSessionBridge bridge, ReadStorageMountV1 readMount, ReadLibraryRootsV1 readRoots, ReadDownloadStorageSettingsV1 readAreas, ReadReplacementSettingsV1 readRecycle, RemoveStorageMountV1 remove) : Page
+public sealed class StorageDeletePage(BaseSessionBridge bridge, ReadStorageMountV1 readMount, ReadLibraryRootsV1 readRoots, ReadDownloadStorageSettingsV1 readAreas, ReadReplacementSettingsV1 readRecycle, RemoveStorageMountV1 remove) : DeletePage<StorageMountDetailsV1>(bridge)
 {
     internal static string Address(long id) => StoragePage.Path + "/" + id.ToString(CultureInfo.InvariantCulture) + "/delete";
 
-    private StorageMountDetailsV1? _mount;
     private StorageUses _uses = null!;
 
-    public override async ValueTask Load(PageContext c)
+    protected override Error NotThere => Error.NotFound("storage_not_found", "No such connection.");
+
+    // in use (the backend knows more than the page does) or changed since the question was shown
+    protected override Refusals Removing => new() { Missing = NotThere, Invalid = exception => PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The connection could not be removed.", TextKey: "storage.err." + exception.Code)) };
+
+    protected override async ValueTask<StorageMountDetailsV1?> Read(PageContext c, long id)
     {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) { c.Fail(Error.NotFound("storage_not_found", "No such connection.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _mount = await readMount.ExecuteAsync<StorageMountDetailsV1>(new StorageMountParametersV1(id), c.Ct); }
-        catch (KeyNotFoundException) { c.Fail(Error.NotFound("storage_not_found", "No such connection.")); return; }
+        var mount = await readMount.ExecuteAsync<StorageMountDetailsV1>(new StorageMountParametersV1(id), c.Ct);
         _uses = await StorageUses.LoadAsync(readRoots, readAreas, readRecycle, c.Ct);
+        return mount;
     }
 
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    protected override async ValueTask<PageResult> Remove(PageContext c, long id, long version)
     {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("storage_not_found", "No such connection."));
-        if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await remove.ExecuteAsync<UpdateResult>(new StorageMountParametersV1(id), new RemoveStorageMountDataV1(version), c.Ct); }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("storage_not_found", "No such connection.")); }
-        catch (DataValidationException exception)
-        {
-            // in use (the backend knows more than the page does) or changed since the question was shown
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The connection could not be removed.", TextKey: "storage.err." + exception.Code));
-        }
-
+        await remove.ExecuteAsync<UpdateResult>(new StorageMountParametersV1(id), new RemoveStorageMountDataV1(version), c.Ct);
         return PageResult.Redirect(StoragePage.Path, "storage.hint.removed");
     }
 
     public override void Define(PageBody page)
     {
-        var mount = _mount!;
+        var mount = Item;
         if (_uses.Any(mount.Id))
         {
             page.Title("storage.remove").Back(StoragePage.Path).Layout("narrow stack");
@@ -262,10 +244,6 @@ public sealed class StorageDeletePage(BaseSessionBridge bridge, ReadStorageMount
             return;
         }
 
-        page.Title("storage.remove").AddDialog(new ConfirmDialog("storage.remove_title", [new Muted(new Say("storage.remove_text", ("name", mount.Name)))], "storage.remove", Address(mount.Id), StoragePage.Path, icon: Ic.Trash, problem: Form.Problem)
-        {
-            Fields = [new HiddenField("version", mount.Version.ToString(CultureInfo.InvariantCulture))],
-            TitleValues = [("name", mount.Name)],
-        });
+        Ask(page, "storage.remove", new Muted(new Say("storage.remove_text", ("name", mount.Name))), "storage.remove", Address(mount.Id), StoragePage.Path, mount.Version, mount.Name, "storage.remove_title");
     }
 }

@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// the import <see cref="CustomFormatImportPage"/>. How a release is scored does not change.
 /// </summary>
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 4)]
-public sealed class CustomFormatsPage(BaseSessionBridge bridge, ReadCustomFormatsV1 read, ReadAcquisitionProfilesV1 readProfiles) : Page
+public sealed class CustomFormatsPage(BaseSessionBridge bridge, ReadCustomFormatsV1 read, ReadAcquisitionProfilesV1 readProfiles) : JularrPage(bridge)
 {
     public const string Path = ProfileViews.Formats;
     internal const string New = Path + "/new";
@@ -34,15 +34,16 @@ public sealed class CustomFormatsPage(BaseSessionBridge bridge, ReadCustomFormat
     public override async ValueTask Load(PageContext c)
     {
         _number = Math.Clamp(c.QueryInt("page") ?? 1, 1, 1000);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        // without the Acquisition module there are no formats
-        try
+        await Loading(c, async () =>
         {
-            _formats = (await read.ExecuteAsync<PageResult<CustomFormatDetailsV1>>(new ReadCustomFormatsParametersV1(_number, PageSize), c.Ct)).Items;
-            _profiles = [.. await readProfiles.ExecuteAsync<BaseDataList<AcquisitionProfileDetailsV1>>(new ReadAcquisitionProfilesParametersV1(), c.Ct)];
-        }
-        catch (SecurityException) { _formats = []; }
+            // without the Acquisition module there are no formats
+            try
+            {
+                _formats = (await read.ExecuteAsync<PageResult<CustomFormatDetailsV1>>(new ReadCustomFormatsParametersV1(_number, PageSize), c.Ct)).Items;
+                _profiles = [.. await readProfiles.ExecuteAsync<BaseDataList<AcquisitionProfileDetailsV1>>(new ReadAcquisitionProfilesParametersV1(), c.Ct)];
+            }
+            catch (SecurityException) { _formats = []; }
+        });
     }
 
     public override void Define(PageBody page)
@@ -83,42 +84,37 @@ public sealed class CustomFormatsPage(BaseSessionBridge bridge, ReadCustomFormat
 /// A condition is a row of fields named <c>c{n}-...</c>; a row without a kind is no condition, so the form shows the conditions there are and two empty rows to add more (a save shows two more). A failed save shows what was typed again with the error.
 /// </summary>
 [Page(CustomFormatsPage.Path + "/{id}", DownloadsPage.Permission, MaxBody = 65536), Budget(Trips = 4)]
-public sealed class CustomFormatEditPage(BaseSessionBridge bridge, ReadCustomFormatV1 read, SaveCustomFormatV1 save) : Page
+public sealed class CustomFormatEditPage(BaseSessionBridge bridge, ReadCustomFormatV1 read, SaveCustomFormatV1 save) : EditPage<CustomFormatDetailsV1>(bridge)
 {
     private const int MaxConditions = 64;
-    private bool _isNew;
-    private long _id;
-    private CustomFormatDetailsV1? _format;
 
-    private static bool TryKey(string? key, out bool isNew, out long id)
+    protected override Error NotThere => Error.NotFound("format_not_found", "No such format.");
+
+    protected override Refusals Reading => new() { Missing = NotThere };
+
+    protected override bool Addressed(PageContext c)
     {
-        id = 0;
-        isNew = key == "new";
-        return isNew || (long.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out id) && id > 0);
+        if (IsNew) return false;
+        return true;
     }
 
-    public override async ValueTask Load(PageContext c)
+    protected override async ValueTask Read(PageContext c)
     {
-        if (!TryKey(c.Route("id"), out _isNew, out _id)) { c.Fail(Error.NotFound("format_not_found", "No such format.")); return; }
-        if (_isNew) return;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _format = await read.ExecuteAsync<CustomFormatDetailsV1>(new CustomFormatParametersV1(_id), c.Ct); }
-        catch (KeyNotFoundException) { c.Fail(Error.NotFound("format_not_found", "No such format.")); }
+        Item = await read.ExecuteAsync<CustomFormatDetailsV1>(new CustomFormatParametersV1(Key), c.Ct);
     }
 
     private static string F(int i, string field) => "c" + i.ToString(CultureInfo.InvariantCulture) + "-" + field;
 
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    protected override async ValueTask<PageResult> Save(PageContext c, FormData form)
     {
-        if (!TryKey(c.Route("id"), out var isNew, out var id)) return PageResult.Fail(Error.NotFound("format_not_found", "No such format."));
+        var (isNew, id) = (IsNew, Key);
         var wrong = new Dictionary<string, string>();
         var name = form.Get("name").Trim();
         if (name.Length == 0) wrong["name"] = "required"; else if (name.Length > 100) wrong["name"] = "too_long";
         long? version = null;
         if (!isNew)
         {
-            if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var v) || v <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+            if (Version(form) is not { } v) return Unreadable();
             version = v;
         }
 
@@ -150,22 +146,15 @@ public sealed class CustomFormatEditPage(BaseSessionBridge bridge, ReadCustomFor
                 form.Get(F(i, "except")) == "1", resolution, Limit("minimum"), Limit("maximum")));
         }
 
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
+        if (wrong.Count > 0) return WrongFields(wrong);
         if (conditions.Count == 0) return PageResult.Again(new Error(ErrorKind.Invalid, "out_of_range", "A format needs a condition.", TextKey: "formats.err.no_conditions"));
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
             await save.ExecuteAsync<SavedCustomFormatV1>(new SaveCustomFormatParametersV1(),
                 new SaveCustomFormatDataV1(isNew ? null : id, name, form.Get("renaming") == "1", new BaseDataList<FormatConditionV1>(conditions), version), c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The format could not be saved.", TextKey: exception.Code is "duplicate_value" or "outdated_version" ? "formats.err." + exception.Code : "formats.err.save"));
-        }
-
-        return PageResult.Redirect(CustomFormatsPage.Path, "formats.hint.saved");
+            return PageResult.Redirect(CustomFormatsPage.Path, "formats.hint.saved");
+        }, new() { Invalid = exception => PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The format could not be saved.", TextKey: exception.Code is "duplicate_value" or "outdated_version" ? "formats.err." + exception.Code : "formats.err.save")) });
     }
 
     private static Choice[] Kinds { get; } =
@@ -174,7 +163,7 @@ public sealed class CustomFormatEditPage(BaseSessionBridge bridge, ReadCustomFor
     public override void Define(PageBody page)
     {
         page.Title("formats.format").Back(CustomFormatsPage.Path).Layout("narrow stack");
-        var format = _format;
+        var format = Item;
         var existing = format?.Conditions.ToArray() ?? [];
         var children = new List<IComponent>();
         if (format is not null) children.Add(new HiddenField("version", format.Version.ToString(CultureInfo.InvariantCulture)));
@@ -200,60 +189,35 @@ public sealed class CustomFormatEditPage(BaseSessionBridge bridge, ReadCustomFor
         var bar = new List<IComponent> { new LinkButton(CustomFormatsPage.Path, "common.cancel", ButtonKind.Quiet), new Button("common.save", ButtonKind.Primary) };
         if (format is not null) bar.Insert(0, new LinkButton(CustomFormatDeletePage.Address(format.Id), "formats.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash });
         children.Add(new ActionBar(null, null, [.. bar]));
-        page.Add(new Form(_isNew ? CustomFormatsPage.New : CustomFormatsPage.Edit(_id), [.. children]));
+        page.Add(new Form(IsNew ? CustomFormatsPage.New : CustomFormatsPage.Edit(Key), [.. children]));
     }
 }
 
 /// <summary>The question before a format is deleted (DIALOG-01): the profiles that score it lose that score. The post carries the version the question showed; a format changed meanwhile is not deleted.</summary>
 [Page(CustomFormatsPage.Path + "/{id}/delete", DownloadsPage.Permission, MaxBody = 1024), Budget(Trips = 4)]
-public sealed class CustomFormatDeletePage(BaseSessionBridge bridge, ReadCustomFormatV1 read, DeleteCustomFormatV1 delete) : Page
+public sealed class CustomFormatDeletePage(BaseSessionBridge bridge, ReadCustomFormatV1 read, DeleteCustomFormatV1 delete) : DeletePage<CustomFormatDetailsV1>(bridge)
 {
     internal static string Address(long id) => CustomFormatsPage.Edit(id) + "/delete";
 
-    private CustomFormatDetailsV1? _format;
+    protected override Error NotThere => Error.NotFound("format_not_found", "No such format.");
 
-    private static bool TryId(string? text, out long id) => long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out id) && id > 0;
+    protected override Refusals Removing => new() { Missing = NotThere, Invalid = exception => PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The format could not be deleted.", TextKey: "formats.err.outdated_version")) };
 
-    public override async ValueTask Load(PageContext c)
+    protected override async ValueTask<CustomFormatDetailsV1?> Read(PageContext c, long id) => await read.ExecuteAsync<CustomFormatDetailsV1>(new CustomFormatParametersV1(id), c.Ct);
+
+    protected override async ValueTask<PageResult> Remove(PageContext c, long id, long version)
     {
-        if (!TryId(c.Route("id"), out var id)) { c.Fail(Error.NotFound("format_not_found", "No such format.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _format = await read.ExecuteAsync<CustomFormatDetailsV1>(new CustomFormatParametersV1(id), c.Ct); }
-        catch (KeyNotFoundException) { c.Fail(Error.NotFound("format_not_found", "No such format.")); }
-    }
-
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
-    {
-        if (!TryId(c.Route("id"), out var id)) return PageResult.Fail(Error.NotFound("format_not_found", "No such format."));
-        if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await delete.ExecuteAsync<UpdateResult>(new DeleteCustomFormatParametersV1(id, version), default(NoData), c.Ct); }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The format could not be deleted.", TextKey: "formats.err.outdated_version"));
-        }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("format_not_found", "No such format.")); }
-
+        await delete.ExecuteAsync<UpdateResult>(new DeleteCustomFormatParametersV1(id, version), default(NoData), c.Ct);
         return PageResult.Redirect(CustomFormatsPage.Path, "formats.hint.deleted");
     }
 
-    public override void Define(PageBody page)
-    {
-        var format = _format!;
-        page.Title("formats.delete").AddDialog(new ConfirmDialog("formats.delete_title", [new Muted(new Say("formats.delete_text", ("name", format.Name)))], "formats.delete",
-            Address(format.Id), CustomFormatsPage.Edit(format.Id), icon: Ic.Trash, problem: Form.Problem)
-        {
-            Fields = [new HiddenField("version", format.Version.ToString(CultureInfo.InvariantCulture))],
-            TitleValues = [("name", format.Name)],
-        });
-    }
+    public override void Define(PageBody page) =>
+        Ask(page, "formats.delete", new Muted(new Say("formats.delete_text", ("name", Item.Name))), "formats.delete", Address(Item.Id), CustomFormatsPage.Edit(Item.Id), Item.Version, Item.Name);
 }
 
 /// <summary>The import of formats (<c>/admin/profiles/formats/import</c>): Sonarr, Radarr or TRaSH JSON pasted as text, read by <see cref="ImportCustomFormatsV1"/>. A failed import shows the text again.</summary>
 [Page(CustomFormatsPage.Import, DownloadsPage.Permission, MaxBody = 1048576), Budget(Trips = 3)]
-public sealed class CustomFormatImportPage(BaseSessionBridge bridge, ImportCustomFormatsV1 import) : Page
+public sealed class CustomFormatImportPage(BaseSessionBridge bridge, ImportCustomFormatsV1 import) : JularrPage(bridge)
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
@@ -264,12 +228,12 @@ public sealed class CustomFormatImportPage(BaseSessionBridge bridge, ImportCusto
         if (json.Length == 0) wrong["json"] = "required";
         var source = form.Get("source") switch { "2" => TakeoverSourceType.Sonarr, "3" => TakeoverSourceType.Radarr, _ => (TakeoverSourceType?)null };
         if (source is null) wrong["source"] = "invalid";
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await import.ExecuteAsync<BaseDataList<SavedCustomFormatV1>>(new SaveCustomFormatParametersV1(), new ImportCustomFormatsDataV1(source!.Value, json), c.Ct); }
-        catch (DataValidationException) { return PageResult.Again(new Error(ErrorKind.Invalid, "invalid", "The import could not be read.", TextKey: "formats.err.import")); }
-        return PageResult.Redirect(CustomFormatsPage.Path, "formats.hint.imported");
+        if (wrong.Count > 0) return WrongFields(wrong);
+        return await Posting(c, async () =>
+        {
+            await import.ExecuteAsync<BaseDataList<SavedCustomFormatV1>>(new SaveCustomFormatParametersV1(), new ImportCustomFormatsDataV1(source!.Value, json), c.Ct);
+            return PageResult.Redirect(CustomFormatsPage.Path, "formats.hint.imported");
+        }, new() { Invalid = _ => PageResult.Again(new Error(ErrorKind.Invalid, "invalid", "The import could not be read.", TextKey: "formats.err.import")) });
     }
 
     public override void Define(PageBody page)
