@@ -139,8 +139,9 @@ internal sealed class WorkUnits(WorkManagementV1 work, long? wantedId, TextSet t
 
     private static readonly Column<Row>[] Columns =
     [
-        // the first column is a phone row's title: number and name together ("3 · The Letter"), so the number stays visible without leading
-        new("work.col.title", static (ref Html h, Row r) => h.Text(Num(r.Unit.Number) + " · " + (r.Unit.Title ?? "–"))),
+        // the first column is a phone row's title: number and name together ("3 · The Letter"), so the number stays visible without leading; one without a name says what it is ("Folge 3")
+        new("work.col.title", static (ref Html h, Row r) => h.Text(r.Unit.Title is { Length: > 0 } name ? Num(r.Unit.Number) + " · " + name
+            : r.Unit.WorkUnitTypeId == WorkUnitType.Episode ? MediaCards.Fill(h.Texts, "title.unit.episode", Num(r.Unit.Number)) : MediaCards.UnitText(h.Texts, r.Unit.WorkUnitTypeId, r.Unit.Number, null) ?? Num(r.Unit.Number))),
         new("work.col.aired", static (ref Html h, Row r) => { if (r.Unit.ReleasedOn is { } day) h.ShortDate(day); else h.Text("–"); }) { Width = ColumnWidth.Medium, From = ColumnFrom.M, PhoneHide = true },
         new("work.col.monitored", static (ref Html h, Row r) => (r.Unit.IsMonitored ? Badge.Ok("work.monitored.yes") : Badge.No("work.monitored.no")).Write(ref h)) { Width = ColumnWidth.Narrow, From = ColumnFrom.L },
         new("work.col.audio", static (ref Html h, Row r) => Flags(ref h, r.File?.AudioLanguages, true)) { Width = ColumnWidth.Narrow, From = ColumnFrom.L, PhoneOrder = 2 },

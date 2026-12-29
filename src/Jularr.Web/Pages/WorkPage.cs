@@ -100,8 +100,8 @@ public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read
         if (work.ReleaseYear is { } year) yield return new MediaTag(year.ToString(CultureInfo.InvariantCulture));
         if (work.MediaTypeId == MediaType.Series)
         {
-            yield return new MediaTag(MediaCards.Fill(_texts, "work.head.seasons", work.SeasonCount));
-            yield return new MediaTag(MediaCards.Fill(_texts, "work.head.episodes", work.EpisodeCount));
+            yield return new MediaTag(MediaCards.Fill(_texts, "work.head.seasons" + (work.SeasonCount == 1 ? ".one" : ".other"), work.SeasonCount));
+            yield return new MediaTag(MediaCards.Fill(_texts, "work.head.episodes" + (work.EpisodeCount == 1 ? ".one" : ".other"), work.EpisodeCount));
         }
 
         yield return new MediaTag(MediaCards.Fill(_texts, "work.head.on_disk", Size(work.OnDiskBytes)));

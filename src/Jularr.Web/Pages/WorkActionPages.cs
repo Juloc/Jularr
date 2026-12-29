@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using System.Globalization;
 using Base.Core;
 using Base.Service;
@@ -168,14 +169,19 @@ public sealed class WorkDeleteFilesPage(BaseSessionBridge bridge, ReadWorkManage
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
         var result = await delete.ExecuteAsync<DeleteLibraryFilesResultV1>(new WorkUnitParametersV1(id, unit), default, c.Ct);
-        return PageResult.Redirect(WorkActions.Back(id, open), result.KeptCount > 0 ? "work.hint.kept" : "work.hint.deleted");
+        return result.KeptCount > 0 ? PageResult.Problem(WorkActions.Back(id, open), "work.hint.kept") : PageResult.Redirect(WorkActions.Back(id, open), "work.hint.deleted");
     }
 
     public override void Define(PageBody page)
     {
         if (_target is not { } target) { page.Title("work.delete"); return; }
-        var name = target.WorkUnitTypeId == WorkUnitType.Season ? (target.Number == 0 ? "S0" : "S" + target.Number.ToString("0.###", CultureInfo.InvariantCulture)) : target.Number.ToString("0.###", CultureInfo.InvariantCulture) + (target.Title is { Length: > 0 } t ? " · " + t : "");
-        var question = new Compose((ref Html h) => h.T("work.delete.text", ("name", name), ("count", _count.ToString(CultureInfo.InvariantCulture)), ("size", Fmt.Bytes(ref h, _bytes))));
+        var number = target.Number.ToString("0.###", CultureInfo.InvariantCulture);
+        var question = new Compose((ref Html h) =>
+        {
+            var name = (target.WorkUnitTypeId == WorkUnitType.Season ? MediaCards.Fill(h.Texts, "title.season", number) : target.WorkUnitTypeId == WorkUnitType.Episode ? MediaCards.Fill(h.Texts, "title.unit.episode", number)
+                : MediaCards.UnitText(h.Texts, target.WorkUnitTypeId, target.Number, null) ?? number) + (target.Title is { Length: > 0 } title ? " \u00b7 " + title : "");
+            h.T("work.delete.text" + (_count == 1 ? ".one" : ".other"), ("name", name), ("count", _count.ToString(CultureInfo.InvariantCulture)), ("size", Fmt.Bytes(ref h, _bytes)));
+        });
         page.Title("work.delete").AddDialog(new ConfirmDialog("work.delete", [new Muted(question)], "work.delete",
             WorkActions.DeleteStart(_id) + WorkActions.Id(_unit), WorkActions.Back(_id, _open), icon: Ic.Trash) { Fields = [new HiddenField("open", WorkActions.Id(_open))] });
     }
@@ -195,6 +201,9 @@ public sealed class WorkRefreshPage(BaseSessionBridge bridge, RefreshWorkMetadat
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
         try { await refresh.ExecuteAsync<WorkDetailsV1>(new WorkParametersV1(id), default, c.Ct); }
         catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("work_not_found", "No such title.")); }
+        // a title made by hand belongs to no provider; a provider that does not answer is no fault of the page
+        catch (DataValidationException problem) when (problem.Code == "unknown_reference") { return PageResult.Problem(WorkActions.Back(id, 0), "work.hint.no_provider"); }
+        catch (Exception problem) when (ServiceError.FromException(problem).StatusCode is StatusCodes.Status400BadRequest or StatusCodes.Status503ServiceUnavailable) { return PageResult.Problem(WorkActions.Back(id, 0), "work.hint.refresh_failed"); }
         return PageResult.Redirect(WorkActions.Back(id, 0), "work.hint.refreshed");
     }
 
@@ -230,8 +239,8 @@ public sealed class WorkRemovePage(BaseSessionBridge bridge, ReadWorkManagementV
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
         try { await delete.ExecuteAsync<UpdateResult>(new WorkParametersV1(id), new DeleteWorkDataV1(form.Get(Files) == "1", form.Get(Exclude) == "1"), c.Ct); }
         catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("work_not_found", "No such title.")); }
-        catch (DataValidationException problem) when (problem.Code == "download_active") { return PageResult.Redirect(WorkActions.Back(id, 0), "work.hint.remove_busy"); }
-        catch (DataValidationException) { return PageResult.Redirect(WorkActions.Back(id, 0), "work.hint.remove_stays"); }
+        catch (DataValidationException problem) when (problem.Code == "download_active") { return PageResult.Problem(WorkActions.Back(id, 0), "work.hint.remove_busy"); }
+        catch (DataValidationException) { return PageResult.Problem(WorkActions.Back(id, 0), "work.hint.remove_stays"); }
         return PageResult.Redirect("/works", "work.hint.removed");
     }
 

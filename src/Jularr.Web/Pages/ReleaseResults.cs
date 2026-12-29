@@ -192,14 +192,14 @@ public sealed class ReleaseResults(IReadOnlyList<ReleaseRow> rows, string path, 
         if (judged) yield return new("release.col.takes", static (ref Html h, ReleaseRow r) =>
         {
             if (r.Takes is { } time) h.Text(Fmt.Duration(ref h, time)); else h.Text("–");
-        }) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.L, PhoneHide = true };
+        }) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.L, Priority = ColumnPriority.Low, PhoneHide = true };
         yield return new("search.col.quality", static (ref Html h, ReleaseRow r) => h.Text(r.QualityKey ?? "–")) { Width = ColumnWidth.Narrow, From = ColumnFrom.M };
         if (!judged) yield return new("search.col.source", static (ref Html h, ReleaseRow r) => h.Text(r.Source)) { Width = ColumnWidth.Narrow, From = ColumnFrom.M, PhoneHide = true };
         yield return new("search.col.age", static (ref Html h, ReleaseRow r) =>
         {
             if (r.PublishedAt is { } at) h.Ago(new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc))); else h.Text("–");
         }) { Width = ColumnWidth.Narrow, From = ColumnFrom.L };
-        if (judged) yield return new("release.col.score", Score) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.L, PhoneHide = true };
+        if (judged) yield return new("release.col.score", Score) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.Xl, PhoneHide = true };      // the name of a release keeps the room: the points only where there is plenty
         else yield return new("search.col.peers", static (ref Html h, ReleaseRow r) => h.Text(r.Seeders is { } seeders ? Number(seeders) + " / " + Number(r.Leechers ?? 0) : r.Grabs is { } grabs ? h.Plain("search.col.grabs") + " " + Number(grabs) : "–"))
             { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.L, PhoneHide = true };
     }
