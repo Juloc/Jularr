@@ -76,7 +76,11 @@ public sealed class ArtistPageTests
         var page = await PageAsync(app, "/person/1", member);
         Assert.Contains("A Made-Up Harbour", page);
         Assert.Contains("A Made-Up Storm", page);
-        Assert.Contains("2022 · fehlt", page);
+        // what is not here is paler and leads, by its name and its picture, to a page of its own; no word says it
+        Assert.DoesNotContain("fehlt", page);
+        Assert.Contains("class=\"media-link\" href=\"/person/1/release/" + Release, page);
+        Assert.Contains("class=\"media-cover\" href=\"/person/1/release/" + Release, page);
+        Assert.Contains("show=albums", page);
         Assert.Contains("action=\"" + PersonWishPage.Door(1) + "\"", page);
         Assert.Contains("1 von 2 Alben", page);
         Assert.Contains("action=\"" + PersonPlayPage.Door(1) + "\"", page);
@@ -101,6 +105,37 @@ public sealed class ArtistPageTests
         var blocked = await PageAsync(app, "/person/1", member);
         Assert.DoesNotContain("A Made-Up Harbour", blocked);
         Assert.DoesNotContain("A Made-Up Storm", blocked);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task ARecordThatIsNotHereHasAPageThatWritesNothingAndRequestAsksForIt()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db);
+        await using var _ = app;
+        const string Titles = "SELECT count(*)::text FROM \"Works\"";
+        var before = (await db.ColumnAsync(Titles)).Single();
+
+        var page = await PageAsync(app, "/person/1/release/" + Release, member);
+        Assert.Contains("A Made-Up Storm", page);
+        Assert.Contains("The Made-Up Band", page);
+        Assert.Contains("Anfragen", page);
+        Assert.Equal(before, (await db.ColumnAsync(Titles)).Single());
+        foreach (var unknown in new[] { "/person/1/release/00000000-0000-4000-8000-000000000009", "/person/1/release/nothing", "/person/2/release/" + Release })
+            Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, unknown, member)).Status);
+
+        var all = await PageAsync(app, "/person/1?show=albums", member);
+        Assert.Contains("media-wrap", all);
+        Assert.Contains("A Made-Up Storm", all);
+
+        var (status, _, title) = await DownloadsPageTests.PostAsync(app, PersonWishPage.Door(1), member, ("release", Release), ("back", "/person/1"), (PersonWishPage.Ask, "1"));
+        Assert.Equal(HttpStatusCode.SeeOther, status);
+        Assert.StartsWith("/title/", title);
+        Assert.Equal("1", (await db.ColumnAsync("SELECT count(*)::text FROM \"AcquisitionRequests\"")).Single());
+        // it has a title now: the record's page leads there
+        var (again, _) = await DownloadsPageTests.GetAsync(app, "/person/1/release/" + Release, member);
+        Assert.Equal(HttpStatusCode.SeeOther, again);
         await app.StopAsync();
     }
 
