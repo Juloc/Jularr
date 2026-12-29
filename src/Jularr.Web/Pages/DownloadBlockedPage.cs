@@ -71,7 +71,7 @@ public sealed class DownloadBlockedPage(BaseSessionBridge bridge, ReadBlockedRel
             new("blocked.col.work", static (ref Html h, BlockedReleaseV1 r) =>
             {
                 if (r.WorkTitle is not { Length: > 0 } title) { h.Text("–"); return; }
-                if (r.WorkId is { } id) { h.Open(Tag.A); h.Set(Attr.Href, "/Admin/Works/" + Number(id)); h.Text(title); h.Close(Tag.A); }
+                if (r.WorkId is { } id) { h.Open(Tag.A); h.Set(Attr.Href, WorkPage.Path + Number(id)); h.Text(title); h.Close(Tag.A); }
                 else h.Text(title);
             }) { From = ColumnFrom.M },
             new("blocked.col.reason", static (ref Html h, BlockedReleaseV1 r) =>

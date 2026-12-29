@@ -25,7 +25,7 @@ public sealed class NamingPage(BaseSessionBridge bridge, ReadNamingPatternsV1 re
     public const string Path = SystemViews.Naming;
 
     /// <summary>The Rename page of the old host: what the saved patterns would rename.</summary>
-    internal const string RenamePath = "/Admin/Library/Rename";
+    internal const string RenamePath = RenamePage.Path;
 
     private IReadOnlyList<NamingPatternV1> _patterns = [];
     private IReadOnlyList<NamingSettingsV1> _settings = [];

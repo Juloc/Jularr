@@ -101,7 +101,7 @@ public sealed class SearchPage(BaseSessionBridge bridge, ReadIndexerSearchSource
     public override void Define(PageBody page)
     {
         page.Title("search.page_title");
-        if (_off || _sources.Count == 0) { page.Add(new EmptyState(Ic.Search, "search.no_sources", "search.no_sources_text", DownloadsPage.OldPage, "search.open_sources", Ic.Right)); return; }
+        if (_off || _sources.Count == 0) { page.Add(new EmptyState(Ic.Search, "search.no_sources", "search.no_sources_text", SourcesPage.Path, "search.open_sources", Ic.Right)); return; }
 
         // the source and the category are asked of the sources, the rest narrows what was found
         FilterItem[] asked =

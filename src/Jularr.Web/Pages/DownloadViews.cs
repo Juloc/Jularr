@@ -191,7 +191,7 @@ internal static class DownloadViews
     public static void WorkCell(ref Html h, ActivityItemV1 item)
     {
         var title = item.WorkTitle is { Length: > 0 } work ? work : null;
-        if (title is not null && item.WorkId is { } id) { h.Open(Tag.A); h.Set(Attr.Href, "/Admin/Works/" + Number(id)); h.Text(title); h.Close(Tag.A); }
+        if (title is not null && item.WorkId is { } id) { h.Open(Tag.A); h.Set(Attr.Href, WorkPage.Path + Number(id)); h.Text(title); h.Close(Tag.A); }
         else h.Text(title ?? "–");
         var unit = UnitText(ref h, item);
         if (unit.Length > 0) h.Text(" · " + unit);
