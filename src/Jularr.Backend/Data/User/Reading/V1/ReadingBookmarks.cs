@@ -22,13 +22,14 @@ namespace Jularr.Backend.Data.User.Reading.V1
     // A place in a book: prose by section and block, images by page (the section index of an image book).
     public sealed class ReadingBookmarkV1 : BaseResponse
     {
-        public ReadingBookmarkV1(long id, int sectionIndex, int block, decimal progression, string? title)
+        public ReadingBookmarkV1(long id, int sectionIndex, int block, decimal progression, string? title, DateTime createdAt)
         {
             Id = id;
             SectionIndex = sectionIndex;
             Block = block;
             Progression = progression;
             Title = title;
+            CreatedAt = createdAt;
         }
 
         [DataField(typeof(ReadingBookmarkFields), nameof(ReadingBookmarkFields.Id))]
@@ -45,6 +46,9 @@ namespace Jularr.Backend.Data.User.Reading.V1
 
         [DataField(typeof(ReadingFields), nameof(ReadingFields.Title))]
         public string? Title { get; }
+
+        [DataField(typeof(ReadingAnnotationFields), nameof(ReadingAnnotationFields.CreatedAt))]
+        public DateTime CreatedAt { get; }
     }
 
     public sealed class CreateReadingBookmarkDataV1 : BaseData

@@ -8,8 +8,7 @@ const same = (tag: string, language: string) => tag.toLowerCase().split(/[-_]/)[
 // The voice that reads this book, its speed and its volume: chosen beside the open book, kept for the profile. Only the browser knows which voices a device has.
 export function initializeVoice(reader: HTMLElement): void {
     const list = reader.querySelector<HTMLElement>('[data-role=voices] .over-lines');
-    const panel = reader.querySelector<HTMLElement>('[data-panel=speech]');
-    if (!list || !panel || !reader.dataset.speechPreferences) return;
+    if (!list || !reader.dataset.speechPreferences) return;
     const signal = readerLifetime();
     const synth = globalThis.speechSynthesis;
     const pattern = list.querySelector<HTMLLabelElement>('label')!;
@@ -45,7 +44,7 @@ export function initializeVoice(reader: HTMLElement): void {
         const picked = list!.querySelector<HTMLInputElement>('input:checked')?.value ?? '';
         // the chosen voice may be on another device: as long as no other one is picked here, it stays
         const [provider, model, voice] = picked ? picked.split('|') : [String(Device), '', ''];
-        const amount = (name: string) => panel!.querySelector<HTMLInputElement>(`input[name=${name}]`)!.valueAsNumber;
+        const amount = (name: string) => Number(reader.querySelector<HTMLInputElement>(`input[name=${name}]:checked, input[type=range][name=${name}]`)!.value);
         const send = (version: number) => fetch(url, {
             method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', RequestVerificationToken: reader.dataset.antiforgery! },
             body: JSON.stringify({ rate: amount('Rate'), pitch: before.pitch, volume: amount('Volume') / 100, version, language: kept?.language ?? spoken, providerTypeId: Number(provider), modelId: model || null, voiceId: voice || null })
@@ -69,7 +68,7 @@ export function initializeVoice(reader: HTMLElement): void {
     reader.querySelectorAll('[data-language-choice]').forEach(button => button.addEventListener('click', () => window.setTimeout(show, 1000)));
     reader.addEventListener('change', event => {
         const field = event.target as HTMLInputElement;
-        if (!panel.contains(field) && !list.contains(field)) return;
+        if (field.name !== 'Rate' && field.name !== 'Volume' && !list.contains(field)) return;
         window.clearTimeout(timer);
         timer = window.setTimeout(() => void save(), 300);
     });

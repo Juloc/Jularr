@@ -1,6 +1,8 @@
 import { frame } from './Frame';
 import { bookFraction, chapterAt, fractionInSection, Resolution, sectionAt, type Chapter } from './ProgressMath';
 import { openChapter } from './ChapterNavigation';
+import { initializeLineCard } from './LineCard';
+import { landing } from './LineMath';
 
 interface Paging { seek(fraction: number): void; share(): number }
 
@@ -23,6 +25,11 @@ export function initializeProgressBar(reader: HTMLElement, paging: Paging) {
     } catch { /* Without chapters there are no ticks, the slider still seeks. */ }
     const title = caption?.textContent ?? '';
     let dragging = false;
+    initializeLineCard(reader, input, fraction => {
+        const counts = reader.dataset.bookPageState === 'ready' ? reader.dataset.bookCounts?.split(',').map(Number) : undefined;
+        const at = landing({ offsets, total, counts, section, pages: Number(reader.dataset.pageCount) || 0 }, fraction);
+        return { title: chapterAt(chapters, fraction)?.title ?? '', page: at.page === undefined ? '' : `${reader.dataset.landsLabel} ${at.page}` };
+    });
 
     seek.hidden = false;
     input.min = '0'; input.max = String(Resolution); input.step = '1';

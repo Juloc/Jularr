@@ -11,6 +11,9 @@ export interface BookAdapter {
     next(at: number, delta: number): number;
     number(at: number): number;
     commit(at: number): void;
+    /** A turn past this end leaves the chapter, which the book itself does not show. */
+    before?: boolean;
+    after?: boolean;
 }
 interface Flight {
     leaf: BookLeaf; from: number; to: number; delta: number;
@@ -52,7 +55,7 @@ export function initializeBookRenderer(reader: HTMLElement) {
             bookBundled: String(flights.some(flight => flight.bundled)) }))
             if (reader.dataset[key] !== value) reader.dataset[key] = value;
         if (adapter && ready) reader.querySelectorAll<HTMLButtonElement>('[data-turn]').forEach(button => {
-            button.disabled = Number(button.dataset.turn) < 0 ? target <= adapter.minimum : target >= adapter.maximum;
+            button.disabled = Number(button.dataset.turn) < 0 ? target <= adapter.minimum && !adapter.before : target >= adapter.maximum && !adapter.after;
         });
     };
     const cancel = () => {
@@ -88,7 +91,8 @@ export function initializeBookRenderer(reader: HTMLElement) {
         const place = printPlacement(profile(at, side), side, width / 148);
         // The text column lies inside the page margins: the outer one on the left sheet (and on a single page), the one at the spine on the right.
         const margin = parseFloat(getComputedStyle(reader).getPropertyValue(columns === 1 || side === 'left' ? '--reader-margin-outer' : '--reader-margin-inner')) || 0;
-        print.style.left = `${place.shift + margin}px`;
+        // A picture stands in the middle of its sheet; only text follows the paper's curve towards the spine.
+        print.style.left = `${reader.dataset.format === 'comic' ? 0 : place.shift + margin}px`;
         print.style.top = `${place.top}px`;
         // The paper curve moves the printed text, not the page number.
         // Centre the footer on the physical sheet rather than its shifted text viewport.
@@ -300,5 +304,5 @@ export function initializeBookRenderer(reader: HTMLElement) {
         prints.clear(); root.querySelectorAll<HTMLElement>('[data-book-page]').forEach(element => delete element.dataset.print);
         try { paintBook(); } catch { fail(); }
     }).observe(reader, { attributes: true, attributeFilter: ['data-book-page-count', 'data-book-page-before', 'data-book-thick-pages', 'data-book-thick-before', 'data-paper-binding'] });
-    return { update, turn, enabled };
+    return { update, turn, enabled, target: () => target };
 }

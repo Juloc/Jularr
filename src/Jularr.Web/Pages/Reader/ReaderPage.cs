@@ -8,7 +8,9 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Reading;
 using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.Public.Localization.V1;
+using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.User.Instance.V1;
+using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Data.User.Profile.V1;
 using Jularr.Backend.Data.User.Reading.V1;
 using Jularr.Backend.Data.User.Speech.V1;
@@ -17,6 +19,7 @@ using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.Public.Authentication.V1;
 using Jularr.Backend.Service.Public.Localization.V1;
 using Jularr.Backend.Service.User.Instance.V1;
+using Jularr.Backend.Service.User.Media.V1;
 using Jularr.Backend.Service.User.Reading.V1;
 using Jularr.Backend.Service.User.Speech.V1;
 using Jularr.Backend.Service.User.Translation.V1;
@@ -31,7 +34,7 @@ namespace Jularr.Web.Pages;
 // the mapped account and the capabilities, the file, its book, the chapter with its marks, the contents, the person's settings, voices and languages
 [Page(Path, Permissions.Session), Budget(Calls = 16, Trips = 32)]
 public sealed class ReaderPage(BaseSessionBridge bridge, ReadReadingSourceV1 readSource, OpenReadingV1 open, ReadReadingSectionV1 readSection, ReadReadingTocV1 readToc, ReadReadingSectionOffsetsV1 readOffsets,
-    ReadReadingBookmarksV1 readBookmarks, ReadReadingAnnotationsV1 readNotes, ReadReadingSectionAnnotationsV1 readMarks, SearchReadingV1 search, ReadReadingPositionV1 readPosition, ReadReaderSettingsV1 readSettings,
+    ReadReadingBookmarksV1 readBookmarks, ReadReadingAnnotationsV1 readNotes, ReadReadingSectionAnnotationsV1 readMarks, SearchReadingV1 search, ReadWorkUnitsV1 readUnits, ReadReadingPositionV1 readPosition, ReadReaderSettingsV1 readSettings,
     ReadInstanceCapabilitiesV1 readCapabilities, ReadUiLocalesV1 readLocales, ReadLocalTranslationAvailabilityV1 readTranslation, ReadAuthenticationV1 readAccount, ReadSpeechPreferencesV1 readSpeech, IClientFiles? files = null) : Page
 {
     public const string Path = "/reader/{mediaAssetId:long}";
@@ -66,6 +69,7 @@ public sealed class ReaderPage(BaseSessionBridge bridge, ReadReadingSourceV1 rea
                 Page = c.QueryInt("p"),
                 Text = book.ReadingFormatTypeId == ReadingFormatType.Comic ? null : await TextAsync(c, id, source, book),
             };
+            if (_view.Text is null) await ComicAsync(c, _view);
         }
         catch (KeyNotFoundException) { c.Fail(Error.NotFound("media_not_found", "No such file.")); }
         catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
@@ -75,6 +79,14 @@ public sealed class ReaderPage(BaseSessionBridge bridge, ReadReadingSourceV1 rea
             // a PDF without text it could show opens as its pages; every other book says what is the matter
             if (e.Code is "reading_pdf_without_text" or "reading_invalid_file" or "reading_pdf_recognizing" or "reading_pdf_unfit") c.Redirect(Original(id)); else _status = "reader.away";
         }
+    }
+
+    // A picture book has no text to search or mark: its contents are what the file names, and the other volumes of the series.
+    private async Task ComicAsync(PageContext c, ReaderView view)
+    {
+        view.Chapters = [.. await readToc.ExecuteAsync<BaseDataList<ReadingTocEntryV1>>(new ReadingDocumentParametersV1(view.Book.DocumentId), c.Ct)];
+        view.Volumes = [.. (await readUnits.ExecuteAsync<BaseDataList<WorkUnitItemV1>>(new WorkParametersV1(view.Source.WorkId), c.Ct))
+            .Where(unit => unit.WorkUnitTypeId == WorkUnitType.Volume && unit.MediaAssetId is not null && unit.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic)];
     }
 
     private async Task<ReaderText> TextAsync(PageContext c, long id, ReadingSourceV1 source, ReadingDocumentV1 book)
