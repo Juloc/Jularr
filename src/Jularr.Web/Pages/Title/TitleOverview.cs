@@ -96,11 +96,17 @@ internal static class TitleOverview
             new(Ic.Users, work.MediaTypeId is MediaType.Book ? "title.people" : "title.group.team", [.. who.Take(5)]), new(Ic.Star, "title.group.details", [.. how])];
     }
 
-    /// <summary>Every language with its flag and its name, the reader's own first; null when nothing says one. Files name a language with three letters ("ger"), catalogs with two: both are one language here.</summary>
-    internal static IComponent? Spoken(TextSet texts, params string[] codes)
+    /// <summary>Every language with its flag and its name, the reader's own first, then English; null when nothing says one. Files name a language with three letters ("ger"), catalogs with two: both are one language here.</summary>
+    internal static IComponent? Spoken(TextSet texts, params string[] codes) => Spoken(texts, int.MaxValue, codes);
+
+    /// <summary>The first <paramref name="most"/> of them and how many more there are: for a card, while the whole list stands in the facts.</summary>
+    internal static IComponent? Spoken(TextSet texts, int most, string[] codes)
     {
         var known = codes.Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => LanguageLabel.TwoLetter(code) ?? code).Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(code => code == texts.Language ? 0 : 1).ToArray();
-        return known.Length == 0 ? null : new LanguageFlags([.. known.Select(code => new LanguageFlag(code))]) { Names = true };
+            .OrderBy(code => code == texts.Language ? 0 : code == "en" ? 1 : 2).Select(code => new LanguageFlag(code)).ToArray();
+        if (known.Length == 0) return null;
+        // one more than fits is shown rather than counted
+        if (most == int.MaxValue || known.Length <= most + 1) return new LanguageFlags(known) { Names = true };
+        return new El(Tag.Span, new LanguageFlags(known[..most]) { Names = true }, new Text(" " + MediaCards.Fill(texts, "title.languages_more", known.Length - most)));
     }
 }
