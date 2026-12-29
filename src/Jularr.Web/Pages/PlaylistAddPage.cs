@@ -51,10 +51,10 @@ public sealed class PlaylistAddPage(BaseSessionBridge bridge, ReadPlaylistsV1 pl
     private static PickRow Row(TextSet texts, PlaylistV1 playlist, long? item)
     {
         var id = playlist.Id.ToString(CultureInfo.InvariantCulture);
-        var covers = playlist.CoverUrls.Take(3).Select(url => MediaCards.Image(url, 250)).OfType<string>().ToArray();
+        var cover = playlist.CoverUrls.Select(url => MediaCards.Image(url, 250)).OfType<string>().FirstOrDefault();
         return new PickRow(item is { } held ? id + ":" + held.ToString(CultureInfo.InvariantCulture) : id, playlist.Name)
         {
-            Sign = covers.Length > 0 ? new CoverThumb(covers[0], covers[1..]) : null, Icon = Ic.Music,
+            Sign = cover is null ? CoverThumb.Without(Ic.Music, square: true) : new CoverThumb(cover) { Square = true, Sign = Ic.Music },
             Sub = MediaCards.Fill(texts, "listen.playlist_count", playlist.SongCount), End = item is null ? null : Tick,
         };
     }

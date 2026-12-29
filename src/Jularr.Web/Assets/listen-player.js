@@ -533,9 +533,8 @@ function start(root) {
                 title.textContent = entry.title;
                 by.textContent = entry.authors;
                 const img = line.querySelector('img');
-                // without a picture the tile stays plain: an image with no address shows nothing but its ground
-                img.addEventListener('error', () => img.removeAttribute('src'), { once: true });
-                if (entry.cover) img.src = entry.cover;
+                // without a picture, or when it cannot be loaded, the tile shows its sign
+                if (entry.cover) img.src = entry.cover; else img.removeAttribute('src');
                 line.querySelector('.row > .muted').textContent = entry.totalMs ? clock(entry.totalMs) : '';
                 rowMenu(line.querySelector('b-menu'), entry);
                 return line;
