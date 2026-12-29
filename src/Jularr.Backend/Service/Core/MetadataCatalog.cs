@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using Jularr.Backend.Data.Admin.Media.V1;
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Logic.Media;
@@ -22,6 +23,9 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace Jularr.Backend.Service.Core
 {
+    // A catalog entry as it was read, nothing stored yet: its units (as WorkMetadataData.Units has them), an album's songs, and the writing of it all inside the caller's batch.
+    internal sealed record MetadataEntry(string Units, IReadOnlyList<MusicSongData> Songs, Func<LogicContext, CancellationToken, Task<long>> SaveAsync);
+
     // Provider search and import of every media type, for the Works page and for Discover.
     internal sealed class MetadataCatalog(WorkMetadata metadata, BookMetadata books, AniListMetadata aniList, MusicMetadata music, GameMetadata games, AniListMatcher matcher,
         NarouMetadata narou, IMemoryCache cache, ExternalFeedCache feeds, TimeProvider time)
@@ -549,6 +553,33 @@ namespace Jularr.Backend.Service.Core
             }
 
             return await metadata.ImportAsync(context, await metadata.ConnectAsync(context, ct), mediaType, subtype, int.Parse(externalId, CultureInfo.InvariantCulture), ct);
+        }
+
+        // The entry a title is matched to by hand, read from its catalog before anything of the title changes. A catalog that does not answer or does not know it throws here.
+        public async Task<MetadataEntry> ReadEntryAsync(LogicContext context, MediaType mediaType, MediaSubtype? subtype, string @namespace, string externalId, CancellationToken ct)
+        {
+            if (mediaType == MediaType.Series)
+            {
+                return await metadata.ReadSeriesByIdentityAsync(context, subtype, @namespace, externalId, ct);
+            }
+
+            if (BookMetadata.Handles(mediaType))
+            {
+                return @namespace == AniListMetadata.Namespace ? await aniList.ReadEntryAsync(externalId, ct) : await books.ReadEntryAsync(context, subtype, externalId, ct);
+            }
+
+            if (MusicMetadata.Handles(mediaType))
+            {
+                await context.ExecuteBatchAsync(async (ctx, token) => { await ctx.RequireReleaseGroupNotBookAsync(externalId, token); return true; }, ct, mode: SqlAccessMode.ReadOnly);
+                return await music.ReadEntryAsync(context, externalId, ct);
+            }
+
+            if (GameMetadata.Handles(mediaType))
+            {
+                return await games.ReadEntryAsync(await games.ConnectAsync(context, ct), externalId, ct);
+            }
+
+            return await metadata.ReadFilmAsync(await metadata.ConnectAsync(context, ct), mediaType, subtype, int.Parse(externalId, CultureInfo.InvariantCulture), ct);
         }
 
         // A Work the profile may open (any Work for a background pass without a profile) that has no details yet takes them from its catalog entry once, into the same Work.

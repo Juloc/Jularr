@@ -105,6 +105,17 @@ namespace Jularr.Backend.Service.Admin.Media.V1
         public async Task<long> ImportAsync(LogicContext context, MediaSubtype? subtype, string workId, CancellationToken ct)
         {
             // Read before the short write batch.
+            var entry = await ReadEntryAsync(context, subtype, workId, ct);
+            var saved = await context.ExecuteBatchAsync(entry.SaveAsync, ct);
+
+            // The cover is kept locally.
+            await covers.StoreAsync(context, saved, ct);
+            return saved;
+        }
+
+        // A book as Open Library has it now, nothing stored yet.
+        public async Task<MetadataEntry> ReadEntryAsync(LogicContext context, MediaSubtype? subtype, string workId, CancellationToken ct)
+        {
             var work = await ReadAsync(workId, ct);
 
             var facts = new[]
@@ -137,18 +148,14 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             var series = await ReadSeriesAsync(context, found, ct);
             var people = WorkPeopleLogic.Rows(work.People)
                 .Concat(editions.SelectMany(item => WorkPeopleLogic.Rows(item.Edition.People, editionLanguage: item.Language, editionFormat: item.Format))).ToArray();
-            var saved = await context.ExecuteBatchAsync(async (ctx, token) =>
+            return new MetadataEntry(data.Units, [], async (ctx, token) =>
             {
                 var savedId = await ctx.SaveWorkMetadataAsync(data, token);
                 await ctx.SaveWorkEditionsAsync(WorkEditionLogic.Data(savedId, editions), token);
                 await ctx.SaveWorkFranchiseAsync(new WorkFranchiseData(savedId, series?.Namespace, series?.ExternalId, series?.Name, series?.Position), token);
                 await ctx.SaveWorkPeopleAsync(WorkPeopleLogic.Data(savedId, Namespace, people), token);
                 return savedId;
-            }, ct);
-
-            // The cover is kept locally.
-            await covers.StoreAsync(context, saved, ct);
-            return saved;
+            });
         }
 
         private async Task<(string Namespace, string ExternalId, string Name, decimal? Position)?> ReadSeriesAsync(LogicContext context, IReadOnlyList<OpenLibraryEdition> editions,

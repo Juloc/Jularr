@@ -70,6 +70,22 @@ namespace Jularr.Backend.Data.Admin.Media.V1
         public long Version { get; }
     }
 
+    // How many units of one kind a new match would delete.
+    public sealed class RematchLossV1 : BaseResponse
+    {
+        public RematchLossV1(WorkUnitType workUnitTypeId, int count)
+        {
+            WorkUnitTypeId = workUnitTypeId;
+            Count = count;
+        }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.WorkUnitTypeId))]
+        public WorkUnitType WorkUnitTypeId { get; }
+
+        [DataField(typeof(MediaImportFields), nameof(MediaImportFields.Count))]
+        public int Count { get; }
+    }
+
     public sealed class MetadataSearchResultV1 : BaseResponse
     {
         public MetadataSearchResultV1(string @namespace, string externalId, string title, string? originalTitle, int? releaseYear, string? overview, long? workId, string? author = null,

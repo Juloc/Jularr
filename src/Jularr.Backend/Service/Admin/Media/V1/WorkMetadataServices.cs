@@ -5,12 +5,16 @@ using Jularr.Backend.Data.Admin.Media.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Service;
+using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Logic.Acquisition;
+using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
+using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Core;
+using Jularr.Integrations.Logic.Common;
 
 namespace Jularr.Backend.Service.Admin.Media.V1
 {
@@ -148,9 +152,12 @@ namespace Jularr.Backend.Service.Admin.Media.V1
     {
         private readonly MetadataCatalog _catalog;
 
-        internal RematchWorkV1(MetadataCatalog catalog)
+        private readonly CoverStore _covers;
+
+        internal RematchWorkV1(MetadataCatalog catalog, CoverStore covers)
         {
             _catalog = catalog;
+            _covers = covers;
         }
 
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
@@ -160,15 +167,66 @@ namespace Jularr.Backend.Service.Admin.Media.V1
 
         protected override async Task<IServiceOutput> OnExecute()
         {
-            // The new entry replaces the old match, then its metadata fills the same Work.
-            var work = await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            // The new entry is read from its catalog first: a catalog that is silent, not set up or does not know it leaves the title as it is.
+            var (work, entry) = await ReadEntryAsync(Context, _catalog, Parameters.WorkId, Data, CancellationToken);
+
+            // Then everything changes in one write: the old match goes, the entry is stored, and the units it does not have go unless they hold a file. A failure undoes it all.
+            var saved = await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
-                var current = await WorkMetadataQueries.ReadWorkAsync(ctx, Parameters.WorkId, ct);
-                await ctx.RematchWorkAsync(new WorkRematchData(current.Id, Data.Namespace, Data.ExternalId, Data.Title, Data.ReleaseYear, Data.Version), current.MediaTypeId, ct);
-                return current;
+                var target = new WorkIdData(work.Id);
+                // an album's songs move to the places of the new tracklist by their recording, before the old recordings are forgotten
+                if (entry.Songs.Count > 0) await ctx.MoveToEditionAsync(target, entry.Songs, ct);
+                await ctx.RematchWorkAsync(new WorkRematchData(work.Id, Data.Namespace, Data.ExternalId, Data.Title, Data.ReleaseYear, Data.Version), work.MediaTypeId, ct);
+                await ctx.ClearUnitDetailsAsync(work.Id, entry.Units, ct);
+                var workId = await entry.SaveAsync(ctx, ct);
+                await ctx.DeleteUnitsNotInEntryAsync(workId, entry.Units, ct);
+                return workId;
             }, CancellationToken);
-            await _catalog.ImportAsync(Context, work.MediaTypeId, work.MediaSubtypeId, Data.Namespace, Data.ExternalId, CancellationToken);
-            return await Context.ExecuteBatchAsync((ctx, ct) => WorkMetadataQueries.ReadWorkAsync(ctx, Parameters.WorkId, ct), CancellationToken);
+
+            // The covers are kept locally; a cover that cannot be fetched never fails the change.
+            await _covers.StoreAsync(Context, saved, CancellationToken);
+            return await Context.ExecuteBatchAsync((ctx, ct) => WorkMetadataQueries.ReadWorkAsync(ctx, saved, ct), CancellationToken);
+        }
+
+        internal static async Task<(WorkDetailsV1 Work, MetadataEntry Entry)> ReadEntryAsync(LogicContext context, MetadataCatalog catalog, long workId, RematchWorkDataV1 data, CancellationToken ct)
+        {
+            var work = await context.ExecuteBatchAsync((ctx, token) => WorkMetadataQueries.ReadWorkAsync(ctx, workId, token), ct);
+            if (!WorkMetadataLogic.CanRematch(work.MediaTypeId, data.Namespace))
+            {
+                throw new DataValidationException(nameof(data.Namespace), "unknown_catalog_value");
+            }
+
+            return (work, await catalog.ReadEntryAsync(context, work.MediaTypeId, work.MediaSubtypeId, data.Namespace, data.ExternalId, ct));
+        }
+    }
+
+    // What a new match would delete, asked before it is chosen: the episodes, volumes or songs the entry does not have and that hold nothing. Nothing is changed.
+    [ServiceEndpoint("POST", "/api/v1/admin/works/{workId:long}/match/plan")]
+    public sealed class PlanRematchWorkV1 : AdminService<WorkParametersV1, RematchWorkDataV1>
+    {
+        private readonly MetadataCatalog _catalog;
+
+        internal PlanRematchWorkV1(MetadataCatalog catalog)
+        {
+            _catalog = catalog;
+        }
+
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<BaseDataList<RematchLossV1>>()];
+        protected override ModuleRequirement GetInstanceModules(WorkParametersV1 parameters) => ModuleRequirement.All("Library");
+        protected override ServicePermission GetPermission(WorkParametersV1 parameters, Type resultType) => new("media.manual.update");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            // The preview reads no catalog; its made-up entry has the first season or the first volumes.
+            var (workId, units, songs) = (Parameters.WorkId, MetadataPreview.Units, (IReadOnlyList<MusicSongData>)[]);
+            if (!OutsideCalls.IsClosed)
+            {
+                var (_, entry) = await RematchWorkV1.ReadEntryAsync(Context, _catalog, Parameters.WorkId, Data, CancellationToken);
+                (units, songs) = (entry.Units, entry.Songs);
+            }
+
+            return new BaseDataList<RematchLossV1>(await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadRematchLossAsync(workId, units, songs, ct), CancellationToken, mode: SqlAccessMode.ReadOnly));
         }
     }
 

@@ -17,6 +17,11 @@ namespace Jularr.Backend.Service.Admin.Media.V1
         public static IReadOnlyList<ProviderDetailsV1> Providers { get; } =
             [.. new[] { "tmdb", "tvdb", "anilist", "openlibrary", "musicbrainz", "igdb" }.Select((key, index) => new ProviderDetailsV1(index + 1, key, true, key != "igdb"))];
 
+        // What a made-up entry holds, for the question before a new match: a first season of thirteen episodes and two volumes.
+        public static string Units { get; } = "[" + string.Join(',', new[] { "{\"Season\":1}" }
+            .Concat(Enumerable.Range(1, 13).Select(episode => "{\"Season\":1,\"Episode\":" + episode.ToString(CultureInfo.InvariantCulture) + "}"))
+            .Concat(["{\"Volume\":1}", "{\"Volume\":2}"])) + "]";
+
         // What a made-up title says after the words that were typed.
         private static readonly string[] Endings =
         [
