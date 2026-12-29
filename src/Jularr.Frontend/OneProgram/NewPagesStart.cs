@@ -3,7 +3,7 @@ using Jularr.Web;
 
 namespace Jularr.Frontend.OneProgram;
 
-// The start of the new pages, after the old database update and before anything answers: base's migrations (with one backup before them), its start and
+// The start of base's side, after the old database update and before anything answers: base's migrations (with one backup before them), its start and
 // the people. A failure leaves the maintenance page, like a failed update; the program does not start with half of it.
 public sealed class NewPagesStart
 {
@@ -42,7 +42,7 @@ public sealed class NewPagesStart
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            app.Logger.LogCritical(exception, "The new pages could not be prepared. Jularr does not start and serves a maintenance page; with {Setting} off it starts as before.", NewPages.Setting);
+            app.Logger.LogCritical(exception, "The new pages could not be prepared. Jularr does not start and serves a maintenance page.");
             return _backupFailure ?? new DatabaseUpgradeFailure("pages", exception.Message, "new_pages_failed");
         }
     }

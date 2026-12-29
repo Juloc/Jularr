@@ -251,7 +251,7 @@ namespace Jularr.Frontend.Pages.Shared
     public sealed class ShellNavigation(NewPages? newPages = null)
     {
         // The new administration is served beside this one (JULARR_NEW_PAGES).
-        public bool HasNewAdministration => newPages?.Has(NewPageAreas.Admin) == true;
+        public bool HasNewAdministration => newPages?.Administration == true;
         public IReadOnlyList<ShellLink> Primary { get; } =
         [
             new("nav.home", "/", "home")

@@ -579,13 +579,13 @@ namespace Jularr.E2E.Tests
 
         public static async Task SignOutAndInAsync(IPage page)
         {
-            await page.GotoAsync("/Account/Logout");
-            await SubmitAsync(page, FormWith(page, "Sign out"));
-            await page.GotoAsync("/Account/Login");
-            await page.FillAsync("[name=Username]", Owner.Username);
-            await page.FillAsync("[name=Password]", Owner.Password);
+            // every session of the browser is dropped; base's sign-in is the one sign-in
+            await page.Context.ClearCookiesAsync();
+            await page.GotoAsync("/sign-in");
+            await page.FillAsync("[name=user]", Owner.Username);
+            await page.FillAsync("[name=password]", Owner.Password);
             await page.Locator("form button[type=submit]").First.ClickAsync();
-            await page.WaitForURLAsync(url => !url.Contains("/Account/Login", StringComparison.Ordinal));
+            await page.WaitForURLAsync(url => !url.Contains("/sign-in", StringComparison.Ordinal));
         }
 
         // Continues and reports where playback starts.

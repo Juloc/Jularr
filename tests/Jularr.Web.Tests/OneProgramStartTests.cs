@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Jularr.Web.Tests;
 
-/// <summary>The start of the whole program: off it is the old host alone; on, base's migrations run behind a backup, and a failure starts nothing.</summary>
+/// <summary>The start of the whole program: base's migrations run behind a backup, and a failure starts nothing.</summary>
 public sealed class OneProgramStartTests
 {
     private const string BaseSchemas = "select count(*)::text from pg_namespace where nspname = 'base'";
@@ -21,21 +21,22 @@ public sealed class OneProgramStartTests
 
     private static List<Endpoint> Endpoints(WebApplication app) => [.. ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)];
 
+    // an installation that never had the switch on: the first start does what switching on did before (backup, base's tables, the people come over)
     [Fact]
-    public async Task OffNothingOfBaseIsThereAndNoSchemaIsMade()
+    public async Task WithoutTheSwitchTheFirstStartBacksUpAndBringsThePeopleOver()
     {
         await using var install = await Install.ExistingAsync();
-        await using var program = await install.StartAsync("off");
-
-        Assert.Null(program.App.Services.GetService<BaseAppOptions>());
-        Assert.Null(program.App.Services.GetService<OneSignIn>());
-        Assert.False(program.App.Services.GetRequiredService<HostSignIn>().IsBase);
-        Assert.DoesNotContain(program.App.Services.GetServices<MatcherPolicy>(), policy => policy is HostRoutePolicy);
-        Assert.DoesNotContain(Endpoints(program.App), BaseEndpoint.Is);
-        Assert.DoesNotContain(program.App.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>(), hosted => hosted.GetType().Namespace!.StartsWith("Base.", StringComparison.Ordinal));
         Assert.Equal("0", await install.ScalarAsync(BaseSchemas));
-        Assert.Equal(HttpStatusCode.NotFound, (await program.Browser().GetAsync("/sign-in")).Status);
-        Assert.False(Directory.Exists(install.Backups), "no backup without a change");
+
+        await using var program = await install.StartAsync(null);
+
+        Assert.Null(program.Failure);
+        Assert.Single(Directory.GetDirectories(install.Backups));
+        Assert.True(program.App.Services.GetRequiredService<HostSignIn>().IsBase);
+        var owner = await program.SignedInAsync("olivia", Install.OwnerPassword);
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync("/discover")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync("/Admin/Works")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync("/works")).Status);
     }
 
     [Fact]
@@ -82,7 +83,7 @@ public sealed class OneProgramStartTests
     }
 
     [Fact]
-    public async Task AFailedMigrationOfBaseShowsTheMaintenancePageAndOffStartsAsBefore()
+    public async Task AFailedMigrationOfBaseShowsTheMaintenancePageAndTheVersionBeforeStillStarts()
     {
         await using var install = await Install.ExistingAsync();
         // a table in the way of base's first script
@@ -91,13 +92,14 @@ public sealed class OneProgramStartTests
         await using (var program = await install.StartAsync("all"))
         {
             Assert.Equal("new_pages_failed", program.Failure?.Code);
-            Assert.Contains("JULARR_NEW_PAGES", DatabaseMaintenance.Page(program.Failure!));
             Assert.Single(Directory.GetDirectories(install.Backups));
         }
 
-        await using var old = await install.StartAsync(null);
+        await using var old = await install.StartAsync(null, before: true);
         Assert.Null(old.Failure);
-        Assert.Equal(HttpStatusCode.OK, (await old.Browser().GetAsync("/Account/Login")).Status);
+        var browser = old.Browser();
+        using var login = await browser.ApiAsync(HttpMethod.Post, "/api/v1/auth/login", new { username = "olivia", password = Install.OwnerPassword });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
     }
 
     [Fact]

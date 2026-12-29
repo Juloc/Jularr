@@ -86,11 +86,6 @@ public sealed class OneProgramReturnTests
             Assert.True(await owner.OldIsSignedInAsync());
         }
 
-        await using (var off = await install.StartAsync(null))
-        {
-            Assert.False(await owner.Copy(off.App).OldIsSignedInAsync(), "a base session opens nothing while base is not the sign-in");
-        }
-
         await install.Db.ExecAsync($"update \"AccountSessions\" set \"RevokedAt\" = now() where \"AccountId\" = {install.Owner}");
         await install.Db.ExecAsync($"update \"AccountPasswords\" set \"PasswordHash\" = '{OldAccounts.Hash(NewPassword)}', \"ChangedAt\" = now() where \"AccountId\" = {install.Member}");
 
@@ -210,46 +205,6 @@ public sealed class OneProgramReturnTests
         }
 
         Assert.Equal("active,member", await PersonAsync(install, install.Member));
-    }
-
-    [Fact]
-    public async Task SwitchedOffAgainTheStartSaysWhoseReplacedPasswordCountsNoLonger()
-    {
-        await using var install = await Install.ExistingAsync();
-        await using (var program = await install.StartAsync("all")) { }
-        await install.Db.ExecAsync($"""
-            insert into base.account_audit (at, user_name, event, user_id)
-            select now() + interval '1 second', u.name, 'password.changed', u.id from base.users u where u.id = '{await install.PersonAsync(install.Member)}'
-            """);
-        var logs = new Logged();
-
-        await using var off = await install.StartAsync(null, logs: logs);
-
-        Assert.Null(off.Failure);
-        Assert.Contains($"the account(s) {install.Member} replaced their password", logs.All, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task SigningOutWithTheSwitchOffEndsBasesSessionOfThisBrowserToo()
-    {
-        await using var install = await Install.ExistingAsync();
-        Browser browser;
-        await using (var program = await install.StartAsync("all"))
-        {
-            browser = await program.SignedInAsync("ulrich", Install.MemberPassword);
-        }
-
-        await using (var off = await install.StartAsync(null))
-        {
-            var here = browser.Copy(off.App);
-            using (var login = await here.ApiAsync(HttpMethod.Post, "/api/v1/auth/login", new { username = "ulrich", password = Install.MemberPassword })) Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-            using (var logout = await here.SubmitOldFormAsync("/Account/Logout", "/Account/Logout")) Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
-            Assert.Null(here.BaseCookie);
-        }
-
-        Assert.Equal("0", await SessionsAsync(install, install.Member));
-        await using var again = await install.StartAsync("all");
-        Assert.False(await browser.Copy(again.App).BaseIsSignedInAsync());
     }
 
     [Fact]

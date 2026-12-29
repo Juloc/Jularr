@@ -2246,7 +2246,7 @@ namespace Jularr.Frontend.Localization
             new("maintenance.databaseUpdate.text.databaseError", "The database update stopped with an unexpected error. Nothing was changed by the failed step."),
             new("maintenance.databaseUpdate.todo.databaseError", "Fix the reason named in the log, then restart Jularr. If a backup was made, it is in the backup folder."),
             new("maintenance.databaseUpdate.text.newPages", "The new pages could not be prepared, so Jularr did not start. Your data is as it was."),
-            new("maintenance.databaseUpdate.todo.newPages", "Set JULARR_NEW_PAGES to off and restart Jularr to go on as before. The reason is named in the log."),
+            new("maintenance.databaseUpdate.todo.newPages", "The reason is named in the log. Correct it and restart Jularr."),
             new("maintenance.databaseUpdate.hint.backup_version_mismatch", "The backup programs do not match the version of the database server."),
             new("maintenance.databaseUpdate.hint.backup_disk_full", "There is not enough free disk space for the backup."),
             new("maintenance.databaseUpdate.hint.backup_auth_failed", "The sign-in to the database for the backup failed."),

@@ -33,11 +33,11 @@ internal sealed class Install : IAsyncDisposable
 
     public static async Task<Install> CreateAsync() => new() { Db = await TestDatabase.CreateAsync() };
 
-    /// <summary>An installation of the old host alone that is set up: an owner and a member with a password and a profile.</summary>
+    /// <summary>An installation of the version before the new pages that is set up (base never ran on it): an owner and a member with a password and a profile.</summary>
     public static async Task<Install> ExistingAsync()
     {
         var install = await CreateAsync();
-        await using (var old = await install.StartAsync(null)) { }
+        await using (var old = await install.StartAsync(null, before: true)) { }
         install.Owner = await OldAccounts.AddAsync(install.Db, "olivia", "owner", true, OwnerPassword);
         install.Member = await OldAccounts.AddAsync(install.Db, "ulrich", "user", true, MemberPassword);
         await JularrSchema.ProfilesAsync(install.Db);
@@ -75,7 +75,10 @@ internal sealed class Install : IAsyncDisposable
         };
     }
 
-    public async Task<Running> StartAsync(string? newPages, bool dumpFails = false, IReadOnlyDictionary<string, string>? settings = null, ILoggerProvider? logs = null)
+    /// <summary>
+    /// <paramref name="before"/> stands for the version before base was always there: only the old database update runs, and its own passwords sign in.
+    /// </summary>
+    public async Task<Running> StartAsync(string? newPages, bool dumpFails = false, IReadOnlyDictionary<string, string>? settings = null, ILoggerProvider? logs = null, bool before = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = "Jularr.Frontend", ContentRootPath = Frontend(), EnvironmentName = "Production" });
         builder.WebHost.UseTestServer();
@@ -100,9 +103,10 @@ internal sealed class Install : IAsyncDisposable
         }
 
         builder.Services.AddTransient<IStartupFilter, ClientFilter>();
+        if (before) builder.Services.AddSingleton<HostSignIn>();
         if (logs is not null) builder.Logging.AddProvider(logs);
         var app = builder.Build();
-        var failure = await JularrHost.PrepareDatabaseAsync(app, null, CancellationToken.None);
+        var failure = before ? await DatabaseUpgrade.RunAsync(app.Services, CancellationToken.None, null) : await JularrHost.PrepareDatabaseAsync(app, null, CancellationToken.None);
         if (failure is null)
         {
             JularrHost.UsePipeline(app);
