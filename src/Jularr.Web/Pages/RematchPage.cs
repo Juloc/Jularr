@@ -158,7 +158,8 @@ public sealed class RematchPage(BaseSessionBridge bridge, Rematch match, Metadat
         var cancel = new LinkButton(match.Search.Address, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X, Dialog = true };
         var send = new Form(match.TakeAddress(hit), new HiddenField(VersionField, work.Version.ToString(CultureInfo.InvariantCulture))) { Id = formId, Layout = "" };
         IComponent[] keys = problem is not null ? [cancel] : [cancel, new Button("work.match.take", lost.Count > 0 ? ButtonKind.Danger : ButtonKind.Primary) { FormId = formId, IconName = Ic.Check }];
-        page.AddDialog(new DialogCard("work.rematch", back, [question, send], [], keys, 'w'));
+        // the small card of a question; not ConfirmDialog, whose "Cancel" closes the whole window where this one leads back to the hits
+        page.AddDialog(new DialogCard("work.rematch", match.Search.Address, [question, send], [], keys, 's') { CrossGoesBack = true });
     }
 }
 
