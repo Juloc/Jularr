@@ -66,7 +66,6 @@ namespace Jularr.Frontend.Framework
             conventions.AllowAnonymousToPage("/Account/DeviceLink/DeviceLink");
             conventions.AllowAnonymousToPage("/Account/Register/Register");
             conventions.AllowAnonymousToPage("/Account/ResetPassword/ResetPassword");
-            conventions.AllowAnonymousToPage("/Development/ShellPreview/ShellPreview");
             return conventions;
         }
     }

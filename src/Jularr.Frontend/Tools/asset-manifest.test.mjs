@@ -35,7 +35,6 @@ test("shared asset and page/module entries have separate manifests", () => {
         "Pages/User/Discover/Index.entry.scss",
         "Pages/User/Discover/Index.entry.ts",
         "Pages/Account/Login/Login.entry.scss",
-        "Pages/Development/Design/Design.entry.scss",
         "Framework/Components/MediaPreview.entry.ts",
         "Modules/Player/player.entry.ts"
     ]) assert.ok(manifest[key], "missing entry " + key);
@@ -52,11 +51,9 @@ test("a page's CSS and TypeScript entries both survive discovery and publish", (
     assert.ok(css.includes(".media-grid") && css.includes(".discover-paging"));
 });
 
-test("design media and Original artwork have fingerprinted image entries", () => {
+test("Original artwork has fingerprinted image entries", () => {
     for (const image of ["Modules/Appearance/Original/hero-torii.webp", "Modules/Appearance/Original/heroine.webp",
-        "Modules/Appearance/Original/washi.webp", "Modules/Appearance/Original/blossom-branch.webp", "Modules/Appearance/Original/hero-fuji.webp",
-        "Pages/Development/Design/Images/your-name-poster.jpg", "Pages/Development/Design/Images/suzume-poster.jpg",
-        "Pages/Development/Design/Images/your-name-backdrop.jpg"]) {
+        "Modules/Appearance/Original/washi.webp", "Modules/Appearance/Original/blossom-branch.webp", "Modules/Appearance/Original/hero-fuji.webp"]) {
         assert.ok(manifest[image]?.file, image);
     }
 });
@@ -93,13 +90,6 @@ test("SVG sprite contains every compiled icon and no unhashed sprite", () => {
     }
 });
 
-test("media preview bounds its hero width and uses full-width mobile context", () => {
-    const css = readFileSync(join(build, manifest["Pages/Development/Design/Design.entry.scss"].file), "utf8");
-    assert.match(css, /\.media-preview__hero\{[^}]*width:100%/);
-    assert.match(css, /\.media-preview__body\{display:contents\}/);
-    assert.ok(css.includes('max-width:none'));
-});
-
 test("shared base styles cover forms, tables and capsule navigation on every page", () => {
     const css = readFileSync(join(build, manifest["Assets/Shared/shell.entry.scss"].file), "utf8");
     for (const selector of [".ui-form", ".ui-field__top", ".page-table", ".navigation-tabs__link--active", ".toggle", ".tag"]) {
@@ -134,27 +124,6 @@ test("appearance choices wrap at their natural width and search keeps its own mi
     assert.match(shell, /\.search-box__input\{[^}]*min-width:0;min-height:39px/);
     assert.match(shell, /--control-height:\s*37px/);
     assert.match(shell, /\.search-box__input:focus-visible\{(?=[^}]*outline:none)(?=[^}]*border-color:var\(--accent-outline\))/);
-});
-
-test("media shelf snap alignment includes its focus padding without visible scrollbars", () => {
-    const css = readFileSync(join(build, manifest["Pages/Development/Design/Design.entry.scss"].file), "utf8");
-    assert.match(css, /\.media-shelf__items\{(?=[^}]*padding:4px 2px 8px)(?=[^}]*scroll-padding-inline:2px)(?=[^}]*scrollbar-width:none)/);
-    assert.match(css, /\.media-shelf__items::-webkit-scrollbar\{display:none\}/);
-});
-
-test("card status capsules reveal on keyboard focus and retain their hint", () => {
-    const css = readFileSync(join(build, manifest["Pages/Development/Design/Design.entry.scss"].file), "utf8");
-    assert.match(css, /\.media-card__surface:focus-within \.media-availability-badge__body/);
-    assert.match(css, /\.media-availability-badge:focus-visible \.media-availability-badge__hint\{display:block\}/);
-});
-
-test("availability dots share one palette with their compact expanded symbols", () => {
-    const css = readFileSync(join(build, manifest["Pages/Development/Design/Design.entry.scss"].file), "utf8");
-    assert.match(css, /\.media-availability-badge\{[^}]*min-width:44px;height:44px/);
-    assert.match(css, /\.media-availability-badge__body\{[^}]*max-width:12px;height:12px/);
-    assert.match(css, /\.media-availability--compact\{(?=[^}]*width:16px)(?=[^}]*height:16px)(?=[^}]*background:(?:none|0 0))/);
-    assert.match(css, /--status-dot:\s*linear-gradient\(135deg, var\(--status-alternate\) 50%, var\(--status-color\) 50%\)/);
-    assert.ok(css.includes(".media-availability--partialotheraudio .media-availability__track{color:var(--status-alternate)}"));
 });
 
 test("shared cards are small, softly rounded covers with single-line text below and one action over them", () => {
