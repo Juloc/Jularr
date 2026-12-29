@@ -367,6 +367,17 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             }
 
             // Read everything before the short write batch.
+            var entry = await ReadFilmAsync(connection, mediaType, subtype, tmdbId, ct);
+            var saved = await context.ExecuteBatchAsync(entry.SaveAsync, ct);
+
+            // The poster and backdrop are kept locally.
+            await _covers.StoreAsync(context, saved, ct);
+            return saved;
+        }
+
+        // A film as TMDB has it now, nothing stored yet.
+        public async Task<MetadataEntry> ReadFilmAsync(TmdbConnection connection, MediaType mediaType, MediaSubtype? subtype, int tmdbId, CancellationToken ct)
+        {
             var work = await ReadWorkAsync(connection, mediaType, tmdbId, ct);
             var identities = new List<object> { new { Namespace = Namespace(mediaType), Value = tmdbId.ToString(CultureInfo.InvariantCulture) } };
             if (work.ImdbId is { Length: > 0 and <= 64 } imdb)
@@ -395,7 +406,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                 OriginalLanguage = work.OriginalLanguage is { Length: 2 } original && original.All(char.IsAsciiLetterLower) ? original : null,
                 ClassifiedSubtypeId = AniListMatching.IsAnime(work.GenreIds, work.OriginalLanguage, work.OriginCountries) ? MediaSubtype.Anime : null
             };
-            var saved = await context.ExecuteBatchAsync(async (ctx, token) =>
+            return new MetadataEntry(data.Units, [], async (ctx, token) =>
             {
                 var workId = await ctx.SaveWorkMetadataAsync(data, token);
                 await ctx.SaveWorkFranchiseAsync(new WorkFranchiseData(workId, work.CollectionId is null ? null : "tmdb", work.CollectionId?.ToString(CultureInfo.InvariantCulture),
@@ -403,19 +414,23 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                 await ctx.SaveWorkRuntimeAsync(new WorkRuntimeData(workId, details.Runtime), token);
                 await ctx.SaveWorkPeopleAsync(WorkPeopleLogic.Data(workId, "tmdb", WorkPeopleLogic.Rows(details.People)), token);
                 return workId;
-            }, ct);
-
-            // The poster and backdrop are kept locally.
-            await _covers.StoreAsync(context, saved, ct);
-            return saved;
+            });
         }
 
         // A series a caller knows by its TheTVDB, TMDB or IMDb id; the TMDB and IMDb ids lead to TheTVDB first.
         public async Task<long> ImportSeriesAsync(LogicContext context, MediaSubtype? subtype, string @namespace, string value, CancellationToken ct)
         {
+            var entry = await ReadSeriesByIdentityAsync(context, subtype, @namespace, value, ct);
+            var saved = await context.ExecuteBatchAsync(entry.SaveAsync, ct);
+            await _covers.StoreAsync(context, saved, ct);
+            return saved;
+        }
+
+        public async Task<MetadataEntry> ReadSeriesByIdentityAsync(LogicContext context, MediaSubtype? subtype, string @namespace, string value, CancellationToken ct)
+        {
             var tvdbId = await FindTvdbIdAsync(context, @namespace, value, ct) ?? throw new KeyNotFoundException("TheTVDB does not know this series.");
             var tmdbId = @namespace == "tmdb_tv" && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var tmdb) && tmdb > 0 ? tmdb : (int?)null;
-            return await ImportSeriesAsync(context, subtype, tvdbId, tmdbId, ct);
+            return await ReadSeriesEntryAsync(context, subtype, tvdbId, tmdbId, ct);
         }
 
         // A series comes from TheTVDB only, like Sonarr: its titles and summaries in every language, artwork, people, genres, networks, trailer, seasons and episodes.
@@ -424,6 +439,17 @@ namespace Jularr.Backend.Service.Admin.Media.V1
         public async Task<long> ImportSeriesAsync(LogicContext context, MediaSubtype? subtype, int tvdbId, int? tmdbTvId, CancellationToken ct)
         {
             // Read everything before the short write batch.
+            var entry = await ReadSeriesEntryAsync(context, subtype, tvdbId, tmdbTvId, ct);
+            var saved = await context.ExecuteBatchAsync(entry.SaveAsync, ct);
+
+            // The poster and backdrop are kept locally.
+            await _covers.StoreAsync(context, saved, ct);
+            return saved;
+        }
+
+        // A series as TheTVDB has it now, with its seasons and episodes, nothing stored yet.
+        public async Task<MetadataEntry> ReadSeriesEntryAsync(LogicContext context, MediaSubtype? subtype, int tvdbId, int? tmdbTvId, CancellationToken ct)
+        {
             var (locale, stored, credential, budget) = await context.ExecuteBatchAsync(async (ctx, token) =>
                 (await ReadLocaleAsync(ctx, token), await ReadSeriesIdentitiesAsync(ctx, tvdbId, token), await ctx.ReadProviderCredentialAsync(new ProviderParameters("tvdb"), token),
                     (await ctx.ReadExternalWorkSyncAsync("tvdb", token))?.RequestsPerMinute ?? 0),
@@ -565,7 +591,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                 ClassifiedSubtypeId = AniListMatching.IsAnime(series.Genres, originalLanguage, series.OriginalCountry) ? MediaSubtype.Anime : null
             };
             var rating = rated?.VoteAverage is > 0 and <= 10 ? Math.Round((decimal)rated.VoteAverage.Value, 2) : (decimal?)null;
-            var saved = await context.ExecuteBatchAsync(async (ctx, token) =>
+            return new MetadataEntry(data.Units, [], async (ctx, token) =>
             {
                 var workId = await ctx.SaveWorkMetadataAsync(data, token);
                 await ctx.SaveWorkFranchiseAsync(new WorkFranchiseData(workId, null, null, null, null), token);
@@ -577,11 +603,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                 await ctx.SaveWorkPeopleAsync(WorkPeopleLogic.Data(workId, "tvdb", WorkPeopleLogic.Rows(people)), token);
                 await ctx.SaveWorkRatingAsync(new WorkRatingData(workId, rating, rating is null ? null : rated!.VoteCount is >= 0 ? rated.VoteCount : null), token);
                 return workId;
-            }, ct);
-
-            // The poster and backdrop are kept locally.
-            await _covers.StoreAsync(context, saved, ct);
-            return saved;
+            });
         }
 
         private async Task<TmdbCatalogEntry?> ReadRatingAsync(TmdbConnection connection, int tmdbId, CancellationToken ct)

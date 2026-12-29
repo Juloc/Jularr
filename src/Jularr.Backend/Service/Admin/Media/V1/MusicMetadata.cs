@@ -93,6 +93,17 @@ namespace Jularr.Backend.Service.Admin.Media.V1
         public async Task<long> ImportAsync(LogicContext context, string id, CancellationToken ct)
         {
             // Read before the short write batch; an album keeps following its edition.
+            var entry = await ReadEntryAsync(context, id, ct);
+            var saved = await context.ExecuteBatchAsync(entry.SaveAsync, ct);
+
+            // The cover is kept locally.
+            await covers.StoreAsync(context, saved, ct);
+            return saved;
+        }
+
+        // An album as MusicBrainz has it now, in the edition it has here, nothing stored yet.
+        public async Task<MetadataEntry> ReadEntryAsync(LogicContext context, string id, CancellationToken ct)
+        {
             var chosen = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadMusicReleaseAsync(new MusicAlbumLookupData([id]), token), ct);
             MusicBrainzAlbumDetails details;
             var isGone = false;
@@ -107,7 +118,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                 isGone = true;
             }
 
-            var saved = await context.ExecuteBatchAsync(async (ctx, token) =>
+            return new MetadataEntry("[]", Songs(details), async (ctx, token) =>
             {
                 if (isGone && details.Tracks.Count > 0)
                 {
@@ -115,11 +126,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                 }
 
                 return await SaveAsync(ctx, details, token);
-            }, ct);
-
-            // The cover is kept locally.
-            await covers.StoreAsync(context, saved, ct);
-            return saved;
+            });
         }
 
         public static MusicSongData[] Songs(MusicBrainzAlbumDetails details) =>

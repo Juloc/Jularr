@@ -121,7 +121,19 @@ namespace Jularr.Backend.Service.Admin.Media.V1
 
         public async Task<long> ImportAsync(LogicContext context, string id, CancellationToken ct)
         {
-            // Read before the short write batch; the format names the subtype.
+            // Read before the short write batch.
+            var entry = await ReadEntryAsync(id, ct);
+            var saved = await context.ExecuteBatchAsync(entry.SaveAsync, ct);
+
+            // The cover is kept locally.
+            await covers.StoreAsync(context, saved, ct);
+            return saved;
+        }
+
+        // A manga or light novel as AniList has it now, with its volumes where AniList knows their number, nothing stored yet.
+        public async Task<MetadataEntry> ReadEntryAsync(string id, CancellationToken ct)
+        {
+            // The format names the subtype.
             var media = await ReadAsync(AniListMediaType.Manga, int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var mediaId) ? mediaId : throw new KeyNotFoundException("Invalid AniList id."), ct);
 
             // Releases use the English or the romanized name; both stay titles.
@@ -137,17 +149,13 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                 JsonSerializer.Serialize(volumes), JsonSerializer.Serialize(facts), Namespace, null) { OriginalLanguage = media.OriginalLanguage };
             var people = WorkPeopleLogic.Rows(media.People).ToArray();
             var relations = WorkRelationLogic.AniListTargets(media);
-            var saved = await context.ExecuteBatchAsync(async (ctx, token) =>
+            return new MetadataEntry(data.Units, [], async (ctx, token) =>
             {
                 var workId = await ctx.SaveWorkMetadataAsync(data, token);
                 await ctx.SaveWorkPeopleAsync(WorkPeopleLogic.Data(workId, Namespace, people), token);
                 await ctx.SaveWorkRelationsAsync(new WorkRelationSyncData(workId, Namespace, relations), token);
                 return workId;
-            }, ct);
-
-            // The cover is kept locally.
-            await covers.StoreAsync(context, saved, ct);
-            return saved;
+            });
         }
 
         public static string Title(AniListMedia media) => media.EnglishTitle ?? media.RomajiTitle;

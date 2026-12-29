@@ -103,6 +103,17 @@ namespace Jularr.Backend.Service.Admin.Media.V1
         public async Task<long> ImportAsync(LogicContext context, IgdbConnection connection, string id, CancellationToken ct)
         {
             // Read before the short write batch.
+            var entry = await ReadEntryAsync(connection, id, ct);
+            var saved = await context.ExecuteBatchAsync(entry.SaveAsync, ct);
+
+            // The cover is kept locally.
+            await _covers.StoreAsync(context, saved, ct);
+            return saved;
+        }
+
+        // A game as IGDB has it now, nothing stored yet.
+        public async Task<MetadataEntry> ReadEntryAsync(IgdbConnection connection, string id, CancellationToken ct)
+        {
             var game = await ReadAsync(connection, id, ct);
 
             var facts = new[]
@@ -114,17 +125,13 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                 game.Year is >= 1950 and <= 2200 ? game.Year : null, "[]", "[]", JsonSerializer.Serialize(facts), Namespace, null);
             var platforms = JsonSerializer.Serialize(game.Platforms.Select(platform => new { platform.Id, platform.Name, platform.Abbreviation }));
             var people = WorkPeopleLogic.Rows(game.People).ToArray();
-            var saved = await context.ExecuteBatchAsync(async (ctx, token) =>
+            return new MetadataEntry(data.Units, [], async (ctx, token) =>
             {
                 var workId = await ctx.SaveWorkMetadataAsync(data, token);
                 await ctx.SaveWorkPlatformsAsync(new WorkPlatformsData(workId, platforms), token);
                 await ctx.SaveWorkPeopleAsync(WorkPeopleLogic.Data(workId, Namespace, people), token);
                 return workId;
-            }, ct);
-
-            // The cover is kept locally.
-            await _covers.StoreAsync(context, saved, ct);
-            return saved;
+            });
         }
 
         private static Exception Translate(IgdbException exception) => exception.Failure switch

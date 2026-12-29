@@ -1,3 +1,5 @@
+using Jularr.Backend.Data.Logic.Library;
+using Jularr.Backend.Data.Admin.Media.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Logic.Media;
@@ -13,18 +15,20 @@ namespace Jularr.Backend.Logic.Media
 
         // A Work matched to the wrong provider entry takes the chosen one: its provider identities, titles, facts and units without files go,
         // its files, requests and manual edits stay; the following metadata import fills it again.
+        // The catalogs a title of this type can be matched to by hand.
+        public static bool CanRematch(MediaType mediaType, string catalog) => mediaType switch
+        {
+            MediaType.Movie => catalog == "tmdb_movie",
+            MediaType.Series => catalog is "tvdb" or "tmdb_tv",
+            MediaType.Book => catalog is "openlibrary" or "anilist",
+            MediaType.Music => catalog == "musicbrainz",
+            MediaType.Game => catalog == "igdb",
+            _ => false
+        };
+
         public static async Task RematchWorkAsync(this LogicContext ctx, WorkRematchData data, MediaType mediaType, CancellationToken ct)
         {
-            var allowed = mediaType switch
-            {
-                MediaType.Movie => data.Namespace == "tmdb_movie",
-                MediaType.Series => data.Namespace is "tvdb" or "tmdb_tv",
-                MediaType.Book => data.Namespace is "openlibrary" or "anilist",
-                MediaType.Music => data.Namespace == "musicbrainz",
-                MediaType.Game => data.Namespace == "igdb",
-                _ => false
-            };
-            if (!allowed)
+            if (!CanRematch(mediaType, data.Namespace))
             {
                 throw new DataValidationException(nameof(data.Namespace), "unknown_catalog_value");
             }
@@ -92,21 +96,6 @@ namespace Jularr.Backend.Logic.Media
                     fact."WorkId" = @Id
                     AND NOT fact."IsManual";
 
-                DELETE FROM
-                    "WorkUnits" AS unit
-                WHERE
-                    unit."WorkId" = @Id
-                    AND NOT EXISTS (
-                        SELECT
-                            1
-                        FROM
-                            "MediaAssetUnitCoverage" AS coverage
-                            LEFT JOIN "WorkUnits" AS child ON child."Id" = coverage."WorkUnitId"
-                        WHERE
-                            coverage."WorkUnitId" = unit."Id"
-                            OR child."ParentWorkUnitId" = unit."Id"
-                    );
-
                 -- A song with files stays, but the old album's recording and length do not.
                 UPDATE
                     "WorkUnits"
@@ -128,6 +117,104 @@ namespace Jularr.Backend.Logic.Media
                 """;
             sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // A unit (an episode, a season, a volume) of @Id that the new entry (@Units) does not have, though it has units of that kind, and that holds no file. A kind the
+        // entry says nothing about stays as it is.
+        private const string NotInEntry =
+            """
+            unit."WorkId" = @Id
+            AND unit."WorkUnitTypeId" IN (1, 2, 3)
+            AND EXISTS (
+                SELECT 1 FROM jsonb_to_recordset(@Units::jsonb) AS item ("Episode" integer, "Volume" integer)
+                WHERE CASE WHEN unit."WorkUnitTypeId" = 3 THEN item."Volume" IS NOT NULL ELSE item."Episode" IS NOT NULL END
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM jsonb_to_recordset(@Units::jsonb) AS item ("Season" integer, "Episode" integer, "Volume" integer)
+                WHERE CASE unit."WorkUnitTypeId"
+                    WHEN 1 THEN item."Season" = unit."Number"
+                    WHEN 3 THEN item."Volume" = unit."Number"
+                    ELSE item."Episode" = unit."Number" AND item."Season" = (SELECT season."Number" FROM "WorkUnits" AS season WHERE season."Id" = unit."ParentWorkUnitId")
+                END
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM "MediaAssetUnitCoverage" AS coverage
+                LEFT JOIN "WorkUnits" AS child ON child."Id" = coverage."WorkUnitId"
+                WHERE coverage."WorkUnitId" = unit."Id" OR child."ParentWorkUnitId" = unit."Id"
+            )
+            """;
+
+        // Before a new match is stored: a unit without a file forgets what the old entry said of it, so nothing of the old one stays where the new one is silent. Only for
+        // an entry that brings units, so an unknown list blanks nothing.
+        public static Task<int> ClearUnitDetailsAsync(this LogicContext ctx, long workId, string units, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "WorkUnits" AS unit
+                SET
+                    "Title" = NULL,
+                    "Overview" = NULL,
+                    "ImageUrl" = NULL,
+                    "ReleasedOn" = NULL,
+                    "RuntimeMinutes" = NULL
+                WHERE
+                    unit."WorkId" = @Id
+                    AND unit."WorkUnitTypeId" IN (1, 2, 3)
+                    AND jsonb_array_length(@Units::jsonb) > 0
+                    AND NOT EXISTS (
+                        SELECT 1 FROM "MediaAssetUnitCoverage" AS coverage WHERE coverage."WorkUnitId" = unit."Id"
+                    );
+                """;
+            sql.Parameters.Add(new MusicUnitRowsData(workId, units));
+            return ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        public static Task<int> DeleteUnitsNotInEntryAsync(this LogicContext ctx, long workId, string units, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                $"""
+                DELETE FROM
+                    "WorkUnits" AS unit
+                WHERE
+                    {NotInEntry};
+                """;
+            sql.Parameters.Add(new MusicUnitRowsData(workId, units));
+            return ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // What a new match would delete, by kind, counted as it would be deleted: episodes and volumes by NotInEntry, songs as MoveToEditionAsync removes them. Seasons
+        // go with their episodes and are not counted.
+        public static async Task<IReadOnlyList<RematchLossV1>> ReadRematchLossAsync(this LogicContext ctx, long workId, string units, IReadOnlyList<MusicSongData> songs, CancellationToken ct)
+        {
+            if (songs.Count > 0)
+            {
+                var held = await ctx.ReadMusicUnitsAsync(new WorkIdData(workId), ct);
+                var mapped = MusicEditionLogic.MapEdition(held, songs);
+                var removed = held.Count(unit => !mapped.ContainsKey(unit.Id) && !unit.IsHeld);
+                return removed == 0 ? [] : [new RematchLossV1(WorkUnitType.Track, removed)];
+            }
+
+            var sql = new SqlStatement();
+            sql.Statement =
+                $"""
+                SELECT
+                    unit."WorkUnitTypeId",
+                    count(*)::integer AS "Count"
+                FROM
+                    "WorkUnits" AS unit
+                WHERE
+                    {NotInEntry}
+                    AND unit."WorkUnitTypeId" <> 1
+                GROUP BY
+                    unit."WorkUnitTypeId"
+                ORDER BY
+                    unit."WorkUnitTypeId";
+                """;
+            sql.Parameters.Add(new MusicUnitRowsData(workId, units));
+            return await ctx.ReadSql.ReadListAsync<RematchLossV1>(sql, ct);
         }
 
         public static async Task SaveWorkRuntimeAsync(this LogicContext ctx, WorkRuntimeData data, CancellationToken ct)
