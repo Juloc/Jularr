@@ -87,11 +87,19 @@ namespace Jularr.E2E.Tests
                 // the heart in the bar and the heart in the album's row are one: a tap on either shows on both
                 await page.GotoAsync("/title/9201");
                 var barHeart = page.Locator(".listen-bar [data-act=like]").First;
-                var rowHeart = page.Locator("#u92011 .media-heart button");
+                // which song the bar holds depends on what the made-up server let play; its row is the one asked
+                var title = page.Locator(".listen-bar [data-f=chapter]");
+                await Assertions.Expect(title).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^Song [1-4]$"));
+                var unit = 92010 + int.Parse((await title.InnerTextAsync())["Song ".Length..], System.Globalization.CultureInfo.InvariantCulture);
+                var rowHeart = page.Locator($"#u{unit} .media-heart button");
                 await Assertions.Expect(rowHeart).ToHaveAttributeAsync("aria-pressed", "false");
-                await barHeart.ClickAsync();
+                // the server takes the tap before the row is pressed
+                var liked = await page.RunAndWaitForResponseAsync(() => barHeart.ClickAsync(), r => r.Url.EndsWith($"/api/v1/music/songs/{unit}/like", StringComparison.Ordinal));
+                Assert.IsTrue(liked.Ok, "the bar's like was refused: " + liked.Status);
                 await Assertions.Expect(rowHeart).ToHaveAttributeAsync("aria-pressed", "true");
-                await rowHeart.ClickAsync(new() { Force = true });
+                await rowHeart.ScrollIntoViewIfNeededAsync();
+                await page.Locator($"#u{unit}").HoverAsync();
+                await page.RunAndWaitForRequestAsync(() => rowHeart.ClickAsync(), r => r.Url.Contains($"/song-heart/{unit}", StringComparison.Ordinal));
                 await Assertions.Expect(barHeart).ToHaveAttributeAsync("aria-pressed", "false");
                 await Assertions.Expect(rowHeart).ToHaveAttributeAsync("aria-pressed", "false");
                 // one medium at a time: the bar's sound takes the focus from a video, and a video takes it back
