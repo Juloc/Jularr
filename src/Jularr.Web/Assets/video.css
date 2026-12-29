@@ -51,10 +51,8 @@
 .player__time { font-variant-numeric: tabular-nums; }
 .player__track { flex: 1; min-width: 0; position: relative; }
 /* the kit's slider, its groove showing also how far the picture is loaded */
-.player__timeline { --groove: linear-gradient(to right, var(--accent) var(--p), rgb(255 255 255 / 0.55) var(--p) var(--buffered, 0%), rgb(255 255 255 / 0.25) 0); }
+.player__timeline { --groove: var(--gaps, linear-gradient(#0000, #0000)), linear-gradient(to right, var(--accent) var(--p), rgb(255 255 255 / 0.55) var(--p) var(--buffered, 0%), rgb(255 255 255 / 0.25) 0); }
 /* the chapters are thin gaps in the line, in what is played and what is not (the program says where) */
-.player__timeline::-webkit-slider-runnable-track { mask-image: var(--gaps, none); }
-.player__timeline::-moz-range-track { mask-image: var(--gaps, none); }
 .player__preview { position: absolute; bottom: calc(100% + var(--s1)); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: var(--s1) var(--s2); border-radius: var(--r-s); background-color: rgb(0 0 0 / 0.8); font-size: var(--text-s); pointer-events: none; }
 .player__preview--image { box-sizing: content-box; padding: 0; overflow: hidden; background-color: #000; text-shadow: 0 0 4px #000, 0 0 2px #000; }
 
@@ -141,6 +139,7 @@
 @media (min-width: 700px), (orientation: landscape) {
   .player:has(:popover-open) .player__offers { right: calc(var(--over-w) + 2 * var(--s4)); }     /* beside an open panel, not under it */
   .player__side { display: none; }
+  #player-episodes, #player-chapters { --over-top: 64px; --over-bottom: auto; }     /* under the keys that open them */
 }
 
 /* a phone held upright: the picture on top, everything else under it */

@@ -974,7 +974,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
             // where the knob stands at that second: its 18 px travel inside the line's ends
             const places = chapters.map(chapter => Number(chapter.dataset.chapter) / video.duration).filter(share => share > 0 && share < 1)
                 .map(share => `calc(${share * 100}% + ${(9 - share * 18).toFixed(2)}px`);
-            if (places.length > 0) timeline.style.setProperty("--gaps", `linear-gradient(to right, #000 0, ${places.map(at => `#000 ${at} - 1.5px), #0000 0 ${at} + 1.5px), #000 0`).join(", ")})`);
+            if (places.length > 0) timeline.style.setProperty("--gaps", `linear-gradient(to right, #0000 0, ${places.map(at => `#0000 ${at} - 1.5px), rgb(0 0 0 / 0.85) 0 ${at} + 1.5px), #0000 0`).join(", ")})`);
             return;
         }
         const marks = player.querySelector<HTMLElement>(".player__marks");
