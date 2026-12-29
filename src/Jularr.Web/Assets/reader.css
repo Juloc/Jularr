@@ -32,7 +32,7 @@
 .reader__foot > [data-off] { visibility: hidden; }
 .reader__count { flex: none; min-width: 4ch; font-variant-numeric: tabular-nums; text-align: center; }
 .reader__line { position: relative; display: grid; flex: 1; min-width: 0; }
-.reader__card { position: absolute; bottom: calc(100% + var(--s2)); left: 0; z-index: 5; width: max-content; max-width: 100%; pointer-events: none; }
+.reader__card { position: absolute; bottom: calc(100% + var(--s2)); z-index: 5; width: max-content; max-width: 100%; pointer-events: none; }
 .reader__foot[dir="rtl"] > button > svg { transform: scaleX(-1); }
 
 /* ---- turning the page ---- */
@@ -47,7 +47,8 @@
 
 /* ---- marking a passage ---- */
 .reader__toolbar, .reader__popover { position: fixed; z-index: 4; max-width: min(320px, calc(100vw - 16px)); }
-.reader__popover { width: 100%; max-height: calc(100dvh - 16px); overflow: auto; }
+.reader__popover { width: 100%; }
+.reader__popover textarea { flex: none; max-height: 28dvh; overflow: auto; }
 .reader [data-color="1"] { --mark: #facc15; }
 .reader [data-color="2"] { --mark: #4ade80; }
 .reader [data-color="3"] { --mark: #60a5fa; }
