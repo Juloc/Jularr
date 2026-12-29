@@ -80,8 +80,8 @@ public sealed class HostRoutePolicyTests
         foreach (var line in doubles) output.WriteLine(line);
 
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
-        // the manifest, both covers and the error page (base's /Error/{code?} and the old /Error/{code:int?}); the player and the reader, where the new host holds only their place (PlayerPlace) and the old pages answer
-        Assert.Equal(["/Error", "/Error/5", "/Player/5", "/Read/5", "/api/v1/covers/5/5", "/api/v1/covers/external", "/manifest.webmanifest"], exactDoubles);
+        // the manifest, both covers, the artist's picture and missing covers and the error page (base's /Error/{code?} and the old /Error/{code:int?}); the player and the reader, where the new host holds only their place (PlayerPlace) and the old pages answer
+        Assert.Equal(["/Error", "/Error/5", "/Player/5", "/Read/5", "/api/v1/covers/5/5", "/api/v1/covers/external", "/api/v1/music/artists/5/missing/5/cover", "/api/v1/music/artists/5/picture", "/manifest.webmanifest"], exactDoubles);
 
         // the new search names the part of the title it is for (0: the whole of it), so the old page keeps its address
         Assert.StartsWith("new ", await SendAsync(client, "GET", "/admin/wanted/5/search/0"));

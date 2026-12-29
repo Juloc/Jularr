@@ -159,7 +159,7 @@ namespace Jularr.Backend.Data.User.Music.V1
 
     // A song as a listener sees it. Without a media asset no file of it is here and it cannot play.
     public sealed class SongV1(long workUnitId, long albumWorkId, string albumTitle, string? title, IReadOnlyList<string> artists, int? discNumber, decimal number, long? durationMs,
-        string? coverUrl, long? mediaAssetId, bool isLiked) : BaseResponse
+        string? coverUrl, long? mediaAssetId, bool isLiked, IReadOnlyList<MusicArtistRefV1>? artistRefs = null) : BaseResponse
     {
         public long WorkUnitId { get; } = workUnitId;
         public long AlbumWorkId { get; } = albumWorkId;
@@ -173,6 +173,9 @@ namespace Jularr.Backend.Data.User.Music.V1
         public long? MediaAssetId { get; } = mediaAssetId;
         public bool IsPlayable => MediaAssetId is not null;
         public bool IsLiked { get; } = isLiked;
+
+        // The people behind Artists, in the same order.
+        public IReadOnlyList<MusicArtistRefV1> ArtistRefs { get; } = artistRefs ?? [];
     }
 
     public sealed class PlayQueueItemV1(long itemId, SongV1 song) : BaseResponse

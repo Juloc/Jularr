@@ -36,49 +36,27 @@ internal static class TitlePeople
     }
 }
 
-/// <summary>A person: their picture, their name and every title of theirs the profile may see, as the library's cards. Reached from the people of a title.</summary>
-[Page(Start + "{id}", Base.Service.Permissions.Session), Budget(Calls = 5, Trips = 18, Kb = 200)]
-public sealed class PersonPage(BaseSessionBridge bridge, ReadPersonV1 read, ReadPersonWorksV1 readWorks, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, TextCatalog catalog) : Page
+/// <summary>A person: their picture, their name and every title of theirs the profile may see, as the library's cards. Reached from the people of a title. A music artist of the library has the artist's page (<see cref="TitleArtist"/>).</summary>
+// a music artist takes the artist's read, the genres of the three newest albums, the most played songs and the follow
+[Page(Start + "{id}", Base.Service.Permissions.Session), Budget(Calls = 12, Trips = 60, Kb = 320)]
+public sealed class PersonPage(ArtistPageData data) : Page
 {
     public const string Start = "/person/";
-
-    private PersonV1? _person;
-    private IReadOnlyList<LibraryItemV1> _works = [];
-    private ReadProfileResultV1? _profile;
-    private TextSet _texts = TextSet.Empty;
-    private string _back = MyLibraryPage.Path;
-    private int _size;
 
     /// <param name="from">The page the person comes from, for the way back; null: the library.</param>
     public static string AddressOf(long id, string? from = null) => Start + id.ToString(CultureInfo.InvariantCulture) + (from is null ? "" : "?from=" + Uri.EscapeDataString(from));
 
-    public override async ValueTask Load(PageContext c)
-    {
-        if (!TitlePage.TryId(c.Route("id"), out var id)) { c.Fail(Error.NotFound("person_not_found", "No such person.")); return; }
-        _back = RequestChecks.LocalOrNull(c.Query("from")) ?? MyLibraryPage.Path;
-        _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
-        _size = await MediaSizes.OfAsync(c);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
-        {
-            _person = await read.ExecuteAsync<PersonV1>(new PersonParametersV1(id), c.Ct);
-            _works = [.. (await readWorks.ExecuteAsync<PageResult<LibraryItemV1>>(new ReadPersonWorksParametersV1(id, 1, 100), c.Ct)).Items.OrderByDescending(x => x.ReleaseYear)];
-            _profile = await TitleShelf.ProfileAsync(authentication, readProfile, c.Ct);
-        }
-        catch (KeyNotFoundException) { c.Fail(Error.NotFound("person_not_found", "No such person.")); }
-        catch (SecurityException) { c.Fail(Error.NotFound("person_not_found", "No such person.")); }
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
-    }
+    public override ValueTask Load(PageContext c) => data.LoadAsync(c, c.Route("id"), c.Query("from"), c.Query("retry") == "1");
 
     public override void Define(PageBody page)
     {
-        if (_person is not { } person) { page.Title("person.title"); return; }
-        page.TitleOf(person.Name).Back(_back);
+        if (data.Person is not { } person) { page.Title("person.title"); return; }
+        if (data.Artist is { } artist) { page.TitleOf(person.Name); TitleArtist.Define(page, artist); return; }
+        page.TitleOf(person.Name).Back(data.Back);
         // the name stands in the page: the one way back is the arrow before the heading (a phone: in its bar)
-        page.HeadInPage(MediaCards.Plain(_texts, "person.title"));
-        page.Add(new PersonHead(person.Name, MediaCards.Image(person.ImageUrl, 500), new Text(MediaCards.Fill(_texts, _works.Count == 1 ? "person.one_title" : "person.titles", _works.Count))));
+        page.HeadInPage(MediaCards.Plain(data.Texts, "person.title"));
+        page.Add(new PersonHead(person.Name, MediaCards.Image(person.ImageUrl, 500), new Text(MediaCards.Fill(data.Texts, data.Works.Count == 1 ? "person.one_title" : "person.titles", data.Works.Count))));
         page.Add(FavoriteHearts.Script);
-        page.Add(_works.Count == 0 ? new EmptyState(Ic.Film, "person.none") { Compact = true } : new MediaRow([.. _works.Select(x => TitleShelf.Card(x, _texts, _profile, AddressOf(person.Id)))]) { Wrap = true, Size = _size, EagerFirst = 8 });
+        page.Add(data.Works.Count == 0 ? new EmptyState(Ic.Film, "person.none") { Compact = true } : new MediaRow([.. data.Works.Select(x => TitleShelf.Card(x, data.Texts, data.Profile, AddressOf(person.Id)))]) { Wrap = true, Size = data.Size, EagerFirst = 8 });
     }
 }
