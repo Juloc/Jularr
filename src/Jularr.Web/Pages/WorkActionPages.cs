@@ -22,14 +22,8 @@ internal static class WorkActions
     public static string SearchStart(long work) => "/works/" + Id(work) + "/search/";
     public static string DeleteStart(long work) => "/works/" + Id(work) + "/delete/";
 
-    public static string FindStart(long work) => "/works/" + Id(work) + "/find/";
-
     /// <summary>The work page with the fold of one season open (0: the page as it comes).</summary>
     public static string Back(long work, long open) => WorkPage.Path + Id(work) + (open > 0 ? "?open=" + Id(open) : "");
-
-    /// <summary>The manual search of a wanted title (<see cref="ManualSearchPage"/>), for the whole title, a season or an episode.</summary>
-    public static string OldSearch(long wantedItem, int? season = null, int? episode = null) => ManualSearchPage.AddressOf(wantedItem)
-        + (season is null && episode is null ? "" : "?" + string.Join('&', new[] { season is { } s ? "parentUnitNumber=" + s.ToString(CultureInfo.InvariantCulture) : null, episode is { } e ? "unitNumber=" + e.ToString(CultureInfo.InvariantCulture) : null }.OfType<string>()));
 
     public static int? Whole(decimal number) => number == decimal.Truncate(number) && number is >= 0 and <= int.MaxValue ? (int)number : null;
 
@@ -50,30 +44,6 @@ internal static class WorkActions
         var ids = unit.WorkUnitTypeId == WorkUnitType.Season ? work.Units.Where(u => u.ParentWorkUnitId == unit.Id).Select(u => u.Id).ToHashSet() : [unit.Id];
         return [.. work.Files.Where(file => !file.IsMissing && file.WorkUnitIds.Any(ids.Contains))];
     }
-}
-
-/// <summary>The way from a unit (0: the title) to its manual search (<see cref="ManualSearchPage"/>), which is asked by the numbers of the season and the episode.</summary>
-[Budget(Calls = 2, Trips = 8)]
-[Page("/works/{id}/find/{unit}", WorkPage.Permission)]
-public sealed class WorkFindPage(BaseSessionBridge bridge, ReadWorkManagementV1 read) : Page
-{
-    public override async ValueTask Load(PageContext c)
-    {
-        if (!WorkActions.TryIds(c, out var id, out var unit)) { c.Fail(Error.NotFound("work_not_found", "No such title.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        WorkManagementV1 work;
-        try { work = await read.ExecuteAsync<WorkManagementV1>(new WorkParametersV1(id), c.Ct); }
-        catch (KeyNotFoundException) { c.Fail(Error.NotFound("work_not_found", "No such title.")); return; }
-        if (work.WantedItemId is not { } wanted) { c.Fail(Error.NotFound("wanted_not_found", "The title is not wanted.")); return; }
-        var found = work.Units.FirstOrDefault(x => x.Id == unit);
-        if (unit != 0 && found is null) { c.Fail(Error.NotFound("work_not_found", "No such part.")); return; }
-        var parent = work.Units.FirstOrDefault(x => x.Id == found?.ParentWorkUnitId);
-        var (season, episode) = found is null ? (null, null) : found.WorkUnitTypeId == WorkUnitType.Season ? (WorkActions.Whole(found.Number), (int?)null) : (parent is null ? null : WorkActions.Whole(parent.Number), WorkActions.Whole(found.Number));
-        c.Redirect(WorkActions.OldSearch(wanted, season, episode));
-    }
-
-    public override void Define(PageBody page) => page.Title("manual.title");
 }
 
 /// <summary>The monitored switch of the work page: the title (unit 0) or one unit (an episode, a season, a volume), then back to the page with the same fold open. Posts <c>active</c> = 1 or 0.</summary>
@@ -149,6 +119,7 @@ public sealed class WorkSearchPage(BaseSessionBridge bridge, ReadWorkManagementV
             {
                 { WorkUnitTypeId: WorkUnitType.Season } when WorkActions.Whole(target.Number) is { } season => new SearchWantedDataV1(season),
                 { WorkUnitTypeId: WorkUnitType.Episode } when parent is not null && WorkActions.Whole(parent.Number) is { } season && WorkActions.Whole(target.Number) is { } episode => new SearchWantedDataV1(season, episode),
+                { WorkUnitTypeId: WorkUnitType.Volume } when work.MediaSubtypeId == MediaSubtype.Manga && WorkActions.Whole(target.Number) is { } volume => new SearchWantedDataV1(null, volume),
                 _ => null,
             };
             if (data is null) return PageResult.Fail(Error.NotFound("unit_not_found", "No such unit."));

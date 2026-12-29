@@ -73,7 +73,7 @@ public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read
         var searchable = _wantedId is not null;
         var on = searchable && !_paused;
         var keys = new List<IComponent>(3);
-        if (_wantedId is { } wanted) keys.Add(new LinkButton(WorkActions.OldSearch(wanted), "work.search_manual", ButtonKind.Neutral) { IconName = Ic.User });
+        if (_wantedId is { } wanted) keys.Add(new LinkButton(ManualSearchPage.AddressOf(wanted), "work.search_manual", ButtonKind.Neutral) { IconName = Ic.User });
         // the other steps of a title; editing is still the old page's metadata tab
         var id = WorkActions.Id(work.Id);
         MenuItem[] more =

@@ -1,137 +1,195 @@
-using System.Diagnostics;
 using System.Globalization;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web;
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Admin.Wanted.V1;
 using Jularr.Backend.Data.Common;
-using Jularr.Backend.Data.Enums.Acquisition;
+using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Service.Admin.Wanted.V1;
 using Jularr.Backend.Service.Core;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// The manual search of one wanted title (<c>/admin/wanted/{id}/search</c>, id = the wanted item): the sources that serve it are asked when the page loads (<see cref="SearchWantedV1"/>, as the old page did; each source has its own time limit in the
-/// backend), the releases are shown with the same results part as the Search page (<see cref="ReleaseResults"/>: same columns, same quality filter). The button of a row and the floating dock are "Grab" and import (the page always has a title):
-/// <see cref="GrabWantedReleaseV1"/>, which looks the release up again among the last searches of this title (an id it does not know is refused). Address: <c>source</c> (ask only that source), <c>quality</c> (of the found rows),
-/// <c>parentUnitNumber</c> and <c>unitNumber</c> (a season, an episode or a volume, as the work page's icons send them). Releases the profile rejected are not offered (the backend takes them only on purpose).
+/// The manual search as it stands now: the sources of the title, what each has answered and the found releases. The page and the piece of it that is asked for again after every answer load the same thing. The first load begins the search
+/// (<see cref="WantedSearchRuns"/>), which asks every source on its own; nothing waits for it.
 /// </summary>
-[Page(PathPattern, DownloadsPage.Permission, MaxBody = 16384)]
-public sealed class ManualSearchPage(BaseSessionBridge bridge, ReadWantedItemV1 readItem, ReadWantedSearchSourcesV1 readSources, SearchWantedV1 search, GrabWantedReleaseV1 grab) : Page
+public sealed class ManualSearch(BaseSessionBridge bridge, ReadWantedItemV1 readItem, ReadWantedUnitPlaceV1 readPlace, ReadWantedSearchSourcesV1 readSources, WantedSearchRuns runs, TextCatalog catalog)
 {
-    public const string PathPattern = "/admin/wanted/{id}/search";
-    private const int MaxPick = 100;
+    public const string Region = "releases";
+    private const int WaitingRows = 6;
+    private const string StreamStart = "/api/live/wanted-search/";
 
-    public static string AddressOf(long wantedItem) => "/admin/wanted/" + wantedItem.ToString(CultureInfo.InvariantCulture) + "/search";
+    private WantedSearchState? _state;
+    private ReleaseFilter _filter = null!;
+    private TextSet _texts = null!;
 
-    private WantedDetailsV1? _item;
-    private IReadOnlyList<WantedSearchSourceV1> _sources = [];
-    private IReadOnlyList<ReleaseRow> _rows = [];
-    private string? _quality, _here;
-    private long? _source;
-    private int? _season, _unit;
-    private double _seconds;
+    public WantedDetailsV1? Item { get; private set; }
 
-    private static string Number(long n) => n.ToString(CultureInfo.InvariantCulture);
+    /// <summary>The part of the title that is searched for (an episode, a season, a volume), or null: the whole title.</summary>
+    public WantedUnitPlaceV1? Place { get; private set; }
 
-    private static bool TryId(PageContext c, out long id) => long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out id) && id > 0;
+    /// <summary>The address of this search.</summary>
+    public string Path { get; private set; } = "";
 
-    private static int? Unit(string? text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= 0 ? n : null;
+    public bool HasSources => _state is not null;
+
+    /// <summary>What went wrong, or null.</summary>
+    public async ValueTask<Error?> LoadAsync(PageContext c, bool again = false)
+    {
+        if (!ManualSearchPage.TryIds(c, out var id, out var unit)) return Error.NotFound("wanted_not_found", "No such title.");
+        (Path, _filter, _texts) = (ManualSearchPage.AddressOf(id, unit), ReleaseFilter.Of(c), catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage));
+        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+        if (scope is null) return Error.Forbidden("no_account");
+        try
+        {
+            Item = await readItem.ExecuteAsync<WantedDetailsV1>(new WantedItemParametersV1(id), c.Ct);
+            if (unit > 0) Place = await readPlace.ExecuteAsync<WantedUnitPlaceV1>(new WantedUnitParametersV1(id, unit), c.Ct);
+            if ((Place is null ? new SearchWantedDataV1() : Place.Search) is not { } what) return Error.NotFound("wanted_not_found", "This part of the title is not searched by itself.");
+            var sources = await readSources.ExecuteAsync<BaseDataList<WantedSearchSourceV1>>(new WantedItemParametersV1(id), what, c.Ct);
+            if (sources.Count > 0) _state = runs.Start(id, what.ParentUnitNumber, what.UnitNumber, [.. sources], again);
+        }
+        catch (KeyNotFoundException) { return Error.NotFound("wanted_not_found", "No such title."); }
+        return null;
+    }
+
+    /// <summary>The sources and the releases, asked for again whenever a source has answered.</summary>
+    public IComponent Live() => new LiveRegion(Region, Path.Replace("/search/", "/releases/", StringComparison.Ordinal) + _filter.Query(), StreamStart + _state!.Id, Content()) { Readings = true, Waiting = _state.IsRunning };
+
+    public IComponent Content()
+    {
+        var state = _state!;
+        var rows = ReleaseRow.From(state.Releases, state.UsenetBytesPerSecond, Item!.CanonicalTitle);
+        var shown = _filter.Apply(rows);
+        var results = new ReleaseResults(shown, Path, WorkPage.Path + WorkActions.Id(Item.WorkId), _texts, judged: true);
+        var bar = new FilterBar("release.bar", Path, _filter.Items(rows, _texts, judged: true))
+        {
+            SearchPlaceholderKey = "release.filter.words", SearchValue = _filter.Words, Keep = _filter.Source is { } only ? [(ReleaseFilter.SourceField, only)] : [],
+        };
+        return new El(Tag.Div, new Chips("manual.sources", [.. state.Sources.Select(Source)]), results.Table(bar, new Compose((ref Html h) => Standing(ref h, state, shown.Length)), waiting: state.IsRunning ? Math.Max(1, WaitingRows - shown.Length) : 0)).Class("stack");
+    }
+
+    // a source with how it stands: a ring while it is asked, then the number of its releases, or in red why there are none; a press shows only its releases, another one all
+    private Chip Source(WantedSearchAnswer source)
+    {
+        var on = _filter.Source == source.Name;
+        var href = Path + (_filter with { Source = on ? null : source.Name }).Query();
+        if (source.IsAsked) return new Chip(href, null, on, source.Name) { Waiting = true };
+        if (!source.HasFailed) return new Chip(href, null, on, source.Name, Ic.Check, Count: source.ReleaseCount);
+        var why = source.ErrorKey switch
+        {
+            "acquisition_query_limit_reached" or "acquisition_limit_reached" or "acquisition_rate_limited" => "manual.failed.limit",
+            "source_timeout" => "manual.failed.timeout",
+            _ => "manual.failed.other",
+        };
+        return new Chip(href, null, on, MediaCards.Plain(_texts, why).Replace("{name}", source.Name, StringComparison.Ordinal), Ic.Alert, Tone: "danger");
+    }
+
+    private static void Standing(ref Html h, WantedSearchState state, int shown)
+    {
+        static string Number(int n) => n.ToString(CultureInfo.CurrentCulture);
+        if (state.IsRunning) h.T("manual.searching", ("done", Number(state.Sources.Count(source => !source.IsAsked))), ("sources", Number(state.Sources.Count)));
+        else if (shown < state.Releases.Count) h.T("manual.shown", ("shown", Number(shown)), ("count", Number(state.Releases.Count)));
+        else h.T("manual.found", ("count", Number(shown)), ("sources", Number(state.Sources.Count(source => !source.HasFailed))));
+        h.Gap();
+        h.Text("·");
+        h.Gap();
+        h.Ago(state.StartedAt);
+    }
+
+    /// <summary>Opens the stream the page follows and lets the running searches speak on it.</summary>
+    public static void Map(IEndpointRouteBuilder endpoints)
+    {
+        var hub = endpoints.ServiceProvider.GetRequiredService<LiveHub>();
+        endpoints.ServiceProvider.GetRequiredService<WantedSearchRuns>().Changed += name => hub.PublishRegion(Topic(name), Region);
+        endpoints.MapLiveStream(StreamStart + "{run}", DownloadsPage.Permission, call => Topic(call["run"]), [LiveValue.Check("run", WantedSearchRuns.IsName)]);
+    }
+
+    private static string Topic(string name) => "wanted-search:" + name;
+}
+
+/// <summary>
+/// The manual search of one wanted title (<c>/admin/wanted/{id}/search/{unit}</c>, id = the wanted item, unit = the season, episode or volume, 0 for the whole title) as a window over the page it was asked from: the sources that serve the title with their state, the
+/// filters and the releases as they arrive. A release goes to the queue or is started at once (<see cref="GrabWantedReleaseV1"/>, which looks it up again among the last searches of this title and refuses an id it does not know); one the
+/// profile refuses is taken only by its own button, after a question. "Search again" asks the sources once more.
+/// </summary>
+[Budget(Calls = 4, Trips = 16)]
+[Page(PathPattern, DownloadsPage.Permission, MaxBody = 16384)]
+public sealed class ManualSearchPage(BaseSessionBridge bridge, ManualSearch search, GrabWantedReleaseV1 grab, IConfiguration configuration) : Page
+{
+    public const string PathPattern = "/admin/wanted/{id}/search/{unit}";
+    private const string AgainAction = "again";
+
+    /// <summary>The start of the address of a search; the id of the unit follows it (0: the whole title).</summary>
+    public static string StartOf(long wantedItem) => "/admin/wanted/" + WorkActions.Id(wantedItem) + "/search/";
+
+    public static string AddressOf(long wantedItem, long unit = 0) => StartOf(wantedItem) + WorkActions.Id(unit);
+
+    internal static bool TryIds(PageContext c, out long wanted, out long unit) => WorkActions.TryIds(c, out wanted, out unit);
 
     public override async ValueTask Load(PageContext c)
     {
-        if (!TryId(c, out var id)) { c.Fail(Error.NotFound("wanted_not_found", "No such title.")); return; }
-        _here = c.Here;
-        (_season, _unit) = (Unit(c.Query("parentUnitNumber")), Unit(c.Query("unitNumber")));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        var data = new SearchWantedDataV1(_season, _unit);
-        try
-        {
-            _item = await readItem.ExecuteAsync<WantedDetailsV1>(new WantedItemParametersV1(id), c.Ct);
-            _sources = [.. await readSources.ExecuteAsync<BaseDataList<WantedSearchSourceV1>>(new WantedItemParametersV1(id), data, c.Ct)];
-        }
-        catch (KeyNotFoundException) { c.Fail(Error.NotFound("wanted_not_found", "No such title.")); return; }
-        if (_sources.Count == 0) return;
-        _source = long.TryParse(c.Query("source"), NumberStyles.None, CultureInfo.InvariantCulture, out var s) && _sources.Any(x => x.Id == s) ? s : null;
-
-        var clock = Stopwatch.StartNew();
-        try
-        {
-            var found = await search.ExecuteAsync<BaseDataList<WantedReleaseCandidateV1>>(new WantedItemParametersV1(id), new SearchWantedDataV1(_season, _unit, null, _source), c.Ct);
-            _rows = [.. found.Where(x => x.ReleaseDecisionTypeId != ReleaseDecisionType.Rejected).Select(x => ReleaseRow.From(x, _item.CanonicalTitle))];
-        }
-        catch (ServiceUnavailableException) { /* no source answered: the empty list says so */ }
-        catch (DataValidationException) { /* a source that is gone */ }
-        _seconds = clock.Elapsed.TotalSeconds;
-        _quality = ReleaseResults.QualityOf(c.Query(ReleaseResults.QualityField), _rows);
+        if (c.Request.Method != "POST" && await search.LoadAsync(c) is { } error) c.Fail(error);
     }
 
-    // The row button and the dock post here: field "do" is "grab", the ids are release ids (the row's in the address, ticked ones in the form). The backend looks every release up again among the last searches of this title.
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (!TryId(c, out var wanted)) return PageResult.Fail(Error.NotFound("wanted_not_found", "No such title."));
-        if (form.Get(TableSelection<ReleaseRow>.ActionField) != ReleaseResults.GrabAction) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
-        var ids = form.GetAll("id").Append(c.Query("id") ?? "").Where(IsCandidateId).Distinct().Take(MaxPick).ToArray();
-        if (ids.Length == 0) return PageResult.Fail(Error.Invalid("invalid", "No release chosen."));
-        var path = AddressOf(wanted);
-        var back = DownloadViews.Back(form.Get("next") is { Length: > 0 } sent ? sent : c.Here, path);
+        if (!TryIds(c, out var wanted, out _)) return PageResult.Fail(Error.NotFound("wanted_not_found", "No such title."));
+        var action = form.Get(TableSelection<ReleaseRow>.ActionField);
+        if (action == AgainAction) return await search.LoadAsync(c, again: true) is { } error ? PageResult.Fail(error) : PageResult.Render();
+        if (action is not (ReleaseResults.QueueAction or ReleaseResults.StartAction or ReleaseResults.TakeAction)) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
+        if (c.Query("id") is not { } release || !ReleaseResults.IsId(release)) return PageResult.Fail(Error.Invalid("invalid", "No release chosen."));
+        var next = RequestChecks.LocalOrNull(form.Get("next")) ?? AddressOf(wanted);
+        // a preview reaches no download client
+        if (PreviewMode.IsOn(configuration)) return PageResult.Redirect(next, "manual.hint.preview");
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        int done = 0, failed = 0;
-        foreach (var id in ids)
+        try
         {
-            try
-            {
-                await grab.ExecuteAsync<GrabWantedReleaseResultV1>(new WantedItemParametersV1(wanted), new GrabWantedReleaseDataV1(id), c.Ct);
-                done++;
-            }
-            catch (DataValidationException) { failed++; }
-            catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("wanted_not_found", "No such title.")); }
+            await grab.ExecuteAsync<GrabWantedReleaseResultV1>(new WantedItemParametersV1(wanted),
+                new GrabWantedReleaseDataV1(release, overridesRejection: action == ReleaseResults.TakeAction, startsNow: action == ReleaseResults.StartAction), c.Ct);
         }
-
-        return failed == 0 ? PageResult.Redirect(back, "manual.hint.sent", [("count", done)]) : PageResult.Redirect(back, "manual.hint.partial", [("done", done), ("failed", failed)]);
+        catch (DataValidationException) { return PageResult.Redirect(next, "manual.hint.refused"); }
+        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("wanted_not_found", "No such title.")); }
+        return PageResult.Redirect(next, action == ReleaseResults.StartAction ? "manual.hint.started" : "manual.hint.queued");
     }
-
-    // what the backend hands out as a candidate id: letters, digits and a few signs, never long
-    private static bool IsCandidateId(string text) => text.Length is > 0 and <= 128 && text.All(x => char.IsAsciiLetterOrDigit(x) || x is '-' or '_' or ':' or '.');
 
     public override void Define(PageBody page)
     {
-        if (_item is not { } item) { page.Title("manual.title"); return; }
-        var path = AddressOf(item.Id);
-        page.TitleOf(item.CanonicalTitle).Sub("manual.sub").Back(RequestReviewPage.WorkPage + Number(item.WorkId));
-        page.Action(new LinkButton(RequestReviewPage.WorkPage + Number(item.WorkId), "manual.open_work", ButtonKind.Quiet) { IconName = Ic.Right });
-        if (_sources.Count == 0) { page.Add(new EmptyState(Ic.Search, "manual.no_sources", "manual.no_sources_text", SourcesPage.Path, "search.open_sources", Ic.Right)); return; }
-
-        var (source, season, unit) = (_source, _season, _unit);
-        string Address(long? chosenSource, string? quality)
+        page.Title("manual.title");
+        if (search.Item is not { } item) return;
+        var part = search.Place;
+        var heading = part?.WorkUnitTypeId switch
         {
-            var parts = new List<string>();
-            if (season is { } p) parts.Add("parentUnitNumber=" + Number(p));
-            if (unit is { } u) parts.Add("unitNumber=" + Number(u));
-            if (chosenSource is { } s) parts.Add("source=" + Number(s));
-            if (quality is not null) parts.Add("quality=" + Uri.EscapeDataString(quality));
-            return parts.Count == 0 ? path : path + "?" + string.Join('&', parts);
-        }
-
-        var results = new ReleaseResults(_rows, path, _here ?? path, _quality);
-        var sourceItems = new List<MenuItem> { MenuItem.Link("search.all", Address(null, null), current: source is null) };
-        sourceItems.AddRange(_sources.Select(x => MenuItem.Link(null, Address(x.Id, null), current: x.Id == source, text: x.Name)));
-        var menus = new List<IComponent> { new Menu("search.filter.source", [MenuItem.Heading("search.filter.source"), .. sourceItems]) { IconName = Ic.Cpu } };
-        if (results.QualityMenu(q => Address(source, q)) is { } qualityMenu) menus.Add(qualityMenu);
-        var chips = new List<ToolbarChip>();
-        if (_sources.FirstOrDefault(x => x.Id == source) is { } chosen) chips.Add(new ToolbarChip("", Address(null, null), "search.chip.source", [("name", chosen.Name)]));
-        if (results.QualityChip(q => Address(source, q)) is { } qualityChip) chips.Add(qualityChip);
-        var bar = new Toolbar("manual.bar", path) { Search = false, Chips = [.. chips], Menu = new El(Tag.Span, [.. menus]) };
-
-        var selection = results.Selection();
-        var count = _sources.Count(x => source is null || x.Id == source);
-        var table = results.Table(selection, bar, new Compose((ref Html h) =>
-            h.T("search.summary", ("count", results.Count.ToString(CultureInfo.InvariantCulture)), ("sources", Number(count)), ("seconds", _seconds.ToString("0.0", CultureInfo.CurrentCulture)))));
-        page.Add(new ActionBar(null, null) { Pill = true, SelectionForm = selection.FormId, SelectionActions = selection.PillActions() });
-        page.Add(table);
+            null => "manual.heading",
+            WorkUnitType.Season => "manual.heading_season",
+            WorkUnitType.Episode => "manual.heading_episode",
+            _ => "manual.heading_volume",
+        };
+        static string Number(decimal? number) => number?.ToString("0", CultureInfo.InvariantCulture) ?? "";
+        (string, string)[] words = [("title", item.CanonicalTitle), ("season", Number(part?.ParentNumber ?? part?.Number)), ("unit", Number(part?.Number))];
+        IComponent body = search.HasSources ? search.Live() : new EmptyState(Ic.Search, "manual.no_sources", "manual.no_sources_text", SourcesPage.Path, "search.open_sources", Ic.Right);
+        IComponent[] again = search.HasSources ? [new PostButton(search.Path, "manual.again") { IconName = Ic.Refresh, Name = TableSelection<ReleaseRow>.ActionField, Value = AgainAction }] : [];
+        page.AddDialog(new DialogCard(heading, WorkPage.Path + WorkActions.Id(item.WorkId), [body], again, [], 'w') { TitleValues = words });
     }
+}
+
+/// <summary>The sources and the releases of a running manual search, asked for again when a source has answered.</summary>
+[Budget(Calls = 3, Trips = 12)]
+[Part("/admin/wanted/{id}/releases/{unit}", DownloadsPage.Permission)]
+public sealed class ManualSearchPart(ManualSearch search) : Part
+{
+    public override async ValueTask Load(PageContext c)
+    {
+        if (await search.LoadAsync(c) is { } error) c.Fail(error);
+        else if (!search.HasSources) c.Fail(Error.NotFound("wanted_not_found", "No source serves this title."));
+    }
+
+    public override IComponent Define() => search.Content();
 }

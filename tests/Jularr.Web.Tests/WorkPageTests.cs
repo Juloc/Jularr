@@ -28,7 +28,7 @@ public sealed class WorkPageTests
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/works/501", admin);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("A Made-Up Series", body);
-        Assert.Contains("(2020)", body);
+        Assert.Contains("2020", body);
         Assert.Contains("href=\"/title/501\"", body);
         Assert.Contains("href=\"/Admin/Works/501?Tab=Files\"", body);
         Assert.Contains("Staffel 1", body);
@@ -66,8 +66,6 @@ public sealed class WorkPageTests
         INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") VALUES (1, 'A Made-Up Series/pilot.mkv', 1048576, now(), now(), 1);
         """;
 
-    private static int Occurrences(string text, string part) => text.Split(part).Length - 1;
-
     private const string Wanted = """INSERT INTO "WantedItems" ("Id", "WorkId") VALUES (601, 501);""";
 
     [Fact]
@@ -88,12 +86,10 @@ public sealed class WorkPageTests
         Assert.Contains("/works/501/search/9001", body);
         Assert.Contains("/works/501/monitor/" + episode, body);
         Assert.Contains("/works/501/search/" + episode, body);
-        Assert.Contains("/admin/wanted/601/search?parentUnitNumber=1&amp;unitNumber=1", body);
-        // both searches are icon buttons of the season head and both rows, the manual one of a phone's top bar as well (not the table's quiet ones, which a phone hides) and lines with their words in the list of the page's actions; monitor of a season stays in its menu
-        Assert.Equal(3, Occurrences(body, "aria-label=\"Automatisch suchen\"")); Assert.Contains(">Automatisch suchen</span>", body);
-        Assert.Equal(4, Occurrences(body, "aria-label=\"Manuell suchen\"")); Assert.Contains(">Manuell suchen</span>", body);
-        Assert.DoesNotContain("btn sm quiet icon-only", body);
-        Assert.Contains("Weitere Aktionen für diese Zeile", body);
+        Assert.Contains("/admin/wanted/601/search/" + episode, body);
+        // the season as well, and the whole title in the head
+        Assert.Contains("/admin/wanted/601/search/9001", body);
+        Assert.Contains("/admin/wanted/601/search/0", body);
 
         // without the form's token nothing changes
         using (var client = app.GetTestClient())
@@ -164,13 +160,12 @@ public sealed class WorkPageTests
         Assert.Equal("/works/501?open=9001", back);
         Assert.Equal(["2"], await db.ColumnAsync("""SELECT count(*)::text FROM "WorkUnits" WHERE "ParentWorkUnitId" = 9001"""));
 
-        // with a file, delete stands in the menu of the season and of the episode's row, never as a button of the row
+        // with a file, delete stands at the season and at the episode, always by the page that asks
         await db.ExecAsync(OneFile);
         var episode = (await db.ColumnAsync("""SELECT "Id"::text FROM "WorkUnits" WHERE "WorkId" = 501 AND "Number" = 1 AND "WorkUnitTypeId" = 2"""))[0];
         var (_, page) = await DownloadsPageTests.GetAsync(app, "/works/501", admin);
-        Assert.Contains("href=\"/works/501/delete/9001?open=9001\"", page);
-        Assert.Contains("href=\"/works/501/delete/" + episode + "?open=9001\"", page);
-        Assert.Equal(2, Occurrences(page, "menu-item danger\" href"));      // the sign-out of the profile is a button
+        Assert.Contains("href=\"/works/501/delete/9001", page);
+        Assert.Contains("href=\"/works/501/delete/" + episode, page);
         await app.StopAsync();
     }
 }

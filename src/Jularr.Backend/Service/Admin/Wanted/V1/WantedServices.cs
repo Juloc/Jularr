@@ -634,6 +634,36 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         }
     }
 
+    // Where one unit of a target stands, for the search that begins at it.
+    public sealed class ReadWantedUnitPlaceV1 : AdminService<WantedUnitParametersV1>
+    {
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<WantedUnitPlaceV1>()];
+        protected override ModuleRequirement GetInstanceModules(WantedUnitParametersV1 parameters) => ModuleRequirement.All("Requests");
+        protected override ServicePermission GetPermission(WantedUnitParametersV1 parameters, Type resultType) => new("wanted.read");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    unit."WorkUnitTypeId",
+                    unit."Number",
+                    parent."Number" AS "ParentNumber",
+                    unit."Title"
+                FROM
+                    "WantedItems" AS wanted
+                    JOIN "WorkUnits" AS unit ON unit."WorkId" = wanted."WorkId"
+                    LEFT JOIN "WorkUnits" AS parent ON parent."Id" = unit."ParentWorkUnitId"
+                WHERE
+                    wanted."Id" = @WantedItemId
+                    AND unit."Id" = @WorkUnitId;
+                """;
+            sql.Parameters.Add(Parameters);
+            return await Context.ReadSql.ReadRequiredAsync<WantedUnitPlaceV1>(sql, CancellationToken);
+        }
+    }
+
     [ServiceEndpoint("PUT", "/api/v1/admin/wanted/{wantedItemId:long}/units/{workUnitId:long}")]
     public sealed class UpdateWantedUnitV1 : AdminService<WantedUnitParametersV1, UpdateWantedUnitDataV1>
     {

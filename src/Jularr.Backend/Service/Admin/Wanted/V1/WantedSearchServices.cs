@@ -11,6 +11,7 @@ using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Service.Core;
+using Jularr.Integrations.Logic.Common;
 
 namespace Jularr.Backend.Service.Admin.Wanted.V1
 {
@@ -51,18 +52,24 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 throw new ServiceUnavailableException(result.ErrorKey ?? "acquisition_unavailable");
             }
 
-            var winner = result.Selection.Winner;
-            return new BaseDataList<WantedReleaseCandidateV1>(result.Selection.Ranked.Select(evaluation =>
+            return Candidates(result.Selection, result.Offers);
+        }
+
+        // Every release of a choice as the pages show it, best first; the reason of the winner is why it won.
+        internal static BaseDataList<WantedReleaseCandidateV1> Candidates(SelectionResult selection, IReadOnlyDictionary<string, ReleaseOffer> offers)
+        {
+            var winner = selection.Winner;
+            return new BaseDataList<WantedReleaseCandidateV1>(selection.Ranked.Select(evaluation =>
             {
-                var offer = result.Offers[evaluation.Candidate.Id];
-                var reason = ReferenceEquals(evaluation, winner) && result.Selection.WinnerReason is { } won
+                var offer = offers[evaluation.Candidate.Id];
+                var reason = ReferenceEquals(evaluation, winner) && selection.WinnerReason is { } won
                     ? (won.Code, won.Value)
                     : evaluation.Reasons.Count > 0 ? (evaluation.Reasons[^1].Code, evaluation.Reasons[^1].Value) : ("Eligible", null);
                 // Every rule with its points: the profile's custom formats, then the media type's rules.
                 var book = evaluation.Candidate.Parsed?.Book;
                 var points = (evaluation.Score?.FormatPoints ?? []).Concat(evaluation.Candidate.ContextPoints)
                     .Select(point => new ReleaseScorePointV1(point.Code, TextLimit.Cut(point.Value, 1000), point.Points));
-                return new WantedReleaseCandidateV1(evaluation.Candidate.Id, offer.Title, offer.ConnectionName, offer.SizeBytes, offer.PublishedAt?.UtcDateTime, evaluation.Score?.QualityKey,
+                return new WantedReleaseCandidateV1(offer.Handle, offer.Title, offer.ConnectionName, offer.SizeBytes, offer.PublishedAt?.UtcDateTime, evaluation.Score?.QualityKey,
                     evaluation.Decision switch { SelectionDecision.Eligible => ReleaseDecisionType.Eligible, SelectionDecision.ManualReview => ReleaseDecisionType.ManualReview, _ => ReleaseDecisionType.Rejected },
                     evaluation.PreferenceScore, reason.Item1, TextLimit.Cut(reason.Item2, 1000), book?.Kind, book?.VolumeStart, book?.VolumeEnd, book?.IsComplete ?? false,
                     evaluation.Candidate.SizeMark, new BaseDataList<ReleaseScorePointV1>(points), TextLimit.Cut(string.Join(", ", ReleaseGroupLogic.Split(evaluation.Candidate.Parsed?.ReleaseGroup)) is { Length: > 0 } groups ? groups : null, 64),
@@ -74,6 +81,38 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         private static ReleaseProtocol Protocol(ReleaseOffer offer) => DirectSources.IsDirectOffer(offer.Guid) ? ReleaseProtocol.Direct
             : offer.Transport == DownloadTransport.Torrent || offer.DownloadUri?.Scheme.Equals("magnet", StringComparison.OrdinalIgnoreCase) == true
                 || offer.DownloadUri?.AbsolutePath.EndsWith(".torrent", StringComparison.OrdinalIgnoreCase) == true ? ReleaseProtocol.Torrent : ReleaseProtocol.Usenet;
+    }
+
+    // One source of a manual search that a page follows (WantedSearchRuns): asked by the server on its own, its answer goes to the search and to the releases a grab finds.
+    public sealed class SearchWantedSourceV1 : SystemService<WantedItemParametersV1, SearchWantedDataV1>
+    {
+        private readonly WantedAcquisition _acquisition;
+        private readonly WantedSearchRuns _runs;
+        private readonly TimeProvider _time;
+
+        internal SearchWantedSourceV1(WantedAcquisition acquisition, WantedSearchRuns runs, TimeProvider time)
+        {
+            _acquisition = acquisition;
+            _runs = runs;
+            _time = time;
+        }
+
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
+        protected override ModuleRequirement GetInstanceModules(WantedItemParametersV1 parameters) => ModuleRequirement.All("Requests", "Acquisition");
+        protected override ServicePermission GetPermission(WantedItemParametersV1 parameters, Type resultType) => new("system.operations");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            var (target, connections, pace) = await Context.ExecuteBatchAsync(async (ctx, ct) => (await ctx.ReadWantedTargetAsync(Parameters.WantedItemId, ct),
+                await ctx.ReadEnabledConnectionsAsync(AcquisitionConnectionRole.Search, ct), await ctx.ReadUsenetPaceAsync(ct)), CancellationToken);
+            var asked = _acquisition.ReadSources(target, connections).All.Where(connection => connection.Id == Data.AcquisitionConnectionId).ToArray();
+            if (asked.Length == 0) return new UpdateResult(false);
+            var scope = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadSearchScopeAsync(target, Data.ParentUnitNumber, Data.UnitNumber, ct), CancellationToken);
+            var result = OutsideCalls.IsClosed ? await ReleasePreview.AnswerAsync(target, scope, asked[0], _time.GetUtcNow(), CancellationToken)
+                : await _acquisition.SearchAsync(Context, target, asked, SearchDepth.Normal, automatic: false, CancellationToken, scope);
+            return new UpdateResult(_runs.Answer(WantedSearchRuns.NameOf(Parameters.WantedItemId, Data.ParentUnitNumber, Data.UnitNumber), asked[0].Id, target, scope, result, pace ?? (OutsideCalls.IsClosed ? ReleasePreview.BytesPerSecond : null)));
+        }
     }
 
     [ServiceEndpoint("POST", "/api/v1/admin/wanted/{wantedItemId:long}/search/sources")]

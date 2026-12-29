@@ -294,7 +294,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 var next = new OfferSet();
                 foreach (var (id, offer) in offers.Where(pair => known.Contains(pair.Key)))
                 {
-                    (rejected.Contains(id) ? next.Rejected : next.Allowed)[id] = offer;
+                    (rejected.Contains(id) ? next.Rejected : next.Allowed)[offer.Handle] = offer;
                 }
 
                 if (_offers.TryGetValue(CacheKey(wantedItemId), out OfferSet? previous) && previous is not null)

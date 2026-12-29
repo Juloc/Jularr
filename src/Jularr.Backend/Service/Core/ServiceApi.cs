@@ -440,6 +440,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton<LiveChanges>();
             services.TryAddSingleton<RemoteSignals>();
             services.TryAddSingleton<ActiveSearches>();
+            services.TryAddSingleton<Admin.Wanted.V1.WantedSearchRuns>();
             services.TryAddSingleton<Admin.Acquisition.V1.IndexerSearchOffers>();
             services.TryAddSingleton<WorkSignals>();
             services.TryAddSingleton<SearchRunCancellation>();

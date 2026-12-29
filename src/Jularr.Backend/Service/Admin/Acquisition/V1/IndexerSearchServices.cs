@@ -344,7 +344,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
 
         public string Keep(ReleaseOffer offer)
         {
-            var id = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(offer.Identity)))[..32];
+            var id = offer.Handle;
             cache.Set(Key(id), offer, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = Lifetime, Size = 1 });
             return id;
         }

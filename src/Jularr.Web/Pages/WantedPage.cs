@@ -87,7 +87,7 @@ public sealed class WantedPage(BaseSessionBridge bridge, ReadWantedPageV1 read) 
         var actions = new Compose((ref Html w) =>
         {
             new PostButton(SearchStart + id, "wanted.search") { IconName = Ic.Search, IconOnly = true, Fields = [("work", Number(item.WorkId)), ("next", here)] }.Write(ref w);
-            new LinkButton(WorkActions.OldSearch(item.Id), "wanted.search_manual", ButtonKind.Quiet) { IconName = Ic.User, IconOnly = true }.Write(ref w);
+            new LinkButton(ManualSearchPage.AddressOf(item.Id), "wanted.search_manual", ButtonKind.Quiet) { IconName = Ic.User, IconOnly = true }.Write(ref w);
         });
         new ListRow(null, title, line, new StateChip(Words(item, out _), state), actions).Write(ref h);
     }

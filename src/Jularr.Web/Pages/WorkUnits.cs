@@ -98,14 +98,16 @@ internal sealed class WorkUnits(WorkManagementV1 work, long? wantedId, TextSet t
         if (WorkActions.Whole(season.Number) is not null)
         {
             keys.Add(new PostButton(WorkActions.SearchStart(work.Id) + id, "work.search") { Kind = ButtonKind.Neutral, IconName = Ic.Search, Mini = true, PhoneRound = true });
-            keys.Add(new LinkButton(WorkActions.FindStart(work.Id) + id, "work.search_manual", ButtonKind.Neutral) { IconName = Ic.User, Mini = true, PhoneRound = true });
+            keys.Add(new LinkButton(ManualSearchPage.AddressOf(wantedId.Value, season.Id), "work.search_manual", ButtonKind.Neutral) { IconName = Ic.User, Mini = true, PhoneRound = true });
         }
 
         if (rows.Any(row => row.File is not null)) keys.Add(new LinkButton(WorkActions.DeleteStart(work.Id) + id, "work.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash, IconOnly = true, Dialog = true });
         return [.. keys];
     }
 
-    private bool Searchable(Row row) => wantedId is not null && row.Unit.WorkUnitTypeId == WorkUnitType.Episode && WorkActions.Whole(row.Unit.Number) is not null;
+    // an episode and the volume of a manga are searched by themselves, the rest with the whole title
+    private bool Searchable(Row row) => wantedId is not null && WorkActions.Whole(row.Unit.Number) is not null
+        && (row.Unit.WorkUnitTypeId == WorkUnitType.Episode || row.Unit.WorkUnitTypeId == WorkUnitType.Volume && work.MediaSubtypeId == MediaSubtype.Manga);
 
     // the ways of an episode stand in its row; on a phone deleting is in the menu (the ⋯, a long press), which every row has at the right click too
     private void RowActions(ref Html h, Row row, string here)
@@ -114,7 +116,7 @@ internal sealed class WorkUnits(WorkManagementV1 work, long? wantedId, TextSet t
         if (Searchable(row))
         {
             RowAction.Post(ref h, WorkActions.SearchStart(work.Id), id, "", "work.search", Ic.Search, RowKind.Quiet, "do", "search", here);
-            RowAction.Link(ref h, WorkActions.FindStart(work.Id), id, "", "work.search_manual", Ic.User);
+            RowAction.Link(ref h, ManualSearchPage.StartOf(wantedId!.Value), id, "", "work.search_manual", Ic.User);
         }
 
         if (Deletable(row)) RowAction.Link(ref h, WorkActions.DeleteStart(work.Id), id, "", "work.delete", Ic.Trash, RowKind.WideDanger, dialog: true); else RowAction.Gap(ref h);
@@ -127,7 +129,7 @@ internal sealed class WorkUnits(WorkManagementV1 work, long? wantedId, TextSet t
         const string search = "search", file = "file", mark = TableMenu<Row>.IdMark;
         return TableMenu<Row>.ByKey(static row => WorkActions.Id(row.Unit.Id),
             MenuItem.Post("work.search", WorkActions.SearchStart(work.Id) + mark, Ic.Search, false, ("next", TableMenu<Row>.HereMark)).Only(search),
-            MenuItem.Link("work.search_manual", WorkActions.FindStart(work.Id) + mark, Ic.User).Only(search),
+            MenuItem.Link("work.search_manual", ManualSearchPage.StartOf(wantedId ?? 0) + mark, Ic.User).Only(search),
             MenuItem.Link("work.delete", WorkActions.DeleteStart(work.Id) + mark, Ic.Trash, danger: true).Only(file))
             with { PhoneOnly = true, Flags = row => (Searchable(row) ? search : "") + (Deletable(row) ? " " + file : "") };
     }
