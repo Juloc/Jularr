@@ -42,12 +42,12 @@ public sealed class ServerPage(BaseSessionBridge bridge, ReadSystemHealthV1 read
             ("server.queued", Linked(ActivityPage.Path, (ref Html h) => h.Num(health.QueuedOperations))),
             ("server.failed", Linked(ActivityPage.Path, (ref Html h) => h.Num(health.FailedOperations))),
             ("server.profiles", Linked("/people", (ref Html h) => h.Num(health.Profiles))),
-            ("server.catalog", Linked("/Admin/Catalog", (ref Html h) =>
+            ("server.catalog", Linked(CatalogPage.Path, (ref Html h) =>
             {
                 if (health.CatalogCountedAt is { } at) { h.Num(health.CatalogWorks); h.Text(" · "); h.T("server.counted_at", ("date", h.StampText(Stamp(at)))); }
                 else h.T("server.counting");
             })),
-            ("server.storage_offline", Linked("/Admin/Storage", (ref Html h) => h.Num(health.StorageOffline))),
+            ("server.storage_offline", Linked(StoragePage.Path, (ref Html h) => h.Num(health.StorageOffline))),
             ("server.last_backup", Linked(SystemViews.Backup, (ref Html h) =>
             {
                 if (health.LastBackupAt is { } at) h.Text(h.StampText(Stamp(at))); else h.T("server.never");

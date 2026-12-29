@@ -70,7 +70,7 @@ public sealed record ReleaseRow(string Id, string Title, string Source, ReleaseP
     }
 
     private static string? VolumesOf(WantedReleaseCandidateV1 release) => release.VolumeStart is not { } start ? null
-        : release.VolumeEnd is { } end && end != start ? start.ToString(CultureInfo.CurrentCulture) + "–" + end.ToString(CultureInfo.CurrentCulture) : start.ToString(CultureInfo.CurrentCulture);
+        : release.VolumeEnd is { } end && end != start ? start.ToString(CultureInfo.InvariantCulture) + "–" + end.ToString(CultureInfo.InvariantCulture) : start.ToString(CultureInfo.InvariantCulture);
 
     private static string[] Codes(IEnumerable<string> languages) => [.. languages.Select(language => LanguageLabel.TwoLetter(language) ?? language).Where(language => language.Length > 0).Distinct()];
 
@@ -137,8 +137,8 @@ public sealed record ReleaseFilter(string Words, string[] Qualities, string[] La
         Choice[] orders = [new(Best, judged ? "release.order.best" : "release.order.found"), .. judged ? [new Choice(Fast, "release.order.fast")] : Array.Empty<Choice>(), new(Small, "release.order.small"), new(Large, "release.order.large"), new(New, "release.order.new")];
         return
         [
-            FilterItem.Multi("quality", "release.filter.quality", Choices(rows.Select(row => row.QualityKey), Qualities, static key => key), Qualities).Sign(Ic.Sliders),
-            FilterItem.Multi("lang", "release.filter.language", Choices(rows.SelectMany(row => row.Languages), Languages, code => texts.Has("langname." + code) ? MediaCards.Plain(texts, "langname." + code) : code), Languages).Sign(Ic.Volume),
+            FilterItem.Multi("quality", "release.filter.quality", Choices(rows.Select(row => row.QualityKey), Qualities, static key => key, texts), Qualities).Sign(Ic.Sliders),
+            FilterItem.Multi("lang", "release.filter.language", Choices(rows.SelectMany(row => row.Languages), Languages, code => texts.Has("langname." + code) ? MediaCards.Plain(texts, "langname." + code) : code, texts), Languages).Sign(Ic.Volume),
             FilterItem.Select("kind", "release.filter.kind", [new("", "release.kind.all"), .. Enum.GetValues<ReleaseProtocol>().Select(kind => new Choice(kind.ToString().ToLowerInvariant(), "release.kind." + kind.ToString().ToLowerInvariant()))],
                 Protocol?.ToString().ToLowerInvariant() ?? "").Sign(Ic.Download),
             .. judged ? [FilterItem.Select("says", "release.filter.decision", [new("", "release.decision.all"), .. Enum.GetValues<ReleaseDecisionType>().Select(says => new Choice(says.ToString().ToLowerInvariant(), "release.decision." + says.ToString().ToLowerInvariant()))],
@@ -151,8 +151,8 @@ public sealed record ReleaseFilter(string Words, string[] Qualities, string[] La
         ];
     }
 
-    private static Choice[] Choices(IEnumerable<string?> found, string[] chosen, Func<string, string> name) =>
-        [.. found.Concat(chosen).OfType<string>().Where(value => value.Length > 0).Distinct().OrderBy(name, StringComparer.CurrentCultureIgnoreCase).Select(value => new Choice(value, "", Text: name(value)))];
+    private static Choice[] Choices(IEnumerable<string?> found, string[] chosen, Func<string, string> name, TextSet texts) =>
+        [.. found.Concat(chosen).OfType<string>().Where(value => value.Length > 0).Distinct().OrderBy(name, PersonOrder.Of(texts)).Select(value => new Choice(value, "", Text: name(value)))];
 }
 
 /// <summary>
@@ -185,7 +185,6 @@ public sealed class ReleaseResults(IReadOnlyList<ReleaseRow> rows, string path, 
 
     private IEnumerable<Column<ReleaseRow>> Columns()
     {
-        static string Number(int n) => n.ToString(CultureInfo.CurrentCulture);
         yield return new("search.col.release", Name) { Wrap = true, KeepWide = true };
         if (!judged) yield return new("search.col.work", static (ref Html h, ReleaseRow r) => h.Text(r.WorkTitle ?? "–")) { Width = ColumnWidth.Medium, From = ColumnFrom.L, PhoneHide = true };
         yield return new("search.col.size", SizeOf) { Width = ColumnWidth.Narrow, End = true };
@@ -200,7 +199,7 @@ public sealed class ReleaseResults(IReadOnlyList<ReleaseRow> rows, string path, 
             if (r.PublishedAt is { } at) h.Ago(new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc))); else h.Text("–");
         }) { Width = ColumnWidth.Narrow, From = ColumnFrom.L };
         if (judged) yield return new("release.col.score", Score) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.Xl, PhoneHide = true };      // the name of a release keeps the room: the points only where there is plenty
-        else yield return new("search.col.peers", static (ref Html h, ReleaseRow r) => h.Text(r.Seeders is { } seeders ? Number(seeders) + " / " + Number(r.Leechers ?? 0) : r.Grabs is { } grabs ? h.Plain("search.col.grabs") + " " + Number(grabs) : "–"))
+        else yield return new("search.col.peers", static (ref Html h, ReleaseRow r) => h.Text(r.Seeders is { } seeders ? Fmt.Number(ref h, seeders, 0) + " / " + Fmt.Number(ref h, r.Leechers ?? 0, 0) : r.Grabs is { } grabs ? h.Plain("search.col.grabs") + " " + Fmt.Number(ref h, grabs, 0) : "–"))
             { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.L, PhoneHide = true };
     }
 
@@ -250,15 +249,14 @@ public sealed class ReleaseResults(IReadOnlyList<ReleaseRow> rows, string path, 
         if (r.Score is not { } score) { h.Text("–"); return; }
         h.Open(Tag.Span);
         if (r.Points.Count > 0) h.Set(Attr.Title, string.Join('\n', r.Points.Select(Line)));
-        h.Text(Number(score)); h.Close(Tag.Span);
+        h.Num(score); h.Close(Tag.Span);
 
-        static string Number(int n) => n.ToString(CultureInfo.CurrentCulture);
         string Line(ReleaseScorePointV1 point)
         {
             var key = "release.points." + point.Code.ToLowerInvariant();
             var words = texts.Has(key) ? MediaCards.Plain(texts, key) : point.Code;
             words = words.Contains("{value}", StringComparison.Ordinal) ? words.Replace("{value}", point.Value) : point.Value is { } value ? words + " " + value : words;
-            return words + ": " + point.Points.ToString("+0;-0;0", CultureInfo.CurrentCulture);
+            return words + ": " + point.Points.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         }
     }
 }

@@ -39,7 +39,7 @@ public sealed class RenamePageTests
         Assert.Contains("<mark>New Name (2001)/new</mark>-name.mkv", body);
         Assert.Contains("Made-Up Films", body);
         Assert.Contains("/admin/libraries/rename/plan", body);
-        Assert.Contains("href=\"/Admin/Instance/Naming\"", body);
+        Assert.Contains("href=\"/admin/settings/naming\"", body);
         // the row has a tick (on) and its id, inside the form that the dock's Apply sends to the question
         Assert.Contains("type=\"checkbox\"", body);
         Assert.Contains("name=\"pick\"", body);

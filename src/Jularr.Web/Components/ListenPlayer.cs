@@ -15,12 +15,13 @@ public sealed class ListenPlayer : IComponent
     private const string Music = "music", Audiobook = "audiobook";
     private static readonly string[] Speeds = ["0.75", "1", "1.2", "1.25", "1.5", "1.75", "2"];
     private static readonly string[] Words = ["left", "decimal", "chapter", "minutes", "hours", "to_go", "signed_out", "gone", "waking", "failed", "play", "pause", "chapters_of", "sleep_end", "sleep_left", "chapter_end",
-        "book", "song", "skipped", "to_album", "to_book", "chapter_back", "chapter_next", "previous", "next", "removed", "go_to", "loading", "repeat_off", "repeat_all", "repeat_one", "not_added"];
+        "book", "song", "skipped", "to_album", "to_book", "chapter_back", "chapter_next", "previous", "next", "removed", "go_to", "loading", "repeat_off", "repeat_all", "repeat_one", "not_added", "not_saved"];
 
     public void Write(ref Html h)
     {
         h.Use("listen-player.css");
         h.Use("listen-player.js");
+        h.Use("heart.js");     // the bar's heart and the hearts of a page are painted by one place
         // the bar is what every page has: so a right click on a title opens its menu everywhere
         h.Use("context.css"); h.Use("context.js"); h.Use("c/Menu.js"); h.Use("c/DialogHost.js");
         h.Use("kit.js");      // the filled part of the sliders follows the knob

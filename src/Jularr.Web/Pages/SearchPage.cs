@@ -101,7 +101,7 @@ public sealed class SearchPage(BaseSessionBridge bridge, ReadIndexerSearchSource
     public override void Define(PageBody page)
     {
         page.Title("search.page_title");
-        if (_off || _sources.Count == 0) { page.Add(new EmptyState(Ic.Search, "search.no_sources", "search.no_sources_text", DownloadsPage.OldPage, "search.open_sources", Ic.Right)); return; }
+        if (_off || _sources.Count == 0) { page.Add(new EmptyState(Ic.Search, "search.no_sources", "search.no_sources_text", SourcesPage.Path, "search.open_sources", Ic.Right)); return; }
 
         // the source and the category are asked of the sources, the rest narrows what was found
         FilterItem[] asked =
@@ -124,8 +124,8 @@ public sealed class SearchPage(BaseSessionBridge bridge, ReadIndexerSearchSource
         var failed = _result!.Indexers.Count(x => x.ErrorKey is not null);
         var table = results.Table(bar, new Compose((ref Html h) =>
         {
-            h.T("search.summary", ("count", shown.Length.ToString(CultureInfo.InvariantCulture)), ("sources", _result.Indexers.Count.ToString(CultureInfo.InvariantCulture)), ("seconds", _seconds.ToString("0.0", CultureInfo.CurrentCulture)));
-            if (failed > 0) { h.Text(" · "); h.T("search.failed_sources", ("count", failed.ToString(CultureInfo.InvariantCulture))); }
+            h.T("search.summary", ("count", Fmt.Number(ref h, shown.Length, 0)), ("sources", Fmt.Number(ref h, _result.Indexers.Count, 0)), ("seconds", Fmt.Number(ref h, _seconds, 1)));
+            if (failed > 0) { h.Text(" · "); h.T("search.failed_sources", ("count", Fmt.Number(ref h, failed, 0))); }
         }), selection);
         page.Add(new ActionBar(null, null) { Pill = true, SelectionForm = selection.FormId, SelectionActions = selection.PillActions() });
         page.Add(table);

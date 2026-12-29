@@ -115,7 +115,7 @@ public sealed class TranscodingPage(BaseSessionBridge bridge, ReadTranscodeSetti
         h.Text(item.Encoder);
         if (item.Device is { Length: > 0 } device) { h.Text(" · "); h.Text(device); }
         var speed = benchmark.Results.FirstOrDefault(r => r.TranscodeAccelerationTypeId == item.TranscodeAccelerationTypeId && r.Height == 1080)?.SpeedFactor;
-        if (speed is { } factor) { h.Text(" · "); h.T("transcoding.speed", ("speed", factor.ToString("0.0", CultureInfo.CurrentCulture))); }
+        if (speed is { } factor) { h.Text(" · "); h.T("transcoding.speed", ("speed", Fmt.Number(ref h, (double)factor, 1))); }
     }
 
     private static Card BenchmarkCard(TranscodeBenchmarkV1 benchmark)

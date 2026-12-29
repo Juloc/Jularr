@@ -97,7 +97,7 @@ public sealed class SchedulePage(BaseSessionBridge bridge, ReadWorkerJobsV1 read
             h.Text(" · ");
             h.T("schedule.next"); h.Text(" ");
             if (job.NextRunAt is { } next) h.Ago(Stamp(next)); else h.Text("–");
-            if (job.LastErrorKey is { } error && h.Texts.Has("errors." + error)) { h.Text(" · "); h.T("errors." + error); }
+            if (job.LastErrorKey is { } error) { h.Text(" · "); h.T(ErrorWords.Key(h.Texts, error) ?? "logs.error.unknown"); }
         });
         // the row's place in the address (Address): the dashboard leads to one job
         var name = new El(Tag.Span, new T("activity.job." + job.Key.ToLowerInvariant())).Set(Attr.Id, Anchor(job.Key));

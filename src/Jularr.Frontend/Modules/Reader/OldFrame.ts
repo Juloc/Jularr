@@ -5,6 +5,10 @@ import type { Frame } from './Frame';
 import { readerLifetime } from './Lifetime';
 import { initializeNotes } from './Notes';
 import { initializeOverflow } from './Overflow';
+import { initializeOriginalPages } from './OriginalPages';
+import { codexBar, showCodexBar } from './Translation/CodexBar';
+import { initializeRetranslation } from './Translation/Retranslate';
+import { initializeViewChoice } from './ViewChoice';
 
 // The bars and panels of the old pages. They go with those pages.
 export const oldFrame: Frame = {
@@ -19,7 +23,16 @@ export const oldFrame: Frame = {
     covered: reader => reader.querySelector('[data-panel]:not([data-panel=contents]):not([hidden])') !== null,
     newVersion: html => hasNewBuild(document.documentElement.dataset.build, html),
     noted: () => undefined,
-    swapped: () => regionSwapped()
+    swapped: () => regionSwapped(),
+    old: {
+        originalPages: initializeOriginalPages,
+        textExtras(reader, translation, place, pdfPage) {
+            initializeViewChoice(reader, pdfPage);
+            if (translation) initializeRetranslation(reader, translation, place);
+        },
+        codexShow: showCodexBar,
+        codexBar
+    }
 };
 
 function initializePanels(reader: HTMLElement): void {

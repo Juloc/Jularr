@@ -104,11 +104,11 @@ public sealed class LogsPage(BaseSessionBridge bridge, ReadInstanceModulesV1 rea
             var unknown = false;
             if (entry.Source == LogSourceType.Job)
             {
-                var words = Words(ref h, "logs.error.", entry.Message);
+                var words = Said(ref h, entry.Message);
                 unknown = words is null;
                 message = words ?? h.Plain("logs.error.unknown");
                 name = Words(ref h, "activity.job.", origin);
-                if (entry.Detail is { Length: > 0 } detail) cause = OneLine(Words(ref h, "logs.error.", detail) ?? detail);
+                if (entry.Detail is { Length: > 0 } detail) cause = OneLine(Said(ref h, detail) ?? detail);
             }
             else if (entry.Source == LogSourceType.Activity) name = Words(ref h, "logs.event.", origin);
 
@@ -132,6 +132,9 @@ public sealed class LogsPage(BaseSessionBridge bridge, ReadInstanceModulesV1 rea
         var key = prefix + raw.ToLowerInvariant().Replace('_', '-');
         return h.Texts.Has(key) ? h.Plain(key) : null;
     }
+
+    /// <summary>The words of an error code, or null when there are none.</summary>
+    private static string? Said(ref Html h, string error) => ErrorWords.Key(h.Texts, error) is { } key ? h.Plain(key) : null;
 
     private static string OneLine(string cause)
     {

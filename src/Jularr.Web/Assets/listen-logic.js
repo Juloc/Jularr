@@ -6,8 +6,6 @@ export const KINDS = {
     music: { back: 0, forward: 0, chapters: false, speed: false, sleep: false, shuffle: true, repeat: true, heart: true }
 };
 
-export const SPEEDS = [0.75, 1, 1.2, 1.25, 1.5, 1.75, 2];
-export const SLEEP_MINUTES = [5, 10, 15, 30, 45, 60];
 export const FADE_SECONDS = 10;
 
 /** A queue of items ({ kind, ... }) and the one that plays. */

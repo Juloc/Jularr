@@ -22,7 +22,7 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadInstanceModulesV1 read
 {
     public const string Path = DownloadViews.Vpn;
     public const string OldPage = "/Admin/Network";
-    public const string ModulesPage = "/Admin/Instance/Modules";
+    public const string ModulesPage = FeaturesPage.Path;
 
     private IReadOnlyList<VpnProfileV1> _profiles = [];
     private IReadOnlyList<Source> _sources = [];
