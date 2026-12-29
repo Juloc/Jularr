@@ -114,17 +114,20 @@ public sealed class ListenPlayer : IComponent
             h.Open(Tag.Div); h.Class("listen-dock"u8);
             Seek(ref h);
             h.Open(Tag.P); h.Class("cluster between muted"u8); Field(ref h, Tag.Span, "elapsed"); Field(ref h, Tag.Span, "to-go"); Field(ref h, Tag.Span, "remaining"); h.Close(Tag.P);
+            // three groups: what one does with the song, the way through the songs in the very middle, what comes next and how loud
             h.Open(Tag.Div); h.Class("listen-keys"u8);
+            h.Open(Tag.Div); h.Class("cluster listen-group"u8);
             Like(ref h);
             new OverKey("listen.add", Ic.Plus) { Data = [("act", "add"), ("only", Music)] }.Write(ref h);
-            Keys(ref h, OverKeySize.Large);
-            h.Open(Tag.Div); h.Class("cluster listen-tools"u8);
             Tool("listen.speed", Ic.Gauge, "speed", Audiobook, SpeedId, "speed").Write(ref h);
             Tool("listen.sleep", Ic.Moon, "sleep", Audiobook, SleepId, "sleep").Write(ref h);
+            h.Close(Tag.Div);
+            h.Open(Tag.Div); h.Class("cluster listen-group"u8); Keys(ref h, OverKeySize.Large); h.Close(Tag.Div);
+            h.Open(Tag.Div); h.Class("cluster listen-group"u8);
             Tool("listen.tab.chapters", Ic.List, "chapters", Audiobook, ChaptersId).Write(ref h);
             Tool("listen.queue", "listen-queue", "queue", Music, QueueId).Write(ref h);
-            h.Close(Tag.Div);
             Volume(ref h);
+            h.Close(Tag.Div);
             h.Close(Tag.Div);
             Failed(ref h);
             h.Close(Tag.Div);
@@ -175,13 +178,13 @@ public sealed class ListenPlayer : IComponent
 
     private static void Volume(ref Html h)
     {
-        h.Open(Tag.Label); h.Class("listen-volume"u8);
+        h.Open(Tag.Label); h.Class("cluster listen-volume"u8);
         Icon.Write(ref h, Ic.Volume);
         h.Open(Tag.Input); h.Class("rng"u8); PercentClass.Write(ref h, 100); h.Set(Attr.Type, "range"); h.Set(Attr.Min, "0"); h.Set(Attr.Max, "100"); h.Set(Attr.Value, "100"); h.Set(Attr.Data("act"), "volume"); h.AttrT(Attr.AriaLabel, "listen.volume"); h.Close(Tag.Input);
         h.Close(Tag.Label);
     }
 
-    private static void SaveQueue(ref Html h) => new Menu("media.episode.menu", MenuItem.Link("listen.save_queue", PlaylistAddPage.Queue(ListenPage.Path), Ic.Plus, dialog: true)).Write(ref h);
+    private static void SaveQueue(ref Html h) => new LinkButton(PlaylistAddPage.Queue(ListenPage.Path), "listen.save_queue", ButtonKind.Neutral) { IconName = Ic.Plus, Dialog = true }.Write(ref h);
 
     private static void Field(ref Html h, Tag tag, string name) { h.Open(tag); h.Set(Attr.Data("f"), name); h.Close(tag); }
 

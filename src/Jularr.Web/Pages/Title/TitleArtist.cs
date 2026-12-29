@@ -208,27 +208,23 @@ internal static class TitleArtist
     public static MenuItem ArtistLink(TextSet texts, MusicArtistRefV1 artist, string from) =>
         MenuItem.Link(null, PersonPage.AddressOf(artist.Id, from), Ic.User, text: MediaCards.Fill(texts, "artist.go_to", artist.Name));
 
-    // the songs of this artist the profile has played most: the name leads to the song's place on its record, the play key plays on from it; none played: no section
-    private static MediaItemList? MostPlayed(ArtistView a)
+    // the songs of this artist the profile has played most, as the rows of an album: a row leads to the song's place on its record; none played: no section
+    private static PanelPart? MostPlayed(ArtistView a)
     {
         if (a.Songs.Count == 0) return null;
         var play = PersonPlayPage.Door(a.Id);
-        var items = a.Songs.Select(x =>
+        var tracks = a.Songs.Select((x, at) =>
         {
             var id = x.WorkUnitId.ToString(CultureInfo.InvariantCulture);
             var album = TitlePlayPage.Door(x.AlbumWorkId);
             var others = x.ArtistRefs.Where(other => other.Id != a.Id).ToArray();
-            var name = string.IsNullOrWhiteSpace(x.Title) ? MediaCards.UnitText(a.Texts, WorkUnitType.Track, x.Number, null)! : x.Title;
-            var place = TitlePage.AddressOf(x.AlbumWorkId) + "?from=" + Uri.EscapeDataString(a.Here) + "&" + TitleBody.SongWord + "=" + id + "#u" + id;
-            return new MediaItem(name, place)
+            return new Track((at + 1).ToString(CultureInfo.InvariantCulture), string.IsNullOrWhiteSpace(x.Title) ? MediaCards.UnitText(a.Texts, WorkUnitType.Track, x.Number, null)! : x.Title,
+                TitlePage.AddressOf(x.AlbumWorkId) + "?from=" + Uri.EscapeDataString(a.Here) + "&" + TitleBody.SongWord + "=" + id + "#u" + id, x.DurationMs is > 0 and { } length ? TitleUnits.Clock(length) : null)
             {
-                Image = MediaCards.Image(x.CoverUrl, 250), KindIcon = Ic.Music,
-                Kind = others.Length == 0 ? x.AlbumTitle : x.AlbumTitle + " \u00b7 " + string.Join(", ", others.Select(other => other.Name)),
-                Year = x.DurationMs is > 0 and { } length ? TitleUnits.Clock(length) : null,
-                PrimaryPost = new MediaPost(play, ("back", a.Here), ("start", id)), PrimaryPostKey = "title.play", PrimaryPostIcon = "play",
-                Heart = new MediaHeart(SongHeartPage.Door(x.WorkUnitId), x.IsLiked, ("back", a.Here)),
+                Id = "u" + id, Artists = others.Length == 0 ? x.AlbumTitle : x.AlbumTitle + " \u00b7 " + string.Join(", ", others.Select(other => other.Name)), Heart = new MediaHeart(SongHeartPage.Door(x.WorkUnitId), x.IsLiked, ("back", a.Here)),
                 MenuItems =
                 [
+                    MenuItem.Post("title.play_from_here", play, "play", false, ("back", a.Here), ("start", id)),
                     MenuItem.Post("title.play_next", album, Ic.SkipNext, false, ("back", a.Here), ("next", id)),
                     MenuItem.Post("title.play_later", album, Ic.List, false, ("back", a.Here), ("later", id)),
                     MenuItem.Link("listen.add", PlaylistAddPage.Song(x.WorkUnitId, a.Here), Ic.Plus, dialog: true),
@@ -236,7 +232,7 @@ internal static class TitleArtist
                 ],
             };
         }).ToArray();
-        return new MediaItemList(items) { TitleKey = "artist.most_played", Size = 0 };
+        return new PanelPart("artist.most_played", new TrackList(tracks));
     }
 }
 

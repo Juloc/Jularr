@@ -71,7 +71,7 @@ namespace Jularr.E2E.Tests
                 await Assertions.Expect(page.Locator(".listen-bar [data-f=chapter]")).ToHaveTextAsync("Song 1");
 
                 await page.GotoAsync("/listen");
-                var next = page.Locator(".listen-tools [data-act=queue]");
+                var next = page.Locator(".listen-dock [data-act=queue]");
                 var panel = page.Locator(".listen-side .over-panel").Last;
                 await Assertions.Expect(panel).ToBeHiddenAsync();
                 await next.ClickAsync();
@@ -96,7 +96,7 @@ namespace Jularr.E2E.Tests
                 await Assertions.Expect(page.Locator("h2", new() { HasText = "Example Storm" })).ToBeVisibleAsync();
 
                 await page.GotoAsync("/person/9001");
-                await page.Locator(".media-item a.media-link", new() { HasText = "Song 2" }).ClickAsync();
+                await page.Locator(".track-list a.episode-link", new() { HasText = "Song 2" }).ClickAsync();
                 await page.WaitForURLAsync("**/title/9201**");
                 await Assertions.Expect(page.Locator("#u92012")).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("current"));
             }
