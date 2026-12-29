@@ -33,6 +33,24 @@ namespace Jularr.Backend.Logic.Acquisition
             return ctx.ReadSql.ReadListAsync<DownloadClientRateData>(sql, ct);
         }
 
+        // What the Usenet downloads usually do (bytes per second): the middle of the last week's buckets in which one ran; null while nothing was measured. The estimate "done in" stands on it.
+        public static async Task<long?> ReadUsenetPaceAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    (percentile_cont(0.5) WITHIN GROUP (ORDER BY sample."ByteSum" / sample."SampleCount"))::bigint
+                FROM
+                    "DownloadSpeedSamples" AS sample
+                WHERE
+                    sample."BucketStart" > now() - interval '7 days'
+                    AND sample."ByteSum" / sample."SampleCount" > 100000
+                    AND (sample."ClientKey" LIKE 'Usenet%' OR sample."ClientKey" LIKE 'Sabnzbd%');
+                """;
+            return await ctx.ReadSql.ExecuteScalarAsync(sql, ct) is long pace ? pace : null;
+        }
+
         // The paces go into the bucket (a row's sum grows by the pace and its count by one) and what is past retention leaves.
         public static async Task SaveDownloadSpeedSamplesAsync(this LogicContext ctx, DownloadSpeedSaveData data, CancellationToken ct)
         {

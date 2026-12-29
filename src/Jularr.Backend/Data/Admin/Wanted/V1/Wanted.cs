@@ -356,6 +356,41 @@ namespace Jularr.Backend.Data.Admin.Wanted.V1
         public long WorkUnitId { get; }
     }
 
+    // Which part of a title a unit is, in the numbers a search asks with: an episode with its season's number, a season or a volume with its own.
+    public sealed class WantedUnitPlaceV1 : BaseResponse
+    {
+        public WantedUnitPlaceV1(WorkUnitType workUnitTypeId, decimal number, decimal? parentNumber, string? title)
+        {
+            WorkUnitTypeId = workUnitTypeId;
+            Number = number;
+            ParentNumber = parentNumber;
+            Title = title;
+        }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.WorkUnitTypeId))]
+        public WorkUnitType WorkUnitTypeId { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.UnitNumber))]
+        public decimal Number { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.UnitNumber), false)]
+        public decimal? ParentNumber { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.UnitTitle), false)]
+        public string? Title { get; }
+
+        // What a search of this part asks for; null when its number is none a release name can carry (an episode 5.5) or its kind is not searched by itself.
+        public SearchWantedDataV1? Search => WorkUnitTypeId switch
+        {
+            WorkUnitType.Season when Whole(Number) is { } season => new SearchWantedDataV1(season),
+            WorkUnitType.Episode when Whole(ParentNumber) is { } season && Whole(Number) is { } episode => new SearchWantedDataV1(season, episode),
+            WorkUnitType.Volume when Whole(Number) is { } volume => new SearchWantedDataV1(null, volume),
+            _ => null
+        };
+
+        private static int? Whole(decimal? number) => number is { } value && value == decimal.Truncate(value) && value is >= 0 and <= int.MaxValue ? (int)value : null;
+    }
+
     // A season applies to its episodes.
     public sealed class UpdateWantedUnitDataV1 : BaseData
     {

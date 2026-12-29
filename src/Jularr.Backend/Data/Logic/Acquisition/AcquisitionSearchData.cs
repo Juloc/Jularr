@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Integrations.Data.Newznab;
 
@@ -142,6 +144,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public bool IsPart { get; init; }
 
         public string Identity => ConnectionId + ":" + (Guid ?? Title);
+
+        // The name a person's page knows it by: 32 letters and digits, since a source's own id may be a long address that must not leave the server.
+        public string Handle => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Identity)))[..32];
     }
 
     // What a media type concluded about one release.

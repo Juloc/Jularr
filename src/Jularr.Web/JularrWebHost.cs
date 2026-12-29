@@ -101,6 +101,7 @@ public static class JularrWebHost
         // Jularr's card on base's person page (request rule, blocked media, transcoding priority, source checks), instead of the old Accounts and Request users pages
         builder.Services.AddScoped<IPersonCard, Pages.PersonJularrCard>();
         builder.Services.AddScoped<Pages.FavoriteReads>();
+        builder.Services.AddScoped<Pages.ManualSearch>();
         builder.Services.AddSingleton<IRegistrationHook, JoinHook>();
         builder.Services.AddSingleton<IPersonDeleting, PersonDeletingHook>();
         builder.Services.AddSingleton<IMenuBadges>(sp => new MenuCounts(ct => MenuCountsData.ReadAsync(configuration["BASE_DB"]!, ct), TimeProvider.System, sp.GetRequiredService<ILogger<MenuCounts>>(), sp.GetRequiredService<MenuCountsLive>().Changed));
@@ -125,6 +126,7 @@ public static class JularrWebHost
         app.MapBase();
         if (!hostServesFiles) app.MapCovers();
         // Jularr's own doors are base requests like its pages: the same headers, error page and compression
+        Pages.ManualSearch.Map(app);
         var doors = app.MapGroup("").WithMetadata(Base.Ui.BaseEndpoint.Mark);
         doors.MapGameFrame(app, emulatorFiles: !hostServesFiles);       // the emulator of the play screen: its files and, on its own answer only, its wider content policy
         doors.MapGamePlay();                                            // what the play page reads and writes

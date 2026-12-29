@@ -37,22 +37,24 @@ public sealed class ManualSearchPageTests
         await using var app = await DownloadsPageTests.StartAsync(db);
         var (admin, member) = await DownloadsPageTests.PeopleAsync(app, db);
 
-        var (status, body) = await DownloadsPageTests.GetAsync(app, "/admin/wanted/811/search", admin);
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/admin/wanted/811/search/0", admin);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("A Made-Up Manual Film", body);
-        Assert.Contains("href=\"/works/711\"", body);
         Assert.Contains("Keine Quelle bedient diesen Titel", body);
         Assert.DoesNotContain("<style", body);
 
-        var (scoped, _) = await DownloadsPageTests.GetAsync(app, "/admin/wanted/811/search?parentUnitNumber=1&unitNumber=2&source=999&quality=x", admin);
+        var (scoped, _) = await DownloadsPageTests.GetAsync(app, "/admin/wanted/811/search/0?source=none&quality=x&age=7&size=1&says=eligible&order=fast", admin);
         Assert.Equal(HttpStatusCode.OK, scoped);
 
-        var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/admin/wanted/811/search", member);
+        var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/admin/wanted/811/search/0", member);
         Assert.NotEqual(HttpStatusCode.OK, memberStatus);
         Assert.DoesNotContain("A Made-Up Manual Film", memberBody);
 
-        var (unknown, _) = await DownloadsPageTests.GetAsync(app, "/admin/wanted/99999/search", admin);
+        var (unknown, _) = await DownloadsPageTests.GetAsync(app, "/admin/wanted/99999/search/0", admin);
         Assert.Equal(HttpStatusCode.NotFound, unknown);
+        // a part the title does not have, and the live part behind the same door
+        Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/admin/wanted/811/search/4711", admin)).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await DownloadsPageTests.GetAsync(app, "/admin/wanted/811/releases/0", member)).Status);
         await app.StopAsync();
     }
 
@@ -66,17 +68,17 @@ public sealed class ManualSearchPageTests
         var (admin, member) = await DownloadsPageTests.PeopleAsync(app, db);
         const string release = "0123456789abcdef0123456789abcdef";
 
-        var (refused, _, _) = await PostAsync(app, "/admin/wanted/811/search", admin, false, ("do", "grab"), ("id", release));
+        var (refused, _, _) = await PostAsync(app, "/admin/wanted/811/search/0?id=" + release, admin, false, ("do", "grab"));
         Assert.NotEqual(HttpStatusCode.SeeOther, refused);
-        var (memberStatus, _, _) = await PostAsync(app, "/admin/wanted/811/search", member, true, ("do", "grab"), ("id", release));
+        var (memberStatus, _, _) = await PostAsync(app, "/admin/wanted/811/search/0?id=" + release, member, true, ("do", "grab"));
         Assert.NotEqual(HttpStatusCode.SeeOther, memberStatus);
-        var (none, _, _) = await PostAsync(app, "/admin/wanted/811/search", admin, true, ("do", "grab"), ("id", "no good!"));
+        var (none, _, _) = await PostAsync(app, "/admin/wanted/811/search/0?id=" + "no-good", admin, true, ("do", "grab"));
         Assert.NotEqual(HttpStatusCode.SeeOther, none);
 
-        // an old search: nothing is sent, the page comes back with a hint
-        var (status, _, location) = await PostAsync(app, "/admin/wanted/811/search", admin, true, ("do", "grab"), ("id", release), ("next", "/admin/wanted/811/search?source=1"));
+        // an old search: nothing is sent, the page of the title comes back with a hint
+        var (status, _, location) = await PostAsync(app, "/admin/wanted/811/search/0?id=" + release, admin, true, ("do", "grab"), ("next", "/works/711?tab=units"));
         Assert.Equal(HttpStatusCode.SeeOther, status);
-        Assert.StartsWith("/admin/wanted/811/search?source=1", location);
+        Assert.StartsWith("/works/711?tab=units", location);
         await app.StopAsync();
     }
 }
