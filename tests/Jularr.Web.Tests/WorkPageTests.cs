@@ -40,6 +40,28 @@ public sealed class WorkPageTests
         var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/works/501", member);
         Assert.NotEqual(HttpStatusCode.OK, memberStatus);
         Assert.DoesNotContain("A Made-Up Series", memberBody);
+
+        // a long season comes in pieces: the newest episodes first, every one of them once
+        await db.ExecAsync("""
+            INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (502, 2, 'A Long Made-Up Series');
+            INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number") VALUES (9101, 502, 1, 1);
+            INSERT INTO "WorkUnits" ("WorkId", "ParentWorkUnitId", "WorkUnitTypeId", "Number") SELECT 502, 9101, 2, n FROM generate_series(1, 120) AS n;
+            """);
+        var seen = new List<string>();
+        foreach (var (address, rows, more) in new[] { ("/works/502", 50, true), ("/works/502?open=9101&after=50", 50, true), ("/works/502?open=9101&after=100", 20, false) })
+        {
+            var (_, page) = await DownloadsPageTests.GetAsync(app, address, admin);
+            var names = System.Text.RegularExpressions.Regex.Matches(page, "class=\"t-text\">(Folge \\d+)<").Select(match => match.Groups[1].Value).ToArray();
+            Assert.Equal(rows, names.Length);
+            Assert.Equal(more, page.Contains("after=" + (seen.Count + 50), StringComparison.Ordinal));
+            seen.AddRange(names);
+        }
+
+        Assert.Equal(Enumerable.Range(1, 120).Reverse().Select(n => "Folge " + n), seen);
+
+        // a title made by hand has no provider: the page says so instead of failing
+        var refreshed = await DownloadsPageTests.PostAsync(app, "/works/502/refresh", admin, []);
+        Assert.Equal((HttpStatusCode.SeeOther, "/works/502"), (refreshed.Status, refreshed.Location));
         await app.StopAsync();
     }
 

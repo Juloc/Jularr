@@ -31,6 +31,7 @@ public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read
     private long? _wantedId;
     private bool _paused;
     private long _open;
+    private int _after;
     private TextSet _texts = TextSet.Empty;
 
     public override async ValueTask Load(PageContext c)
@@ -45,6 +46,7 @@ public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read
         _wantedId = _work.WantedItemId;
         if (_wantedId is { } wanted) _paused = (await readWanted.ExecuteAsync<WantedDetailsV1>(new WantedItemParametersV1(wanted), c.Ct)).IsPaused;
         _open = long.TryParse(c.Query("open"), NumberStyles.None, CultureInfo.InvariantCulture, out var open) ? open : 0;
+        _after = Math.Clamp(c.QueryInt(WorkUnits.AfterField) ?? 0, 0, 100_000);
     }
 
     public override void Define(PageBody page)
@@ -59,7 +61,7 @@ public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read
             new NavLink(OldTab(id, "History"), "work.tab.history"),
             new NavLink("/Admin/Works/" + id + "/Markers", "work.tab.markers"),
             new NavLink(OldTab(id, "Metadata"), "work.tab.metadata")));
-        foreach (var group in new WorkUnits(work, _wantedId, _texts).Groups(_open)) page.Add(group);
+        foreach (var group in new WorkUnits(work, _wantedId, _texts).Groups(_open, _after)) page.Add(group);
         if (work.Units.Count == 0) page.Add(new EmptyState(Ic.Inbox, "work.no_units", "work.no_units_text"));
     }
 

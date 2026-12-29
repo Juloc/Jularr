@@ -21,18 +21,22 @@ internal sealed class WorkUnits(WorkManagementV1 work, long? wantedId, TextSet t
 
     private sealed record Row(WorkManagementUnitV1 Unit, WorkManagementFileV1? File);
 
-    /// <summary>The folding cards; the one of the season <paramref name="open"/> is unfolded, else the first.</summary>
-    public IEnumerable<IComponent> Groups(long open)
+    // so many rows at once; the next ones come while one scrolls (a season of an anime can have a thousand)
+    private const int Step = 50;
+    internal const string AfterField = "after";
+
+    /// <summary>The folding cards; the one of the season <paramref name="open"/> is unfolded, else the first, from its row <paramref name="after"/> on.</summary>
+    public IEnumerable<IComponent> Groups(long open, int after = 0)
     {
         if (work.MediaTypeId == MediaType.Series)
         {
             var seasons = work.Units.Where(unit => unit.WorkUnitTypeId == WorkUnitType.Season).ToArray();
             var openId = seasons.Any(season => season.Id == open) ? open : seasons.FirstOrDefault()?.Id ?? 0;
-            foreach (var season in seasons) yield return SeasonCard(season, season.Id == openId);
+            foreach (var season in seasons) yield return SeasonCard(season, season.Id == openId, after);
         }
         else if (Rows(work.Units.Where(unit => unit.WorkUnitTypeId is WorkUnitType.Volume or WorkUnitType.Track)) is { Length: > 0 } rows)
         {
-            yield return new FoldCard(work.MediaTypeId == MediaType.Music ? "work.group.tracks" : "work.group.volumes", Table(rows, 0)) { Open = true, Flush = true, Middle = true, Values = SizeOf(rows), Sub = Standing(rows) };
+            yield return new FoldCard(work.MediaTypeId == MediaType.Music ? "work.group.tracks" : "work.group.volumes", Table(rows, 0, after)) { Open = true, Flush = true, Middle = true, Values = SizeOf(rows), Sub = Standing(rows) };
         }
     }
 
@@ -49,11 +53,11 @@ internal sealed class WorkUnits(WorkManagementV1 work, long? wantedId, TextSet t
     }
 
     // the head says what matters without opening it: watched or not, how much is there, what is missing, how large it is, and the ways to get the rest
-    private FoldCard SeasonCard(WorkManagementUnitV1 season, bool open)
+    private FoldCard SeasonCard(WorkManagementUnitV1 season, bool open, int after)
     {
         var rows = Episodes(season.Id);
         var id = WorkActions.Id(season.Id);
-        return new FoldCard("work.group.specials", open ? [Table(rows, season.Id)] : [])
+        return new FoldCard("work.group.specials", open ? [Table(rows, season.Id, after)] : [])
         {
             TitleText = season.Number == 0 ? null : MediaCards.Fill(texts, "work.group.season", Num(season.Number)), Open = open, Flush = true, Middle = true,
             Lead = wantedId is null ? null : new PostSwitch(WorkActions.MonitorStart(work.Id) + id, season.IsMonitored, "work.col.monitored"),
@@ -65,15 +69,19 @@ internal sealed class WorkUnits(WorkManagementV1 work, long? wantedId, TextSet t
     // how large the files are together (a file with two episodes counts once)
     private Compose? SizeOf(Row[] rows) => rows.SelectMany(row => _files[row.Unit.Id]).Distinct().Sum(file => file.SizeBytes) is > 0 and var size ? new Compose((ref Html h) => h.Text(Fmt.Bytes(ref h, size))) : null;
 
-    private Table<Row> Table(Row[] rows, long season)
+    private Compose Table(Row[] rows, long season, int after = 0)
     {
         var here = WorkActions.Back(work.Id, season);
-        return new Table<Row>(rows, wantedId is null ? Columns : ColumnsWithSwitch, "work.no_units")
+        var shown = after + Step < rows.Length ? rows[Math.Min(after, rows.Length)..(after + Step)] : rows[Math.Min(after, rows.Length)..];
+        var table = new Table<Row>(shown, wantedId is null ? Columns : ColumnsWithSwitch, "work.no_units")
         {
             LabelKey = "work.units", ShowActionsOnPhone = true, Actions = (ref Html h, Row row) => RowActions(ref h, row, here), RowMenu = RowMenu(),
             Active = wantedId is null ? null : TableActive<Row>.ByKey("work.col.monitored", static r => r.Unit.IsMonitored, static r => WorkActions.Id(r.Unit.Id), WorkActions.MonitorStart(work.Id), "", here) with
             { Leads = true, Has = static r => r.Unit.WorkUnitTypeId is WorkUnitType.Episode or WorkUnitType.Volume },
         };
+        // the pager stands right after its table: it takes the next rows from the next page while one scrolls, without script it is a link there
+        var next = new Pager(after + Step < rows.Length ? here + (season > 0 ? "&" : "?") + AfterField + "=" + Num(after + Step) : null);
+        return new Compose((ref Html h) => { table.Write(ref h); next.Write(ref h); });
     }
 
     // how many are there of what has come out, and what is missing, loading or still to come
