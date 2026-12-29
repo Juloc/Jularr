@@ -35,6 +35,7 @@ public sealed class ListenQueue(string labelKey) : IComponent
         // the menu stands beside the row, not in it: context.js then takes it, not the menu of the album its link names
         new Menu("media.episode.menu",
             MenuItem.Link("listen.to_album", "/", Ic.Music),
+            MenuItem.Link("listen.add", Jularr.Web.Pages.PlaylistAddPage.Path, Ic.Plus, dialog: true),
             MenuItem.Submit("queue.remove", "queue-act", "remove", Ic.X)).Write(ref h);
         h.Close(Tag.Li);
         h.Close(Tag.Template);

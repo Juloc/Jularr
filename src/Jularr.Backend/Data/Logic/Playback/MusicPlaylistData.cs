@@ -14,6 +14,8 @@ namespace Jularr.Backend.Data.Logic.Playback
 
     internal sealed record PlaylistItemRowData(long Id, DateTime AddedAt);
 
+    internal sealed record SongPlaylistRowData(long PlaylistId, long ItemId);
+
     internal sealed class PlaylistKeyData : BaseData
     {
         public PlaylistKeyData(long profileId, long? playlistId = null, long? workUnitId = null)

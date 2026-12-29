@@ -150,6 +150,12 @@ namespace Jularr.Backend.Data.User.Music.V1
         public DateTime UpdatedAt { get; } = updatedAt;
     }
 
+    public sealed class SongPlaylistV1(long playlistId, long itemId) : BaseResponse
+    {
+        public long PlaylistId { get; } = playlistId;
+        public long ItemId { get; } = itemId;
+    }
+
     public sealed class PlaylistSongV1(long itemId, DateTime addedAt, SongV1 song) : BaseResponse
     {
         public long ItemId { get; } = itemId;

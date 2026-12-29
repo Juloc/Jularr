@@ -9,7 +9,6 @@ if (root) start(root);
 function start(root) {
     const bar = root.closest('.frame-bar');
     const template = root.querySelector('#listen-line');
-    const adder = root.querySelector('#listen-add');
     const audio = new Audio();
     audio.preload = 'auto';
     root.append(audio);
@@ -475,16 +474,22 @@ function start(root) {
         changeQueue(`/api/v1/music/queue/items/${id}`, { method: 'DELETE' });
     }
 
-    /** A removed song can be put back: the toast names it, its key adds it again and moves it where it stood. */
-    function undoable(entry, before) {
+    /** A message with one key that takes the step back, at the top of the window. */
+    function showToast(toast, undo) {
         document.querySelector('.listen-toast')?.remove();
         const toasts = document.createElement('div');
         toasts.className = 'toasts listen-toast';
-        toasts.append(root.querySelector('#listen-removed').content.cloneNode(true));
-        toasts.querySelector('[data-f="removed"]').textContent = word('removed', { title: entry.title });
-        toasts.querySelector('form').addEventListener('submit', event => { event.preventDefault(); toasts.remove(); putBack(entry, before); });
+        toasts.append(toast);
+        toasts.querySelector('form')?.addEventListener('submit', event => { event.preventDefault(); event.stopPropagation(); toasts.remove(); undo(event.target); });
         document.body.append(toasts);
         setTimeout(() => toasts.remove(), 8000);
+    }
+
+    /** A removed song can be put back: the toast names it, its key adds it again and moves it where it stood. */
+    function undoable(entry, before) {
+        const toast = root.querySelector('#listen-removed').content.firstElementChild.cloneNode(true);
+        toast.querySelector('[data-f="removed"]').textContent = word('removed', { title: entry.title });
+        showToast(toast, () => putBack(entry, before));
     }
 
     async function putBack(entry, before) {
@@ -540,6 +545,7 @@ function start(root) {
     function rowMenu(menu, entry) {
         const album = menu.querySelector('a.menu-item');
         album.href = entry.href;
+        menu.querySelector('a[data-dialog]').href = `/playlist-add?song=${entry.workUnitId}&back=%2Flisten`;
         for (const artist of entry.artistRefs) {
             const line = album.cloneNode(true);
             line.href = `/person/${artist.id}`;
@@ -595,54 +601,27 @@ function start(root) {
         catch (error) { mark(!liked); if (error.key === 'signed_out') fail(error.key); }
     }
 
-    let adding = null;
+    // ---- playlists: the window is a page of the server (/playlist-add); while something plays its form is sent from here, so the page under it does not load again ----
 
-    /** The panel "add to playlist" for an album or a list of songs: the own playlists, and a new one by name. A key of the player opens it by itself, a page asks for it here. */
-    async function addTo(what, fromPage = false) {
-        adding = what;
-        const list = lists('playlists')[0];
-        list.replaceChildren();
-        set('added', '');
-        adder.querySelector('form').reset();
-        if (fromPage) {
-            // a closed bar hides everything in it, its panels too
-            if (bar.hidden) { bar.hidden = false; adder.addEventListener('toggle', event => { if (event.newState === 'closed' && !item()) bar.hidden = true; }); }
-            adder.showPopover();
-        }
+    async function sendPlaylist(form) {
+        const body = new URLSearchParams(new FormData(form));
+        form.closest('dialog')?.close();
         try {
-            const found = await api('/api/v1/music/playlists?page=1&pageSize=100');
-            if (adding !== what) return;
-            list.replaceChildren(...found.items.filter(entry => entry.isOwn).map(entry => {
-                const line = template.content.firstElementChild.cloneNode(true);
-                line.dataset.playlist = entry.id;
-                line.firstElementChild.textContent = entry.name;
-                return line;
-            }));
+            const answer = await fetch(form.action, { method: 'POST', body, credentials: 'same-origin' });
+            const toast = new DOMParser().parseFromString(await answer.text(), 'text/html').querySelector('.toast.hint');
+            if (!answer.ok || !toast) throw new Failure('failed');
+            showToast(document.importNode(toast, true), undo => sendPlaylist(undo));
         }
-        catch { set('added', word('not-added')); }
+        catch { say(word('not-added')); }
     }
 
-    async function addSongs(playlist, name) {
-        try {
-            await api(`/api/v1/music/playlists/${playlist}/songs`, { method: 'POST', body: adding });
-            set('added', word('added', { name }));
-        }
-        catch (error) { if (error.key === 'signed_out') fail(error.key); set('added', word('not-added')); }
-    }
-
-    adder.querySelector('form').addEventListener('submit', async event => {
+    document.addEventListener('submit', event => {
+        const form = event.target.closest?.('[data-playlist-add] form');
+        if (!form || !item()) return;
         event.preventDefault();
-        const form = event.target;
-        const name = new FormData(form).get('name').trim();
-        if (!name) return;
-        try {
-            const made = await api('/api/v1/music/playlists', { method: 'POST', body: { name, isShared: false } });
-            form.reset();
-            await addTo(adding);
-            await addSongs(made.playlistId, name);
-        }
-        catch { set('added', word('not-added')); }
-    });
+        event.stopPropagation();
+        sendPlaylist(form);
+    }, true);
 
     // ---- the sleep timer ----
 
@@ -738,6 +717,9 @@ function start(root) {
             range.setAttribute('aria-valuetext', `${clock(into)} / ${clock(span)}`);
         }
         for (const link of all('[data-act="album"]')) link.setAttribute('href', now.href);
+        const back = encodeURIComponent(location.pathname);
+        for (const link of all('a[data-act="add"]')) link.setAttribute('href', `/playlist-add?song=${now.workUnitId}&back=${back}`);
+        for (const link of all('a[href^="/playlist-add?queue"]')) link.setAttribute('href', `/playlist-add?queue=1&back=${back}`);
         for (const link of all('[data-act="book"]')) {
             link.setAttribute('href', now.href);
             const name = word(music ? 'to-album' : 'to-book');
@@ -855,8 +837,6 @@ function start(root) {
         if (!target || !inside(target)) return;
         const more = target.closest('[data-act="more"]');
         if (more) { const box = more.getBoundingClientRect(); more.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left, clientY: box.bottom })); return; }
-        const list = target?.closest('[data-playlist]');
-        if (list) { addSongs(Number(list.dataset.playlist), list.firstElementChild.textContent); return; }
         const line = target?.closest('.sort-row');
         if (line) {
             const id = Number(line.dataset.key);
@@ -881,8 +861,6 @@ function start(root) {
             case 'shuffle': saveQueue(false, { isShuffled: !state.music.shuffled }).then(refreshQueue); break;
             case 'repeat': state.music.repeat = nextRepeat(state.music.repeat); state.prepared = null; saveQueue(false, { repeat: state.music.repeat }); render(); break;
             case 'like': if (isMusic()) like(item().workUnitId, control); break;
-            case 'add': if (isMusic()) addTo({ workUnitIds: [item().workUnitId] }); break;
-            case 'add-queue': if (isMusic()) addTo({ workUnitIds: state.queue.items.map(entry => entry.workUnitId) }); break;
             case 'retry': state.retried = false; state.failed.clear(); state.skips = 0; goTo(state.place, true); break;
         }
     });
@@ -946,8 +924,6 @@ function start(root) {
     document.addEventListener('click', event => {
         const heart = event.target instanceof Element ? event.target.closest('[data-like]') : null;
         if (heart && !inside(heart)) { like(Number(heart.dataset.like), heart); return; }
-        const playlist = event.target instanceof Element ? event.target.closest('[data-playlist-album]') : null;
-        if (playlist && !inside(playlist)) { event.preventDefault(); addTo({ albumWorkId: Number(playlist.dataset.playlistAlbum) }, true); return; }
         // an album, a playlist, the liked songs, an artist or the songs of the page: all of it, shuffled, or from one song
         const music = event.target instanceof Element ? event.target.closest('[data-listen-album], [data-listen-playlist], [data-listen-liked], [data-listen-artist], [data-listen-songs]') : null;
         if (music && !inside(music)) {

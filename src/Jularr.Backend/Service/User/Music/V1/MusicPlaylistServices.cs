@@ -95,6 +95,35 @@ namespace Jularr.Backend.Service.User.Music.V1
         }
     }
 
+    // Where a song is in the profile's own playlists, for the window that puts it in and takes it out.
+    [ServiceEndpoint("GET", "/api/v1/music/songs/{workUnitId:long}/playlists")]
+    public sealed class ReadSongPlaylistsV1 : UserService<MusicSongParametersV1>
+    {
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<BaseDataList<SongPlaylistV1>>()];
+        protected override ModuleRequirement GetInstanceModules(MusicSongParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
+        protected override ServicePermission GetPermission(MusicSongParametersV1 parameters, Type resultType) => new("profile.media.read");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    song."PlaylistId",
+                    song."Id" AS "ItemId"
+                FROM
+                    "MusicPlaylistSongs" AS song
+                    JOIN "MusicPlaylists" AS playlist ON playlist."Id" = song."PlaylistId"
+                WHERE
+                    playlist."ProfileId" = @ProfileId
+                    AND song."WorkUnitId" = @WorkUnitId;
+                """;
+            sql.Parameters.Add(new PlaylistKeyData(Auth.ProfileId!.Value, null, Parameters.WorkUnitId));
+            var rows = await Context.ReadSql.ReadListAsync<SongPlaylistRowData>(sql, CancellationToken);
+            return new BaseDataList<SongPlaylistV1>([.. rows.Select(row => new SongPlaylistV1(row.PlaylistId, row.ItemId))]);
+        }
+    }
+
     [ServiceEndpoint("GET", "/api/v1/music/playlists/{playlistId:long}")]
     public sealed class ReadPlaylistV1 : UserService<PlaylistParametersV1>
     {

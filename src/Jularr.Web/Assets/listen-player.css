@@ -69,8 +69,4 @@
 .listen-song { padding: 0; border: 0; background: none; text-align: start; }
 .listen-song[aria-current="true"] { color: var(--accent-ink); }
 .sort-row > b-menu { display: none; }
-
-/* ---- in the panel of the playlists ---- */
-.listen-new { display: flex; gap: var(--s2); padding: var(--s2); }
-.listen-new > input { flex: 1; min-width: 0; }
 @media (forced-colors: active) { .listen-ring { border: 1px solid CanvasText; } .listen-backdrop { display: none; } }

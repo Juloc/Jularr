@@ -11,11 +11,11 @@ namespace Jularr.Web.Components;
 /// </summary>
 public sealed class ListenPlayer : IComponent
 {
-    private const string ChaptersId = "listen-chapters", QueueId = "listen-queue", SpeedId = "listen-speed", SleepId = "listen-sleep", AddId = "listen-add";
+    private const string ChaptersId = "listen-chapters", QueueId = "listen-queue", SpeedId = "listen-speed", SleepId = "listen-sleep";
     private const string Music = "music", Audiobook = "audiobook";
     private static readonly string[] Speeds = ["0.75", "1", "1.2", "1.25", "1.5", "1.75", "2"];
     private static readonly string[] Words = ["left", "decimal", "chapter", "minutes", "hours", "to_go", "signed_out", "gone", "waking", "failed", "play", "pause", "chapters_of", "sleep_end", "sleep_left", "chapter_end",
-        "book", "song", "skipped", "to_album", "to_book", "chapter_back", "chapter_next", "previous", "next", "removed", "go_to", "repeat_off", "repeat_all", "repeat_one", "added", "not_added"];
+        "book", "song", "skipped", "to_album", "to_book", "chapter_back", "chapter_next", "previous", "next", "removed", "go_to", "repeat_off", "repeat_all", "repeat_one", "not_added"];
 
     public void Write(ref Html h)
     {
@@ -32,11 +32,10 @@ public sealed class ListenPlayer : IComponent
         Bar(ref h);
         // a panel that another one opens is written after it
         new OverPanel(ChaptersId, "listen.tab.chapters", new Line("muted", "chapters-sum"), new Lines("listen.tab.chapters", "chapters")).Write(ref h);
-        new OverPanel(QueueId, "listen.queue", new Compose(static (ref Html w) => AddAll(ref w)), new ListenQueue("listen.queue")).Write(ref h);
+        new OverPanel(QueueId, "listen.queue", new Compose(static (ref Html w) => SaveQueue(ref w)), new ListenQueue("listen.queue")).Write(ref h);
         new OverPanel(SpeedId, "listen.speed", new OverPicks("listen-speed", "listen.speed", [.. Speeds.Select(speed => new OverPick(speed) { Text = speed.Replace(".", point, StringComparison.Ordinal) + "×", Chosen = speed == "1" })])).Write(ref h);
         new OverPanel(SleepId, "listen.sleep", new OverPicks("listen-sleep", "listen.sleep",
             [new OverPick("off", "listen.sleep.off") { Chosen = true }, new OverPick("chapter", "listen.sleep.chapter"), .. Minutes(h.Plain("listen.sleep.minutes"))])).Write(ref h);
-        new OverPanel(AddId, "listen.add", new Lines("listen.add", "playlists"), new Compose(static (ref Html w) => NewPlaylist(ref w))).Write(ref h);
 
         // what the script copies to fill the lists, so it never builds the markup itself
         h.Open(Tag.Template); h.Set(Attr.Id, "listen-line"); new OverAct("listen.tab.chapters") { Text = "", Note = "" }.Write(ref h); h.Close(Tag.Template);
@@ -121,7 +120,7 @@ public sealed class ListenPlayer : IComponent
             Tool("listen.sleep", Ic.Moon, "sleep", Audiobook, SleepId, "sleep").Write(ref h);
             Tool("listen.tab.chapters", Ic.List, "chapters", Audiobook, ChaptersId).Write(ref h);
             Tool("listen.queue", "listen-queue", "queue", Music, QueueId).Write(ref h);
-            Tool("listen.add", Ic.Plus, "add", Music, AddId).Write(ref h);
+            new OverTool("listen.add", Ic.Plus) { Href = PlaylistAddPage.Path, Data = [("dialog", ""), ("act", "add"), ("only", Music)] }.Write(ref h);
             h.Close(Tag.Div);
             h.Close(Tag.Div);
 
@@ -132,7 +131,7 @@ public sealed class ListenPlayer : IComponent
             h.Close(Tag.Div);
             h.Open(Tag.Div); h.Class("listen-side"u8); h.Set(Attr.Data("only"), Music);
             h.Open(Tag.H2); h.T("listen.queue"); h.Close(Tag.H2);
-            AddAll(ref h);
+            SaveQueue(ref h);
             new ListenQueue("listen.queue").Write(ref h);
             h.Close(Tag.Div);
             h.Close(Tag.Div);
@@ -169,7 +168,7 @@ public sealed class ListenPlayer : IComponent
 
     private static void Like(ref Html h) => new OverKey("listen.like", "heart-line") { OtherIcon = "heart", Pressed = false, Data = [("act", "like"), ("only", Music)] }.Write(ref h);
 
-    private static void AddAll(ref Html h) => new OverTool("listen.playlists", Ic.Plus) { Opens = AddId, Data = [("act", "add-queue")] }.Write(ref h);
+    private static void SaveQueue(ref Html h) => new Menu("media.episode.menu", MenuItem.Link("listen.save_queue", PlaylistAddPage.Queue(ListenPage.Path), Ic.Plus, dialog: true)).Write(ref h);
 
     private static void Field(ref Html h, Tag tag, string name) { h.Open(tag); h.Set(Attr.Data("f"), name); h.Close(tag); }
 
@@ -188,15 +187,6 @@ public sealed class ListenPlayer : IComponent
         h.Open(Tag.Div); h.Class("listen-error"u8); h.Flag(Attr.Hidden);
         Notice.Danger(new Compose(static (ref Html w) => Field(ref w, Tag.Span, "error")), new OverTool("listen.retry", Ic.Refresh) { Data = [("act", "retry")] }).Write(ref h);
         h.Close(Tag.Div);
-    }
-
-    private static void NewPlaylist(ref Html h)
-    {
-        h.Open(Tag.Form); h.Class("listen-new"u8);
-        h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Type, "text"); h.Set(Attr.NameOf, "name"); h.Set(Attr.Of("maxlength"), "100"); h.Flag(Attr.Required); h.AttrT(Attr.AriaLabel, "listen.playlist_new"); h.AttrT(Attr.Of("placeholder"), "listen.playlist_new"); h.Close(Tag.Input);
-        new Button("listen.playlist_create", ButtonKind.Neutral) { IconName = Ic.Plus }.Write(ref h);
-        h.Close(Tag.Form);
-        h.Open(Tag.P); h.Class("muted"u8); h.Set(Attr.Role, "status"); h.Set(Attr.Data("f"), "added"); h.Close(Tag.P);
     }
 
     // a line of words the script fills
