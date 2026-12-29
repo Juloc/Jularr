@@ -51,6 +51,36 @@ namespace Jularr.Backend.Service.User.Music.V1
             )
             """;
 
+        // The same for one artist (@PersonId), driven by the credits: the library's whole music took half a second in a large catalog. OFFSET 0 keeps the view an index lookup per album.
+        public const string AlbumsOfOne =
+            """
+            albums AS (
+                SELECT
+                    @PersonId::bigint AS "PersonId",
+                    visible."WorkId",
+                    visible."Title"
+                FROM
+                    unnest(ARRAY(
+                        SELECT DISTINCT credit."WorkId" FROM "WorkPeople" AS credit WHERE credit."PersonId" = @PersonId AND credit."PersonRoleId" = 9 AND credit."WorkUnitId" IS NULL
+                    )) AS credited ("Id")
+                    CROSS JOIN LATERAL (
+                        SELECT shown."WorkId", shown."Title" FROM "ProfileWorks" AS shown
+                        WHERE shown."ProfileId" = @ProfileId AND shown."WorkId" = credited."Id" AND shown."MediaTypeId" = 6 AND NOT shown."IsHidden"
+                        OFFSET 0
+                    ) AS visible
+                WHERE
+                    EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "MediaAssets" AS asset
+                            JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle"
+                        WHERE
+                            asset."WorkId" = visible."WorkId"
+                    )
+            )
+            """;
+
         // An album's poster: the kept one, else the address its provider names.
         public const string Poster =
             """
@@ -89,7 +119,9 @@ namespace Jularr.Backend.Service.User.Music.V1
                     1
                 FROM
                     "WorkExternalIdentities" AS identity
-                    JOIN "ProfileWorks" AS visible ON visible."WorkId" = identity."WorkId" AND visible."ProfileId" = @ProfileId
+                    CROSS JOIN LATERAL (
+                        SELECT shown."IsHidden" FROM "ProfileWorks" AS shown WHERE shown."ProfileId" = @ProfileId AND shown."WorkId" = identity."WorkId" OFFSET 0
+                    ) AS visible
                 WHERE
                     identity."Namespace" = 'musicbrainz'
                     AND identity."Value" = release."ReleaseGroupId"
@@ -151,6 +183,46 @@ namespace Jularr.Backend.Service.User.Music.V1
         }
     }
 
+    // The name and the picture of one artist, for a page that shows no more of them (an album).
+    public sealed class ReadMusicArtistHeadV1 : UserService<MusicArtistParametersV1>
+    {
+        internal const string Statement =
+            $$"""
+            WITH {{MusicArtistSql.AlbumsOfOne}}
+            SELECT
+                person."Id",
+                person."Name",
+                artist."ArtistKindId",
+                {{MusicArtistSql.PictureUrl}} AS "PictureUrl",
+                artist."PicturePageUrl",
+                artist."PictureAuthor",
+                artist."PictureLicense",
+                artist."PictureLicenseUrl",
+                -- its discography was never read, and it can be
+                artist."PersonId" IS NULL
+                    AND EXISTS (SELECT 1 FROM "PersonExternalIdentities" AS remote WHERE remote."PersonId" = person."Id" AND remote."Namespace" = 'musicbrainz') AS "IsUnread"
+            FROM
+                "People" AS person
+                LEFT JOIN "MusicArtists" AS artist ON artist."PersonId" = person."Id"
+            WHERE
+                person."Id" = @PersonId
+                AND {{MusicArtistSql.Known}};
+            """;
+
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<MusicArtistHeadV1>()];
+        protected override ModuleRequirement GetInstanceModules(MusicArtistParametersV1 parameters) => ModuleRequirement.All("Library");
+        protected override ServicePermission GetPermission(MusicArtistParametersV1 parameters, Type resultType) => new("profile.media.read");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var sql = new SqlStatement();
+            sql.Statement = Statement;
+            sql.Parameters.Add(Parameters);
+            sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
+            return await Context.ReadSql.ReadOptionalAsync<MusicArtistHeadV1>(sql, CancellationToken) ?? throw new KeyNotFoundException("The artist was not found.");
+        }
+    }
+
     // One artist: our albums grouped by kind, newest first, then what MusicBrainz knows that we lack, the same way.
     [ServiceEndpoint("GET", "/api/v1/music/artists/{personId:long}")]
     public sealed class ReadMusicArtistV1 : UserService<MusicArtistParametersV1>
@@ -162,31 +234,11 @@ namespace Jularr.Backend.Service.User.Music.V1
         protected override async Task<IServiceOutput> OnRead()
         {
             var head = await ReadAsync(
-                $$"""
-                WITH {{MusicArtistSql.Albums}}
-                SELECT
-                    person."Id",
-                    person."Name",
-                    artist."ArtistKindId",
-                    {{MusicArtistSql.PictureUrl}} AS "PictureUrl",
-                    artist."PicturePageUrl",
-                    artist."PictureAuthor",
-                    artist."PictureLicense",
-                    artist."PictureLicenseUrl",
-                    -- its discography was never read, and it can be
-                    artist."PersonId" IS NULL
-                        AND EXISTS (SELECT 1 FROM "PersonExternalIdentities" AS remote WHERE remote."PersonId" = person."Id" AND remote."Namespace" = 'musicbrainz') AS "IsUnread"
-                FROM
-                    "People" AS person
-                    LEFT JOIN "MusicArtists" AS artist ON artist."PersonId" = person."Id"
-                WHERE
-                    person."Id" = @PersonId
-                    AND {{MusicArtistSql.Known}};
-                """, sql => Context.ReadSql.ReadOptionalAsync<MusicArtistHeadV1>(sql, CancellationToken)) ?? throw new KeyNotFoundException("The artist was not found.");
+                ReadMusicArtistHeadV1.Statement, sql => Context.ReadSql.ReadOptionalAsync<MusicArtistHeadV1>(sql, CancellationToken)) ?? throw new KeyNotFoundException("The artist was not found.");
 
             var albums = await ReadAsync(
                 $$"""
-                WITH {{MusicArtistSql.Albums}}
+                WITH {{MusicArtistSql.AlbumsOfOne}}
                 SELECT
                     album."WorkId",
                     album."Title",
@@ -229,7 +281,9 @@ namespace Jularr.Backend.Service.User.Music.V1
                                     known."WorkId"
                                 FROM
                                     "WorkExternalIdentities" AS known
-                                    JOIN "ProfileWorks" AS shown ON shown."WorkId" = known."WorkId" AND shown."ProfileId" = @ProfileId AND shown."MediaTypeId" = 6
+                                    CROSS JOIN LATERAL (
+                                        SELECT 1 FROM "ProfileWorks" AS own WHERE own."ProfileId" = @ProfileId AND own."WorkId" = known."WorkId" AND own."MediaTypeId" = 6 OFFSET 0
+                                    ) AS shown
                                 WHERE
                                     known."Namespace" = 'musicbrainz'
                                     AND known."Value" = release."ReleaseGroupId"
@@ -456,7 +510,7 @@ namespace Jularr.Backend.Service.User.Music.V1
             var sql = new SqlStatement();
             sql.Statement =
                 $$"""
-                WITH {{MusicArtistSql.Albums}}
+                WITH {{MusicArtistSql.AlbumsOfOne}}
                 SELECT
                     artist."PictureSourceUrl",
                     album."WorkId",
