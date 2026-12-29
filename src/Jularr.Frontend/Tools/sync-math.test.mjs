@@ -51,3 +51,11 @@ test('Sound and subtitles against the picture, with the numbers of the TV app\'s
     assert.deepEqual([offsetText(120), offsetText(-30), offsetText(999), offsetText(-7_360, 'de-DE')], ['+120 ms', '\u221230 ms', '+999 ms', '\u22127,36 s']);
     assert.deepEqual([typedOffset('0,5'), typedOffset('-2 s'), typedOffset('+250 ms'), typedOffset('x')], [500, -2_000, 250, null]);
 });
+
+test('The outline is a round contour: the same reach in every direction, on a ring and an inner ring', () => {
+    const shadows = look.lookStyle({ ...look.Usual, edge: 'outline' })['--sub-edge'].split(', ').map(shadow => shadow.split(' ').slice(0, 2).map(parseFloat));
+    const reach = shadows.map(([x, y]) => Math.hypot(x, y));
+    const outer = reach.filter(length => length > 0.06);
+    assert.ok(outer.length >= 24 && reach.length > outer.length);
+    for (const length of outer) assert.ok(Math.abs(length - 0.08) < 0.001, String(length));
+});

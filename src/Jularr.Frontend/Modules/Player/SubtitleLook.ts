@@ -43,13 +43,22 @@ export function resetLook(look: Look): Look {
     return { ...Usual, secondPlace: look.secondPlace, secondSize: look.secondSize, secondColor: look.secondColor };
 }
 
+// A round contour is the same letter drawn many times around itself: hard shadows on a circle, and a second ring inside so that nothing shines through.
+function ring(radius: number, steps: number): string[] {
+    return Array.from({ length: steps }, (_, step) => {
+        const angle = step * 2 * Math.PI / steps;
+        const at = (value: number) => `${Math.round(value * radius * 10_000) / 10_000}em`;
+        return `${at(Math.cos(angle))} ${at(Math.sin(angle))} 0 #000`;
+    });
+}
+
 const Colors: Record<string, string> = { white: "#fff", yellow: "#ffe45c", grey: "#c4c4c4", green: "#8ef0a0", blue: "#94d2ff" };
 const Fonts: Record<string, string> = { plain: "inherit", serif: "Georgia, 'Times New Roman', serif", typewriter: "'Courier New', Courier, monospace" };
 const Backgrounds: Record<string, string> = { none: "transparent", light: "rgb(0 0 0 / 0.35)", dark: "rgb(0 0 0 / 0.65)", black: "#000" };
 const Edges: Record<string, string> = {
     none: "none",
     shadow: "0.06em 0.08em 0.12em #000",
-    outline: [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]].map(([x, y]) => `${x * 0.06}em ${y * 0.06}em 0 #000`).join(", ")
+    outline: [...ring(0.08, 32), ...ring(0.04, 16)].join(", ")
 };
 
 /** The custom properties the lines are drawn with. */
