@@ -29,31 +29,40 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             await Task.Delay(700 + ((int)mediaType * 977 + (int)(subtype ?? 0) * 1409) % 3300, ct);
             if (mediaType == MediaType.Music) throw new ServiceUnavailableException("metadata_unavailable");
             var kind = subtype is { } sub ? sub.ToString() : mediaType.ToString();
-            var found = Endings.Select((ending, index) => new MetadataSearchResultV1("preview", kind + "-" + index.ToString(CultureInfo.InvariantCulture), query + ending,
-                index == 1 ? "The Very Long Night of " + query : null, index == 3 ? null : 2024 - index,
-                "Eine erfundene Beschreibung für die Vorschau: Jemand sucht etwas, findet etwas anderes und bleibt am Ende doch, weil die Geschichte noch nicht zu Ende erzählt ist.",
-                null, mediaType == MediaType.Book ? "Erika Mustermann" : null)).ToList();
-            if (mediaType != MediaType.Movie) return found;
+            var catalog = mediaType switch { MediaType.Movie => "tmdb_movie", MediaType.Series => "tvdb", MediaType.Game => "igdb", _ => subtype is null ? "openlibrary" : "anilist" };
             var sql = new SqlStatement();
             sql.Statement =
                 """
                 SELECT
                     work."Id",
                     work."CanonicalTitle",
-                    work."ReleaseYear"::integer AS "ReleaseYear"
+                    work."ReleaseYear"::integer AS "ReleaseYear",
+                    work."MediaTypeId"::integer AS "MediaTypeId",
+                    cover."LocalUrl" AS "PosterUrl"
                 FROM
                     "Works" AS work
-                WHERE
-                    work."MediaTypeId" = 1
+                    JOIN "WorkCovers" AS cover ON cover."WorkId" = work."Id" AND cover."CoverKindId" = 1 AND cover."StoredAt" IS NOT NULL
                 ORDER BY
+                    work."MediaTypeId" <> 1,
                     work."Id"
-                LIMIT 1;
+                LIMIT 4;
                 """;
-            var here = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadSql.ReadOptionalAsync<PreviewWorkData>(sql, token), ct, mode: SqlAccessMode.ReadOnly);
-            if (here is not null) found.Insert(1, new MetadataSearchResultV1("preview", "here", here.CanonicalTitle, null, here.ReleaseYear, null, here.Id));
+            var library = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadSql.ReadListAsync<PreviewWorkData>(sql, token), ct, mode: SqlAccessMode.ReadOnly);
+            // Every second title has a picture, the cover of a title of the library, so both rows can be judged; each kind begins elsewhere.
+            var shift = (int)mediaType + (int)(subtype ?? 0);
+            var found = Endings.Select((ending, index) => new MetadataSearchResultV1(catalog, "preview-" + kind + "-" + index.ToString(CultureInfo.InvariantCulture), query + ending,
+                index == 1 ? "The Very Long Night of " + query : null, index == 3 ? null : 2024 - index,
+                "Eine erfundene Beschreibung für die Vorschau: Jemand sucht etwas, findet etwas anderes und bleibt am Ende doch, weil die Geschichte noch nicht zu Ende erzählt ist.",
+                null, mediaType == MediaType.Book ? "Erika Mustermann" : null, (index + shift) % 2 == 0 && library.Count > 0 ? library[(index / 2 + shift) % library.Count].PosterUrl : null)).ToList();
+            // one title of the library among the films
+            if (mediaType == MediaType.Movie && library.FirstOrDefault(work => work.MediaTypeId == (int)MediaType.Movie) is { } here)
+            {
+                found.Insert(1, new MetadataSearchResultV1(catalog, "preview-here", here.CanonicalTitle, null, here.ReleaseYear, null, here.Id, null, here.PosterUrl));
+            }
+
             return found;
         }
 
-        private sealed record PreviewWorkData(long Id, string CanonicalTitle, int? ReleaseYear);
+        private sealed record PreviewWorkData(long Id, string CanonicalTitle, int? ReleaseYear, int MediaTypeId, string PosterUrl);
     }
 }

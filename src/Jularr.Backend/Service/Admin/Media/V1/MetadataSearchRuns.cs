@@ -75,14 +75,24 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             var stands = questions.Select(question => question.ProviderKey).Distinct().ToDictionary(key => key, key => StandOf(key, providers));
             var name = NameOf(kind, query, stands);
             var asked = questions.Where(question => stands[question.ProviderKey] == MetadataAnswerStatus.Asked).Select(question => (long)question.Id).ToArray();
-            return _runs.Start(name, again && _runs.Find(name)?.Read().HasFailed == true, now => new Run(name, query, questions, stands, now), asked, async (services, run, id) =>
-            {
-                var question = Questions.First(known => known.Id == id);
-                var found = await services.GetRequiredService<SearchMetadataQuestionV1>().ExecuteAsync<BaseDataList<MetadataSearchResultV1>>(new SearchMetadataParametersV1(),
-                    new SearchMetadataDataV1(question.MediaTypeId, run.Query, null, question.MediaSubtypeId), CancellationToken.None);
-                run.Add(question, [.. found], () => Interlocked.Increment(ref _lastKey), _time.GetUtcNow());
-                Changed?.Invoke(run.Name);
-            }).Read();
+            return _runs.Start(name, again && _runs.Find(name)?.Read().HasFailed == true, now => new Run(name, query, questions, stands, now), asked, AskAsync).Read();
+        }
+
+        // Asks one catalog of a kept search again, only what it did not answer; the search as it stands then, or null when it is too old.
+        public MetadataSearchState? AskAgain(string name, string providerKey)
+        {
+            if (_runs.Find(name) is not { } run) return null;
+            _runs.Ask(run, run.Reopen(providerKey), AskAsync);
+            return run.Read();
+        }
+
+        private async Task AskAsync(IServiceProvider services, Run run, long id)
+        {
+            var question = Questions.First(known => known.Id == id);
+            var found = await services.GetRequiredService<SearchMetadataQuestionV1>().ExecuteAsync<BaseDataList<MetadataSearchResultV1>>(new SearchMetadataParametersV1(),
+                new SearchMetadataDataV1(question.MediaTypeId, run.Query, null, question.MediaSubtypeId), CancellationToken.None);
+            run.Add(question, [.. found], () => Interlocked.Increment(ref _lastKey), _time.GetUtcNow());
+            Changed?.Invoke(run.Name);
         }
 
         // A found title of a kept search, or null when the search is too old or never found it.
@@ -141,6 +151,17 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                     if (_answers[question] is not { Status: MetadataAnswerStatus.Asked } answer) return false;
                     _answers[question] = (MetadataAnswerStatus.Failed, answer.Hits);
                     return true;
+                }
+            }
+
+            // The questions of a catalog that got no answer are open again.
+            public long[] Reopen(string providerKey)
+            {
+                lock (_gate)
+                {
+                    var failed = _questions.Where(question => question.ProviderKey == providerKey && _answers[question.Id].Status == MetadataAnswerStatus.Failed).Select(question => (long)question.Id).ToArray();
+                    foreach (var id in failed) _answers[id] = (MetadataAnswerStatus.Asked, _answers[id].Hits);
+                    return failed;
                 }
             }
 

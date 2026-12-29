@@ -48,7 +48,13 @@ namespace Jularr.Backend.Service.Core
                 _runs[name] = run;
             }
 
-            // The questions belong to nobody's request: they go on when the page is closed.
+            Ask(run, questions, ask);
+            return run;
+        }
+
+        // Puts these questions of a kept search, again for ones that failed. The questions belong to nobody's request: they go on when the page is closed.
+        public void Ask(TRun run, IReadOnlyList<long> questions, Func<IServiceProvider, TRun, long, Task> ask)
+        {
             using (ExecutionContext.IsFlowSuppressed() ? default : ExecutionContext.SuppressFlow())
             {
                 foreach (var question in questions)
@@ -56,8 +62,6 @@ namespace Jularr.Backend.Service.Core
                     _ = Task.Run(() => AskAsync(run, question, ask));
                 }
             }
-
-            return run;
         }
 
         private async Task AskAsync(TRun run, long question, Func<IServiceProvider, TRun, long, Task> ask)
