@@ -37,6 +37,8 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
     // The first character in view and how far below the top it stands. A paragraph can run over several pages, so its beginning is no place to go back to when
     // the width changes. It is taken when the person has moved and stays while only the layout changes, so opening and closing a panel ends where it began.
     let place: { range: Range; below: number } | undefined, placeOf = -1, kept = -1, resting = 0;
+    // A letter after a hyphen the browser set has two boxes: the end of the line before, which can stand on the page before, and its own.
+    const boxOf = (one: HTMLElement | Range): DOMRect | undefined => { const boxes = one.getClientRects(); return boxes[one instanceof Range && one.toString().length === 1 ? boxes.length - 1 : 0]; };
     const mark = (): void => {
         const bounds = content.getBoundingClientRect(), rtl = settings.direction === 'rtl';
         const reached = (box: DOMRect) => settings.mode !== 'paged' ? box.bottom > bounds.top + 1 : rtl ? box.left < bounds.right - 1 : box.right > bounds.left + 1;
@@ -59,7 +61,7 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
             }
             while (from < text.length - 1 && !text.data[from].trim()) from++;
             range.setStart(text, from); range.setEnd(text, from + 1);
-            const box = range.getClientRects()[0];
+            const box = boxOf(range);
             if (box) place = { range, below: box.top - bounds.top };
             return;
         }
@@ -147,11 +149,11 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
     };
     const show = (element: HTMLElement | Range, below: number): void => {
         if (settings.mode === 'scroll') {
-            content.scrollTop += element.getBoundingClientRect().top - content.getBoundingClientRect().top - below;
+            content.scrollTop += (boxOf(element) ?? element.getBoundingClientRect()).top - content.getBoundingClientRect().top - below;
             return;
         }
         const bounds = content.getBoundingClientRect();
-        const box = element.getClientRects()[0];
+        const box = boxOf(element);
         if (!box) return;
         const relative = settings.direction === 'rtl' ? bounds.right - box.right : box.left - bounds.left;
         spread = Math.max(0, Math.min(Math.ceil(pages / columns) - 1, spread + Math.floor((relative + 1) / step)));

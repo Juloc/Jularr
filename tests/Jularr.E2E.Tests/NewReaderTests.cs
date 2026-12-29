@@ -159,6 +159,23 @@ namespace Jularr.E2E.Tests
                     Assert.IsTrue(back <= next && back >= read, $"{paging}: word {next} stays in sight, the page begins with {back}.");
                 }
 
+                // A page that begins with the second half of a word stays when the text is laid out again: the letter's box at the line before is not its place.
+                await reader.OpenAsync(reader.Book, "?s=1&f=0", "flat", "ltr");
+                await page.EvaluateAsync("""
+                    () => { const all = [...document.querySelectorAll('.reader__content [data-b]')], long = all.find(one => one.matches('p'));
+                        all.filter(one => one !== long).forEach(one => one.remove());
+                        long.lang = 'en'; long.style.hyphens = 'auto';
+                        long.textContent = 'incomprehensible extraordinarily unconventional responsibilities '.repeat(700); }
+                    """);
+                await page.WaitForFunctionAsync("() => Number(document.querySelector('.reader').dataset.pageCount) > 24");
+                for (var turn = 1; turn <= 10; turn++)
+                {
+                    await page.Keyboard.PressAsync("ArrowRight");
+                    await Assertions.Expect(book).ToHaveAttributeAsync("data-page", N(turn * 2 + 1));
+                    await page.EvaluateAsync("async () => { document.querySelector('.reader__content').append(document.createTextNode('')); for (let at = 0; at < 4; at++) await new Promise(requestAnimationFrame); }");
+                    Assert.AreEqual(N(turn * 2 + 1), await book.GetAttributeAsync("data-page"), "Laid out again, the page is the same.");
+                }
+
                 await reader.OpenAsync(reader.Book, "?s=1&f=0", "book", "ltr");
 
                 // The contents stay beside the book while it is turned, and after a reload, until their X.
