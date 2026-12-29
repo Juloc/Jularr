@@ -39,21 +39,34 @@ public sealed class ArtistPageTests
         }
     }
 
+    // MusicBrainz's three answers about one made-up record
+    private sealed class Songs : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var body = path.Contains("/release-group/", StringComparison.Ordinal) ? "{\"id\":\"" + Release + "\",\"title\":\"A Made-Up Storm\",\"primary-type\":\"Album\"}"
+                : path.EndsWith("/release", StringComparison.Ordinal) ? """{"releases":[{"id":"00000000-0000-4000-8000-0000000000aa","date":"2022-03-01"}]}"""
+                : """{"media":[{"position":1,"tracks":[{"title":"A Made-Up Gust","length":151000},{"title":"A Made-Up Calm","length":62000}]}]}""";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
+        }
+    }
+
     // after every client's own registration, so no request leaves this machine
-    private sealed class NoCatalog(Task open) : IHttpMessageHandlerBuilderFilter
+    private sealed class NoCatalog(Task open, HttpMessageHandler? answers) : IHttpMessageHandlerBuilderFilter
     {
         public Action<HttpMessageHandlerBuilder> Configure(Action<HttpMessageHandlerBuilder> next) => builder =>
         {
             next(builder);
-            builder.PrimaryHandler = new Away(open);
+            builder.PrimaryHandler = answers ?? new Away(open);
         };
     }
 
-    private static async Task<(WebApplication App, string Member)> StartAsync(TestDatabase db, Task? catalog = null)
+    private static async Task<(WebApplication App, string Member)> StartAsync(TestDatabase db, Task? catalog = null, HttpMessageHandler? answers = null)
     {
         await JularrSchema.InstallAsync(db);
         await db.ExecAsync(Seed);
-        var app = await DownloadsPageTests.StartAsync(db, b => b.Services.AddSingleton<IHttpMessageHandlerBuilderFilter>(new NoCatalog(catalog ?? Task.CompletedTask)));
+        var app = await DownloadsPageTests.StartAsync(db, b => b.Services.AddSingleton<IHttpMessageHandlerBuilderFilter>(new NoCatalog(catalog ?? Task.CompletedTask, answers)));
         var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
         await JularrSchema.ProfilesAsync(db);
         return (app, member);
@@ -136,6 +149,25 @@ public sealed class ArtistPageTests
         // it has a title now: the record's page leads there
         var (again, _) = await DownloadsPageTests.GetAsync(app, "/person/1/release/" + Release, member);
         Assert.Equal(HttpStatusCode.SeeOther, again);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task TheSongsOfARecordThatIsNotHereAreReadBesideItsPage()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db, answers: new Songs());
+        await using var _ = app;
+
+        var page = await PageAsync(app, "/person/1/release/" + Release, member);
+        for (var i = 0; i < 100 && !page.Contains("A Made-Up Gust", StringComparison.Ordinal); i++)
+        {
+            await Task.Delay(100);
+            page = await PageAsync(app, "/person/1/release/" + Release, member);
+        }
+
+        Assert.Contains("A Made-Up Calm", page);
+        Assert.Contains("2:31", page);
         await app.StopAsync();
     }
 
