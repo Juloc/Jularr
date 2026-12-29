@@ -17,7 +17,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 [Page(Start + "{id}", Base.Service.Permissions.Session, MaxBody = 65536), Budget(Calls = 4, Trips = 24, Kb = 250)]
 public sealed class PlaylistEditPage(BaseSessionBridge bridge, ReadPlaylistV1 read, ReadLikedSongsV1 liked, ReadMusicSongsV1 songs, AddPlaylistSongsV1 add, CreatePlaylistV1 create, UpdatePlaylistV1 update, DeletePlaylistV1 delete,
-    TextCatalog catalog) : Page
+    TextCatalog catalog) : JularrPage(bridge)
 {
     private const string Start = "/playlist-edit/", Fresh = "new";
     public const string NewPath = Start + Fresh + "?do=" + Fresh;
@@ -36,10 +36,11 @@ public sealed class PlaylistEditPage(BaseSessionBridge bridge, ReadPlaylistV1 re
         var fresh = c.Route("id") == Fresh;
         if (fresh ? _do != Fresh : _do is not ("add" or "rename" or "delete") || c.Route("id") == PlaylistView.Liked) { c.Fail(Error.NotFound("playlist_not_found", "No such playlist.")); return; }
         if (fresh) return;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _list = await PlaylistView.ReadAsync(c, read, liked, catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage));
-        if (_list is not null && _do == "add" && c.Request.HttpContext.Request.Method == "GET") await SearchAsync(c, [], []);
+        await Loading(c, async () =>
+        {
+            _list = await PlaylistView.ReadAsync(c, read, liked, catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage));
+            if (_list is not null && _do == "add" && c.Request.HttpContext.Request.Method == "GET") await SearchAsync(c, [], []);
+        });
     }
 
     // the songs found, those of the playlist saying so (ticked again they stay once), under the ticked ones the search no longer shows
@@ -59,48 +60,49 @@ public sealed class PlaylistEditPage(BaseSessionBridge bridge, ReadPlaylistV1 re
     {
         await Load(c);
         if (_do is not Fresh && _list is null) return Base.Ui.PageResult.Fail(Error.NotFound("playlist_not_found", "No such playlist."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return Base.Ui.PageResult.Fail(Error.Forbidden("no_account"));
-        var name = form.Get("name")?.Trim() ?? "";
-        try
+        return await Posting(c, async () =>
         {
-            if (_do == Fresh)
+            var name = form.Get("name")?.Trim() ?? "";
+            try
             {
-                if (name.Length == 0) return Base.Ui.PageResult.Redirect(MyLibraryPage.Path + "/musik", "playlist.hint.no_name");
-                var made = (await create.ExecuteAsync<CreatePlaylistResultV1>(new MusicParametersV1(), new CreatePlaylistDataV1(name), c.Ct)).PlaylistId;
-                // a save leads back to where the person was; the message opens the new one
-                return Base.Ui.PageResult.Redirect(MyLibraryPage.Path + "/musik", "listen.hint.saved", action: new HintAction(PlaylistPage.AddressOf(made), "playlist.open"));
+                if (_do == Fresh)
+                {
+                    if (name.Length == 0) return Base.Ui.PageResult.Redirect(MyLibraryPage.Path + "/musik", "playlist.hint.no_name");
+                    var made = (await create.ExecuteAsync<CreatePlaylistResultV1>(new MusicParametersV1(), new CreatePlaylistDataV1(name), c.Ct)).PlaylistId;
+                    // a save leads back to where the person was; the message opens the new one
+                    return Base.Ui.PageResult.Redirect(MyLibraryPage.Path + "/musik", "listen.hint.saved", action: new HintAction(PlaylistPage.AddressOf(made), "playlist.open"));
+                }
+                var list = _list!;
+                var id = list.Id!.Value;
+                var door = PlaylistPage.AddressOf(id);
+                if (_do == "delete")
+                {
+                    await delete.ExecuteAsync<UpdateResult>(new PlaylistParametersV1(id), default(NoData), c.Ct);
+                    return Base.Ui.PageResult.Redirect(MyLibraryPage.Path + "/musik", "playlist.hint.deleted");
+                }
+                if (_do == "rename")
+                {
+                    if (name.Length == 0) return Base.Ui.PageResult.Redirect(door, "playlist.hint.no_name");
+                    await update.ExecuteAsync<PlaylistVersionV1>(new PlaylistParametersV1(id), new UpdatePlaylistDataV1(name, list.IsShared, list.Version), c.Ct);
+                    return Base.Ui.PageResult.Redirect(door, "playlist.hint.renamed");
+                }
+                var ticked = form.GetAll("song").Where(x => TitlePage.TryId(x, out _)).Distinct().ToList();
+                if (form.Get("act") == "add")
+                {
+                    if (ticked.Count == 0) return Base.Ui.PageResult.Redirect(door, "playlist.hint.none_ticked");
+                    await add.ExecuteAsync<AddPlaylistSongsResultV1>(new PlaylistParametersV1(id), new AddPlaylistSongsDataV1(workUnitIds: [.. ticked.Select(x => long.Parse(x, CultureInfo.InvariantCulture))]), c.Ct);
+                    return Base.Ui.PageResult.Redirect(door, "playlist.hint.added");
+                }
+                _search = form.Get("q")?.Trim() ?? "";
+                if (_search.Length > 100) _search = _search[..100];
+                await SearchAsync(c, ticked, [.. ticked.Select(x => (x, form.Get("name-" + x) ?? x, form.Get("sub-" + x) ?? ""))]);
+                return Base.Ui.PageResult.Render();
             }
-            var list = _list!;
-            var id = list.Id!.Value;
-            var door = PlaylistPage.AddressOf(id);
-            if (_do == "delete")
-            {
-                await delete.ExecuteAsync<UpdateResult>(new PlaylistParametersV1(id), default(NoData), c.Ct);
-                return Base.Ui.PageResult.Redirect(MyLibraryPage.Path + "/musik", "playlist.hint.deleted");
-            }
-            if (_do == "rename")
-            {
-                if (name.Length == 0) return Base.Ui.PageResult.Redirect(door, "playlist.hint.no_name");
-                await update.ExecuteAsync<PlaylistVersionV1>(new PlaylistParametersV1(id), new UpdatePlaylistDataV1(name, list.IsShared, list.Version), c.Ct);
-                return Base.Ui.PageResult.Redirect(door, "playlist.hint.renamed");
-            }
-            var ticked = form.GetAll("song").Where(x => TitlePage.TryId(x, out _)).Distinct().ToList();
-            if (form.Get("act") == "add")
-            {
-                if (ticked.Count == 0) return Base.Ui.PageResult.Redirect(door, "playlist.hint.none_ticked");
-                await add.ExecuteAsync<AddPlaylistSongsResultV1>(new PlaylistParametersV1(id), new AddPlaylistSongsDataV1(workUnitIds: [.. ticked.Select(x => long.Parse(x, CultureInfo.InvariantCulture))]), c.Ct);
-                return Base.Ui.PageResult.Redirect(door, "playlist.hint.added");
-            }
-            _search = form.Get("q")?.Trim() ?? "";
-            if (_search.Length > 100) _search = _search[..100];
-            await SearchAsync(c, ticked, [.. ticked.Select(x => (x, form.Get("name-" + x) ?? x, form.Get("sub-" + x) ?? ""))]);
-            return Base.Ui.PageResult.Render();
-        }
-        catch (KeyNotFoundException) { return Base.Ui.PageResult.Fail(Error.NotFound("playlist_not_found", "No such playlist.")); }
-        catch (DataValidationException) { return Base.Ui.PageResult.Redirect(_list?.Id is { } at ? PlaylistPage.AddressOf(at) : MyLibraryPage.Path + "/musik", "playlist.hint.not_saved"); }
-        catch (SecurityException) { return Base.Ui.PageResult.Fail(Error.Forbidden("module_off", "The library is off.")); }
-        catch (UnauthorizedAccessException) { return Base.Ui.PageResult.Fail(Error.Forbidden("no_account")); }
+            catch (KeyNotFoundException) { return Base.Ui.PageResult.Fail(Error.NotFound("playlist_not_found", "No such playlist.")); }
+            catch (DataValidationException) { return Base.Ui.PageResult.Redirect(_list?.Id is { } at ? PlaylistPage.AddressOf(at) : MyLibraryPage.Path + "/musik", "playlist.hint.not_saved"); }
+            catch (SecurityException) { return Base.Ui.PageResult.Fail(Error.Forbidden("module_off", "The library is off.")); }
+            catch (UnauthorizedAccessException) { return Base.Ui.PageResult.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
     public override void Define(PageBody page)

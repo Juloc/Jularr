@@ -115,7 +115,7 @@ public sealed record FavoriteTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnl
 /// collection; taking out offers an undo (<see cref="FavoriteUndoPage"/>). The heart of a title takes it out and stays where it is, so a second press puts it back; the right click has the steps for the one title (<see cref="TitleMenu"/>).
 /// </summary>
 public abstract class FavoritesPageBase(BaseSessionBridge bridge, FavoriteReads reads, CreateCollectionV1 create, UpdateCollectionV1 update, AddCollectionWorkV1 addWork, RemoveCollectionWorkV1 removeWork, UpdateWatchlistV1 watchlist,
-    IMemoryCache undo, TextCatalog catalog) : Page
+    IMemoryCache undo, TextCatalog catalog) : JularrPage(bridge)
 {
     public const string Path = "/favorites";
     public const int MaxSelected = 200;
@@ -188,57 +188,58 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, FavoriteReads 
             var sent = form.GetAll("id");
             if (sent.Count > MaxSelected) return PageResult.Again(new Error(ErrorKind.Invalid, "too_many", "Too many titles.", TextKey: "favorites.err.too_many"));
             ids = [.. sent.Select(x => long.TryParse(x, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0).Distinct()];
-            if (ids.Any(x => x <= 0)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+            if (ids.Any(x => x <= 0)) return Unreadable();
         }
         // where a step on the ticked titles goes back to
         var back = Selecting(_query, false).Href;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
-            switch (step)
+            try
             {
-                case "set" or "add" or "remove" when ids.Length == 0:
-                    return PageResult.Redirect(back);
-                case "set" when _titles.Collections is not null:
-                    _choosing = ids;
-                    return PageResult.Render();
-                case "add" when _titles.Collections is { } own:
-                    _choosing = ids;     // a name that is refused shows the form again
-                    var name = form.Get("name").Trim();
-                    var target = name.Length > 0
-                        ? (await create.ExecuteAsync<CreateCollectionResultV1>(new CollectionsParametersV1(), new CreateCollectionDataV1(name, false), c.Ct)).Id
-                        : own.FirstOrDefault(x => !x.IsSmart && x.Id.ToString(CultureInfo.InvariantCulture) == form.Get("collection"))?.Id;
-                    if (target is not { } into) return PageResult.Fail(Error.NotFound("collection_not_found", "No such collection."));
-                    foreach (var id in ids) await addWork.ExecuteAsync<UpdateResult>(new CollectionWorkParametersV1(into, id), default(NoData), c.Ct);
-                    return PageResult.Redirect(back, "favorites.collection.added", null, new HintAction(Address(_query.Kind, into), "favorites.collection.show"));
-                case "remove":
-                    foreach (var id in ids)
-                    {
-                        if (shown is not null) await removeWork.ExecuteAsync<UpdateResult>(new CollectionWorkParametersV1(shown.Id, id), default(NoData), c.Ct);
-                        else await watchlist.ExecuteAsync<UpdateResult>(new WorkParametersV1(id), new UpdateWatchlistDataV1(false), c.Ct);
-                    }
-                    return PageResult.Redirect(back, shown is null ? "favorites.removed" : "favorites.collection.removed", null, FavoriteUndoPage.Keep(undo, c.Caller!.UserId, new(shown?.Id, ids, back)));
-                case "create" when _creating:
-                    var made = await create.ExecuteAsync<CreateCollectionResultV1>(new CollectionsParametersV1(), new CreateCollectionDataV1(form.Get("name"), false), c.Ct);
-                    return PageResult.Redirect(Address(_query.Kind, made.Id), "favorites.collection.created");
-                // never a smart one: a rename without its filters would empty them
-                case "rename" when shown is { IsSmart: false }:
-                    if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) break;
-                    await update.ExecuteAsync<UpdateResult>(new CollectionParametersV1(shown.Id), new UpdateCollectionDataV1(form.Get("name"), version), c.Ct);
-                    return PageResult.Redirect(Address(_query.Kind, shown.Id), "favorites.collection.renamed");
+                switch (step)
+                {
+                    case "set" or "add" or "remove" when ids.Length == 0:
+                        return PageResult.Redirect(back);
+                    case "set" when _titles.Collections is not null:
+                        _choosing = ids;
+                        return PageResult.Render();
+                    case "add" when _titles.Collections is { } own:
+                        _choosing = ids;     // a name that is refused shows the form again
+                        var name = form.Get("name").Trim();
+                        var target = name.Length > 0
+                            ? (await create.ExecuteAsync<CreateCollectionResultV1>(new CollectionsParametersV1(), new CreateCollectionDataV1(name, false), c.Ct)).Id
+                            : own.FirstOrDefault(x => !x.IsSmart && x.Id.ToString(CultureInfo.InvariantCulture) == form.Get("collection"))?.Id;
+                        if (target is not { } into) return PageResult.Fail(Error.NotFound("collection_not_found", "No such collection."));
+                        foreach (var id in ids) await addWork.ExecuteAsync<UpdateResult>(new CollectionWorkParametersV1(into, id), default(NoData), c.Ct);
+                        return PageResult.Redirect(back, "favorites.collection.added", null, new HintAction(Address(_query.Kind, into), "favorites.collection.show"));
+                    case "remove":
+                        foreach (var id in ids)
+                        {
+                            if (shown is not null) await removeWork.ExecuteAsync<UpdateResult>(new CollectionWorkParametersV1(shown.Id, id), default(NoData), c.Ct);
+                            else await watchlist.ExecuteAsync<UpdateResult>(new WorkParametersV1(id), new UpdateWatchlistDataV1(false), c.Ct);
+                        }
+                        return PageResult.Redirect(back, shown is null ? "favorites.removed" : "favorites.collection.removed", null, FavoriteUndoPage.Keep(undo, c.Caller!.UserId, new(shown?.Id, ids, back)));
+                    case "create" when _creating:
+                        var made = await create.ExecuteAsync<CreateCollectionResultV1>(new CollectionsParametersV1(), new CreateCollectionDataV1(form.Get("name"), false), c.Ct);
+                        return PageResult.Redirect(Address(_query.Kind, made.Id), "favorites.collection.created");
+                    // never a smart one: a rename without its filters would empty them
+                    case "rename" when shown is { IsSmart: false }:
+                        if (Version(form) is not { } version) break;
+                        await update.ExecuteAsync<UpdateResult>(new CollectionParametersV1(shown.Id), new UpdateCollectionDataV1(form.Get("name"), version), c.Ct);
+                        return PageResult.Redirect(Address(_query.Kind, shown.Id), "favorites.collection.renamed");
+                }
             }
-        }
-        catch (DataValidationException e)
-        {
-            if (string.Equals(e.Field, "Name", StringComparison.OrdinalIgnoreCase))
-                return PageResult.ShowAgain(new Error(ErrorKind.Invalid, e.Code, "The name was not accepted.", new Dictionary<string, string> { ["name"] = e.Code }));
-            return PageResult.Again(new Error(ErrorKind.Invalid, e.Code, "The collection was not saved.", TextKey: e.Code == "outdated_version" ? "favorites.err.outdated_version" : "err.failed"));
-        }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off", "Collections are off.")); }
-        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("not_found", "No such title or collection.")); }
-        return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+            catch (DataValidationException e)
+            {
+                if (string.Equals(e.Field, "Name", StringComparison.OrdinalIgnoreCase))
+                    return PageResult.ShowAgain(new Error(ErrorKind.Invalid, e.Code, "The name was not accepted.", new Dictionary<string, string> { ["name"] = e.Code }));
+                return PageResult.Again(new Error(ErrorKind.Invalid, e.Code, "The collection was not saved.", TextKey: e.Code == "outdated_version" ? "favorites.err.outdated_version" : "err.failed"));
+            }
+            catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off", "Collections are off.")); }
+            catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
+            catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("not_found", "No such title or collection.")); }
+            return Unreadable();
+        });
     }
 
     public override void Define(PageBody page)
@@ -388,7 +389,7 @@ public sealed class FavoritesRows(FavoriteReads reads, TextCatalog catalog) : Pa
 /// <see cref="FavoritesPageBase.Path"/>) with "Removed from favourites" and an undo, or "Added to favourites"; without a toast for the script of <see cref="FavoriteHearts"/> (<c>quiet=1</c>).
 /// </summary>
 [Page(Start + "{id}", Permissions.Session, MaxBody = 1024, PostOnly = true), Budget(Trips = 4)]
-public sealed class FavoriteHeartPage(BaseSessionBridge bridge, UpdateWatchlistV1 update) : Page
+public sealed class FavoriteHeartPage(BaseSessionBridge bridge, UpdateWatchlistV1 update) : JularrPostPage(bridge)
 {
     public const string Start = FavoritesPageBase.Path + "/heart/";
 
@@ -400,27 +401,24 @@ public sealed class FavoriteHeartPage(BaseSessionBridge bridge, UpdateWatchlistV
     /// <summary>Where the person goes back to: a path of this server, else the favourites.</summary>
     public static string Back(string? back) => RequestChecks.LocalOrNull(back) is { Length: <= MaxBack } local ? local : FavoritesPageBase.Path;
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("work_not_found", "No such title."));
+        if (Id(c) is not { } id) return PageResult.Fail(Error.NotFound("work_not_found", "No such title."));
         // the undo of the toast posts no fields (a field not sent is empty): then both come from the address
         string Sent(string name) => form.Get(name) is { Length: > 0 } value ? value : c.Query(name) ?? "";
         var liked = Sent(MediaHeart.Field) == "true";
         var back = Back(Sent("back"));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await update.ExecuteAsync<UpdateResult>(new WorkParametersV1(id), new UpdateWatchlistDataV1(liked), c.Ct); }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off", "The library is off.")); }
-        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
-        // the script of the hearts shows the new state itself: no toast is kept for the next page
-        if (form.Get("quiet") == "1") return PageResult.Redirect(back);
-        if (liked) return PageResult.Redirect(back, "favorites.added");
-        return PageResult.Redirect(back, "favorites.removed", null, new HintAction(Door(id) + "?liked=true&back=" + Uri.EscapeDataString(back), "favorites.undo", Post: true));
+        return await Posting(c, async () =>
+        {
+            try { await update.ExecuteAsync<UpdateResult>(new WorkParametersV1(id), new UpdateWatchlistDataV1(liked), c.Ct); }
+            catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off", "The library is off.")); }
+            catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
+            // the script of the hearts shows the new state itself: no toast is kept for the next page
+            if (form.Get("quiet") == "1") return PageResult.Redirect(back);
+            if (liked) return PageResult.Redirect(back, "favorites.added");
+            return PageResult.Redirect(back, "favorites.removed", null, new HintAction(Door(id) + "?liked=true&back=" + Uri.EscapeDataString(back), "favorites.undo", Post: true));
+        });
     }
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>
@@ -428,7 +426,7 @@ public sealed class FavoriteHeartPage(BaseSessionBridge bridge, UpdateWatchlistV
 /// A token that is gone, foreign or used says so and changes nothing.
 /// </summary>
 [Page(Start + "{token}", Permissions.Session, MaxBody = 1024, PostOnly = true), Budget(Trips = 4)]
-public sealed class FavoriteUndoPage(BaseSessionBridge bridge, UpdateWatchlistV1 watchlist, AddCollectionWorkV1 addWork, IMemoryCache undo) : Page
+public sealed class FavoriteUndoPage(BaseSessionBridge bridge, UpdateWatchlistV1 watchlist, AddCollectionWorkV1 addWork, IMemoryCache undo) : JularrPostPage(bridge)
 {
     private const string Start = FavoritesPageBase.Path + "/undo/";
 
@@ -444,36 +442,33 @@ public sealed class FavoriteUndoPage(BaseSessionBridge bridge, UpdateWatchlistV1
         return new HintAction(Start + token, "favorites.undo", Post: true);
     }
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var key = Key(c.Caller!.UserId, c.Route("token") ?? "");
         if (!undo.TryGetValue<Taken>(key, out var taken) || taken is null) return PageResult.Redirect(FavoritesPageBase.Path, "favorites.undo_late");
         undo.Remove(key);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
-            // the last of the list first, so the titles come back in the order they had
-            foreach (var id in taken.Ids.Reverse())
+            try
             {
-                if (taken.Collection is { } from) await addWork.ExecuteAsync<UpdateResult>(new CollectionWorkParametersV1(from, id), default(NoData), c.Ct);
-                else await watchlist.ExecuteAsync<UpdateResult>(new WorkParametersV1(id), new UpdateWatchlistDataV1(true), c.Ct);
+                // the last of the list first, so the titles come back in the order they had
+                foreach (var id in taken.Ids.Reverse())
+                {
+                    if (taken.Collection is { } from) await addWork.ExecuteAsync<UpdateResult>(new CollectionWorkParametersV1(from, id), default(NoData), c.Ct);
+                    else await watchlist.ExecuteAsync<UpdateResult>(new WorkParametersV1(id), new UpdateWatchlistDataV1(true), c.Ct);
+                }
             }
-        }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off", "The library is off.")); }
-        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
-        catch (KeyNotFoundException) { return PageResult.Redirect(FavoritesPageBase.Path, "favorites.undo_late"); }     // the collection is gone
-        return PageResult.Redirect(taken.Back, "favorites.undone");
+            catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off", "The library is off.")); }
+            catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
+            catch (KeyNotFoundException) { return PageResult.Redirect(FavoritesPageBase.Path, "favorites.undo_late"); }     // the collection is gone
+            return PageResult.Redirect(taken.Back, "favorites.undone");
+        });
     }
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>The question before a collection is deleted (its titles stay favourites), then the delete itself. A smart, foreign or unknown collection is 404.</summary>
 [Page(FavoritesPageBase.Path + "/collections/{id}/delete", Permissions.Session, MaxBody = 1024), Budget(Trips = 4)]
-public sealed class FavoriteCollectionDeletePage(BaseSessionBridge bridge, ReadCollectionsV1 read, DeleteCollectionV1 delete) : Page
+public sealed class FavoriteCollectionDeletePage(BaseSessionBridge bridge, ReadCollectionsV1 read, DeleteCollectionV1 delete) : JularrPage(bridge)
 {
     private CollectionV1? _collection;
 
@@ -486,7 +481,7 @@ public sealed class FavoriteCollectionDeletePage(BaseSessionBridge bridge, ReadC
 
     private async Task<Error?> Find(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+        await using var scope = await Bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return Error.Forbidden("no_account");
         try
         {
@@ -500,11 +495,12 @@ public sealed class FavoriteCollectionDeletePage(BaseSessionBridge bridge, ReadC
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (await Find(c) is { } failed) return PageResult.Fail(failed);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await delete.ExecuteAsync<UpdateResult>(new CollectionParametersV1(_collection!.Id), default(NoData), c.Ct); }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("collection_not_found", "No such collection.")); }
-        return PageResult.Onward(FavoritesPageBase.Path, "favorites.collection.deleted");      // the page the person came from was the collection; it is gone, and the favourites are the place above it
+        return await Posting(c, async () =>
+        {
+            try { await delete.ExecuteAsync<UpdateResult>(new CollectionParametersV1(_collection!.Id), default(NoData), c.Ct); }
+            catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("collection_not_found", "No such collection.")); }
+            return PageResult.Onward(FavoritesPageBase.Path, "favorites.collection.deleted");      // the page the person came from was the collection; it is gone, and the favourites are the place above it
+        });
     }
 
     public override void Define(PageBody page)

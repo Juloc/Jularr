@@ -62,7 +62,7 @@ public sealed record PlaylistView(long? Id, string Name, bool IsShared, long Ver
 /// once; taking one out can be taken back. Adding, renaming and deleting are windows (<see cref="PlaylistEditPage"/>). Only the person's own.
 /// </summary>
 [Page(Start + "{id}", Base.Service.Permissions.Session, MaxBody = 2048), Budget(Calls = 21, Trips = 90, Kb = 450)]
-public sealed class PlaylistPage(BaseSessionBridge bridge, ReadPlaylistV1 read, ReadLikedSongsV1 liked, StartPlayQueueV1 start, ReadPlayQueueV1 queue, AddPlaylistSongsV1 add, MovePlaylistSongV1 move, RemovePlaylistSongV1 remove, TextCatalog catalog) : Page
+public sealed class PlaylistPage(BaseSessionBridge bridge, ReadPlaylistV1 read, ReadLikedSongsV1 liked, StartPlayQueueV1 start, ReadPlayQueueV1 queue, AddPlaylistSongsV1 add, MovePlaylistSongV1 move, RemovePlaylistSongV1 remove, TextCatalog catalog) : JularrPage(bridge)
 {
     public const int PerPage = 100;
     private const string Start = "/playlist/", ListId = "playlist-songs", PlayForm = "playlist-play";
@@ -79,11 +79,12 @@ public sealed class PlaylistPage(BaseSessionBridge bridge, ReadPlaylistV1 read, 
     public override async ValueTask Load(PageContext c)
     {
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _list = await PlaylistView.ReadAsync(c, read, liked, _texts);
-        if (_list is null) return;
-        _page = int.TryParse(c.Query("page"), NumberStyles.None, CultureInfo.InvariantCulture, out var page) ? Math.Clamp(page, 1, Math.Max(1, (_list.Songs.Count + PerPage - 1) / PerPage)) : 1;
+        await Loading(c, async () =>
+        {
+            _list = await PlaylistView.ReadAsync(c, read, liked, _texts);
+            if (_list is null) return;
+            _page = int.TryParse(c.Query("page"), NumberStyles.None, CultureInfo.InvariantCulture, out var page) ? Math.Clamp(page, 1, Math.Max(1, (_list.Songs.Count + PerPage - 1) / PerPage)) : 1;
+        });
     }
 
     public override async ValueTask<Base.Ui.PageResult> Post(PageContext c, FormData form)
@@ -94,9 +95,7 @@ public sealed class PlaylistPage(BaseSessionBridge bridge, ReadPlaylistV1 read, 
         var here = TitlePage.TryId(form.Get("page"), out var page) && page > 1 ? door + "?page=" + page.ToString(CultureInfo.InvariantCulture) : door;
         long? Number(string name) => TitlePage.TryId(form.Get(name) is { Length: > 0 } posted ? posted : c.Query(name), out var number) ? number : null;
         var act = form.Get("act") is { Length: > 0 } wanted ? wanted : c.Query("act");
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return Base.Ui.PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
             var from = Number("start");
             if (from is not null || act is "play" or "shuffle")
@@ -141,11 +140,7 @@ public sealed class PlaylistPage(BaseSessionBridge bridge, ReadPlaylistV1 read, 
                 return Base.Ui.PageResult.Redirect(here);
             }
             return Base.Ui.PageResult.Fail(Error.Invalid("invalid", "Nothing was chosen."));
-        }
-        catch (KeyNotFoundException) { return Base.Ui.PageResult.Fail(Error.NotFound("playlist_not_found", "No such playlist.")); }
-        catch (DataValidationException) { return Base.Ui.PageResult.Redirect(here, "title.hint.play_none"); }
-        catch (SecurityException) { return Base.Ui.PageResult.Fail(Error.Forbidden("module_off", "Playback is off.")); }
-        catch (UnauthorizedAccessException) { return Base.Ui.PageResult.Fail(Error.Forbidden("no_account")); }
+        }, new() { Missing = Error.NotFound("playlist_not_found", "No such playlist."), Off = Error.Forbidden("module_off", "Playback is off."), SignedOut = true, Invalid = _ => Base.Ui.PageResult.Redirect(here, "title.hint.play_none") });
     }
 
     public override void Define(PageBody page)
