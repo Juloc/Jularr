@@ -3,6 +3,7 @@ import { initializeReaderSettings } from './Settings';
 import type { BookGroup, initializeBookRenderer } from './BookRenderer';
 import { frame } from './Frame';
 import { initializeBookmarks } from './bookmarks';
+import { initializeLineCard } from './LineCard';
 
 export function comicSpread(page: number, count: number, two: boolean, wide: ReadonlySet<number>): number[] {
     return !two || page === 0 || wide.has(page) || page + 1 >= count || wide.has(page + 1) ? [page] : [page, page + 1];
@@ -15,8 +16,10 @@ export function initializeComicPages(reader: HTMLElement): void {
     // the old page has links beside the arrows, the new one only the arrows
     const previous = reader.querySelector<HTMLAnchorElement>('[data-role=previous]');
     const next = reader.querySelector<HTMLAnchorElement>('[data-role=next]');
-    const position = reader.querySelector<HTMLElement>('[data-role=position]')!;
-    const pagePosition = reader.querySelector<HTMLElement>('[data-role=pages]')!;
+    // the old page says the position in words, the new one at both ends of the line
+    const position = reader.querySelector<HTMLElement>('[data-role=position]');
+    const pagePosition = reader.querySelector<HTMLElement>('[data-role=pages]');
+    const lineAt = reader.querySelector<HTMLElement>('[data-role=line-at]'), lineOf = reader.querySelector<HTMLElement>('[data-role=line-of]');
     const count = Number(reader.dataset.count);
     const seek = reader.querySelector<HTMLInputElement>('[data-role=seek] input[type=range]')!;
     seek.max = String(count);
@@ -92,8 +95,11 @@ export function initializeComicPages(reader: HTMLElement): void {
     }
     function updatePosition(): void {
         const current = settings.mode === 'paged' ? shown(page) : [page];
-        position.textContent = `${current.map(index => index + 1).join('–')} / ${count}`;
-        pagePosition.textContent = position.textContent;
+        const words = `${current.map(index => index + 1).join('–')} / ${count}`;
+        if (position) position.textContent = words;
+        if (pagePosition) pagePosition.textContent = words;
+        if (lineAt) lineAt.textContent = String(page + 1);
+        if (lineOf) lineOf.textContent = String(count);
         seek.value = String(page + 1);
         seek.disabled = count <= 1;
         frame().slid(seek);
@@ -117,6 +123,12 @@ export function initializeComicPages(reader: HTMLElement): void {
         page = seek.valueAsNumber - 1;
         moved = true;
         render(); report(false);
+    });
+    initializeLineCard(reader, seek, share => {
+        const at = Math.round(share * (count - 1));
+        let title = '';
+        try { title = (JSON.parse(reader.dataset.chapters ?? '[]') as { section: number; title: string }[]).filter(chapter => chapter.section <= at).at(-1)?.title ?? ''; } catch { /* Without chapters only the page. */ }
+        return { title, page: `${reader.dataset.landsLabel ?? reader.dataset.pageLabel} ${at + 1}` };
     });
     previous?.addEventListener('click', event => { event.preventDefault(); turn(-1); });
     next?.addEventListener('click', event => { event.preventDefault(); turn(1); });

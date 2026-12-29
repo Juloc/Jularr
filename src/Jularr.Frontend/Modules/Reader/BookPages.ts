@@ -47,6 +47,7 @@ export function initializeBookPages(reader: HTMLElement, content: HTMLElement) {
         delete reader.dataset.bookPageCount;
         delete reader.dataset.bookPageBefore;
         delete reader.dataset.bookPage;
+        delete reader.dataset.bookCounts;
     };
     const state = (value: string): void => {
         if (reader.dataset.bookPageState !== value) reader.dataset.bookPageState = value;
@@ -85,6 +86,7 @@ export function initializeBookPages(reader: HTMLElement, content: HTMLElement) {
         if (reader.dataset.bookPageCount !== String(totalCount)) reader.dataset.bookPageCount = String(totalCount);
         if (reader.dataset.bookPageBefore !== String(pagesBefore)) reader.dataset.bookPageBefore = String(pagesBefore);
         if (reader.dataset.bookPage !== String(pagesBefore + localPage)) reader.dataset.bookPage = String(pagesBefore + localPage);
+        if (reader.dataset.bookCounts !== counts.join(',')) reader.dataset.bookCounts = counts.join(',');
         state('ready');
         if (!readyText) readyText = status.dataset.readyLabel!.replace('{0}', new Intl.NumberFormat(document.documentElement.lang || undefined).format(totalCount));
         if (status.textContent !== readyText) status.textContent = readyText;

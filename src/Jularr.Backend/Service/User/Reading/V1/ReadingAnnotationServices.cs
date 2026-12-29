@@ -33,7 +33,8 @@ namespace Jularr.Backend.Service.User.Reading.V1
                     annotation."EndOffset",
                     annotation."Quote",
                     annotation."Note",
-                    annotation."HighlightColorTypeId"
+                    annotation."HighlightColorTypeId",
+                    annotation."CreatedAt"
                 FROM
                     "ReadingAnnotations" AS annotation
                 WHERE
@@ -76,7 +77,8 @@ namespace Jularr.Backend.Service.User.Reading.V1
                     annotation."EndOffset",
                     annotation."Quote",
                     annotation."Note",
-                    annotation."HighlightColorTypeId"
+                    annotation."HighlightColorTypeId",
+                    annotation."CreatedAt"
                 FROM
                     "ReadingAnnotations" AS annotation
                 WHERE

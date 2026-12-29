@@ -34,19 +34,22 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
         if (settings.mode !== 'paged') return all.find(block => Array.from(block.getClientRects()).some(visible));
         return all.find(block => { const box = block.getClientRects()[0]; return box && visible(box); }) ?? all.find(block => Array.from(block.getClientRects()).some(visible));
     };
-    const group = (target: number): BookGroup | undefined => {
-        if (target >= 0 && target < Math.ceil(pages / columns)) return { source: content, page: target * columns, count: pages };
-        const link = edge(target < 0 ? -1 : 1);
-        if (!link) return;
-        const placeholder = document.createElement('article');
-        placeholder.className = 'reader__content';
-        const caption = document.createElement('p');
-        caption.textContent = link.textContent;
-        placeholder.append(caption);
-        return { source: placeholder, page: 0, count: 1 };
-    };
+    const last = () => Math.ceil(pages / columns) - 1;
+    // The book has the leaves of this chapter only: past an end the next chapter is opened while this page stays, never a leaf without its text.
+    const group = (target: number): BookGroup | undefined =>
+        target >= 0 && target <= last() ? { source: content, page: target * columns, count: pages } : undefined;
     // Once the whole book is counted the numbers are the book's, else the chapter's.
     const labelPages = (): void => {
+        const at = reader.querySelector<HTMLElement>('[data-role=line-at]'), of = reader.querySelector<HTMLElement>('[data-role=line-of]');
+        if (at && of) {
+            // a scrolled text counts its screens
+            const screen = Math.max(1, content.clientHeight), screens = Math.max(1, Math.ceil(content.scrollHeight / screen));
+            const counted = Number(reader.dataset.bookPageCount), before = Number(reader.dataset.bookPageBefore);
+            const whole = reader.dataset.bookPageState === 'ready' && counted > 0 && Number.isInteger(before);
+            const paged = settings.mode === 'paged';
+            at.textContent = String(paged ? (whole ? before : 0) + spread * columns + 1 : Math.min(screens, Math.round(content.scrollTop / screen) + 1));
+            of.textContent = String(paged ? whole ? counted : pages : screens);
+        }
         if (!label) return;
         label.hidden = settings.mode !== 'paged';
         const counted = Number(reader.dataset.bookPageCount), before = Number(reader.dataset.bookPageBefore);
@@ -57,7 +60,7 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
         label.textContent = template.replace('{0}', String(from)).replace('{1}', String(to))
             .replace('{2}', String(whole ? counted : pages));
     };
-    new MutationObserver(labelPages).observe(reader, { attributes: true, attributeFilter: ['data-book-page-count', 'data-book-page-before'] });
+    new MutationObserver(labelPages).observe(reader, { attributes: true, attributeFilter: ['data-book-page-count', 'data-book-page-before', 'data-book-page-state'] });
     const paint = (): void => {
         const offset = spread * step * (settings.direction === 'rtl' ? -1 : 1);
         content.scrollTo({ left: settings.mode === 'paged' ? offset : 0, behavior: 'instant' });
@@ -74,8 +77,8 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
         const wantsBook = settings.mode === 'paged' && settings.paging === 'book' && reader.dataset.selecting !== 'true';
         reader.querySelector<HTMLElement>('[data-role=animation-error]')!.hidden = !failed && !(wantsBook && oversized);
         const active = wantsBook && !failed && !oversized;
-        if (book && !book.update({ current: spread, columns, minimum: edge(-1) ? -1 : 0,
-            maximum: Math.ceil(pages / columns) - (edge(1) ? 0 : 1), group,
+        if (book && !book.update({ current: spread, columns, minimum: 0,
+            maximum: last(), before: Boolean(edge(-1)), after: Boolean(edge(1)), group,
             next: (at, delta) => at + delta, number: at => at * columns + 1, commit }, active)) failed = true;
         // Without the book view the flat page shows; it stays hidden only while the book is still to come.
         if (!active && !book && reader.dataset.bookReady !== 'false') reader.dataset.bookReady = 'false';
@@ -101,7 +104,9 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
         if (settings.mode !== 'paged') { edge(delta)?.click(); return; }
         // Before the first layout the chapter counts as one page, so a quick click would leave it for the next one.
         if (!measured) return;
-        if (!book?.turn(delta)) commit(spread + delta);
+        const next = (book?.target() ?? spread) + delta;
+        if (next < 0 || next > last()) edge(delta)?.click();
+        else if (!book?.turn(delta)) commit(spread + delta);
     };
     const reveal = (element: HTMLElement | Range): void => {
         navigation++;
@@ -126,7 +131,7 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
         paint();
         changed();
     };
-    content.addEventListener('scroll', () => { if (settings.mode === 'scroll') painted(); }, { passive: true });
+    content.addEventListener('scroll', () => { if (settings.mode === 'scroll') { labelPages(); painted(); } }, { passive: true });
     const layout = (): void => {
         cancelAnimationFrame(frame);
         // A reader replaced by another chapter keeps observing its removed elements; it must no longer lay out or report.
@@ -190,13 +195,17 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
     });
     let start: { x: number; y: number } | undefined;
     canvas.addEventListener('pointerdown', event => {
-        start = settings.mode === 'paged' && reader.dataset.selecting !== 'true' && !book?.enabled() && !(event.target as Element).closest('a,button,input,mark') ? { x: event.clientX, y: event.clientY } : undefined;
+        // the book takes a drag itself, except at the ends of the chapter, where it has no leaf to drag
+        start = settings.mode === 'paged' && reader.dataset.selecting !== 'true' && (!book?.enabled() || spread === 0 || spread === last())
+            && !(event.target as Element).closest('a,button,input,mark') ? { x: event.clientX, y: event.clientY } : undefined;
     });
     canvas.addEventListener('pointerup', event => {
         const from = start; start = undefined;
         if (!from || getSelection()?.toString()) return;
         const dx = event.clientX - from.x;
-        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(event.clientY - from.y) * 1.4) turn((dx < 0 ? 1 : -1) * (settings.direction === 'rtl' ? -1 : 1));
+        if (Math.abs(dx) <= 50 || Math.abs(dx) <= Math.abs(event.clientY - from.y) * 1.4) return;
+        const delta = (dx < 0 ? 1 : -1) * (settings.direction === 'rtl' ? -1 : 1);
+        if (!book?.enabled() || spread + delta < 0 || spread + delta > last()) turn(delta);
     });
     canvas.addEventListener('pointercancel', () => start = undefined);
     // Where the reader stands in this chapter, as a share from 0 to 1.
@@ -213,5 +222,12 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
             : rtl ? [bounds.right - box.right, bounds.right - box.left] : [box.left - bounds.left, box.right - bounds.left]));
         return windowOf(extents, paged ? step : content.clientHeight, paged ? step / columns : content.clientHeight).map(index => all[index]);
     };
-    return { layout, reveal, turn, current, seek, share, ahead, end: () => spread + 1 >= Math.ceil(pages / columns) };
+    // Whether a block begins on the page or screen that shows.
+    const shows = (block: number): boolean => {
+        const element = content.querySelector<HTMLElement>(`[data-b="${block}"]`), box = element?.getClientRects()[0];
+        if (!box) return false;
+        const bounds = content.getBoundingClientRect();
+        return settings.mode === 'paged' ? box.right > bounds.left + 24 && box.left < bounds.right - 24 : box.bottom > bounds.top + 24 && box.top < bounds.bottom - 24;
+    };
+    return { layout, reveal, turn, current, seek, share, ahead, shows, end: () => spread + 1 >= Math.ceil(pages / columns) };
 }

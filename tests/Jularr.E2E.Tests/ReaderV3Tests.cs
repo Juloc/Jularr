@@ -253,9 +253,9 @@ namespace Jularr.E2E.Tests
                 Assert.AreEqual("1", await reader.GetAttributeAsync("data-page"));
                 await Evidence.SaveAsync(page, "reader-v3-slider-drag-1440");
 
-                // Releasing it in another chapter opens that chapter there.
+                // Releasing it in another chapter opens that chapter there. The address names the chapter alone: where in it one is, is the saved position's to say after a reload.
                 await seek.EvaluateAsync("input => input.dispatchEvent(new Event('change', { bubbles: true }))");
-                await page.WaitForURLAsync("**/Read/1?s=4&f=*");
+                await page.WaitForURLAsync("**/Read/1?s=4");
                 await page.WaitForFunctionAsync("() => document.querySelector('.reader')?.dataset.bookReady === 'true'", null, new() { Timeout = 30_000 });
                 Assert.AreEqual("4", await reader.GetAttributeAsync("data-section"));
                 await page.WaitForFunctionAsync("() => document.querySelector('[data-role=seek] input').valueAsNumber > 690", null, new() { Timeout = 10_000 });
@@ -275,12 +275,16 @@ namespace Jularr.E2E.Tests
                 // The keys reach both ends of the book.
                 await seek.FocusAsync();
                 await page.Keyboard.PressAsync("Home");
-                await page.WaitForURLAsync("**/Read/1?s=0&f=*");
+                await page.WaitForURLAsync("**/Read/1?s=0");
                 await seek.FocusAsync();
                 await page.Keyboard.PressAsync("End");
-                await page.WaitForURLAsync("**/Read/1?s=5&f=1.0000");
+                await page.WaitForURLAsync("**/Read/1?s=5");
                 await page.WaitForFunctionAsync("() => { const r = document.querySelector('.reader'); return r.dataset.bookReady === 'true' && Number(r.dataset.page) + Number(r.dataset.columns) > Number(r.dataset.pageCount); }");
                 await Assertions.Expect(page.Locator("[data-role=position]")).ToHaveTextAsync("100 %");
+
+                // Loaded again the chapter opens where one was, not at its beginning.
+                await page.ReloadAsync();
+                await page.WaitForFunctionAsync("() => { const r = document.querySelector('.reader'); return r?.dataset.bookReady === 'true' && Number(r.dataset.page) + Number(r.dataset.columns) > Number(r.dataset.pageCount); }", null, new() { Timeout = 30_000 });
 
                 // The slider keeps its place across the widths.
                 foreach (var width in new[] { 1024, 390 })

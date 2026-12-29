@@ -1,115 +1,91 @@
-/* The reader (Pages/Reader): the bars above and below the book, the keys in them, the panels. The page of the book itself is Modules/Reader/Paper.scss.
- * The book has the whole window; the bars lie over it while data-bars says so. */
+/* The reader (Pages/Reader): where the bar above, the line below and what floats over the page stand. The page of the book itself is Modules/Reader/Paper.scss; keys, rows, cards, messages and the speech bar are the kit's.
+ * Every part has its own room in the grid: the book is worked out between the bars and never lies under one. The bars show while data-bars says so; their room stays either way, so nothing moves. */
 .reader-main { height: 100dvh; overflow: hidden; }
 .reader {
   --over-top: 64px;
   --over-max: calc(100dvh - 140px);
   position: relative;
   display: grid;
-  grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr) auto;
+  grid-template: auto minmax(0, 1fr) auto auto auto / minmax(0, 1fr) auto;
   height: 100%;
-  background: var(--bg);
+  background: var(--surface);
   color: var(--text);
 }
+.reader[data-mode="scroll"] { background: var(--reader-paper); }
+.reader[data-mode="scroll"] > :is(.reader__top, .reader__foot, .reader__tools) { color: var(--reader-ink); }
 .reader[data-format="comic"] { --reader-page-fill: none; }
 .reader [hidden] { display: none; }
-.reader__canvas { grid-area: 1 / 1 / -1 / -1; padding: var(--s4) 64px; outline: none; }
-.reader__top, .reader__foot, .reader__tools { z-index: 2; background: var(--surface-1); transition: opacity 0.15s, visibility 0.15s; }
-.reader:not([data-bars="shown"]) > :is(.reader__top, .reader__foot, .reader__tools) { opacity: 0; visibility: hidden; }
+.reader__canvas { grid-area: 2 / 1 / 3 / -1; padding: var(--s3) 64px var(--s5); outline: none; }
+/* the open book is drawn smaller than its place, from the top, to leave room for the pages that hang below: half of what is left goes above it */
+.reader .reader-book { translate: 0 calc((1 - var(--book-scale)) * 50%); }
+.reader__top, .reader__foot, .reader__tools { z-index: 2; transition: opacity 0.15s; }
+/* away they are only unseen: the keyboard still reaches them, and reaching one shows them */
+.reader:not([data-bars="shown"]) > :is(.reader__top, .reader__foot, .reader__tools) { opacity: 0; pointer-events: none; }
 
-/* ---- above: the way back and where one is ---- */
-.reader__top { grid-area: 1 / 1 / 2 / -1; display: flex; align-items: center; gap: var(--s1); min-height: 56px; padding: 0 var(--s2); }
+/* ---- above ---- */
+.reader__top { grid-area: 1 / 1 / 2 / -1; display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 56px; padding: 0 var(--s2); }
 .reader__heading { flex: 1; min-width: 0; }
-.reader__title, .reader__chapter { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.reader__title { font-size: var(--text-m); font-weight: 600; }
-.reader__chapter { color: var(--text-2); font-size: var(--text-s); }
-.reader__key { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-full); background: none; color: inherit; font-size: 19.2px; cursor: pointer; }
-span.reader__key { visibility: hidden; }
-
-/* ---- the keys: a row with a word under each sign, on a wide page in the bar above ---- */
-.reader__tools { grid-area: 4 / 1 / 5 / -1; display: flex; padding: 0 var(--s1) calc(var(--s1) + env(safe-area-inset-bottom)); }
-.reader__tool { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 52px; padding: 0 2px; border: 0; border-radius: var(--r-row); background: none; color: inherit; font: inherit; font-size: var(--text-xs); cursor: pointer; }
-.reader__tool > svg { font-size: 17.6px; }
-.reader__tool:is([aria-pressed="true"], :has(~ :popover-open)) { color: var(--accent-ink); }
-.reader__tool:disabled { opacity: 0.45; cursor: default; }
-@media (max-width: 599.9px) { .reader__tool--wide { display: none; } }
+.reader__title, .reader__chapter { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-m); }
+.reader__chapter { font-size: var(--text-s); opacity: 0.75; }
+.reader__tools { grid-area: 5 / 1 / 6 / -1; --tool-grow: 1 1 auto; --tool-way: column; --tool-gap: 2px; --tool-text: var(--text-xs); --tool-pad: 2px; display: flex; gap: 4px; padding: 0 var(--s1) calc(var(--s1) + env(safe-area-inset-bottom)); }
 
 /* ---- below: the line of the progress ---- */
-.reader__foot { grid-area: 3 / 1 / 4 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--s1); padding: var(--s1) var(--s2); }
-.reader__line { position: relative; display: grid; grid-column: 2; }
-.reader__ticks { position: absolute; inset: 0; pointer-events: none; }
-.reader__tick { position: absolute; top: calc(50% - 5px); left: var(--tick); width: 2px; height: 10px; background: var(--text-3); }
-.reader__place { grid-column: 1 / -1; display: flex; justify-content: center; gap: var(--s3); margin: 0; color: var(--text-2); font-size: var(--text-s); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.reader__caption { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.reader__foot { grid-area: 4 / 1 / 5 / -1; display: flex; align-items: center; gap: var(--s2); min-width: 0; padding: var(--s1) var(--s2); }
+.reader__foot > [data-off] { visibility: hidden; }
+.reader__count { flex: none; min-width: 4ch; font-variant-numeric: tabular-nums; text-align: center; }
+.reader__line { position: relative; display: grid; flex: 1; min-width: 0; }
+.reader__card { position: absolute; bottom: calc(100% + var(--s2)); left: 0; z-index: 5; width: max-content; max-width: 100%; pointer-events: none; }
+.reader__foot[dir="rtl"] > button > svg { transform: scaleX(-1); }
 
 /* ---- turning the page ---- */
-.reader__turns { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; pointer-events: none; }
-.reader__turn { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-full); background: var(--surface-2); color: var(--text); font-size: 19.2px; cursor: pointer; pointer-events: auto; }
-.reader__turn:disabled { visibility: hidden; }
+.reader__turns { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; color: var(--text); pointer-events: none; }
+.reader__turns > button { pointer-events: auto; }
+.reader__turns > :disabled { visibility: hidden; }
 .reader[data-direction="rtl"] .reader__turns { flex-direction: row-reverse; }
-.reader[data-direction="rtl"] .reader__turn > svg { transform: scaleX(-1); }
+.reader[data-direction="rtl"] .reader__turns > button > svg { transform: scaleX(-1); }
 
-/* ---- what floats over the page ---- */
-.reader__speech, .reader__notice { grid-area: 2 / 1 / 3 / -1; z-index: 3; align-self: end; justify-self: center; max-width: calc(100% - 2 * var(--s3)); margin: 0 0 var(--s3); border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--shadow-float); }
-.reader__speech { display: flex; align-items: center; gap: var(--s1); padding: 4px; }
-.reader__speech [data-speech-status] { overflow: hidden; text-overflow: ellipsis; }
-.reader__left { color: var(--text-2); }
-[data-speech-pause][aria-pressed="false"] > .reader__to-play, [data-speech-pause][aria-pressed="true"] > .reader__to-pause { display: none; }
-.reader__notice { padding: 10px var(--s3); }
-.reader__notice[data-tone="danger"] { background: var(--danger-soft); color: var(--danger); }
-.reader__toolbar, .reader__popover { position: fixed; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: min(320px, calc(100vw - 16px)); padding: 6px; border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--shadow-float); }
-.reader__popover > div { display: flex; align-items: center; }
-.reader__popover > textarea { box-sizing: border-box; width: 100%; padding: 10px; border: 0; border-radius: var(--r-field); background: var(--surface-2); color: inherit; font: inherit; }
-.reader__color { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
-.reader__color::before { width: 26px; height: 26px; border-radius: var(--r-full); background: var(--mark); content: ""; }
+/* ---- reading aloud, above the line ---- */
+.reader__speech { grid-area: 3 / 1 / 4 / -1; z-index: 3; }
+
+/* ---- marking a passage ---- */
+.reader__toolbar, .reader__popover { position: fixed; z-index: 4; display: flex; flex-wrap: wrap; gap: 4px; max-width: min(320px, calc(100vw - 16px)); }
 .reader [data-color="1"] { --mark: #facc15; }
 .reader [data-color="2"] { --mark: #4ade80; }
 .reader [data-color="3"] { --mark: #60a5fa; }
 .reader [data-color="4"] { --mark: #f472b6; }
-.reader__word, .reader__note > button { min-height: 44px; padding: 0 var(--s2); border: 0; border-radius: var(--r-row); background: none; color: var(--accent-ink); font: inherit; font-weight: 600; cursor: pointer; }
+.reader button[data-color] { color: var(--mark); }
 
 /* ---- in the panels ---- */
-.reader__search { position: relative; display: grid; margin: var(--s1); }
-.reader__search > svg { position: absolute; top: calc(50% - 0.6em); left: 14px; color: var(--text-2); }
-.reader__search > input { width: 100%; min-height: 44px; padding: 0 14px 0 44px; border: 0; border-radius: var(--r-field); background: var(--surface-2); color: inherit; font: inherit; }
-.reader [data-level="1"] { padding-left: 32px; }
-.reader [data-level="2"] { padding-left: 48px; }
-.reader [data-level="3"] { padding-left: 64px; }
-.reader__hit { display: grid; gap: 2px; padding: 10px var(--s2); border-radius: var(--r-row); color: inherit; text-decoration: none; }
-.reader__hit > span { display: -webkit-box; overflow: hidden; color: var(--text-2); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-.reader__hit > span > b { color: var(--accent-ink); }
+/* the panel keeps its height from tab to tab */
+.reader__pane { min-height: calc(var(--over-max) - 200px); }
+.reader [data-level="1"] { margin-left: var(--s3); }
+.reader [data-level="2"], .reader [data-level="3"] { margin-left: var(--s5); }
+.reader__tick { flex: none; display: grid; place-items: center; width: 18px; }
+.reader__done { display: block; height: 3px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--done, 0%), var(--slider-rail) var(--done, 0%)); }
 .reader__notes { margin: 0; padding: 0; list-style: none; }
-.reader__note { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: var(--s1) 0 var(--s1) var(--s2); }
-.reader__note-quote { color: inherit; text-decoration: none; }
-.reader__note-quote[data-color] { padding-left: 10px; border-left: 4px solid var(--mark); }
-.reader__note-text { grid-row: 2; margin: 0; color: var(--text-2); font-size: var(--text-s); white-space: pre-wrap; }
-.reader__note > button { grid-area: 1 / 2 / 3; }
-.reader__hint { margin: var(--s2); color: var(--text-2); }
+.reader__entry { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+.reader__entry > a { flex: 1; min-width: 0; }
+.reader__quote[data-color] { border-left: 4px solid var(--mark); padding-left: var(--s2); }
 :is(.reader__notes:has(li), [data-role="bookmarks"]:not([hidden]), [data-role="voices"]:has(label + label)) ~ .reader__hint, .reader__hint:empty { display: none; }
-.reader__own { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 var(--s2); }
-.reader__own > input { width: 44px; height: 32px; padding: 0; border: 0; border-radius: var(--r-s); background: none; cursor: pointer; }
-.reader__swatch { flex: none; width: 26px; height: 26px; border-radius: var(--r-full); background: var(--swatch); box-shadow: inset 0 0 0 1px var(--text-3); }
-.reader__swatch[data-paper="0"] { --swatch: #f7f3ec; }
-.reader__swatch[data-paper="1"] { --swatch: #ffffff; }
-.reader__swatch[data-paper="2"] { --swatch: #f4ecd8; }
-.reader__swatch[data-paper="3"] { --swatch: #3a3a3c; }
-.reader__swatch[data-paper="4"] { --swatch: #141414; }
+.reader [data-paper="0"] { --cat: #f7f3ec; }
+.reader [data-paper="1"] { --cat: #ffffff; }
+.reader [data-paper="2"] { --cat: #f4ecd8; }
+.reader [data-paper="3"] { --cat: #3a3a3c; }
+.reader [data-paper="4"] { --cat: #141414; }
 
-@media (hover: hover) {
-  .reader :is(.reader__key, .reader__tool, .reader__word, .reader__hit, .reader__note > button):hover { background: var(--over-icon); }
-  .reader__turn:hover { background: var(--surface-3); }
+@media (min-width: 700px) {
+  .reader__top { grid-area: 1 / 1 / 2 / 2; }
+  .reader__tools { grid-area: 1 / 2 / 2 / 3; --tool-grow: none; --tool-pad: var(--s1); align-self: center; padding: 0 var(--s2) 0 0; }
 }
-.reader :is(a, button, textarea, .reader__search > input):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-
 @media (min-width: 1100px) {
-  .reader { grid-template-rows: auto minmax(0, 1fr) auto; }
-  .reader__top { grid-area: 1 / 1; }
-  .reader__tools { grid-area: 1 / 2; align-items: center; padding: 0 var(--s2) 0 0; }
-  .reader__tool { flex: none; flex-direction: row; gap: 8px; min-height: 44px; padding: 0 12px; font-size: var(--text-m); }
+  .reader__tools { --tool-way: row; --tool-gap: 8px; --tool-text: var(--text-m); --tool-pad: 12px; }
 }
 
 @media (max-width: 699.9px), (max-height: 520px) {
-  .reader { --reader-page-width: 100%; --reader-page-height: 100cqh; --reader-page-shape: auto; --over-sheet: 62dvh; }
+  .reader { --reader-page-width: 100%; --reader-page-height: 100cqh; --reader-page-shape: auto; --over-sheet: 62dvh; background: var(--reader-paper); }
+  .reader > :is(.reader__top, .reader__foot, .reader__tools) { color: var(--reader-ink); }
   .reader__canvas { padding: 0; }
   .reader__turns { display: none; }
+  .reader__pane { min-height: 0; }
+  .reader__foot { gap: var(--s1); padding: 0 var(--s1); }
 }

@@ -60,6 +60,8 @@
     &__content [data-b] { unicode-bidi: plaintext; }
     &__measurement { position: absolute; top: 0; left: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; contain: strict; }
     &__images { padding: 0; }
+    // Two pictures stand edge to edge: with a text's gap between them each would be narrower than its sheet and sit off its middle.
+    &[data-mode=paged] &__images { column-gap: 0; }
     &__images img { width: 100%; height: 100%; break-after: column; }
     &__images img:last-child { break-after: auto; }
     &[data-mode=scroll] &__images img { height: auto; min-height: 200px; }
