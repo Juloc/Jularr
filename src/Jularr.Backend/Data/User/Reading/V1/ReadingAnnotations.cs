@@ -54,8 +54,9 @@ namespace Jularr.Backend.Data.User.Reading.V1
     // From the start block and offset up to, not including, the end offset of the end block.
     public sealed class ReadingAnnotationV1 : BaseResponse
     {
-        public ReadingAnnotationV1(long id, int sectionIndex, int startBlock, int startOffset, int endBlock, int endOffset, string quote, string? note, HighlightColorType highlightColorTypeId)
+        public ReadingAnnotationV1(long id, int sectionIndex, int startBlock, int startOffset, int endBlock, int endOffset, string quote, string? note, HighlightColorType highlightColorTypeId, DateTime createdAt)
         {
+            CreatedAt = createdAt;
             Id = id;
             SectionIndex = sectionIndex;
             StartBlock = startBlock;
@@ -93,6 +94,9 @@ namespace Jularr.Backend.Data.User.Reading.V1
 
         [DataField(typeof(ReadingAnnotationFields), nameof(ReadingAnnotationFields.HighlightColorTypeId))]
         public HighlightColorType HighlightColorTypeId { get; }
+
+        [DataField(typeof(ReadingAnnotationFields), nameof(ReadingAnnotationFields.CreatedAt))]
+        public DateTime CreatedAt { get; }
     }
 
     public sealed class CreateReadingAnnotationDataV1 : BaseData

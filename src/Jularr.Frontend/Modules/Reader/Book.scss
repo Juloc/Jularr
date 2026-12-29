@@ -12,6 +12,8 @@
     &[hidden] { display: none; }
     // One page is the right sheet of the open book: it shrinks about its own middle, so it stays centred and its spine edge shows.
     &[data-book-columns="1"] { --columns: 1; clip-path: inset(-50px -45px -60px calc((1 - var(--book-scale)) * 50%)); }
+    // Read from the right the camera is mirrored, so the half that must not show lies on the other side.
+    &[data-book-columns="1"][data-book-direction=rtl] { clip-path: inset(-50px calc((1 - var(--book-scale)) * 50%) -60px -45px); }
     &[data-book-columns="1"] &__body { transform-origin: 75% 0; }
     &__camera { position: absolute; inset: 0; }
     &[data-book-direction=rtl] &__camera { transform: scaleX(-1); }

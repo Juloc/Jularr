@@ -14,7 +14,8 @@ import { initializeOriginalPages } from './OriginalPages';
 import { initializeViewChoice } from './ViewChoice';
 import { initializeProgressBar } from './ProgressBar';
 import { endReaderLifetime, readerLifetime } from './Lifetime';
-import { handleChapters } from './ChapterNavigation';
+import { handleChapters, handleSteps } from './ChapterNavigation';
+import { flushUndo } from './Undo';
 import { awake } from '../Playback/MediaFocus';
 import { leavesByHistory } from './BackTarget';
 
@@ -53,38 +54,71 @@ function start(reader: HTMLElement, address = new URL(location.href)): void {
 }
 
 // Another chapter of this book opens in place: its reader is built hidden behind the current one and takes its place once the
-// book view has decided, so the page neither reloads nor flashes. Whatever cannot open this way loads as a page.
+// book view has decided, so the page neither reloads nor flashes. Until then the chapter one is in stays, and what is pressed meanwhile counts after it.
+// The chapters before and after are fetched ahead. Whatever cannot open this way loads as a page.
 function openChaptersInPlace(book: string): void {
-    let opening = 0;
+    let asked: { address: string; push: boolean } | undefined;
+    // the chapter that is being opened or asked for, while one is
+    let heading: number | undefined;
+    let busy = false, owed = 0;
+    const ahead = new Map<string, Promise<string | undefined>>();
     const sameBook = (address: string) => {
         const url = new URL(address, location.href);
         return url.origin === location.origin && url.pathname === book;
     };
+    const fetched = async (url: URL): Promise<string | undefined> => {
+        const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
+        const html = await response.text();
+        return response.ok && new URL(response.url).pathname === url.pathname ? html : undefined;
+    };
+    // A chapter's page is the same however one comes to it; a search is not kept.
+    const chapterOf = (url: URL) => url.searchParams.has('q') ? null : url.searchParams.get('s');
+    const prepare = (reader: HTMLElement): void => {
+        const at = Number(reader.dataset.section), count = Number(reader.dataset.sections);
+        for (const section of [at + 1, at - 1]) {
+            const key = String(section);
+            if (section >= 0 && section < count && !ahead.has(key)) ahead.set(key, fetched(new URL(`${book}?s=${key}`, location.href)).catch(() => undefined));
+        }
+        for (const key of ahead.keys()) if (Math.abs(Number(key) - at) > 1) ahead.delete(key);
+    };
+    // What was changed beside the book (a mark, a setting) is not in a page fetched before.
+    let later = 0;
+    const forget = (): void => {
+        ahead.clear();
+        window.clearTimeout(later);
+        later = window.setTimeout(() => { const reader = document.querySelector<HTMLElement>('.reader'); if (reader && !busy) prepare(reader); }, 2500);
+    };
+    for (const name of ['input', 'change']) document.addEventListener(name, forget, true);
+    document.addEventListener('click', event => {
+        if ((event.target as Element).closest('.over-panel, .reader__tools, [data-role=toolbar], [data-role=popover], [data-role=undo]')) forget();
+    }, true);
     const ready = (reader: HTMLElement) => new Promise<void>(resolve => {
         const started = performance.now();
         const check = () => {
             // Shown once the book view has decided and the chapter stands where it was asked to open, never on its first page first.
             const decided = (reader.dataset.mode !== 'paged' || reader.dataset.bookReady !== undefined) && reader.dataset.placed === 'true';
-            if (decided || performance.now() - started > 2000) window.setTimeout(resolve, 50);
+            if (decided || performance.now() - started > 6000) window.setTimeout(resolve, 50);
             else window.setTimeout(check, 16);
         };
         check();
     });
-    const open = async (address: string, push: boolean): Promise<void> => {
+    const show = async (address: string, push: boolean): Promise<void> => {
         const url = new URL(address, location.href);
-        const ticket = ++opening;
         try {
-            const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
-            const html = await response.text();
-            if (!response.ok || new URL(response.url).pathname !== url.pathname || frame().newVersion(html)) throw new Error('Not a chapter of this book.');
+            flushUndo();
+            const key = chapterOf(url);
+            const html = (key === null ? undefined : await ahead.get(key)) ?? await fetched(url);
+            if (html === undefined || frame().newVersion(html)) throw new Error('Not a chapter of this book.');
             const page = new DOMParser().parseFromString(html, 'text/html');
             const next = page.querySelector<HTMLElement>('.reader');
             const current = document.querySelector<HTMLElement>('.reader');
             if (!current || !next || next.dataset.format || !next.querySelector('[data-role=content]')) throw new Error('Not a text chapter.');
-            if (ticket !== opening) return;
+            // another chapter was asked for while this one came
+            if (asked) return;
             const fullscreen = document.fullscreenElement === current;
             const box = current.getBoundingClientRect();
             const incoming = document.adoptNode(next);
+            incoming.dataset.bars = current.dataset.bars ?? 'hidden';
             // Transparent, not invisible: the book prints only text that is visible.
             Object.assign(incoming.style, { opacity: '0', pointerEvents: 'none' });
             // The current reader stays on screen, out of the flow, while the next one lays out in its place.
@@ -97,15 +131,57 @@ function openChaptersInPlace(book: string): void {
             current.remove();
             Object.assign(incoming.style, { opacity: '', pointerEvents: '' });
             // A chapter replaces the entry of the book instead of adding one, so Back leaves the book in one step.
+            // Where in the chapter is the saved position's to say after a reload, not the address's.
+            url.searchParams.delete('f');
             if (push) history.replaceState({ readerChapter: true }, '', url);
             document.title = page.title;
             frame().swapped(incoming, current);
+            prepare(incoming);
             if (fullscreen) await incoming.requestFullscreen().catch(() => undefined);
         } catch {
             location.assign(url);
         }
     };
+    const open = async (address: string, push: boolean): Promise<void> => {
+        const section = new URL(address, location.href).searchParams.get('s');
+        heading = section === null ? undefined : Number(section);
+        asked = { address, push };
+        if (busy) return;
+        busy = true;
+        while (asked) {
+            const job: { address: string; push: boolean } = asked;
+            asked = undefined;
+            await show(job.address, job.push);
+        }
+        busy = false;
+        heading = undefined;
+        // the turns that were pressed meanwhile
+        const turns = owed;
+        owed = 0;
+        for (let turn = 0; turn < Math.abs(turns); turn++) document.querySelector<HTMLElement>(`.reader [data-turn="${Math.sign(turns)}"]`)?.click();
+    };
+    const hold = (event: Event, delta: number): void => {
+        owed += delta;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    };
+    window.addEventListener('click', event => {
+        const key = busy ? (event.target as Element).closest<HTMLElement>('[data-turn]') : null;
+        if (key) hold(event, Number(key.dataset.turn));
+    }, true);
+    window.addEventListener('keydown', event => {
+        if (!busy || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const rtl = document.querySelector<HTMLElement>('.reader')?.dataset.direction === 'rtl';
+        const delta = event.key === 'PageDown' ? 1 : event.key === 'PageUp' ? -1 : event.key === 'ArrowRight' ? rtl ? -1 : 1 : event.key === 'ArrowLeft' ? rtl ? 1 : -1 : 0;
+        if (delta) hold(event, delta);
+    }, true);
     handleChapters(address => { if (sameBook(address)) void open(address, true); else location.assign(address); });
+    handleSteps(delta => {
+        const reader = document.querySelector<HTMLElement>('.reader')!;
+        const from = heading ?? Number(reader.dataset.section);
+        const to = Math.max(0, Math.min(Number(reader.dataset.sections) - 1, from + delta));
+        if (to !== from) { owed = 0; void open(`${book}?s=${to}&f=0`, true); }
+    });
     document.addEventListener('click', event => {
         const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('a[href]');
         if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -115,11 +191,14 @@ function openChaptersInPlace(book: string): void {
         // A place in this very chapter is not another chapter.
         if (url.search === location.search && url.hash) return;
         event.preventDefault();
+        link.closest<HTMLElement>('.over-panel')?.hidePopover();
         void open(link.href, true);
     });
     // Back and Forward between chapters are the reader's own; the app navigation must not restore an old copy of the page.
     document.addEventListener('htmx:before:history:restore', event => { if (location.pathname === book) event.preventDefault(); });
     window.addEventListener('popstate', () => { if (location.pathname === book) void open(location.href, false); });
+    const first = document.querySelector<HTMLElement>('.reader');
+    if (first) window.setTimeout(() => prepare(first), 1000);
 }
 
 // The page of the PDF a block stands on: its own anchor, the nearest one before it, or where its section begins; none for a book that is no PDF.
@@ -161,10 +240,17 @@ function initializeText(reader: HTMLElement, address: URL): void {
     paging = initializePaperPages(reader, content, settings, () => report(false), () => { bar?.refresh(); moved(); });
     bar = initializeProgressBar(reader, { seek: share => paging!.seek(share), share: () => paging!.share() });
     paging.layout();
-    marks = initializeBookmarks(reader, () => ({
-        section, block: Number(paging!.current()?.dataset.b ?? 0), progression: progress,
-        title: reader.querySelector('.reader__chapter .truncated__text')?.textContent?.trim() || null
-    }));
+    marks = initializeBookmarks(reader, () => {
+        // a bookmark is known by the first words of its page
+        let block: Element | null | undefined = paging!.current();
+        // a heading is the chapter's name, which the bookmark says anyway
+        while (block?.matches('h1, h2, h3, h4, h5, h6') && block.nextElementSibling) block = block.nextElementSibling;
+        const words = block?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+        return { section, block: Number(paging!.current()?.dataset.b ?? 0), progression: progress, shows: paging!.shows,
+            // the old page's list names the chapter alone
+            title: (!reader.querySelector('template[data-role=bookmark-row]') ? reader.querySelector('.reader__chapter .truncated__text')?.textContent?.trim()
+                : words.length > 90 ? words.slice(0, 90).replace(/\s\S*$/, '') + ' …' : words) || null };
+    });
     initializeReadAloud(reader, content, range => paging!.reveal(range), () => paging!.current());
 
     initializeViewChoice(reader, () => pdfPageOf(paging!.current(), reader));
@@ -212,6 +298,7 @@ function initializeText(reader: HTMLElement, address: URL): void {
         if (feedback) {
             feedback.textContent = reader.dataset.languageSavingLabel ?? '';
             delete feedback.dataset.tone;
+            feedback.classList.remove('danger');
             feedback.hidden = false;
         }
         try {
@@ -231,6 +318,7 @@ function initializeText(reader: HTMLElement, address: URL): void {
             if (feedback) {
                 feedback.textContent = reader.dataset.translationFailedLabel ?? '';
                 feedback.dataset.tone = 'danger';
+                feedback.classList.add('danger');
                 feedback.hidden = false;
             }
         } finally {
