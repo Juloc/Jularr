@@ -74,10 +74,7 @@ public sealed class ListenPlayer : IComponent
         Key("listen.sleep", Ic.Moon, "sleep", Audiobook, SleepId).Write(ref h);
         Key("listen.tab.chapters", Ic.List, "chapters", Audiobook, ChaptersId).Write(ref h);
         Key("listen.queue", "listen-queue", "queue", Music, QueueId).Write(ref h);
-        h.Open(Tag.Label); h.Class("listen-volume"u8);
-        Icon.Write(ref h, Ic.Volume);
-        h.Open(Tag.Input); h.Class("rng"u8); PercentClass.Write(ref h, 100); h.Set(Attr.Type, "range"); h.Set(Attr.Min, "0"); h.Set(Attr.Max, "100"); h.Set(Attr.Value, "100"); h.Set(Attr.Data("act"), "volume"); h.AttrT(Attr.AriaLabel, "listen.volume"); h.Close(Tag.Input);
-        h.Close(Tag.Label);
+        Volume(ref h);
         h.Open(Tag.Span); h.Class("listen-big-key"u8); new OverTool("listen.big", Ic.Expand) { Href = ListenPage.Path }.Write(ref h); h.Close(Tag.Span);
         h.Close(Tag.Div);
         Failed(ref h);
@@ -111,35 +108,43 @@ public sealed class ListenPlayer : IComponent
             h.Open(Tag.Div); h.Class("g"u8); Field(ref h, Tag.H2, "chapter"); h.Open(Tag.P); h.Class("muted"u8); h.Set(Attr.Data("f"), "title"); h.Close(Tag.P); h.Close(Tag.Div);
             Like(ref h);
             h.Close(Tag.Div);
+            h.Close(Tag.Div);
+
+            // the line and all keys: on a wide window one bar over the whole width, as the small bar is
+            h.Open(Tag.Div); h.Class("listen-dock"u8);
             Seek(ref h);
-            h.Open(Tag.P); h.Class("listen-times muted"u8); Field(ref h, Tag.Span, "elapsed"); Field(ref h, Tag.Span, "to-go"); Field(ref h, Tag.Span, "remaining"); h.Close(Tag.P);
-            h.Open(Tag.Div); h.Class("listen-keys"u8); Keys(ref h, OverKeySize.Large); h.Close(Tag.Div);
-            Failed(ref h);
-            h.Open(Tag.Div); h.Class("cluster"u8);
+            h.Open(Tag.P); h.Class("cluster between muted"u8); Field(ref h, Tag.Span, "elapsed"); Field(ref h, Tag.Span, "to-go"); Field(ref h, Tag.Span, "remaining"); h.Close(Tag.P);
+            h.Open(Tag.Div); h.Class("listen-keys"u8);
+            Like(ref h);
+            new OverKey("listen.add", Ic.Plus) { Data = [("act", "add"), ("only", Music)] }.Write(ref h);
+            Keys(ref h, OverKeySize.Large);
+            h.Open(Tag.Div); h.Class("cluster listen-tools"u8);
             Tool("listen.speed", Ic.Gauge, "speed", Audiobook, SpeedId, "speed").Write(ref h);
             Tool("listen.sleep", Ic.Moon, "sleep", Audiobook, SleepId, "sleep").Write(ref h);
             Tool("listen.tab.chapters", Ic.List, "chapters", Audiobook, ChaptersId).Write(ref h);
             Tool("listen.queue", "listen-queue", "queue", Music, QueueId).Write(ref h);
-            new OverTool("listen.add", Ic.Plus) { Href = PlaylistAddPage.Path, Data = [("dialog", ""), ("act", "add"), ("only", Music)] }.Write(ref h);
             h.Close(Tag.Div);
+            Volume(ref h);
+            h.Close(Tag.Div);
+            Failed(ref h);
             h.Close(Tag.Div);
 
-            // a wide window has the chapters or the queue beside the cover
-            h.Open(Tag.Div); h.Class("listen-side"u8); h.Set(Attr.Data("only"), Audiobook);
-            h.Open(Tag.H2); h.T("listen.tab.chapters"); h.Close(Tag.H2);
-            new Lines("listen.tab.chapters", "chapters").Write(ref h);
-            h.Close(Tag.Div);
-            h.Open(Tag.Div); h.Class("listen-side"u8); h.Set(Attr.Data("only"), Music);
-            h.Open(Tag.H2); h.T("listen.queue"); h.Close(Tag.H2);
-            SaveQueue(ref h);
-            new ListenQueue("listen.queue").Write(ref h);
-            h.Close(Tag.Div);
+            // a wide window has the chapters or the queue beside the cover: the kit's panel, held in its place
+            Side(ref h, Audiobook, "listen-side-chapters", "listen.tab.chapters", new Lines("listen.tab.chapters", "chapters"));
+            Side(ref h, Music, "listen-side-queue", "listen.queue", new Compose(static (ref Html w) => SaveQueue(ref w)), new ListenQueue("listen.queue"));
             h.Close(Tag.Div);
             h.Close(Tag.Div);
         }
     }
 
     // ---- what both have ----
+
+    private static void Side(ref Html h, string only, string id, string titleKey, params IComponent[] body)
+    {
+        h.Open(Tag.Div); h.Class("listen-side"u8); h.Set(Attr.Data("only"), only);
+        new OverPanel(id, titleKey, body) { Held = true }.Write(ref h);
+        h.Close(Tag.Div);
+    }
 
     // the toast of a removed song, filled and shown by the program; its key takes the removal back
     private static void Removed(ref Html h)
@@ -167,6 +172,14 @@ public sealed class ListenPlayer : IComponent
         new(text, icon) { Opens = opens, Data = [("act", act), ("only", only)], TextData = shows is null ? [] : [("f", shows)] };
 
     private static void Like(ref Html h) => new OverKey("listen.like", "heart-line") { OtherIcon = "heart", Pressed = false, Data = [("act", "like"), ("only", Music)] }.Write(ref h);
+
+    private static void Volume(ref Html h)
+    {
+        h.Open(Tag.Label); h.Class("listen-volume"u8);
+        Icon.Write(ref h, Ic.Volume);
+        h.Open(Tag.Input); h.Class("rng"u8); PercentClass.Write(ref h, 100); h.Set(Attr.Type, "range"); h.Set(Attr.Min, "0"); h.Set(Attr.Max, "100"); h.Set(Attr.Value, "100"); h.Set(Attr.Data("act"), "volume"); h.AttrT(Attr.AriaLabel, "listen.volume"); h.Close(Tag.Input);
+        h.Close(Tag.Label);
+    }
 
     private static void SaveQueue(ref Html h) => new Menu("media.episode.menu", MenuItem.Link("listen.save_queue", PlaylistAddPage.Queue(ListenPage.Path), Ic.Plus, dialog: true)).Write(ref h);
 

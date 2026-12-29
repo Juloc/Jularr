@@ -27,9 +27,9 @@
   .listen-row > .listen-keys { grid-area: 1 / 2; }
   .listen[data-kind] .listen-row > .listen-keys > button:not([data-only]), .listen:not([data-kind="music"]) .listen-row > .listen-keys > [data-only="audiobook"], .listen[data-kind="music"] .listen-row > .listen-keys > [data-only="music"] { display: grid; }
   .listen-more { grid-area: 1 / 3 / 3 / 4; display: flex; align-items: center; justify-content: flex-end; gap: var(--s1); }
-  .listen-volume { display: none; align-items: center; gap: var(--s2); }
-  .listen-volume > input { width: 90px; }
 }
+.listen-volume { display: none; align-items: center; gap: var(--s2); }
+.listen-volume > input { width: 90px; }
 .listen-big-key > a > span { display: none; }
 @container listen-bar (min-width: 900px) { .listen-volume { display: flex; } }
 @container listen-bar (min-width: 1100px) { .listen-big-key > a > span { display: inline; } }
@@ -43,27 +43,35 @@
 .listen-none, .listen-side { display: none; }
 .listen-page[data-empty] > .listen-none { display: block; }
 .listen-page[data-empty] > .listen-stage, .listen-page[data-empty] > .listen-top > :not(:first-child) { display: none; }
-/* the cover, the line and the keys share one width: the picture's, which a low window makes narrower */
-.listen-stage { --cover: min(430px, 100vw - 2 * var(--s6), 44dvh); display: grid; grid-template-columns: var(--cover); justify-content: center; min-height: 0; }
-.listen-now { display: flex; flex-direction: column; }
-.listen-now :is(h2, p) { margin: 0; overflow-wrap: anywhere; }
+/* a phone: cover, names, line, keys under each other, all as wide as the picture, which a low window makes narrower */
+.listen-stage { --cover: min(430px, 100vw - 2 * var(--s6), 44dvh); display: grid; grid-template-columns: var(--cover); justify-content: center; align-content: start; }
+.listen-now :is(h2, p) { margin: 0; }
 .listen-picture { width: 100%; aspect-ratio: 1; border-radius: var(--r-xl); box-shadow: var(--shadow-float); font-size: 96px; }
-.listen-times { display: flex; justify-content: space-between; }
-.listen-now > .listen-keys { justify-content: space-between; padding: var(--s3) 0; }
+.listen-dock .listen-keys { flex-wrap: wrap; column-gap: var(--s1); margin: var(--s3) calc(-1 * var(--s3)); }
+.listen-tools { flex-basis: 100%; justify-content: center; }
+.listen-dock [data-act="like"] { display: none; }
 
+/* a wide window: the cover really big in the middle, names under it, the line and all keys in one bar over the whole width; what comes next is a panel at the right that its key opens */
 @media (min-width: 900px) and (min-height: 521px) {
-  .listen { --over-end: 16px; }
-  .listen-stage { --cover: min(430px, 46dvh); grid-template-columns: var(--cover) minmax(0, 560px); grid-template-rows: minmax(0, 1fr); column-gap: 72px; }
-  .listen-now :is([data-act="chapters"], [data-act="queue"]) { display: none; }
-  .listen-page:not([data-kind="music"]) .listen-side[data-only="audiobook"], .listen-page[data-kind="music"] .listen-side[data-only="music"] { display: grid; grid-template: auto minmax(0, 1fr) / 1fr auto; align-items: center; min-height: 0; }
-  .listen-side > :last-child { grid-column: 1 / -1; align-self: stretch; min-height: 0; padding: var(--s2); overflow-y: auto; }
+  .listen-page { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; }
+  .listen-page:not([data-empty]) > .listen-stage { display: contents; }
+  .listen-now { grid-area: 2 / 1; place-self: center; width: var(--cover); text-align: center; }
+  .listen-stage { --cover: min(760px, 100dvh - 340px, 100vw - 2 * var(--s6)); }
+  .listen-page[data-side] .listen-stage { --cover: min(760px, 100dvh - 340px, 100vw - 400px - 2 * var(--s6)); }
+  .listen-dock { grid-area: 3 / 1 / 4 / -1; }
+  .listen-dock .listen-keys { column-gap: var(--s3); }
+  .listen-tools { flex-basis: auto; }
+  .listen-now [data-act="like"] { display: none; }
+  .listen-dock [data-act="like"] { display: grid; }
+  .listen-dock .listen-volume { display: flex; }
+  .listen-page[data-side]:not([data-kind="music"]) .listen-side[data-only="audiobook"], .listen-page[data-side][data-kind="music"] .listen-side[data-only="music"] { --over-max: 100%; display: block; grid-area: 1 / 2 / 3 / 3; width: 400px; contain: size; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  .listen-stage { --cover: calc(100dvh - 100px); grid-template: none / minmax(0, 860px); }
-  .listen-now { display: grid; grid-template-columns: var(--cover) minmax(0, 1fr); grid-auto-rows: min-content; align-content: space-evenly; column-gap: var(--s5); }
-  .listen-now > * { grid-column: 2; }
-  .listen-now > .listen-picture { grid-area: 1 / 1 / span 6; }
-  .listen-now > .listen-keys { padding: 0; }
+  .listen-stage { --cover: calc(100dvh - 100px); grid-template: auto auto / var(--cover) minmax(0, 560px); column-gap: var(--s5); }
+  .listen-now { display: contents; }
+  .listen-picture { grid-area: 1 / 1 / 3 / 2; }
+  .listen-now > :last-child { grid-area: 1 / 2; }
+  .listen-dock { grid-area: 2 / 2; }
 }
 
 /* ---- in the queue: the song is the row's key; the row's menu opens at its "..." key, not at a summary the list would take for a drag ---- */
