@@ -56,6 +56,7 @@ public sealed class PlaylistAddPage(BaseSessionBridge bridge, ReadPlaylistsV1 pl
         {
             Sign = cover is null ? CoverThumb.Without(Ic.Music, square: true) : new CoverThumb(cover) { Square = true, Sign = Ic.Music },
             Sub = MediaCards.Fill(texts, "listen.playlist_count", playlist.SongCount), End = item is null ? null : Tick,
+            EditHref = PlaylistPage.AddressOf(playlist.Id),
         };
     }
 
@@ -79,7 +80,7 @@ public sealed class PlaylistAddPage(BaseSessionBridge bridge, ReadPlaylistsV1 pl
                 if (songs.Length == 0) return Base.Ui.PageResult.Redirect(back, "listen.hint.no_songs");
                 id = (await create.ExecuteAsync<CreatePlaylistResultV1>(new MusicParametersV1(), new CreatePlaylistDataV1(name), c.Ct)).PlaylistId;
                 await add.ExecuteAsync<AddPlaylistSongsResultV1>(new PlaylistParametersV1(id), new AddPlaylistSongsDataV1(workUnitIds: songs), c.Ct);
-                if (saving) return Base.Ui.PageResult.Redirect(back, "listen.hint.saved");
+                if (saving) return Base.Ui.PageResult.Redirect(back, "listen.hint.saved", action: new HintAction(PlaylistPage.AddressOf(id), "playlist.open"));
             }
             else if (song is null || choice is null || !TitlePage.TryId(choice[0], out id)) return Base.Ui.PageResult.Fail(Error.Invalid("invalid", "Nothing was chosen."));
             else if (choice.Length > 1)
