@@ -36,7 +36,6 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
     const status = reader.querySelector<HTMLElement>('[data-speech-status]')!;
     const synth = globalThis.speechSynthesis;
     if (!reader.dataset.speechPreferences) return;
-    const preferences = JSON.parse(reader.dataset.speechPreferences) as SpeechPreferences;
     let manualUntil = 0;
     let preparing = 0;
     let session: DeviceSession | NeuralSession | undefined;
@@ -49,19 +48,20 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
     const clear = () => { activeWord = activeSentence = undefined; highlights?.delete('reader-speech-word'); highlights?.delete('reader-speech-sentence'); };
     // The sleep timer: a chosen number of minutes after which reading aloud stops by itself.
     const timerLeft = reader.querySelector<HTMLElement>('[data-speech-timer-left]');
-    const timerChoice = reader.querySelector<HTMLSelectElement>('[data-panel=timer] select');
+    const timerChoice = Array.from(reader.querySelectorAll<HTMLSelectElement | HTMLInputElement>('[data-panel=timer] :is(select, input)'));
+    const noTimer = () => timerChoice.forEach(field => { if (field instanceof HTMLInputElement) field.checked = field.value === '0'; else field.value = '0'; });
     let timerEnds = 0, timerStop = 0, timerTick = 0;
     const showTimer = () => { if (timerLeft) timerLeft.textContent = timerEnds ? reader.dataset.timerLeftLabel!.replace('{0}', String(minutesLeft(timerEnds, Date.now()))) : ''; };
     const setTimer = (minutes: number) => {
         window.clearTimeout(timerStop); window.clearInterval(timerTick);
         timerEnds = minutes ? Date.now() + minutes * 60_000 : 0;
-        timerStop = minutes ? window.setTimeout(() => { setTimer(0); if (timerChoice) timerChoice.value = '0'; stop(); }, minutes * 60_000) : 0;
+        timerStop = minutes ? window.setTimeout(() => { setTimer(0); noTimer(); stop(); }, minutes * 60_000) : 0;
         timerTick = minutes ? window.setInterval(showTimer, 10_000) : 0;
         showTimer();
     };
-    timerChoice?.addEventListener('change', () => setTimer(timerMinutes(timerChoice.value)));
+    timerChoice.forEach(field => field.addEventListener('change', () => setTimer(timerMinutes(field.value))));
     const changed = (state: SpeechState) => {
-        if (state === 'idle' || state === 'failed') { setTimer(0); if (timerChoice) timerChoice.value = '0'; }
+        if (state === 'idle' || state === 'failed') { setTimer(0); noTimer(); }
         reader.dataset.speechState = state;
         // Reading aloud takes the focus from a playing video and holds the screen on; pausing or ending gives both up.
         if (state === 'speaking' || state === 'loading') { awake.hold('read-aloud'); focus.claim('read-aloud', () => session?.pause()); }
@@ -153,6 +153,8 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
         if (session?.state === 'speaking' || session?.state === 'loading') { session.pause(); return; }
         if (session?.state === 'paused') { session.resume(); return; }
         const version = ++preparing;
+        // as they are now: the voice can be chosen beside the open book
+        const preferences = JSON.parse(reader.dataset.speechPreferences!) as SpeechPreferences;
         if (reader.dataset.translationState === 'loading') {
             changed('failed'); status.textContent = reader.dataset.speechTranslationLabel!; return;
         }

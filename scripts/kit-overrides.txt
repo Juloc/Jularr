@@ -1,0 +1,24 @@
+src/Jularr.Web/Assets/game-play.css	.play .play-head .btn
+src/Jularr.Web/Assets/game-play.css	.play .play-head .btn .icon
+src/Jularr.Web/Assets/game-play.css	.play-about .avatar.av-head
+src/Jularr.Web/Assets/game-play.css	.play-controls .sheet-title
+src/Jularr.Web/Assets/game-play.css	.play-go .btn, .play-two .btn
+src/Jularr.Web/Assets/game-play.css	.play-pause .sheet-body
+src/Jularr.Web/Assets/game-play.css	.play-pause .sheet-head
+src/Jularr.Web/Assets/game-play.css	.play-pause .sheet-title
+src/Jularr.Web/Assets/game-play.css	.play-pause [data-saves] .card
+src/Jularr.Web/Assets/game-play.css	.play-row .icon
+src/Jularr.Web/Assets/game-play.css	.play-row .rng
+src/Jularr.Web/Assets/game-play.css	.play-side .card
+src/Jularr.Web/Assets/game-play.css	.play-size .sheet-body
+src/Jularr.Web/Assets/game-play.css	.play-size .sheet-head
+src/Jularr.Web/Assets/game-play.css	.play-size .sheet-title
+src/Jularr.Web/Assets/game-play.css	.play-slot .menu-wrap
+src/Jularr.Web/Assets/game-play.css	.play-sound .rng
+src/Jularr.Web/Assets/game-play.css	.play-versions > summary .icon
+src/Jularr.Web/Assets/game-play.css	.play-versions[open] > summary .icon
+src/Jularr.Web/Assets/game-play.css	.sheet.play-controls .sheet-foot
+src/Jularr.Web/Assets/game-play.css	.sheet.play-controls .sheet-foot .btn
+src/Jularr.Web/Assets/game-play.css	.sheet.play-controls .sheet-head
+src/Jularr.Web/Assets/game-play.css	.shell:has(.play) .shell-head
+src/Jularr.Web/Assets/game-play.css	.shell:has(.play) > .side, .shell:has(.play) .shell-head, .shell:has(.play) .pill

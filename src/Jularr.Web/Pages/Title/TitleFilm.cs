@@ -37,7 +37,7 @@ internal static class TitleFilm
             {
                 Image = MediaCards.Image(t.Work.PosterUrl, 500), Sources = MediaCards.Sources(t.Work.PosterUrl, 500), KindIcon = Ic.Film, Current = current, Sub = Quality(x.Height) is { } quality ? new Text(quality) : null, Lines = [.. lines],
                 Availability = x.IsAvailable ? MediaAvailability.Have : MediaAvailability.Missing, ProgressText = left is null ? null : char.ToUpperInvariant(left[0]) + left[1..], Progress = left is null ? null : (int)Math.Clamp(x.ResumePositionMs!.Value * 100 / x.DurationMs!.Value, 1, 100),
-                Key = !x.IsAvailable ? null : new LinkButton("/Player/" + x.Id.ToString(Plain), left is not null ? "title.watch_on_plain" : x.IsCompleted ? "title.play_again" : "title.play", cards.Count == 0 ? ButtonKind.Primary : ButtonKind.Neutral) { IconName = "play" },
+                Key = !x.IsAvailable ? null : new LinkButton(VideoPage.AddressOf(x.Id), left is not null ? "title.watch_on_plain" : x.IsCompleted ? "title.play_again" : "title.play", cards.Count == 0 ? ButtonKind.Primary : ButtonKind.Neutral) { IconName = "play" },
             });
         }
         if (t.Work.TrailerKey is { Length: > 0 } trailer)

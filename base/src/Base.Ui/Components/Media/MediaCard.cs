@@ -179,8 +179,8 @@ public sealed class MediaCard(string title, string href) : IComponent
     {
         h.Open(Tag.Div); h.Class("media-pic"u8); if (Shape == MediaShape.Notebook) h.Class("notebook"u8); else if (Shape == MediaShape.Square) h.Class("square"u8);
         if (Dimmed) h.Class("dim"u8);
-        if (Image is not null) MediaPicture.Write(ref h, Image, load, Sources, room);
-        else Icon.Write(ref h, KindIcon, "l");
+        if (Image is not null) MediaPicture.Write(ref h, Image, load, Sources, room, KindIcon);
+        else MediaPicture.Sign(ref h, KindIcon);
         if (Started)
         {
             if (Overlay is not null) throw new InvalidOperationException("A started card has no words on its picture (Overlay); ProgressText stands in its info line.");

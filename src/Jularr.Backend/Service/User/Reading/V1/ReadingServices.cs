@@ -519,7 +519,8 @@ namespace Jularr.Backend.Service.User.Reading.V1
 
                 // A converted PDF's hit names the page the match stands on.
                 var page = section.Html.Contains(ReadingHtml.PdfPageAttribute, StringComparison.Ordinal) ? ReadingHtml.PageOfText(section.Html, query) : null;
-                var from = Math.Max(0, first - 120);
+                // from the start of a word
+                var from = first <= 120 ? 0 : text.LastIndexOf(' ', first - 100) + 1;
                 hits.Add(new ReadingSearchHitV1(section.SectionIndex, section.Title, text.Substring(from, Math.Min(300, text.Length - from)).Trim(), matches, page));
                 if (hits.Count == 50)
                 {

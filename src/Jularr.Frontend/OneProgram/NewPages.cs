@@ -94,6 +94,7 @@ public sealed class NewPages
             "requests" or "requests-rows" => NewPageAreas.Requests,
             "statistics" => NewPageAreas.Statistics,
             "title" or "title-similar" or "person" or "song-heart" => NewPageAreas.Title,
+            "watch" or "reader" => NewPageAreas.All & ~NewPageAreas.Admin,
             // the size of the covers, for every page that shows some
             "media-size" => NewPageAreas.All & ~NewPageAreas.Admin,
             _ => NewPageAreas.None

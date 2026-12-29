@@ -1,0 +1,80 @@
+@use './Book';
+
+// The length of a line, in letters of the text: a heading's larger letters must not make its line longer, so the number is counted once, on the text itself.
+@property --reader-measure { syntax: '<length>'; inherits: true; initial-value: 600px; }
+
+// The page of a book: its paper, its text and its pictures, the same on the old pages and the new ones. What stands around it is not here.
+.reader {
+    --reader-paper: #f7f3ec;
+    --reader-ink: #181818;
+    --reader-size: 20px;
+    --reader-spacing: 1.65;
+    --reader-paragraph: 1;
+
+    &__canvas { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--reader-paper); color: var(--reader-ink); user-select: none; }
+    ::highlight(reader-speech-sentence) { background-color: var(--accent-soft); }
+    ::highlight(reader-speech-word) { background-color: color-mix(in srgb, var(--accent) 28%, transparent); color: inherit; }
+    &__paper { height: 100%; }
+    &[data-mode=paged] &__canvas { display: grid; place-items: center; container-type: size; background: var(--surface); }
+    &[data-mode=paged] &__paper { grid-area: 1 / 1; width: var(--reader-page-width, min(100%, calc(100cqh * var(--reader-columns, 1) * 148 / 204))); height: var(--reader-page-height, auto); aspect-ratio: var(--reader-page-shape, calc(var(--reader-columns, 1) * 148 / 204)); background: var(--reader-page-fill, var(--reader-paper)); }
+    &__content { --reader-measure: var(--reader-text-width, 68ch); width: 100%; height: 100%; overflow: auto; padding: 24px 0; font: var(--reader-size)/var(--reader-spacing) var(--reader-font, Georgia, serif); overflow-wrap: anywhere; hyphens: auto; }
+    &__content :is(p,h1,h2,h3,h4,h5,h6,blockquote,pre,table,figure,ul,ol,dl) { max-width: min(var(--reader-measure), calc(100% - 48px)); margin-inline: auto; }
+    &[data-indent=true] &__content p + p { text-indent: 1.25em; }
+    &[data-hyphenation=false] &__content { hyphens: none; }
+    &[data-illustrations=false] &__content:not(.reader__images) :is(img, picture, figure:not([data-figure=original])) { display: none; }
+    &__content h1, &__content h2, &__content h3 { line-height: 1.25; }
+    &__content p { margin-block: calc(1em * var(--reader-paragraph, 1)); }
+    &__content img { display: block; max-width: 100%; max-height: 100%; height: auto; object-fit: contain; break-inside: avoid; }
+    // Figures: a picture with room of its own. A page figure fills a page, a wide one the width of the text; both open full screen.
+    &__content :is(figure[data-figure], img[data-figure]) { cursor: zoom-in; }
+    &__content figure[data-figure] { display: grid; justify-items: center; align-content: center; margin-block: 1.2em; break-inside: avoid; }
+    &__content figure[data-figure] img { width: auto; max-width: 100%; max-height: 100%; margin-inline: auto; }
+    &__content figure[data-figure] figcaption { max-width: 100%; margin-top: .6em; font-size: .85em; line-height: 1.4; text-align: center; color: color-mix(in srgb, currentColor 65%, transparent); }
+    &__content figure[data-figure=page] { max-width: 100%; margin-block: 0; padding-block: 8px; }
+    // The page picture is measured against its own figure (a size container): a percentage height inside the columns leaves Chrome's picture unpainted.
+    &[data-mode=paged] &__content figure[data-figure=page] { height: 100%; break-before: column; break-after: column; box-sizing: border-box; container-type: size; }
+    &[data-mode=paged] &__content figure[data-figure=page] img { max-height: calc(100cqh - 1.8em - 16px); }
+    &[data-mode=paged] &__content figure[data-figure=wide] img, &[data-mode=paged] &__content img[data-figure=wide] { max-height: 80cqh; }
+    &[data-mode=scroll] &__content figure[data-figure=page] img { max-height: 90dvh; }
+    &__content img[data-figure] { margin-inline: auto; }
+    &__content figure[data-figure=original] { margin-block: 1.2em; padding: 14px 18px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 12px; background: var(--accent-soft); text-align: center; cursor: default; }
+    &__content figure[data-figure=original] p { margin: 0; max-width: none; font-size: .9em; }
+    &__content figure[data-figure=original] a { color: var(--accent); }
+    &__content figure[data-figure=original][data-state=ready] { padding: 0; border: 0; background: none; cursor: zoom-in; }
+    &[data-mode=paged] &__content figure[data-figure=original][data-state=ready] { height: 100%; break-before: column; break-after: column; box-sizing: border-box; padding-block: 8px; }
+    &[data-mode=paged] &__content figure[data-figure=original][data-state=ready] img { max-height: calc(100% - 1.8em); }
+    &[data-mode=scroll] &__content figure[data-figure=original][data-state=ready] img { max-height: 90dvh; }
+    &__content figure[data-figure=original][data-state=ready] figcaption a { color: color-mix(in srgb, currentColor 65%, transparent); }
+    &__content a { color: inherit; }
+    &__content table { border-collapse: collapse; }
+    &__content td, &__content th { border: 1px solid color-mix(in srgb, currentColor 25%, transparent); padding: 4px 8px; }
+    &[data-mode=paged] &__content { columns: var(--reader-columns, 1); column-gap: var(--reader-margin-gap, clamp(36px, 3.4vw, 56px)); column-fill: auto; overflow: hidden; }
+    // The page margins of a text are the Reader's own; text then needs no inset of its own, whatever element it is in. The side
+    // margins stay outside the column box, so its width remains the text width every page count and turn is measured with.
+    // Image books (comics, original pages) keep their pictures edge to edge.
+    &[data-mode=paged]:not([data-format]) &__content { width: auto; margin-inline: var(--reader-margin-outer, 0);
+        padding: var(--reader-margin-top, 24px) 0 var(--reader-margin-bottom, 24px); }
+    &[data-mode=paged] &__content :is(p,h1,h2,h3,h4,h5,h6,blockquote,pre,table,figure,ul,ol,dl) { max-width: min(var(--reader-measure), 100%); }
+    &[data-mode=paged] &__content[data-pad]::after { content: ''; display: block; height: 1px; break-before: column; }
+    &[data-direction=rtl][data-mode=paged] &__content { direction: rtl; }
+    &__content [data-b] { unicode-bidi: plaintext; }
+    &__measurement { position: absolute; top: 0; left: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; contain: strict; }
+    &__images { padding: 0; }
+    &__images img { width: 100%; height: 100%; break-after: column; }
+    &__images img:last-child { break-after: auto; }
+    &[data-mode=scroll] &__images img { height: auto; min-height: 200px; }
+    &[data-mode=scroll] &__images { display: block; }
+    &__page-print { position: absolute; height: 100%; overflow: hidden; pointer-events: none; }
+    &[data-book-ready=true] &__paper { opacity: 0; pointer-events: none; }
+    // Each chapter is a new document: until the book view has decided, the flat page must not flash up before the book.
+    &[data-mode=paged]:not([data-format]):not([data-book-ready]) &__paper { opacity: 0; }
+    &[data-selecting=true] &__paper { user-select: text; cursor: text; }
+    // The ways to the previous and the next chapter at the top and the bottom of a scrolled text.
+    &__chapter-edge { display: none; }
+    &[data-mode=scroll] &__chapter-edge { display: flex; justify-content: center; width: fit-content; margin: 24px auto; }
+    &__content [data-translation-model] { text-decoration: underline dotted 1px color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: .2em; }
+    &__mark, &__found { padding: 0; border-radius: 2px; color: inherit; }
+    &__mark { cursor: pointer; &[data-color="1"] { background: rgb(250 204 21 / 40%); } &[data-color="2"] { background: rgb(74 222 128 / 35%); } &[data-color="3"] { background: rgb(96 165 250 / 35%); } &[data-color="4"] { background: rgb(244 114 182 / 35%); } &.has-note { text-decoration: underline dotted; } }
+    &__found { background: color-mix(in srgb, var(--accent) 38%, transparent); }
+    &__content ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); color: var(--reader-ink); }
+}
