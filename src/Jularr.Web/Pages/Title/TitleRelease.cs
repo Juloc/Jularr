@@ -97,13 +97,12 @@ public sealed class MusicReleasePage(ReleaseData data) : Page
         page.HeadInPage(MediaCards.Plain(data.Texts, kind?.TextKey ?? "mylibrary.all")).Back(data.Back);
         page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, kind));
 
-        var tags = new List<MediaTag>(2) { new(artist.Name, Href: PersonPage.AddressOf(artist.Id, data.Here)) };
-        if (release.FirstReleaseDate is { Length: >= 4 } date) tags.Add(new MediaTag(date[..4]));
+        MediaTag[] tags = release.FirstReleaseDate is { Length: >= 4 } date ? [new MediaTag(date[..4])] : [];
         var cover = release.CoverUrl.StartsWith("/api/v1/music/", StringComparison.Ordinal);
         var hero = new MediaHero(release.Title, "")
         {
             Look = MediaHeroLook.Wide, Poster = cover ? release.CoverUrl + "?w=500" : MediaCards.Image(release.CoverUrl, MediaCards.PosterWidth),
-            PosterSources = cover ? [new(250, release.CoverUrl + "?w=250"), new(500, release.CoverUrl + "?w=500")] : [], SquarePoster = true, PosterSign = Ic.Music, Tags = [.. tags],
+            PosterSources = cover ? [new(250, release.CoverUrl + "?w=250"), new(500, release.CoverUrl + "?w=500")] : [], SquarePoster = true, PosterSign = Ic.Music, Byline = artist.Name, Tags = tags,
             PrimaryPost = data.MayRequest ? new PostButton(PersonWishPage.Door(artist.Id), "artist.wish")
                 { Kind = ButtonKind.Primary, IconName = Ic.Plus, Fields = [("release", release.ReleaseGroupId), ("back", data.Back), (PersonWishPage.Ask, "1")] } : null,
         };

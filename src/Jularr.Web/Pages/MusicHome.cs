@@ -63,7 +63,7 @@ public sealed class MusicHome
         if (resume.Length > 0) page.Add(new MediaRow(resume) { TitleKey = "explore.continue.listen", EagerFirst = MediaListQuery.FirstSeen });
         if (Releases.Count > 0) page.Add(new MediaRow([.. Releases.Select(x => New(x, query, texts))]) { TitleKey = "music.new" });
         else if (FollowsNone) page.Add(new Muted("music.follow_how"));
-        page.Add(new MediaRow([Liking(texts), .. Playlists.Select(x => Playlist(x, texts)), NewCard(texts)]) { TitleKey = "music.playlists" });
+        page.Add(new MediaRow([Liking(query, texts), .. Playlists.Select(x => Playlist(x, query, texts)), NewCard(texts)]) { TitleKey = "music.playlists" });
     }
 
     // the queue that runs or stood last first, then what is begun, then what was heard last; a title once
@@ -73,18 +73,11 @@ public sealed class MusicHome
         var seen = new HashSet<long>();
         if (Queue is { } queue && queue.Items.FirstOrDefault(x => x.ItemId == queue.CurrentItemId)?.Song is { } song && seen.Add(song.AlbumWorkId))
         {
-            cards.Add(new MediaCard(song.Title ?? song.AlbumTitle, ListenPage.Path)
-            {
-                Shape = MediaShape.Square, KindIcon = Ic.Music, Image = MediaCards.Image(song.CoverUrl, MediaCards.PosterWidth), Sources = MediaCards.Sources(song.CoverUrl, MediaCards.PosterWidth), Kind = song.AlbumTitle,
-                Progress = song.DurationMs is > 0 and { } length ? (int)Math.Clamp(queue.PositionMs * 100 / length, 0, 100) : null,
-            });
+            cards.Add(MusicCards.Queued(song, song.DurationMs is > 0 and { } length ? (int)Math.Clamp(queue.PositionMs * 100 / length, 0, 100) : null, query.Here));
         }
         cards.AddRange(Begun.Where(x => seen.Add(x.WorkId)).Select(x => StartedTitles.Card(x, query, texts)));
-        cards.AddRange(Recent.Where(x => seen.Add(x.WorkId)).Select(x => new MediaCard(x.Title, TitlePage.AddressOf(x.WorkId) + "?from=" + Uri.EscapeDataString(query.Here))
-        {
-            Shape = MediaShape.Square, KindIcon = Ic.Music, Image = MediaCards.Image(x.CoverUrl, MediaCards.PosterWidth), Sources = MediaCards.Sources(x.CoverUrl, MediaCards.PosterWidth), Kind = string.Join(", ", x.Artists),
-            CoverPost = new MediaPost(TitlePlayPage.Door(x.WorkId), ("back", query.Here)),
-        }));
+        cards.AddRange(Recent.Where(x => seen.Add(x.WorkId)).Select(x =>
+            MusicCards.Album(x.WorkId, x.Title, TitlePage.AddressOf(x.WorkId) + "?from=" + Uri.EscapeDataString(query.Here), x.CoverUrl, query.Here, x.IsWatchlisted, kind: string.Join(", ", x.Artists))));
         return [.. cards.Take(Most)];
     }
 
@@ -108,24 +101,14 @@ public sealed class MusicHome
         };
     }
 
-    private MediaCard Liking(TextSet texts)
+    private MediaCard Liking(MediaListQuery query, TextSet texts)
     {
         var count = Liked.Count.ToString(CultureInfo.InvariantCulture) + (Liked.Count == Jularr.Backend.Data.PageRequest.MaximumPageSize ? "+" : "");
-        var cover = Liked.Select(x => x.CoverUrl).FirstOrDefault(x => x is not null);
-        return new MediaCard(MediaCards.Plain(texts, "playlist.liked"), PlaylistPage.LikedPath)
-        {
-            Shape = MediaShape.Square, KindIcon = "heart", Image = MediaCards.Image(cover, MediaCards.PosterWidth), Sources = MediaCards.Sources(cover, MediaCards.PosterWidth), Year = MediaCards.Fill(texts, "listen.playlist_count", count),
-        };
+        return MusicCards.Playlist(null, MediaCards.Plain(texts, "playlist.liked"), Liked.Select(x => x.CoverUrl).FirstOrDefault(x => x is not null), Liked.Count, MediaCards.Fill(texts, "listen.playlist_count", count), query.Here);
     }
 
-    private static MediaCard Playlist(PlaylistV1 x, TextSet texts)
-    {
-        var cover = x.CoverUrls.FirstOrDefault();
-        return new MediaCard(x.Name, PlaylistPage.AddressOf(x.Id))
-        {
-            Shape = MediaShape.Square, KindIcon = Ic.Music, Image = MediaCards.Image(cover, MediaCards.PosterWidth), Sources = MediaCards.Sources(cover, MediaCards.PosterWidth), Year = MediaCards.Fill(texts, "listen.playlist_count", x.SongCount),
-        };
-    }
+    private static MediaCard Playlist(PlaylistV1 x, MediaListQuery query, TextSet texts) =>
+        MusicCards.Playlist(x.Id, x.Name, x.CoverUrls.FirstOrDefault(), x.SongCount, MediaCards.Fill(texts, "listen.playlist_count", x.SongCount), query.Here);
 
     private static MediaCard NewCard(TextSet texts) => new(MediaCards.Plain(texts, "playlist.new"), PlaylistEditPage.NewPath) { Shape = MediaShape.Square, KindIcon = Ic.Plus };
 }

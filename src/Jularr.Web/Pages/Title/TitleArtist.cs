@@ -30,6 +30,9 @@ namespace Jularr.Web.Pages;
 internal sealed record ArtistView(MusicArtistV1 Music, TextSet Texts, string Back, IReadOnlyList<string> Genres, IReadOnlyList<SongV1> Songs, IReadOnlyList<LibraryItemV1> Others,
     ReadProfileResultV1? Profile, int Size, MusicFollowV1? Follow, bool MayRequest, ArtistReadStatus? Read)
 {
+    /// <summary>All titles the person is in, the records too: what is liked of them.</summary>
+    public IReadOnlyList<LibraryItemV1> Works { get; init; } = [];
+
     /// <summary>The one row that is shown alone as a grid ("Show all"); null: the whole page.</summary>
     public string? Show { get; init; }
 
@@ -149,7 +152,7 @@ internal static class TitleArtist
     // ours and the missing, the missing numbered newest first
     private static Release[] Releases(ArtistView a) =>
     [
-        .. a.Music.Albums.Select(x => Own(a, x)),
+        .. a.Music.Albums.Select(x => Own(a, x, a.Works.FirstOrDefault(work => work.Id == x.WorkId)?.IsWatchlisted == true)),
         .. a.Music.Missing.OrderByDescending(x => x.FirstReleaseDate, StringComparer.Ordinal).Select((x, at) => Lacking(a, x, at + 1)),
     ];
 
@@ -179,12 +182,8 @@ internal static class TitleArtist
         return one.Cards.Length == 0 ? null : new MediaRow(one.Cards) { TitleKey = one.Key, Wrap = true, Size = a.Size, EagerFirst = 8 };
     }
 
-    private static Release Own(ArtistView a, MusicArtistAlbumV1 x) => new(GroupOf(x.AlbumKindId, x.SecondaryKindIds), x.Year,
-        new MediaCard(x.Title, TitlePage.AddressOf(x.WorkId) + "?from=" + Uri.EscapeDataString(a.Here))
-        {
-            Shape = MediaShape.Square, Image = MediaCards.Image(x.PosterUrl, MediaCards.PosterWidth), Sources = MediaCards.Sources(x.PosterUrl, MediaCards.PosterWidth), KindIcon = Ic.Music,
-            Year = x.Year?.ToString(CultureInfo.InvariantCulture),
-        });
+    private static Release Own(ArtistView a, MusicArtistAlbumV1 x, bool liked) => new(GroupOf(x.AlbumKindId, x.SecondaryKindIds), x.Year,
+        MusicCards.Album(x.WorkId, x.Title, TitlePage.AddressOf(x.WorkId) + "?from=" + Uri.EscapeDataString(a.Here), x.PosterUrl, a.Here, liked, year: x.Year?.ToString(CultureInfo.InvariantCulture)));
 
     // what the library lacks is paler and has the plus sign; its name and its picture lead to the record's own page, whether it is there or not
     private static Release Lacking(ArtistView a, MusicArtistReleaseV1 x, int at)
@@ -291,7 +290,7 @@ public sealed class ArtistPageData(BaseSessionBridge bridge, ReadPersonV1 read, 
         var follow = may ? await readFollow.ExecuteAsync<MusicFollowV1>(parameters, c.Ct) : null;
         var albums = music.Albums.Select(x => x.WorkId).Concat(music.Missing.Select(x => x.WorkId).OfType<long>()).ToHashSet();
         return new ArtistView(music, Texts, Back, [.. GenreWords.Shown(Texts, genres.Distinct(StringComparer.OrdinalIgnoreCase)).Take(3)], songs,
-            [.. Works.Where(x => !albums.Contains(x.Id))], Profile, Size, follow, may, status);
+            [.. Works.Where(x => !albums.Contains(x.Id))], Profile, Size, follow, may, status) { Works = Works };
     }
 }
 

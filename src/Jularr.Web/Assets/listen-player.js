@@ -957,6 +957,14 @@ function start(root) {
     // ---- the pages: the play keys and the chapter lines of a page turn on; data-listen names the recording, data-at the place ----
 
     document.addEventListener('click', event => {
+        // the card of the queue that runs or stood last: its cover plays on where one is
+        const on = event.target instanceof Element ? event.target.closest('a.media-cover[href="/listen"]') : null;
+        if (on && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!isMusic()) loadQueue({ play: true }); else if (audio.paused) toggle();
+            return;
+        }
         const heart = event.target instanceof Element ? event.target.closest('[data-like]') : null;
         if (heart && !inside(heart)) { like(Number(heart.dataset.like), heart); return; }
         // an album, a playlist, the liked songs, an artist or the songs of the page: all of it, shuffled, or from one song
