@@ -75,14 +75,14 @@ public sealed class MusicHome
         {
             cards.Add(new MediaCard(song.Title ?? song.AlbumTitle, ListenPage.Path)
             {
-                Shape = MediaShape.Square, KindIcon = Ic.Music, Image = MediaCards.Image(song.CoverUrl, MediaCards.PosterWidth), Sources = MediaCards.Sources(song.CoverUrl, MediaCards.PosterWidth), Year = song.AlbumTitle,
+                Shape = MediaShape.Square, KindIcon = Ic.Music, Image = MediaCards.Image(song.CoverUrl, MediaCards.PosterWidth), Sources = MediaCards.Sources(song.CoverUrl, MediaCards.PosterWidth), Kind = song.AlbumTitle,
                 Progress = song.DurationMs is > 0 and { } length ? (int)Math.Clamp(queue.PositionMs * 100 / length, 0, 100) : null,
             });
         }
         cards.AddRange(Begun.Where(x => seen.Add(x.WorkId)).Select(x => StartedTitles.Card(x, query, texts)));
         cards.AddRange(Recent.Where(x => seen.Add(x.WorkId)).Select(x => new MediaCard(x.Title, TitlePage.AddressOf(x.WorkId) + "?from=" + Uri.EscapeDataString(query.Here))
         {
-            Shape = MediaShape.Square, KindIcon = Ic.Music, Image = MediaCards.Image(x.CoverUrl, MediaCards.PosterWidth), Sources = MediaCards.Sources(x.CoverUrl, MediaCards.PosterWidth), Year = string.Join(", ", x.Artists),
+            Shape = MediaShape.Square, KindIcon = Ic.Music, Image = MediaCards.Image(x.CoverUrl, MediaCards.PosterWidth), Sources = MediaCards.Sources(x.CoverUrl, MediaCards.PosterWidth), Kind = string.Join(", ", x.Artists),
             CoverPost = new MediaPost(TitlePlayPage.Door(x.WorkId), ("back", query.Here)),
         }));
         return [.. cards.Take(Most)];
@@ -98,7 +98,7 @@ public sealed class MusicHome
         var asks = x.WorkId is null;
         return new MediaCard(x.Title, x.WorkId is { } work ? TitlePage.AddressOf(work) + "?from=" + Uri.EscapeDataString(query.Here) : PersonPage.AddressOf(x.PersonId, query.Here))
         {
-            Shape = MediaShape.Square, KindIcon = Ic.Music, Image = x.CoverUrl + "?w=250", Sources = [new(250, x.CoverUrl + "?w=250"), new(500, x.CoverUrl + "?w=500")], Year = x.ArtistName,
+            Shape = MediaShape.Square, KindIcon = Ic.Music, Image = x.CoverUrl + "?w=250", Sources = [new(250, x.CoverUrl + "?w=250"), new(500, x.CoverUrl + "?w=500")], Kind = x.ArtistName,
             Availability = asks ? MediaAvailability.Requestable : MediaAvailability.None, CoverPost = asks ? new MediaPost(door, fields) : null, CoverKey = asks ? "media.cover.request" : "media.cover.play",
             MenuItems =
             [
