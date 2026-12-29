@@ -39,3 +39,22 @@ export function cardPlace(fraction: number, line: number, card: number, rtl: boo
     const at = (rtl ? 1 - fraction : fraction) * line;
     return Math.max(0, Math.min(Math.max(0, line - card), at - card / 2));
 }
+
+/**
+ * The groove of the line with its chapters: a fine gap where each one begins, and the stretch of the one that is read tinted up to its end. It is the kit's groove (--groove of .rng) with these layers on it.
+ * starts: where the chapters begin, as shares of the line; at: where one is. Empty without chapters, so the kit's own groove stays.
+ */
+export function chapterGroove(starts: readonly number[], at: number, rtl: boolean): string {
+    const sorted = [...new Set(starts.filter(start => start >= 0 && start < 1))].sort((a, b) => a - b);
+    if (!sorted.some(start => start > 0)) return '';
+    const way = rtl ? 'to left' : 'to right';
+    // the ends of the groove lie half a knob (9px) beyond the knob's way
+    const place = (share: number, shift = 0): string => share <= 0 ? '0px' : share >= 1 ? '100%' : `calc(${(share * 100).toFixed(3)}% + ${(9 - 18 * share + shift).toFixed(2)}px)`;
+    const half = sorted.length > 40 ? .5 : 1;
+    const gaps = sorted.filter(start => start > 0).map(start => `transparent ${place(start, -half)}, var(--surface) ${place(start, -half)} ${place(start, half)}, transparent ${place(start, half)}`);
+    const from = sorted.filter(start => start <= at + 1e-4).at(-1) ?? 0, to = sorted.find(start => start > at + 1e-4) ?? 1;
+    return [`linear-gradient(${way}, ${gaps.join(', ')})`,
+        `linear-gradient(${way}, var(--accent) var(--p), transparent var(--p))`,
+        `linear-gradient(${way}, transparent ${place(from)}, color-mix(in srgb, var(--accent) 45%, transparent) ${place(from)} ${place(to)}, transparent ${place(to)})`,
+        'var(--slider-rail)'].join(', ');
+}

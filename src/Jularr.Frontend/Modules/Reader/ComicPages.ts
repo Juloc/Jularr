@@ -4,6 +4,7 @@ import type { BookGroup, initializeBookRenderer } from './BookRenderer';
 import { frame } from './Frame';
 import { initializeBookmarks } from './bookmarks';
 import { initializeLineCard } from './LineCard';
+import { chapterGroove } from './LineMath';
 
 export function comicSpread(page: number, count: number, two: boolean, wide: ReadonlySet<number>): number[] {
     return !two || page === 0 || wide.has(page) || page + 1 >= count || wide.has(page + 1) ? [page] : [page, page + 1];
@@ -103,6 +104,8 @@ export function initializeComicPages(reader: HTMLElement): void {
         seek.value = String(page + 1);
         seek.disabled = count <= 1;
         frame().slid(seek);
+        const starts = (JSON.parse(reader.dataset.chapters ?? '[]') as { section: number }[]).map(chapter => chapter.section / Math.max(1, count - 1));
+        seek.style.setProperty('--groove', chapterGroove(starts, page / Math.max(1, count - 1), settings.direction === 'rtl'));
         marks.refresh();
         const atStart = page === 0, atEnd = current.at(-1)! + 1 >= count;
         if (previous) previous.hidden = atStart;
