@@ -442,6 +442,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton<ActiveSearches>();
             services.TryAddSingleton<Admin.Wanted.V1.WantedSearchRuns>();
             services.TryAddSingleton<Admin.Media.V1.MetadataSearchRuns>();
+            services.TryAddSingleton<System.Media.V1.ArtistReadRuns>();
             services.TryAddSingleton<Admin.Acquisition.V1.IndexerSearchOffers>();
             services.TryAddSingleton<WorkSignals>();
             services.TryAddSingleton<SearchRunCancellation>();

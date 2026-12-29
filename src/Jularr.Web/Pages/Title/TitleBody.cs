@@ -34,7 +34,7 @@ internal sealed record TitleKnown(WorkDetailsV1 Work, IReadOnlyList<WorkSeasonV1
 /// </summary>
 internal sealed class TitleBody
 {
-    public const string Over = "over", Units = "units", People = "people", Similar = "like", AniList = "anilist", Series = "series", Saves = "saves", More = "more";
+    public const string Over = "over", Units = "units", People = "people", Similar = "like", AniList = "anilist", Series = "series", Saves = "saves";
 
     private const string Volume = "band", Listen = "hoeren";
 
@@ -63,7 +63,6 @@ internal sealed class TitleBody
     public AudiobookDetailV1? Recording { get; private set; }
     public IReadOnlyList<SongV1> Songs { get; private set; } = [];
     public IReadOnlyList<LibraryItemV1> SeriesTitles { get; private set; } = [];
-    public IReadOnlyList<LibraryItemV1> OtherTitles { get; private set; } = [];
     public IReadOnlyList<(WorkAvailabilityV1 File, GameSaveEntryV1 Save)> GameSaves { get; private set; } = [];
     /// <summary>What a game's own page knows of each platform that plays here: its file's name (the region stands in it) and the play time.</summary>
     public IReadOnlyDictionary<long, GameV1> Games { get; private set; } = new Dictionary<long, GameV1>();
@@ -97,13 +96,15 @@ internal sealed class TitleBody
         else if (IsVolumes && Known.Units.Count > 0) yield return (Units, Word(Known.Units.Any(x => x.WorkUnitTypeId == WorkUnitType.Volume) ? "title.tab.volumes" : "title.tab.chapters"));
         if (IsBook && Work.FranchiseId is not null) yield return (Series, Word("title.tab.series"));
         if (TitlePeople.Has(this)) yield return (People, Word("title.people"));
-        if (Work.MediaTypeId == MediaType.Music && Artist is { } artist) yield return (More, MediaCards.Fill(Texts, "title.tab.more_of", artist.Name));
         if (Work.MediaTypeId == MediaType.Game && Known.Files.Any(x => x.IsEmulated)) yield return (Saves, Word("title.tab.saves"));
         yield return (Similar, Word("title.similar"));
         if (HasAniList(Work)) yield return (AniList, "AniList");
     }
 
     public WorkCreditV1? Artist => Credits.FirstOrDefault(x => x.PersonRoleId == PersonRole.Artist);
+
+    /// <summary>Everybody an album is by.</summary>
+    public IEnumerable<WorkCreditV1> Artists => Credits.Where(x => x.PersonRoleId == PersonRole.Artist).DistinctBy(x => x.PersonId);
 
     /// <summary>The artist's own picture (the music pages'), else the one the person has; null when neither.</summary>
     public string? ArtistPicture { get; private set; }
@@ -144,7 +145,7 @@ internal sealed class TitleBody
         {
             body.ArtistPicture = artist.ImageUrl;
             // the music pages' picture only when this host can show it, else the person's stays
-            try { if ((await c.Request.HttpContext.RequestServices.GetRequiredService<ReadMusicArtistV1>().ExecuteAsync<MusicArtistV1>(new MusicArtistParametersV1(artist.PersonId), c.Ct)).Artist.PictureUrl is { } own && MediaCards.Image(own) is not null) body.ArtistPicture = own; }
+            try { if ((await c.Request.HttpContext.RequestServices.GetRequiredService<ReadMusicArtistHeadV1>().ExecuteAsync<MusicArtistHeadV1>(new MusicArtistParametersV1(artist.PersonId), c.Ct)).PictureUrl is { } own && MediaCards.Image(own) is not null) body.ArtistPicture = own; }
             catch (SecurityException) { }
             catch (KeyNotFoundException) { }
         }
@@ -196,10 +197,6 @@ internal sealed class TitleBody
                 if (Work.MediaTypeId == MediaType.Game) await ReadSaves();
                 break;
             case Series: await ReadSeries(); break;
-            case More when Artist is { } artist:
-                await Try(async () => OtherTitles = [.. (await Of<ReadPersonWorksV1>().ExecuteAsync<PageResult<LibraryItemV1>>(new ReadPersonWorksParametersV1(artist.PersonId, 1, 100), c.Ct)).Items.Where(x => x.Id != Work.Id)]);
-                Profile = await TitleShelf.ProfileAsync(Of<ReadAuthenticationV1>(), Of<ReadProfileV1>(), c.Ct);
-                break;
             case Saves:
                 await ReadFiles();
                 await ReadSaves();
@@ -215,7 +212,6 @@ internal sealed class TitleBody
         Similar => [new EpisodeHead(null, new Capsule("title.view", new NavLink(Href(list: false), "title.view.tiles", !List, "grid"), new NavLink(Href(list: true), "title.view.list", List, Ic.List)) { IconsOnly = true }) { Sizer = new MediaSizer(Size) { SaveTo = MediaSizePage.Path } }, TitleSimilar.Of(Work.Id, List)],
         AniList => TitleAniList.Show(this),
         Series => [Shelf(SeriesTitles)],
-        More => OtherTitles.Count == 0 ? [new EmptyState(Ic.Music, "title.more_none") { Compact = true }] : [Shelf(OtherTitles)],
         Saves => TitleGame.Saves(this),
         _ => Work.MediaTypeId switch
         {

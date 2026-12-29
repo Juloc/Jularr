@@ -231,9 +231,15 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     const sidebar = player.querySelector<HTMLElement>('#player-sidebar');
     // The key only the old page has: this program arranges that page, the new one arranges itself.
     const theater = player.querySelector<HTMLElement>('[data-action=theater]');
-    // The new page has its episodes beside the picture, the old one in a panel over it.
-    const beside = player.querySelector<HTMLElement>('#player-episodes:not([popover])');
     const narrow = matchMedia('(max-width: 1100px)');
+    // The new page shows its episodes in a panel over the picture, and a phone held upright under it: one list, carried to where the window has it. The old page has its own.
+    const episodesPanel = player.querySelector<HTMLElement>('#player-episodes.over-panel');
+    const upright = matchMedia('(max-width: 699.9px) and (orientation: portrait)');
+    // The new page has its chapters as a row under the keys. A window at least this high shows it until the person hides it; a lower one only when asked.
+    const strip = player.querySelector<HTMLElement>('#player-strip');
+    const roomy = matchMedia('(min-width: 700px) and (min-height: 620px), (orientation: landscape) and (min-height: 620px)');
+    const ChaptersKey = "jularr.player.chapters";
+    try { player.classList.toggle('player--no-chapters', localStorage.getItem(ChaptersKey) === 'hidden'); } catch { /* Storage is optional. */ }
     player.querySelectorAll<HTMLElement>('[data-player-tabs]').forEach(wrapper => {
         const nav = wrapper.querySelector<HTMLElement>('nav')!;
         nav.setAttribute('role', 'tablist');
@@ -254,14 +260,17 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     });
     player.querySelectorAll('[popover]').forEach(panel => panel.addEventListener('toggle', wake));
     player.querySelector('#player-episodes')?.addEventListener('toggle', showCurrent);
-    if (beside) paintBeside();
-    showCurrent();
+    narrow.addEventListener('change', layout, { signal });
+    upright.addEventListener('change', layout, { signal });
+    roomy.addEventListener('change', paintChapters, { signal });
+    if (episodesPanel) markEpisode(assetOf(player.dataset.startUrl!));
+    paintChapters();
     for (const name of ["audio", "subtitle", "subtitle2", "quality", "fit"]) choices.show(name, choices.selected(name)?.label ?? "");
     showSpeed(preferredSpeed);
-    narrow.addEventListener('change', layout, { signal });
     document.addEventListener('fullscreenchange', () => { layout(); orient(); }, { signal });
     try { player.classList.toggle('player--theater', localStorage.getItem('jularr.player.layout') === 'wide'); } catch { /* Storage is optional. */ }
     layout();
+    showCurrent();
 
     showLoading();
     video.playbackRate = preferredSpeed;
@@ -372,7 +381,6 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
             frame.inserted(host);
             const replacement = host.querySelector<HTMLElement>('.player[data-start-url]:not([data-start-url=""])')!;
             replacement.dataset.mounted = "";
-            replacement.classList.toggle("player--side", player.classList.contains("player--side"));
             void start(replacement, true).catch(() => undefined);
         } catch {
             location.assign(href);
@@ -399,7 +407,6 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         const preview = player.querySelector<HTMLElement>("[data-role=preview]");
         if (!preview) return;
         const url = player.dataset.trickplayUrl;
-        type Layout = { intervalSeconds: number; frames: number; columns: number; rows: number; tileWidth: number; tileHeight: number };
         let layout: Layout | null = null;
         let dragging = false;
         const time = document.createElement("span");
@@ -445,9 +452,29 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         const result = await (response.json() as Promise<Layout>).catch(() => null);
         if (!result || result.frames < 1 || result.intervalSeconds <= 0 || result.columns <= 0 || result.rows <= 0) return;
         layout = result;
+        paintChapterPictures(url, result);
         preview.classList.add("player__preview--image");
         preview.style.width = `${result.tileWidth}px`;
         preview.style.height = `${result.tileHeight}px`;
+    }
+
+    type Layout = { intervalSeconds: number; frames: number; columns: number; rows: number; tileWidth: number; tileHeight: number };
+
+    // Each chapter shows the small picture from just after its start.
+    function paintChapterPictures(url: string, sheets: Layout): void {
+        strip?.querySelectorAll<HTMLElement>(".player__chapter").forEach(card => {
+            const picture = card.querySelector<HTMLElement>(".player__chapter-picture > span")!;
+            const frame = Math.min(sheets.frames - 1, Math.floor(Number(card.dataset.chapter) / sheets.intervalSeconds) + 1);
+            const perSheet = sheets.columns * sheets.rows;
+            const tile = frame % perSheet;
+            card.classList.add("player__chapter--pictured");
+            // In shares of the sheet, so it fits a card of any width, shown or not.
+            const share = (place: number, of: number) => of > 1 ? place * 100 / (of - 1) : 0;
+            picture.style.aspectRatio = `${sheets.tileWidth} / ${sheets.tileHeight}`;
+            picture.style.backgroundImage = `url("${url}/${Math.floor(frame / perSheet) + 1}")`;
+            picture.style.backgroundSize = `${sheets.columns * 100}% ${sheets.rows * 100}%`;
+            picture.style.backgroundPosition = `${share(tile % sheets.columns, sheets.columns)}% ${share(Math.floor(tile / sheets.columns), sheets.rows)}%`;
+        });
     }
 
     // The audio track the profile's preferences picked, where the server marked one.
@@ -948,6 +975,39 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         const now = player.querySelector<HTMLElement>("[data-role=chapter-now]");
         if (now) { now.textContent = chapterTitleAt(video.currentTime); now.hidden = index < 0; }
         chapters.forEach((chapter, position) => chapter.setAttribute("aria-pressed", String(position === index)));
+        showChapter();
+    }
+
+    // The row of chapters keeps the one that plays in sight.
+    function showChapter(): void {
+        const card = strip && chapters[currentChapter];
+        if (card && strip.clientWidth > 0) strip.scrollLeft = card.offsetLeft - (strip.clientWidth - card.offsetWidth) / 2;
+    }
+
+    function chaptersShown(): boolean {
+        return !!strip && getComputedStyle(strip.parentElement!).display !== "none";
+    }
+
+    function paintChapters(): void {
+        if (!strip) return;
+        const shown = chaptersShown();
+        player.querySelector("[data-action=chapters]")?.setAttribute("aria-pressed", String(shown));
+        const line = player.querySelector<HTMLInputElement>("[data-setting=chapter-row]");
+        if (line) line.checked = shown;
+        showChapter();
+    }
+
+    // A high window remembers a hidden row; a low one opens it for the moment.
+    function showChapters(open: boolean): void {
+        if (!strip) return;
+        if (roomy.matches) {
+            player.classList.toggle("player--no-chapters", !open);
+            try { localStorage.setItem(ChaptersKey, open ? "shown" : "hidden"); } catch { /* Storage is optional. */ }
+        }
+        player.classList.toggle("player--chapters", open && !roomy.matches);
+        paintChapters();
+        if (raised > 0) placeCues();
+        wake();
     }
 
     // How much of a line lies behind its knob.
@@ -999,7 +1059,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     const actions: Record<string, (from?: HTMLElement) => void> = {
         "audio-offset": from => void setAudioOffset(audioOffset + Number(from?.dataset.by)),
         "subtitle-offset": from => setSubtitleOffset(subtitleOffset + Number(from?.dataset.by)),
-        episodes: () => showBeside(!player.classList.contains("player--side")),
+        chapters: () => showChapters(!chaptersShown()),
         "audio-offset-reset": () => void setAudioOffset(0),
         "subtitle-offset-reset": () => setSubtitleOffset(0),
         airplay: () => (video as AirPlayVideo).webkitShowPlaybackTargetPicker?.(),
@@ -1049,10 +1109,14 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     };
     player.addEventListener("click", event => {
         const target = event.target as Element;
+        // A key pressed with the mouse does not keep the focus, so Space stays play and pause and the keys can hide again.
+        if (lastPointerType === "mouse" && event.detail > 0) target.closest<HTMLButtonElement>("button")?.blur();
         const chapter = target.closest<HTMLButtonElement>("[data-chapter]");
         if (chapter) {
             video.currentTime = Number(chapter.dataset.chapter);
             chapter.closest<HTMLElement>("[popover]")?.hidePopover();
+            // A picture too low for the keys and the row at once closes the row again (the stylesheet's limit).
+            if (strip && player.querySelector<HTMLElement>(".player__stage")!.clientHeight <= 320) showChapters(false);
             return;
         }
 
@@ -1061,7 +1125,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         if (point) { setSpeed(Number(point.dataset.speed), true); return; }
 
         const episode = target.closest<HTMLAnchorElement>(".player__episodes a[href]");
-        if (episode && beside && !(event.ctrlKey || event.metaKey || event.shiftKey)) {
+        if (episode && !(event.ctrlKey || event.metaKey || event.shiftKey)) {
             event.preventDefault();
             const href = episode.getAttribute("href")!;
             if (casting || assetAt(href) === assetOf(player.dataset.startUrl!)) return;
@@ -1109,6 +1173,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
                 else showSubtitle(field.value, language);
                 break;
             }
+            case "chapter-row": showChapters((field as HTMLInputElement).checked); break;
             case "subtitle2": if (field.value === "translate") { setChoice("subtitle2", secondKey); void translateSubtitle(); } else showSecondSubtitle(field.value); break;
             case "speed-range": case "speed-number": setSpeed(Number(field.value), true); break;
             case "fit": setChoice("fit", field.value); for (const mode of ["cover", "original"]) player.classList.toggle(`player--fit-${mode}`, field.value === mode); break;
@@ -1175,6 +1240,10 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         if (focused?.matches("input[type=range]") ? event.key.startsWith("Arrow") : focused?.matches("button, a") ? event.key === " " : focused) return;
         if (player.classList.contains("player--mini") && !player.contains(event.target as Node)) return;
+        // In a low window the row of chapters is closed: arrow down opens it, Escape closes it (a panel closes first, by the browser itself).
+        const low = !!strip && !roomy.matches && !player.querySelector(":popover-open");
+        if (low && event.key === "Escape" && chaptersShown()) { event.preventDefault(); showChapters(false); return; }
+        if (low && event.key === "ArrowDown" && !chaptersShown()) { event.preventDefault(); showChapters(true); return; }
         const keys: Record<string, () => void> = {
             " ": actions.toggle, k: actions.toggle, ArrowLeft: () => seek(-10), j: () => seek(-10), ArrowRight: () => seek(30), l: () => seek(30),
             ArrowUp: () => setVolume((casting ? castState.volume : video.volume) + 0.05), ArrowDown: () => setVolume((casting ? castState.volume : video.volume) - 0.05),
@@ -1187,6 +1256,11 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         wake();
     }, { signal });
 
+    // The wheel turned down opens the row of chapters in a low window, turned up closes it; over the row it moves the row (the kit), over a panel or the episodes it scrolls them.
+    player.addEventListener('wheel', event => {
+        if (!strip || roomy.matches || event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || (event.target as Element).closest(".over-panel, .player__side, .player__strip-box")) return;
+        if (event.deltaY > 0 !== chaptersShown()) showChapters(event.deltaY > 0);
+    }, { passive: true });
     // Chrome hides only while playing without an open panel.
     player.addEventListener("pointermove", event => { if (event.pointerType !== "touch") wake(); });
     player.addEventListener("pointerdown", event => { lastPointerType = event.pointerType; if (event.pointerType === "touch" && event.target !== video) wake(); }, { capture: true });
@@ -1215,8 +1289,22 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     // A long list of episodes opens at the one that plays.
     function showCurrent(): void {
         const list = player.querySelector<HTMLElement>('.player__episodes');
-        const current = list?.querySelector<HTMLElement>('.current');
-        if (list && current) list.scrollTop += current.getBoundingClientRect().top - list.getBoundingClientRect().top;
+        const current = list?.querySelector<HTMLElement>('[aria-current=true], .current');
+        // Under an upright picture the names stand above the list, so the page stays at its start.
+        const box = list?.closest<HTMLElement>('.player__side') ? null : list?.closest<HTMLElement>('.over-body') ?? list;
+        if (box && current) box.scrollTop += current.getBoundingClientRect().top - box.getBoundingClientRect().top - (box.clientHeight - current.offsetHeight) / 2;
+    }
+
+    function placeEpisodes(): void {
+        const list = player.querySelector<HTMLElement>('.player__episodes');
+        const panel = episodesPanel?.querySelector<HTMLElement>('.over-body');
+        if (!list || !panel) return;
+        const under = upright.matches && document.fullscreenElement !== host;
+        const place = under ? player.querySelector<HTMLElement>('.player__side')! : panel;
+        if (list.parentElement === place) return;
+        if (under && episodesPanel!.matches(':popover-open')) episodesPanel!.hidePopover();
+        place.append(list);
+        showCurrent();
     }
 
     // The view: the whole screen over the page, or the bar in a corner. The page below is out of reach (and keeps its place) while the whole screen is open.
@@ -1564,7 +1652,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     }
 
     // The asset of an address like /api/v1/playback/assets/12/sessions, and the same address for another asset.
-    const assetOf = (address: string): number => Number(/\/assets\/(\d+)\//.exec(address)?.[1]);
+    function assetOf(address: string): number { return Number(/\/assets\/(\d+)\//.exec(address)?.[1]); }
     const startUrlFor = (assetId: number): string => player.dataset.startUrl!.replace(/\/assets\/\d+\//, `/assets/${assetId}/`);
 
     // What the queue asks of the server: the items after an asset, a session and its device address for each, and the progress of each session.
@@ -1616,10 +1704,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     // The item that plays on the device changed: names, the neighbouring controls and the shown subtitle follow it.
     function castChanged(entry: QueueEntry, index: number): void {
         const own = entry.item.assetId === assetOf(player.dataset.startUrl!);
-        const title = player.querySelector(".player__title");
-        const context = player.querySelector(".player__context");
-        if (title) title.textContent = entry.item.title;
-        if (context) context.textContent = entry.item.context;
+        setLabels(entry.item.title, entry.item.context);
         // Chapters and skippable stretches are those of the episode this page was opened with.
         player.classList.toggle("player--cast-other", !own);
         markEpisode(entry.item.assetId);
@@ -1629,26 +1714,21 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         setTrackOptions(entry, own);
     }
 
-    // The picture makes room for the episodes and has the whole window again when they go.
-    function showBeside(open: boolean): void {
-        if (!beside) return;
-        player.classList.toggle("player--side", open);
-        paintBeside();
-        if (open) showCurrent();
-        else if (beside.contains(document.activeElement)) player.querySelector<HTMLElement>(".player__options [data-action=episodes]")?.focus();
-    }
-
-    function paintBeside(): void {
-        player.querySelector(".player__options [data-action=episodes]")?.setAttribute("aria-pressed", String(player.classList.contains("player--side")));
-    }
-
-    // The list of episodes beside the picture marks the one that plays.
+    // The list of episodes marks the one that plays.
     function markEpisode(assetId: number): void {
-        player.querySelectorAll<HTMLElement>(".player__episodes > *").forEach(card => {
+        player.querySelectorAll<HTMLElement>(".player__episodes li, .player__episodes > :not(.episode-wrap)").forEach(card => {
             const link = card.matches("a") ? card : card.querySelector("a");
             if (link && assetAt(link.getAttribute("href") ?? "") === assetId) card.setAttribute("aria-current", "true");
             else card.removeAttribute("aria-current");
         });
+    }
+
+    function setLabels(title: string, context: string): void {
+        for (const [name, value] of [["title", title], ["context", context]]) {
+            const line = player.querySelector(`.player__${name}`);
+            const words = line?.querySelector("a") ?? line;
+            if (words) words.textContent = value;
+        }
     }
 
     // The two track fields list the tracks of the item on the device; for the page's own episode they are the ones it came with.
@@ -1729,12 +1809,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         }
         castFields = null;
         markEpisode(own);
-        if (castLabels) {
-            const title = player.querySelector(".player__title");
-            const context = player.querySelector(".player__context");
-            if (title) title.textContent = castLabels.title;
-            if (context) context.textContent = castLabels.context;
-        }
+        if (castLabels) setLabels(castLabels.title, castLabels.context);
         // Another episode of the queue: its page opens at the place that was saved for it.
         if (left && !left.finished && left.assetId !== own) { await openEpisode(addressOf(left.assetId)); return; }
         const position = left?.finished ? 0 : left?.position ?? castState.currentTime;
@@ -1790,9 +1865,10 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         player.classList.remove("player--idle");
         clearTimeout(idle);
         idle = window.setTimeout(() => {
-            if (!video.paused && !seeking && !player.classList.contains("player--mini") && !player.querySelector(':popover-open') && !player.querySelector(':focus-visible')) {
-                player.classList.add("player--idle");
-            }
+            if (video.paused || seeking || player.classList.contains("player--mini") || player.querySelector(':popover-open') || player.querySelector(':focus-visible')) return;
+            // A mouse that rests on the keys or on the chapters keeps them.
+            if (!player.classList.contains("player--touch") && player.querySelector('.player__top:hover, .player__bottom:hover')) wake();
+            else player.classList.add("player--idle");
         }, IdleDelay);
     }
 
@@ -1951,6 +2027,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
 
     function layout(): void {
         player.classList.toggle('player--fullscreen', document.fullscreenElement === host);
+        placeEpisodes();
         if (!theater) return;
         const wide = player.classList.contains('player--theater');
         theater.setAttribute('aria-pressed', String(wide));

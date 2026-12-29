@@ -7,6 +7,7 @@ using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.System.Media.V1;
+using Jularr.Backend.Data.User.Music.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Logic.Provider;
@@ -33,9 +34,7 @@ namespace Jularr.Backend.Service.System.Media.V1
     {
         private const int PassSize = 3;
         private readonly MusicBrainzClient _musicBrainz;
-        private readonly WikimediaClient _wikimedia;
-        private readonly FanartClient _fanart;
-        private readonly IDataProtector _protector;
+        private readonly MusicArtistReader _reader;
         private readonly FollowedReleaseDelivery _delivery;
         private readonly DnbClient _dnb;
         private readonly AppleBooksClient _apple;
@@ -44,10 +43,8 @@ namespace Jularr.Backend.Service.System.Media.V1
             BaseNotices notices, AcquisitionSearchSignal searchSignal, ILogger<RefreshMusicArtistsV1> logger, DnbClient dnb, AppleBooksClient apple)
         {
             _apple = apple;
-            _fanart = fanart;
-            _protector = protection.CreateProtector(SaveProviderSecretV1.ProtectorPurpose);
+            _reader = new MusicArtistReader(musicBrainz, wikimedia, fanart, protection);
             _musicBrainz = musicBrainz;
-            _wikimedia = wikimedia;
             _dnb = dnb;
             _delivery = new FollowedReleaseDelivery(catalog, notices, searchSignal, logger);
         }
@@ -107,18 +104,18 @@ namespace Jularr.Backend.Service.System.Media.V1
                 return ctx.ReadSql.ReadListAsync<MusicArtistDueData>(sql, ct);
             }, CancellationToken);
 
-            var fanartKey = due.Count > 0 ? await ReadFanartKeyAsync() : null;
+            var fanartKey = due.Count > 0 ? await _reader.ReadFanartKeyAsync(Context, CancellationToken) : null;
             var isAway = false;
             foreach (var artist in due.Take(PassSize))
             {
                 try
                 {
-                    await RefreshAsync(artist, fanartKey);
+                    await _reader.RefreshAsync(Context, artist, fanartKey, CancellationToken);
                 }
                 catch (MusicBrainzException exception) when (exception.Failure is MusicBrainzFailure.NotFound or MusicBrainzFailure.InvalidResponse)
                 {
                     // Nothing to read for this one; it rests like the others and keeps what it has.
-                    await SaveAsync(new MusicArtistData(artist.Id, null, null, null, null, null, null, true), null);
+                    await _reader.SaveAsync(Context, new MusicArtistData(artist.Id, null, null, null, null, null, null, true), null, CancellationToken);
                 }
                 catch (MusicBrainzException)
                 {
@@ -143,11 +140,84 @@ namespace Jularr.Backend.Service.System.Media.V1
             var moreAuthors = await new BookAuthorPass(_dnb, _apple, _delivery).RunAsync(Context, CancellationToken);
             return new UpdateResult(!isAway && (due.Count > PassSize || moreSeries) || moreAuthors);
         }
+    }
+
+    // The discography of one artist whose page was opened and never read (ArtistReadRuns). An answer of MusicBrainz that says nothing counts as read; one that does not answer is an error.
+    public sealed class ReadMusicArtistNowV1 : SystemService<MusicArtistParametersV1, NoData>
+    {
+        private readonly MusicArtistReader _reader;
+
+        internal ReadMusicArtistNowV1(MusicBrainzClient musicBrainz, WikimediaClient wikimedia, FanartClient fanart, IDataProtectionProvider protection)
+        {
+            _reader = new MusicArtistReader(musicBrainz, wikimedia, fanart, protection);
+        }
+
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
+        protected override ModuleRequirement GetInstanceModules(MusicArtistParametersV1 parameters) => ModuleRequirement.All("Library");
+        protected override ServicePermission GetPermission(MusicArtistParametersV1 parameters, Type resultType) => new("system.media");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            var artist = await Context.ExecuteBatchAsync((ctx, ct) =>
+            {
+                var sql = new SqlStatement();
+                sql.Statement =
+                    """
+                    SELECT
+                        identity."PersonId" AS "Id",
+                        identity."Value" AS "ArtistId"
+                    FROM
+                        "PersonExternalIdentities" AS identity
+                    WHERE
+                        identity."PersonId" = @PersonId
+                        AND identity."Namespace" = 'musicbrainz'
+                    ORDER BY
+                        identity."Value"
+                    LIMIT 1;
+                    """;
+                sql.Parameters.Add(Parameters);
+                return ctx.ReadSql.ReadOptionalAsync<MusicArtistDueData>(sql, ct);
+            }, CancellationToken);
+            if (artist is null)
+            {
+                return new UpdateResult(false);
+            }
+
+            var fanartKey = await _reader.ReadFanartKeyAsync(Context, CancellationToken);
+            try
+            {
+                await _reader.RefreshAsync(Context, artist, fanartKey, CancellationToken);
+            }
+            catch (MusicBrainzException exception) when (exception.Failure is MusicBrainzFailure.NotFound or MusicBrainzFailure.InvalidResponse)
+            {
+                await _reader.SaveAsync(Context, new MusicArtistData(artist.Id, null, null, null, null, null, null, true), null, CancellationToken);
+            }
+
+            return new UpdateResult(true);
+        }
+    }
+
+    // What one read of an artist is: kind, discography and picture, asked and kept.
+    internal sealed class MusicArtistReader
+    {
+        private readonly MusicBrainzClient _musicBrainz;
+        private readonly WikimediaClient _wikimedia;
+        private readonly FanartClient _fanart;
+        private readonly IDataProtector _protector;
+
+        public MusicArtistReader(MusicBrainzClient musicBrainz, WikimediaClient wikimedia, FanartClient fanart, IDataProtectionProvider protection)
+        {
+            _musicBrainz = musicBrainz;
+            _wikimedia = wikimedia;
+            _fanart = fanart;
+            _protector = protection.CreateProtector(SaveProviderSecretV1.ProtectorPurpose);
+        }
 
         // fanart.tv takes part once its key is stored and it is switched on.
-        private async Task<string?> ReadFanartKeyAsync()
+        public async Task<string?> ReadFanartKeyAsync(LogicContext context, CancellationToken ct)
         {
-            var credential = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadProviderCredentialAsync(new ProviderParameters("fanarttv"), ct), CancellationToken);
+            var credential = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadProviderCredentialAsync(new ProviderParameters("fanarttv"), token), ct);
             if (credential is not { IsEnabled: true, ProtectedSecret: { } secret })
             {
                 return null;
@@ -171,10 +241,10 @@ namespace Jularr.Backend.Service.System.Media.V1
             }
         }
 
-        private async Task RefreshAsync(MusicArtistDueData artist, string? fanartKey)
+        public async Task RefreshAsync(LogicContext context, MusicArtistDueData artist, string? fanartKey, CancellationToken ct)
         {
-            var about = await _musicBrainz.ReadArtistAsync(artist.ArtistId, CancellationToken);
-            var albums = await _musicBrainz.ReadDiscographyAsync(artist.ArtistId, CancellationToken);
+            var about = await _musicBrainz.ReadArtistAsync(artist.ArtistId, ct);
+            var albums = await _musicBrainz.ReadDiscographyAsync(artist.ArtistId, ct);
 
             FanartPicture? fanart = null;
             WikimediaPicture? picture = null;
@@ -183,7 +253,7 @@ namespace Jularr.Backend.Service.System.Media.V1
             {
                 try
                 {
-                    fanart = await _fanart.ReadArtistPictureAsync(fanartKey, artist.ArtistId, CancellationToken);
+                    fanart = await _fanart.ReadArtistPictureAsync(fanartKey, artist.ArtistId, ct);
                 }
                 catch (FanartException)
                 {
@@ -196,7 +266,7 @@ namespace Jularr.Backend.Service.System.Media.V1
             {
                 try
                 {
-                    picture = await _wikimedia.ReadPictureAsync(entity, CancellationToken);
+                    picture = await _wikimedia.ReadPictureAsync(entity, ct);
                 }
                 catch (WikimediaException)
                 {
@@ -212,8 +282,8 @@ namespace Jularr.Backend.Service.System.Media.V1
                 SecondaryKindIds = (album.SecondaryTypes ?? []).Select(type => (int)MusicMetadata.SecondaryKind(type)).Distinct().Order().ToArray(),
                 album.FirstReleaseDate
             });
-            await SaveAsync(new MusicArtistData(artist.Id, Kind(about.Type), fanart?.Url ?? picture?.Url, fanart?.PageUrl ?? picture?.PageUrl, picture?.Author, picture?.License, picture?.LicenseUrl, keepPicture),
-                JsonSerializer.Serialize(releases));
+            await SaveAsync(context, new MusicArtistData(artist.Id, Kind(about.Type), fanart?.Url ?? picture?.Url, fanart?.PageUrl ?? picture?.PageUrl, picture?.Author, picture?.License, picture?.LicenseUrl, keepPicture),
+                JsonSerializer.Serialize(releases), ct);
         }
 
         private static ArtistKind? Kind(string? type) => type switch
@@ -225,7 +295,7 @@ namespace Jularr.Backend.Service.System.Media.V1
         };
 
         // Without releases the stored discography stays. A source that could not be read keeps the stored picture; where there is none, the other source's is taken.
-        private Task SaveAsync(MusicArtistData data, string? releases) => Context.ExecuteBatchAsync(async (ctx, ct) =>
+        public Task SaveAsync(LogicContext context, MusicArtistData data, string? releases, CancellationToken cancellationToken) => context.ExecuteBatchAsync(async (ctx, ct) =>
         {
             var sql = new SqlStatement();
             sql.Statement =
@@ -279,6 +349,6 @@ namespace Jularr.Backend.Service.System.Media.V1
             sql.Parameters.Add(new MusicArtistReleasesData(data.Id, releases));
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
             return true;
-        }, CancellationToken);
+        }, cancellationToken);
     }
 }

@@ -110,7 +110,7 @@ namespace Jularr.Backend.Data.User.Music.V1
 
     // The artist itself; the author and licence belong to a Wikimedia picture and are empty for an album's cover.
     public sealed class MusicArtistHeadV1(long id, string name, ArtistKind? artistKindId, string? pictureUrl, string? picturePageUrl, string? pictureAuthor, string? pictureLicense,
-        string? pictureLicenseUrl) : BaseResponse
+        string? pictureLicenseUrl, bool isUnread = false) : BaseResponse
     {
         public long Id { get; } = id;
         public string Name { get; } = name;
@@ -120,6 +120,9 @@ namespace Jularr.Backend.Data.User.Music.V1
         public string? PictureAuthor { get; } = pictureAuthor;
         public string? PictureLicense { get; } = pictureLicense;
         public string? PictureLicenseUrl { get; } = pictureLicenseUrl;
+
+        // Its discography was never read from MusicBrainz, and it has an id there to read it by.
+        public bool IsUnread { get; } = isUnread;
     }
 
     // OwnAlbumCount of AllAlbumCount: albums proper (no EP, single, live record or compilation), ours of those we have and those we lack.
