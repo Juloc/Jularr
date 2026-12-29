@@ -2025,10 +2025,12 @@ namespace Jularr.Backend.Tests
         private sealed class FakeTvdb : HttpMessageHandler
         {
             public List<Uri> Requests { get; } = [];
+            public bool IsUnavailable { get; set; }
 
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
                 Requests.Add(request.RequestUri!);
+                if (IsUnavailable) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
                 var episodes = string.Join(',', Enumerable.Range(0, 24).Select(index => $$"""{"id":{{100 + index}},"seasonNumber":{{1 + index / 12}},"number":{{1 + index % 12}},"name":"Episode {{1 + index}}"}"""));
                 var query = QueryHelpers.ParseQuery(request.RequestUri!.Query).GetValueOrDefault("query").ToString();
                 var json = request.RequestUri!.AbsolutePath switch
