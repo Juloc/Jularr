@@ -39,7 +39,7 @@ internal static class LanguageTexts
 /// </summary>
 // four trips: the mapped account, the languages, the texts, the progress (the counts of the chips)
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 4)]
-public sealed class LanguageTextsPage(BaseSessionBridge bridge, ReadUiLocalesV1 readLocales, ReadUiMessagesV1 read, ReadUiLocaleProgressV1 readProgress) : Page
+public sealed class LanguageTextsPage(BaseSessionBridge bridge, ReadUiLocalesV1 readLocales, ReadUiMessagesV1 read, ReadUiLocaleProgressV1 readProgress) : JularrPage(bridge)
 {
     public const string Path = LanguagesPage.Path + "/{code}/texts";
     internal const int PageSize = 25;
@@ -64,16 +64,17 @@ public sealed class LanguageTextsPage(BaseSessionBridge bridge, ReadUiLocalesV1 
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _locale = await LanguageTexts.FindAsync(readLocales, c.Route("code"), c.Ct);
-        if (_locale is null) { c.Fail(LanguageTexts.NotFound()); return; }
-        _query = (c.Query("q") ?? "").Trim();
-        if (_query.Length > 100) _query = _query[..100];
-        _missing = c.Query("filter") == "missing";
-        _number = Math.Clamp(c.QueryInt("page") ?? 1, 1, LastPage);
-        _items = (await read.ExecuteAsync<PageResult<UiMessageDetailsV1>>(new ReadUiMessagesParametersV1(_locale.Id, _number, PageSize, _query, _missing), c.Ct)).Items;
-        _progress = (await readProgress.ExecuteAsync<BaseDataList<UiLocaleProgressV1>>(new ReadUiLocaleProgressParametersV1(), c.Ct)).FirstOrDefault(x => x.UiLocaleId == _locale.Id);
+        await Loading(c, async () =>
+        {
+            _locale = await LanguageTexts.FindAsync(readLocales, c.Route("code"), c.Ct);
+            if (_locale is null) { c.Fail(LanguageTexts.NotFound()); return; }
+            _query = (c.Query("q") ?? "").Trim();
+            if (_query.Length > 100) _query = _query[..100];
+            _missing = c.Query("filter") == "missing";
+            _number = Math.Clamp(c.QueryInt("page") ?? 1, 1, LastPage);
+            _items = (await read.ExecuteAsync<PageResult<UiMessageDetailsV1>>(new ReadUiMessagesParametersV1(_locale.Id, _number, PageSize, _query, _missing), c.Ct)).Items;
+            _progress = (await readProgress.ExecuteAsync<BaseDataList<UiLocaleProgressV1>>(new ReadUiLocaleProgressParametersV1(), c.Ct)).FirstOrDefault(x => x.UiLocaleId == _locale.Id);
+        });
     }
 
     public override void Define(PageBody page)
@@ -110,7 +111,7 @@ public sealed class LanguageTextsPage(BaseSessionBridge bridge, ReadUiLocalesV1 
 /// (the English was edited, or someone else saved) is refused and the page asks to open it again. A translation must keep the placeholders of the English (the backend checks). An unknown code or key is a 404.
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 16384), Budget(Trips = 3)]
-public sealed class LanguageTextPage(BaseSessionBridge bridge, ReadUiLocalesV1 readLocales, ReadUiMessagesV1 read, SaveUiTranslationV1 save) : Page
+public sealed class LanguageTextPage(BaseSessionBridge bridge, ReadUiLocalesV1 readLocales, ReadUiMessagesV1 read, SaveUiTranslationV1 save) : JularrPage(bridge)
 {
     public const string Path = LanguagesPage.Path + "/{code}/texts/{key}";
 
@@ -132,10 +133,11 @@ public sealed class LanguageTextPage(BaseSessionBridge bridge, ReadUiLocalesV1 r
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        (_locale, _message) = await FindAsync(c);
-        if (_locale is null || _message is null) c.Fail(LanguageTexts.NotFound());
+        await Loading(c, async () =>
+        {
+            (_locale, _message) = await FindAsync(c);
+            if (_locale is null || _message is null) c.Fail(LanguageTexts.NotFound());
+        });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -143,27 +145,28 @@ public sealed class LanguageTextPage(BaseSessionBridge bridge, ReadUiLocalesV1 r
         var text = form.Get("text").Trim();
         var wrong = new Dictionary<string, string>();
         if (text.Length == 0) wrong["text"] = "required"; else if (text.Length > 8192) wrong["text"] = "too_long";
-        if (!long.TryParse(form.Get("mv"), NumberStyles.None, CultureInfo.InvariantCulture, out var messageVersion) || messageVersion <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+        if (!long.TryParse(form.Get("mv"), NumberStyles.None, CultureInfo.InvariantCulture, out var messageVersion) || messageVersion <= 0) return Unreadable();
         long? translationVersion = null;
         if (form.Get("tv").Length > 0)
         {
-            if (!long.TryParse(form.Get("tv"), NumberStyles.None, CultureInfo.InvariantCulture, out var t) || t <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+            if (!long.TryParse(form.Get("tv"), NumberStyles.None, CultureInfo.InvariantCulture, out var t) || t <= 0) return Unreadable();
             translationVersion = t;
         }
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var (locale, message) = await FindAsync(c);
-        if (locale is null || message is null) return PageResult.Fail(LanguageTexts.NotFound());
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
-        try { await save.ExecuteAsync<UpdateResult>(new UiMessageParametersV1(message.Id, locale.Id), new SaveUiTranslationDataV1(messageVersion, translationVersion, text), c.Ct); }
-        catch (DataValidationException exception)
+        return await Posting(c, async () =>
         {
-            // placeholders that differ from the English, a language that is off, or a text that changed since the page was shown
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The text could not be saved.", TextKey: "texts.err." + exception.Code));
-        }
+            var (locale, message) = await FindAsync(c);
+            if (locale is null || message is null) return PageResult.Fail(LanguageTexts.NotFound());
+            if (wrong.Count > 0) return WrongFields(wrong);
+            try { await save.ExecuteAsync<UpdateResult>(new UiMessageParametersV1(message.Id, locale.Id), new SaveUiTranslationDataV1(messageVersion, translationVersion, text), c.Ct); }
+            catch (DataValidationException exception)
+            {
+                // placeholders that differ from the English, a language that is off, or a text that changed since the page was shown
+                return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The text could not be saved.", TextKey: "texts.err." + exception.Code));
+            }
 
-        return PageResult.Redirect(LanguagesPage.Texts(locale.Locale), "texts.hint.saved");
+            return PageResult.Redirect(LanguagesPage.Texts(locale.Locale), "texts.hint.saved");
+        });
     }
 
     public override void Define(PageBody page)

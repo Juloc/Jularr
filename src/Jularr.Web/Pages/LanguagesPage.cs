@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // three trips: the mapped account, the languages, the progress
 [Page(Path, DownloadsPage.Permission, MaxBody = 16384), Budget(Trips = 3)]
-public sealed class LanguagesPage(BaseSessionBridge bridge, ReadUiLocalesV1 read, ReadUiLocaleProgressV1 readProgress, UpdateUiLocaleV1 update) : Page
+public sealed class LanguagesPage(BaseSessionBridge bridge, ReadUiLocalesV1 read, ReadUiLocaleProgressV1 readProgress, UpdateUiLocaleV1 update) : JularrPage(bridge)
 {
     public const string Path = SystemViews.Languages;
     internal const string New = Path + "/new";
@@ -34,45 +34,47 @@ public sealed class LanguagesPage(BaseSessionBridge bridge, ReadUiLocalesV1 read
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _locales = (await read.ExecuteAsync<PageResult<UiLocaleDetailsV1>>(new ReadUiLocalesParametersV1(1, Jularr.Backend.Data.PageRequest.MaximumPageSize), c.Ct)).Items;
-        _progress = (await readProgress.ExecuteAsync<BaseDataList<UiLocaleProgressV1>>(new ReadUiLocaleProgressParametersV1(), c.Ct)).ToDictionary(x => x.UiLocaleId);
+        await Loading(c, async () =>
+        {
+            _locales = (await read.ExecuteAsync<PageResult<UiLocaleDetailsV1>>(new ReadUiLocalesParametersV1(1, Jularr.Backend.Data.PageRequest.MaximumPageSize), c.Ct)).Items;
+            _progress = (await readProgress.ExecuteAsync<BaseDataList<UiLocaleProgressV1>>(new ReadUiLocaleProgressParametersV1(), c.Ct)).ToDictionary(x => x.UiLocaleId);
+        });
     }
 
     // What the form posts, checked here; the backend checks again. A language whose fields were not sent stays as it is.
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var locales = (await read.ExecuteAsync<PageResult<UiLocaleDetailsV1>>(new ReadUiLocalesParametersV1(1, Jularr.Backend.Data.PageRequest.MaximumPageSize), c.Ct)).Items;
-        var wrong = new Dictionary<string, string>();
-        var changes = new List<(UiLocaleDetailsV1 Locale, UpdateUiLocaleDataV1 Data)>();
-        foreach (var locale in locales)
+        return await Posting(c, async () =>
         {
-            var id = locale.Id.ToString(CultureInfo.InvariantCulture);
-            if (form.Get("v_" + id).Length == 0) continue;
-            if (!long.TryParse(form.Get("v_" + id), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-            var name = form.Get("name_" + id).Trim();
-            if (name.Length == 0) wrong["name_" + id] = "required"; else if (name.Length > 60) wrong["name_" + id] = "too_long";
-            if (form.Get("rtl_" + id) is not ("0" or "1")) wrong["rtl_" + id] = "invalid";
-            var on = form.Get("on_" + id) == "1";
-            var rtl = form.Get("rtl_" + id) == "1";
-            if (name != locale.Name || on != locale.IsEnabled || rtl != locale.IsRightToLeft) changes.Add((locale, new UpdateUiLocaleDataV1(name, on, rtl, version)));
-        }
+            var locales = (await read.ExecuteAsync<PageResult<UiLocaleDetailsV1>>(new ReadUiLocalesParametersV1(1, Jularr.Backend.Data.PageRequest.MaximumPageSize), c.Ct)).Items;
+            var wrong = new Dictionary<string, string>();
+            var changes = new List<(UiLocaleDetailsV1 Locale, UpdateUiLocaleDataV1 Data)>();
+            foreach (var locale in locales)
+            {
+                var id = locale.Id.ToString(CultureInfo.InvariantCulture);
+                if (form.Get("v_" + id).Length == 0) continue;
+                if (!long.TryParse(form.Get("v_" + id), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return Unreadable();
+                var name = form.Get("name_" + id).Trim();
+                if (name.Length == 0) wrong["name_" + id] = "required"; else if (name.Length > 60) wrong["name_" + id] = "too_long";
+                if (form.Get("rtl_" + id) is not ("0" or "1")) wrong["rtl_" + id] = "invalid";
+                var on = form.Get("on_" + id) == "1";
+                var rtl = form.Get("rtl_" + id) == "1";
+                if (name != locale.Name || on != locale.IsEnabled || rtl != locale.IsRightToLeft) changes.Add((locale, new UpdateUiLocaleDataV1(name, on, rtl, version)));
+            }
 
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
-        try
-        {
-            foreach (var (locale, data) in changes) await update.ExecuteAsync<UpdateResult>(new UpdateUiLocaleParametersV1(locale.Id), data, c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            // English cannot be switched off, or a language changed since the page was shown
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The languages could not be saved.", TextKey: "languages.err." + exception.Code));
-        }
+            if (wrong.Count > 0) return WrongFields(wrong);
+            try
+            {
+                foreach (var (locale, data) in changes) await update.ExecuteAsync<UpdateResult>(new UpdateUiLocaleParametersV1(locale.Id), data, c.Ct);
+            }
+            catch (DataValidationException exception)
+            {
+                // English cannot be switched off, or a language changed since the page was shown
+                return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The languages could not be saved.", TextKey: "languages.err." + exception.Code));
+            }
 
-        return PageResult.Redirect(Path, "languages.admin_saved");
+            return PageResult.Redirect(Path, "languages.admin_saved");
+        });
     }
 
     public override void Define(PageBody page)
@@ -118,7 +120,7 @@ public sealed class LanguagesPage(BaseSessionBridge bridge, ReadUiLocalesV1 read
 /// (the backend's default) and empty: its texts are translated in the text catalog.
 /// </summary>
 [Page(LanguagesPage.New, DownloadsPage.Permission, MaxBody = 4096), Budget(Trips = 2)]
-public sealed class LanguageNewPage(BaseSessionBridge bridge, CreateUiLocaleV1 create) : Page
+public sealed class LanguageNewPage(BaseSessionBridge bridge, CreateUiLocaleV1 create) : JularrPage(bridge)
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
@@ -130,18 +132,14 @@ public sealed class LanguageNewPage(BaseSessionBridge bridge, CreateUiLocaleV1 c
         var name = form.Get("name").Trim();
         if (name.Length == 0) wrong["name"] = "required"; else if (name.Length > 60) wrong["name"] = "too_long";
         if (form.Get("rtl") is not ("0" or "1")) wrong["rtl"] = "invalid";
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
+        if (wrong.Count > 0) return WrongFields(wrong);
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await create.ExecuteAsync<CreateUiLocaleResultV1>(new CreateUiLocaleParametersV1(), new CreateUiLocaleDataV1(code, name, form.Get("rtl") == "1"), c.Ct); }
-        catch (DataValidationException exception)
+        // a code that is no locale (invalid_locale) or already there (duplicate_value)
+        return await Posting(c, async () =>
         {
-            // a code that is no locale (invalid_locale) or already there (duplicate_value)
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The language could not be added.", TextKey: "languages.err." + exception.Code));
-        }
-
-        return PageResult.Redirect(LanguagesPage.Path, "languages.hint.added");
+            await create.ExecuteAsync<CreateUiLocaleResultV1>(new CreateUiLocaleParametersV1(), new CreateUiLocaleDataV1(code, name, form.Get("rtl") == "1"), c.Ct);
+            return PageResult.Redirect(LanguagesPage.Path, "languages.hint.added");
+        }, new() { Invalid = exception => PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The language could not be added.", TextKey: "languages.err." + exception.Code)) });
     }
 
     public override void Define(PageBody page)

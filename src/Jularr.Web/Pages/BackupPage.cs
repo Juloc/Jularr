@@ -19,7 +19,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // three trips: the mapped account, the backups, the instance settings
 [Page(Path, DownloadsPage.Permission, MaxBody = 4096), Budget(Trips = 3)]
-public sealed class BackupPage(BaseSessionBridge bridge, ReadBackupsV1 read, SaveBackupFolderV1 saveFolder, ReadInstanceSettingsV1 readSettings, UpdateInstanceSettingsV1 updateSettings) : Page
+public sealed class BackupPage(BaseSessionBridge bridge, ReadBackupsV1 read, SaveBackupFolderV1 saveFolder, ReadInstanceSettingsV1 readSettings, UpdateInstanceSettingsV1 updateSettings) : JularrPage(bridge)
 {
     public const string Path = SystemViews.Backup;
     internal const int MaxInterval = 720, MaxKeep = 365, MaxFolder = 500;
@@ -42,10 +42,11 @@ public sealed class BackupPage(BaseSessionBridge bridge, ReadBackupsV1 read, Sav
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _backups = await read.ExecuteAsync<BackupsV1>(new BackupsParametersV1(), c.Ct);
-        _settings = await readSettings.ExecuteAsync<InstanceSettingsDetailsV1>(new ReadInstanceSettingsParametersV1(), c.Ct);
+        await Loading(c, async () =>
+        {
+            _backups = await read.ExecuteAsync<BackupsV1>(new BackupsParametersV1(), c.Ct);
+            _settings = await readSettings.ExecuteAsync<InstanceSettingsDetailsV1>(new ReadInstanceSettingsParametersV1(), c.Ct);
+        });
     }
 
     // The one save of the settings card: interval, count and folder in one update of the instance settings, against the version the form was shown with.
@@ -57,33 +58,34 @@ public sealed class BackupPage(BaseSessionBridge bridge, ReadBackupsV1 read, Sav
         var folder = form.Get("folder").Trim();
         if (folder.Length > MaxFolder) wrong["folder"] = "too_long";
         else if (folder.Length > 0 && !folder.StartsWith('/')) wrong["folder"] = "backup_folder_path";
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
+        if (wrong.Count > 0) return WrongFields(wrong);
 
         // the version the form was shown with: another admin's save in between refuses this one instead of being overwritten
-        if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        if (Version(form) is not { } version) return Unreadable();
+        return await Posting(c, async () =>
         {
-            // ONE update: interval, count and a new folder together, checked against the version; every other setting is sent as null and so kept
-            var current = await read.ExecuteAsync<BackupsV1>(new BackupsParametersV1(), c.Ct);
-            var s = await readSettings.ExecuteAsync<InstanceSettingsDetailsV1>(new ReadInstanceSettingsParametersV1(), c.Ct);
-            var data = new UpdateInstanceSettingsDataV1(s.Name, s.UiLocaleId, version, publicUrl: s.PublicUrl, backupIntervalHours: interval, backupKeep: keep,
-                backupFolder: folder.Length > 0 && folder != (current.ChosenFolder ?? "") ? folder : null);
-            await updateSettings.ExecuteAsync<UpdateResult>(new UpdateInstanceSettingsParametersV1(), data, c.Ct);
-            // going back to the default folder cannot be refused, so it follows the checked save
-            if (folder.Length == 0 && current.ChosenFolder is not null) await saveFolder.ExecuteAsync<UpdateResult>(new BackupsParametersV1(), new SaveBackupFolderDataV1(null), c.Ct);
-        }
-        catch (DataValidationException exception) when (exception.Code == "backup_folder_unusable")
-        {
-            return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The folder could not be saved.", new Dictionary<string, string> { ["folder"] = exception.Code }));
-        }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The settings could not be saved.", TextKey: "backup.err.settings"));
-        }
+            try
+            {
+                // ONE update: interval, count and a new folder together, checked against the version; every other setting is sent as null and so kept
+                var current = await read.ExecuteAsync<BackupsV1>(new BackupsParametersV1(), c.Ct);
+                var s = await readSettings.ExecuteAsync<InstanceSettingsDetailsV1>(new ReadInstanceSettingsParametersV1(), c.Ct);
+                var data = new UpdateInstanceSettingsDataV1(s.Name, s.UiLocaleId, version, publicUrl: s.PublicUrl, backupIntervalHours: interval, backupKeep: keep,
+                    backupFolder: folder.Length > 0 && folder != (current.ChosenFolder ?? "") ? folder : null);
+                await updateSettings.ExecuteAsync<UpdateResult>(new UpdateInstanceSettingsParametersV1(), data, c.Ct);
+                // going back to the default folder cannot be refused, so it follows the checked save
+                if (folder.Length == 0 && current.ChosenFolder is not null) await saveFolder.ExecuteAsync<UpdateResult>(new BackupsParametersV1(), new SaveBackupFolderDataV1(null), c.Ct);
+            }
+            catch (DataValidationException exception) when (exception.Code == "backup_folder_unusable")
+            {
+                return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The folder could not be saved.", new Dictionary<string, string> { ["folder"] = exception.Code }));
+            }
+            catch (DataValidationException exception)
+            {
+                return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The settings could not be saved.", TextKey: "backup.err.settings"));
+            }
 
-        return PageResult.Redirect(Path, "backup.hint.saved");
+            return PageResult.Redirect(Path, "backup.hint.saved");
+        });
     }
 
     private static int Number(string text, int min, int max, string field, Dictionary<string, string> wrong)
@@ -140,22 +142,18 @@ public sealed class BackupPage(BaseSessionBridge bridge, ReadBackupsV1 read, Sav
 
 /// <summary>The post door of "Create backup": a backup is queued (the backup worker makes it; it shows in the list when done), then back to <see cref="BackupPage"/> with a short hint.</summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
-public sealed class BackupCreatePage(BaseSessionBridge bridge, QueueBackupV1 queue) : Page
+public sealed class BackupCreatePage(BaseSessionBridge bridge, QueueBackupV1 queue) : JularrPostPage(bridge)
 {
     public const string Path = BackupPage.Path + "/create";
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await queue.ExecuteAsync<UpdateResult>(new BackupsParametersV1(), default(NoData), c.Ct); }
-        catch (ServiceUnavailableException) { return PageResult.Redirect(BackupPage.Path, "backup.hint.unavailable"); }
-        return PageResult.Redirect(BackupPage.Path, "backup.hint.created");
+        return await Posting(c, async () =>
+        {
+            await queue.ExecuteAsync<UpdateResult>(new BackupsParametersV1(), default(NoData), c.Ct);
+            return PageResult.Redirect(BackupPage.Path, "backup.hint.created");
+        }, new() { Unavailable = _ => PageResult.Redirect(BackupPage.Path, "backup.hint.unavailable") });
     }
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>
@@ -163,7 +161,7 @@ public sealed class BackupCreatePage(BaseSessionBridge bridge, QueueBackupV1 que
 /// the page says why. A backup whose key ring is sealed also asks for its passphrase. The name is checked here (<see cref="BackupPage.IsName"/>) before the service sees it.
 /// </summary>
 [Page(BackupPage.Path + "/{name}/restore", DownloadsPage.Permission, MaxBody = 4096), Budget(Trips = 2)]
-public sealed class BackupRestorePage(BaseSessionBridge bridge, ReadBackupsV1 read, RestoreBackupV1 restore) : Page
+public sealed class BackupRestorePage(BaseSessionBridge bridge, ReadBackupsV1 read, RestoreBackupV1 restore) : JularrPage(bridge)
 {
     private BackupV1? _backup;
     private bool _canRestore;
@@ -172,12 +170,13 @@ public sealed class BackupRestorePage(BaseSessionBridge bridge, ReadBackupsV1 re
     {
         var name = c.Route("name");
         if (!BackupPage.IsName(name)) { c.Fail(Error.NotFound("backup_not_found", "No such backup.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        var backups = await read.ExecuteAsync<BackupsV1>(new BackupsParametersV1(), c.Ct);
-        _canRestore = backups.CanRestore;
-        _backup = backups.Items.FirstOrDefault(x => x.Name == name);
-        if (_backup is null) c.Fail(Error.NotFound("backup_not_found", "No such backup."));
+        await Loading(c, async () =>
+        {
+            var backups = await read.ExecuteAsync<BackupsV1>(new BackupsParametersV1(), c.Ct);
+            _canRestore = backups.CanRestore;
+            _backup = backups.Items.FirstOrDefault(x => x.Name == name);
+            if (_backup is null) c.Fail(Error.NotFound("backup_not_found", "No such backup."));
+        });
     }
 
     // Everyone is signed out afterwards (the restored database has its own sessions), so the way on is the front door.
@@ -186,14 +185,15 @@ public sealed class BackupRestorePage(BaseSessionBridge bridge, ReadBackupsV1 re
         var name = c.Route("name");
         if (!BackupPage.IsName(name)) return PageResult.Fail(Error.NotFound("backup_not_found", "No such backup."));
         var passphrase = form.Get("passphrase");
-        if (passphrase.Length > 200) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await restore.ExecuteAsync<UpdateResult>(new BackupParametersV1(name), new RestoreBackupDataV1(passphrase.Length == 0 ? null : passphrase), c.Ct); }
-        catch (DataValidationException exception) { return PageResult.Again(Problem(exception.Code)); }
-        catch (ServiceUnavailableException exception) { return PageResult.Again(Problem(exception.Code)); }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("backup_not_found", "No such backup.")); }
-        return PageResult.Onward("/", "backup.hint.restored");
+        if (passphrase.Length > 200) return Unreadable();
+        return await Posting(c, async () =>
+        {
+            try { await restore.ExecuteAsync<UpdateResult>(new BackupParametersV1(name), new RestoreBackupDataV1(passphrase.Length == 0 ? null : passphrase), c.Ct); }
+            catch (DataValidationException exception) { return PageResult.Again(Problem(exception.Code)); }
+            catch (ServiceUnavailableException exception) { return PageResult.Again(Problem(exception.Code)); }
+            catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("backup_not_found", "No such backup.")); }
+            return PageResult.Onward("/", "backup.hint.restored");
+        });
     }
 
     // a code with a text of its own, else the general one
@@ -221,7 +221,7 @@ public sealed class BackupRestorePage(BaseSessionBridge bridge, ReadBackupsV1 re
 
 /// <summary>The question before a backup is deleted (DIALOG-01): it cannot be brought back. Only the confirming post acts. The name is checked here before the service sees it.</summary>
 [Page(BackupPage.Path + "/{name}/delete", DownloadsPage.Permission, MaxBody = 1024), Budget(Trips = 2)]
-public sealed class BackupDeletePage(BaseSessionBridge bridge, ReadBackupsV1 read, DeleteBackupV1 delete) : Page
+public sealed class BackupDeletePage(BaseSessionBridge bridge, ReadBackupsV1 read, DeleteBackupV1 delete) : JularrPage(bridge)
 {
     private BackupV1? _backup;
 
@@ -229,21 +229,22 @@ public sealed class BackupDeletePage(BaseSessionBridge bridge, ReadBackupsV1 rea
     {
         var name = c.Route("name");
         if (!BackupPage.IsName(name)) { c.Fail(Error.NotFound("backup_not_found", "No such backup.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _backup = (await read.ExecuteAsync<BackupsV1>(new BackupsParametersV1(), c.Ct)).Items.FirstOrDefault(x => x.Name == name);
-        if (_backup is null) c.Fail(Error.NotFound("backup_not_found", "No such backup."));
+        await Loading(c, async () =>
+        {
+            _backup = (await read.ExecuteAsync<BackupsV1>(new BackupsParametersV1(), c.Ct)).Items.FirstOrDefault(x => x.Name == name);
+            if (_backup is null) c.Fail(Error.NotFound("backup_not_found", "No such backup."));
+        });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var name = c.Route("name");
         if (!BackupPage.IsName(name)) return PageResult.Fail(Error.NotFound("backup_not_found", "No such backup."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await delete.ExecuteAsync<UpdateResult>(new BackupParametersV1(name), default(NoData), c.Ct); }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("backup_not_found", "No such backup.")); }
-        return PageResult.Redirect(BackupPage.Path, "backup.hint.deleted");
+        return await Posting(c, async () =>
+        {
+            await delete.ExecuteAsync<UpdateResult>(new BackupParametersV1(name), default(NoData), c.Ct);
+            return PageResult.Redirect(BackupPage.Path, "backup.hint.deleted");
+        }, new() { Missing = Error.NotFound("backup_not_found", "No such backup.") });
     }
 
     public override void Define(PageBody page)

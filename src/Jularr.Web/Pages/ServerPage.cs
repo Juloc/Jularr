@@ -15,20 +15,18 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // two trips: the mapped account, the health
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 2)]
-public sealed class ServerPage(BaseSessionBridge bridge, ReadSystemHealthV1 read) : Page
+public sealed class ServerPage(BaseSessionBridge bridge, ReadSystemHealthV1 read) : JularrPage(bridge)
 {
     public const string Path = SystemViews.Server;
 
     // the release's version (the image build sets it from the tag); a build outside a release reports 1.0.0
-    private static readonly string Version = typeof(ServerPage).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "";
+    private static readonly string ServerVersion = typeof(ServerPage).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "";
 
     private SystemHealthV1? _health;
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _health = await read.ExecuteAsync<SystemHealthV1>(new ReadSystemHealthParametersV1(), c.Ct);
+        await Loading(c, async () => { _health = await read.ExecuteAsync<SystemHealthV1>(new ReadSystemHealthParametersV1(), c.Ct); });
     }
 
     public override void Define(PageBody page)
@@ -37,7 +35,7 @@ public sealed class ServerPage(BaseSessionBridge bridge, ReadSystemHealthV1 read
         page.Add(SystemViews.MaintenanceTabs(Path));
         if (_health is not { } health) return;
         page.Add(new Card(null, new Facts(
-            ("server.version", new Text(Version)),
+            ("server.version", new Text(ServerVersion)),
             ("server.database", new Compose((ref Html h) => h.Bytes(health.DatabaseBytes))),
             ("server.queued", Linked(ActivityPage.Path, (ref Html h) => h.Num(health.QueuedOperations))),
             ("server.failed", Linked(ActivityPage.Path, (ref Html h) => h.Num(health.FailedOperations))),
