@@ -369,13 +369,17 @@ function start(root) {
         const turn = ++state.turn;
         report(true);
         state.starting = true;
+        // the press is answered at once: the bar is there and its key turns until the sound does
+        show();
+        if (!item()) set('chapter', word('loading'));
+        render();
         try {
             await savingQueue;
             await api('/api/v1/music/queue', { method: 'PUT', body });
             if (turn === state.turn) await loadQueue({ play: true });
         }
         catch (error) { show(); fail(error.key || 'failed'); }
-        finally { state.starting = false; }
+        finally { state.starting = false; render(); }
     }
 
     /** The song at a place of the queue, from its start. */

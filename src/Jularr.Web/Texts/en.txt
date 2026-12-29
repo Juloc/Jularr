@@ -3105,6 +3105,7 @@ listen.undo = Undo
 listen.to_album = To the album
 listen.js.removed = "{title}" removed.
 listen.js.go_to = Go to {name}
+listen.js.loading = Loading …
 listen.add = Add to playlist
 listen.save_queue = Save as playlist
 listen.playlist_new = New playlist
