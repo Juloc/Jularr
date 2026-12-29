@@ -173,7 +173,7 @@
 
 /* a phone held upright: the picture on top, everything else under it */
 @media (max-width: 699.9px) and (orientation: portrait) {
-  .player:not(.player--fullscreen) { grid-template-rows: 56.25vw 1fr; }
+  .player:not(.player--fullscreen, .player--mini) { grid-template-rows: 56.25vw 1fr; }
   .player:not(.player--fullscreen) .player__heading > * { display: none; }
   .player--fullscreen > .player__side { display: none; }
   .player__side { overflow-y: auto; }
@@ -189,6 +189,7 @@
 @container stage (max-width: 820px) { .player__options > :is([data-for="speed"], [data-for="quality"]) { display: none; } }
 @container stage (max-width: 560px) {
   .player__options > :is(.player__worded, .player__signed) { display: none; }
+  .player__top > [data-action="minimize"] > span { display: none; }
   .player__top { padding: var(--s1); }
   .player__bottom { padding: 0 var(--s2); }
 }
@@ -222,7 +223,8 @@
 .player__mini-names { display: grid; min-width: 0; padding: var(--s2) var(--s3); cursor: pointer; }
 .player__mini-names > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player__mini-line { height: 3px; margin-inline: var(--s3); background: linear-gradient(to right, var(--accent) var(--at, 0%), var(--track) 0); }
-[data-mini] .player__offers { right: var(--s2); bottom: var(--s2); left: var(--s2); font-size: var(--text-s); }
+[data-mini] .player__offers { right: var(--s2); bottom: var(--s2); left: var(--s2); color: var(--text); color-scheme: dark; font-size: var(--text-s); }
+[data-mini] > .player:has([data-role="next"]:not([hidden])) .player__mini-keys { align-items: start; padding-top: var(--s2); }
 [data-mini] .player__loading { width: 40px; height: 40px; }
 @media (max-width: 899.9px) {
   .player-main[data-mini], .player-main[data-mini][data-corner] { inset: auto var(--s3) calc(var(--pill-h) + var(--s5) + env(safe-area-inset-bottom)); width: auto; }
