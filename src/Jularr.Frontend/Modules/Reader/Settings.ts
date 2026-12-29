@@ -141,6 +141,8 @@ export function initializeReaderSettings(reader: HTMLElement, changed: () => voi
             else if (field instanceof HTMLInputElement && field.type === 'radio') field.checked = field.value === String(value);
             else field.value = String(value);
             if (field instanceof HTMLInputElement && field.type === 'range') frame().slid(field);
+            // a dot of a colour shows the colour it stands for
+            if (field instanceof HTMLInputElement && field.type === 'radio') (field.nextElementSibling as HTMLElement | null)?.style.setProperty('--cat', field.value);
         });
     };
     apply();

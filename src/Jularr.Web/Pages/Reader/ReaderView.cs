@@ -139,7 +139,8 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         new OverTool("reader.look_of", Ic.Palette) { Opens = LookId }.Write(ref h);
         if (Text is not null) new OverTool("reader.speech", Ic.Headphones) { Pressed = false, Data = [("speech-toggle", "")] }.Write(ref h);
         new OverTool("reader.bookmark", Ic.BookmarkLine) { Pressed = false, Data = [("reader-bookmark", "")] }.Write(ref h);
-        new OverTool("reader.fullscreen", Ic.Fullscreen) { Pressed = false, Data = [("reader-fullscreen", "")] }.Write(ref h);
+        new OverTool("reader.fullscreen", Ic.Fullscreen) { Pressed = false, Data = [("reader-fullscreen", ""), ("wide", "")] }.Write(ref h);
+        new OverTool("reader.pin", Ic.Pin) { Pressed = false, Data = [("reader-pin", ""), ("wide", "")] }.Write(ref h);
         new OverTool("reader.more", Ic.More) { Opens = MoreId }.Write(ref h);
         h.Close(Tag.Nav);
     }
@@ -350,6 +351,9 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
     private void More(ref Html h, ReaderText? text)
     {
         List<IComponent> lines = [];
+        // on a narrow window these two keys stand here instead of in the row of keys
+        lines.Add(new OverAct("reader.fullscreen") { IconName = Ic.Fullscreen, Pressed = false, Data = [("reader-fullscreen", ""), ("narrow", "")] });
+        lines.Add(new OverAct("reader.pin") { IconName = Ic.Pin, Pressed = false, Data = [("reader-pin", ""), ("narrow", "")] });
         if (text is not null && Offered(text, h.Texts.Language).Count > 0) lines.Add(new OverOpens("reader-language", "reader.language") { IconName = Ic.Globe });
         if (text is not null) lines.Add(new OverAct("reader.select") { IconName = Ic.Edit, Pressed = false, Data = [("reader-select", "")] });
         if (Source.HasPdf) lines.Add(new OverAct("reader.original_pages") { IconName = Ic.Image, Href = ReaderPage.Original(asset) });
@@ -387,7 +391,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         {
             h.Open(Tag.Label); h.Class("swatch-pick"u8); h.AttrT(Attr.Title, "reader.colour." + N(i));
             h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, "Colour"); h.Set(Attr.Value, Papers[i]); h.AttrT(Attr.AriaLabel, "reader.colour." + N(i)); h.Close(Tag.Input);
-            h.Open(Tag.Span); h.Class("swatch-dot swatch-cat"u8); h.Set(Attr.Data("paper"), N(i)); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("swatch-dot swatch-cat"u8); h.Close(Tag.Span);
             h.Close(Tag.Label);
         }
         h.Close(Tag.Div);

@@ -13,6 +13,13 @@ function load(name, needs = {}) {
 const bars = load('Bars');
 const line = load('LineMath', { './ProgressMath': load('ProgressMath') });
 
+test('pinned, the bars stay through every turn, rest and click', () => {
+    for (const event of [{ kind: 'turn', fromBars: false }, { kind: 'middle' }, { kind: 'rested', panelOpen: false, keyboardInBars: false }, { kind: 'pointer', asks: false }]) {
+        const next = bars.barStep({ shown: true, near: false }, event, true);
+        assert.deepEqual([next.state.shown, next.clock], [true, 'stop'], event.kind);
+    }
+});
+
 test('a mouse asks for the bars only at the top or the bottom of the window', () => {
     for (const y of [0, 71, 829, 900]) assert.equal(bars.asksForBars(y, 900), true, String(y));
     for (const y of [72, 450, 828, -1, 901]) assert.equal(bars.asksForBars(y, 900), false, String(y));

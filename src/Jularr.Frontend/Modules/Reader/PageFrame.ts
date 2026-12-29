@@ -10,6 +10,7 @@ import { initializeVoice } from './Voice';
 // The bars and panels of the new page (src/Jularr.Web/Pages/Reader). The panels open and close by themselves (popover); what is left is when the bars show (Bars.ts), what a tap on the page does, the chapter keys, and what one chooses in the panels.
 const phone = matchMedia('(max-width: 699.9px), (max-height: 520px)');
 const hinted = 'jularr.reader.hinted';
+const pin = 'jularr.reader.pinned';
 /** How far a press may move, in pixels, and still be a click. */
 const Drag = 8;
 const panels = '[popover]:popover-open';
@@ -64,8 +65,9 @@ function initializeBars(reader: HTMLElement): void {
     const bars = '.reader__top, .reader__foot, .reader__tools';
     const inBars = (target: EventTarget | null) => target instanceof Element && target.closest(bars) !== null;
     let clock = 0, page = reader.dataset.page, fromBars = false, covered = false;
+    let pinned = localStorage.getItem(pin) === '1';
     const happened = (event: BarEvent): void => {
-        const next = barStep({ shown: reader.dataset.bars === 'shown', near }, event);
+        const next = barStep({ shown: reader.dataset.bars === 'shown', near }, event, pinned);
         reader.dataset.bars = next.state.shown ? 'shown' : 'hidden';
         near = next.state.near;
         if (next.clock === 'keep') return;
@@ -74,6 +76,17 @@ function initializeBars(reader: HTMLElement): void {
             keyboardInBars: reader.querySelector(`:is(${bars}) :focus-visible`) !== null }), Rest);
     };
     signal.addEventListener('abort', () => window.clearTimeout(clock));
+    const pins = reader.querySelectorAll<HTMLElement>('[data-reader-pin]');
+    const paintPins = (): void => pins.forEach(key => key.setAttribute('aria-pressed', String(pinned)));
+    pins.forEach(key => key.addEventListener('click', () => {
+        pinned = !pinned;
+        if (pinned) localStorage.setItem(pin, '1'); else localStorage.removeItem(pin);
+        paintPins();
+        // let go, they leave the way they always do
+        happened(pinned ? { kind: 'keyboard' } : { kind: 'panel-closed' });
+    }));
+    paintPins();
+    if (pinned) reader.dataset.bars = 'shown';
 
     // A press that moved is a drag, which has turned the page or done nothing: the click the browser sends after it is none, not for the page and not for what lies on it.
     let press: { x: number; y: number } | undefined;
@@ -223,15 +236,14 @@ function initializeSizeSteps(reader: HTMLElement): void {
 }
 
 function initializeFullscreen(reader: HTMLElement): void {
-    const key = reader.querySelector<HTMLButtonElement>('[data-reader-fullscreen]');
-    if (!key) return;
-    key.hidden = !document.fullscreenEnabled;
+    const keys = Array.from(reader.querySelectorAll<HTMLButtonElement>('[data-reader-fullscreen]'));
+    keys.forEach(key => { key.hidden = !document.fullscreenEnabled; });
     const paint = () => {
         const on = document.fullscreenElement === reader;
-        key.setAttribute('aria-pressed', String(on));
+        keys.forEach(key => key.setAttribute('aria-pressed', String(on)));
         if (on) reader.dataset.view = 'fullscreen'; else delete reader.dataset.view;
     };
-    key.addEventListener('click', () => { void (document.fullscreenElement === reader ? document.exitFullscreen() : reader.requestFullscreen()).catch(() => undefined); });
+    keys.forEach(key => key.addEventListener('click', () => { void (document.fullscreenElement === reader ? document.exitFullscreen() : reader.requestFullscreen()).catch(() => undefined); }));
     document.addEventListener('fullscreenchange', paint, { signal: readerLifetime() });
     paint();
 }

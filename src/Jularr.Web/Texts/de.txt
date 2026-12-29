@@ -1610,6 +1610,7 @@ reader.away = Dieses Buch lässt sich gerade nicht öffnen
 reader.away_text = Die Datei wird noch vorbereitet oder ist nicht mehr auf dem Server. Versuch es später noch einmal.
 reader.tools = Werkzeuge
 reader.contents = Inhalt
+reader.pin = Festhalten
 reader.speech = Vorlesen
 reader.language = Sprache
 reader.language_original = Wie im Buch

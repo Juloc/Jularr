@@ -1610,6 +1610,7 @@ reader.away = This book cannot be opened right now
 reader.away_text = The file is still being prepared or is no longer on the server. Try again later.
 reader.tools = Tools
 reader.contents = Contents
+reader.pin = Keep bar
 reader.speech = Read aloud
 reader.language = Language
 reader.language_original = As in the book
