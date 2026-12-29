@@ -1288,7 +1288,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
                 credentials: "same-origin",
                 headers: { "Content-Type": "application/json", RequestVerificationToken: antiforgery },
                 body: JSON.stringify({ speed })
-            }).catch(() => undefined);
+            }).then(saved).catch(unsaved);
         }
     }
 
@@ -1545,8 +1545,13 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     function forgetAudio(): Promise<unknown> { return forget((player.dataset.startUrl ?? "").replace(/sessions$/, "audio-sync")); }
 
     function forget(url: string): Promise<unknown> {
-        return fetch(url, { method: "DELETE", credentials: "same-origin", headers: { RequestVerificationToken: antiforgery } }).catch(() => undefined);
+        return fetch(url, { method: "DELETE", credentials: "same-origin", headers: { RequestVerificationToken: antiforgery } }).then(saved).catch(unsaved);
     }
+
+    // A choice the server did not take is said; the old page has no words for it and stays quiet.
+    function saved(response: Response): void { if (!response.ok) unsaved(); }
+
+    function unsaved(): void { if (text("data-status", "setting_not_saved")) show("setting_not_saved"); }
 
     function offsetText(milliseconds: number): string { return `${milliseconds > 0 ? "+" : milliseconds < 0 ? "\u2212" : ""}${Math.abs(milliseconds)} ms`; }
 

@@ -28,6 +28,22 @@ public sealed class ImportListPageTests
     }
 
     [Fact]
+    public async Task WithRequestsOffThePageSaysSoInsteadOfAFormThatCannotWork()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync("""UPDATE "InstanceModules" SET "IsEnabled" = FALSE WHERE "Key" = 'Requests'""");
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, ImportListPage.Path, admin);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("Der Import ist gerade aus", body);
+        Assert.DoesNotContain("name=\"list\"", body);
+        await app.StopAsync();
+    }
+
+    [Fact]
     public void BlankLinesAreIgnoredAndTheOrderStays()
     {
         var lines = ImportListText.Lines("Alien\r\n\r\n   \nAliens (1986)\n\t\nAlien 3 1992\n");

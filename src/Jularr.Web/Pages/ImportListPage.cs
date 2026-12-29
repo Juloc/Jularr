@@ -31,6 +31,7 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
     private MediaImportPreviewV1? _preview;
     private MediaImportJobStatusV1? _job;
     private Guid? _latest;
+    private bool _off;
     private bool _none;
     private string _format = ImportListText.Text;
 
@@ -46,7 +47,7 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
         }
 
         try { _latest = (await latest.ExecuteAsync<MediaImportLatestJobV1>(new MediaImportParametersV1(), c.Ct)).JobId; }
-        catch (System.Security.SecurityException) { /* the Library or Requests module is off: the page then fails at its first post */ }
+        catch (System.Security.SecurityException) { _off = true; }     // the Library or Requests module is off: no form that cannot work
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -129,6 +130,7 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
         page.Title("import.title").Back(WorksPage.Path);
         if (_job is { } job) { Job(page, job); return; }
         if (_preview is { } listing) { Table(page, listing); return; }
+        if (_off) { page.Add(new EmptyState(Ic.Folder, "import.off", "import.off_text", FeaturesPage.Path, "import.off_go", Ic.Right)); return; }
         Input(page);
     }
 

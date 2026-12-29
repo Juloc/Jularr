@@ -2079,6 +2079,9 @@ matches.none_text = The title is marked as having no AniList entry and is not ma
 matches.hint.used = AniList entry chosen.
 matches.hint.none = Marked as having no AniList entry.
 import.title = Import list
+import.off = Importing is off
+import.off_text = It needs the Library and Requests to be switched on.
+import.off_go = Go to Features
 import.intro = Add many titles at once: paste a list or load a file. A list is JSON as before, plain text with one title per line and an optional year ("Title (2020)" or "Title 2020"), a CSV with the columns title, year and type, or the export of Trakt (JSON), Letterboxd (CSV), IMDb (CSV) or MyAnimeList and AniList (XML). The format is found from the content.
 import.f.list = List
 import.f.list_hint = One title per line, a CSV or the JSON list. At most 1 MB and 2000 titles.
@@ -3112,6 +3115,7 @@ listen.hint.removed = Taken out of the playlist.
 listen.hint.saved = Playlist saved.
 listen.hint.no_songs = The queue is empty.
 listen.js.not_added = That could not be added.
+listen.js.not_saved = That was not saved.
 listen.open = Open player
 listen.to_book = To the book
 listen.chapter_back = Previous chapter
@@ -3345,6 +3349,7 @@ video.status.tv_starting = Starting on the TV. This device becomes the remote.
 video.status.tv_unanswered = The TV does not answer. Is Jularr open on it?
 video.status.not_found = This video is no longer there.
 video.status.failed = The video could not be started.
+video.status.setting_not_saved = That was not saved.
 
 # found releases and the manual search
 release.bar = Filter releases

@@ -192,6 +192,13 @@ function start(root) {
         show();
     }
 
+    // a choice the server did not take is said, not silently undone
+    function unsaved(error) {
+        if (error.key === 'signed_out') { fail(error.key); return; }
+        say(word('not-saved'));
+        setTimeout(hideError, 6000);
+    }
+
     function hideError() { for (const line of all('.listen-error')) line.hidden = true; }
 
     async function probe() {
@@ -272,7 +279,7 @@ function start(root) {
         state.rate = value;
         audio.playbackRate = value;
         render();
-        api('/api/v1/playback/preferences/speed', { method: 'PUT', body: { speed: value } }).catch(() => {});
+        api('/api/v1/playback/preferences/speed', { method: 'PUT', body: { speed: value } }).catch(unsaved);
     }
 
     // ---- music: the queue is the profile's, on the server ----
@@ -443,7 +450,7 @@ function start(root) {
     /** The order or the set of the queue was changed here: the server is told, and the list is what the server keeps. */
     async function changeQueue(path, options) {
         try { state.music.version = (await api(path, options)).version; }
-        catch (error) { if (error.key === 'signed_out') fail(error.key); }
+        catch (error) { unsaved(error); }
         await refreshQueue();
     }
 

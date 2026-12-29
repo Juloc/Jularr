@@ -15,7 +15,7 @@ public sealed class ListenPlayer : IComponent
     private const string Music = "music", Audiobook = "audiobook";
     private static readonly string[] Speeds = ["0.75", "1", "1.2", "1.25", "1.5", "1.75", "2"];
     private static readonly string[] Words = ["left", "decimal", "chapter", "minutes", "hours", "to_go", "signed_out", "gone", "waking", "failed", "play", "pause", "chapters_of", "sleep_end", "sleep_left", "chapter_end",
-        "book", "song", "skipped", "to_album", "to_book", "chapter_back", "chapter_next", "previous", "next", "removed", "go_to", "loading", "repeat_off", "repeat_all", "repeat_one", "not_added"];
+        "book", "song", "skipped", "to_album", "to_book", "chapter_back", "chapter_next", "previous", "next", "removed", "go_to", "loading", "repeat_off", "repeat_all", "repeat_one", "not_added", "not_saved"];
 
     public void Write(ref Html h)
     {
