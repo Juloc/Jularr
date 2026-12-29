@@ -13,6 +13,7 @@ import { subtitleLines } from "./SubtitleLines";
 import { lookPanel } from "./SubtitleLook";
 import { AudioLimit, Neutral, offsetText as shiftText, splitLanguages, startsNow, SubtitleLimit, videoTime, type Timing } from "./SyncMath";
 import { syncStrip } from "./SyncStrip";
+import { waveform } from "./Waveform";
 import { pickSecondSubtitle, pickTranslationSource, SecondSubtitleLine, type SubtitleOption } from "./Subtitles";
 import { healed, AttemptsBeforeNotice, LostProbeSeconds, replanDelay, restartPoint, sessionLost, stallStep } from "./Recovery";
 import { activeMarker, chapterIndexAt, markerKey, modeFor, parseMarkers, parseMode, shouldAutoSkip, skipPlan, skipShown, SkipShowSeconds, type Marker } from "./Skip";
@@ -131,12 +132,18 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     const { signal } = lifetime;
     const linesBox = player.querySelector<HTMLElement>("[data-role=lines]");
     const lines = subtitleLines(video, linesBox, signal);
+    // the wave of the sound behind the strip's ruler: of the track that plays, moved as the sound is
+    const ruler = player.querySelector<HTMLElement>("[data-role=sync-ruler]");
+    const wave = ruler ? waveform(ruler, () => {
+        const stream = choices.selected("audio")?.value;
+        return stream ? `${(player.dataset.startUrl ?? "").replace(/sessions$/, "audio")}/${stream}/waveform` : null;
+    }, () => audio) : undefined;
     const strip = syncStrip(player, video, () => {
         placeCues();
         // drawn as in the file again after the lines were set
         const current = choices.selected("subtitle");
         if (!strip?.isOpen && current?.styled && libassOn()) showSubtitle(current.value, current.language);
-    }, signal);
+    }, signal, wave);
     lookPanel(player, lines);
     let loadingTimer = 0;
     let feedbackTimer = 0;

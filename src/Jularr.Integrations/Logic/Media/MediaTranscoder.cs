@@ -27,6 +27,14 @@ namespace Jularr.Integrations.Logic.Media
         // A large file on a slow share is read whole for its embedded subtitles.
         private static readonly TimeSpan SubtitleTimeout = TimeSpan.FromMinutes(30);
 
+        // Waveforms answer a person who is waiting: two at a time, each with its limit.
+        private static readonly TimeSpan PeakTimeout = TimeSpan.FromSeconds(30);
+        private readonly SemaphoreSlim _peaks = new(2, 2);
+
+        // One peak of the sound every this many milliseconds, from a mono track of this rate.
+        public const int PeakMilliseconds = 50;
+        private const int PeakRate = 4000;
+
         public string? ExecutablePath { get; set; }
         public bool IsAvailable => !string.IsNullOrWhiteSpace(ExecutablePath);
         public TimeSpan InputTimeout { get; set; } = DefaultInputTimeout;
@@ -350,6 +358,91 @@ namespace Jularr.Integrations.Logic.Media
             catch (Win32Exception)
             {
                 throw new ProviderUnavailableException();
+            }
+        }
+
+        // The loudest sample of every 50 ms of one audio stream, as one byte (255 is full scale): for the wave a person lines subtitles or sound up with. Read over a pipe, nothing is
+        // written; the run ends with the request. Null when FFmpeg cannot read it in time.
+        public async Task<byte[]?> ReadPeaksAsync(string inputPath, int streamIndex, TimeSpan from, TimeSpan length, CancellationToken ct)
+        {
+            if (!IsAvailable)
+            {
+                throw new ProviderUnavailableException();
+            }
+
+            var start = new ProcessStartInfo(ExecutablePath!)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            // Sound that starts after the asked time is padded with silence, so every peak keeps its place.
+            foreach (var argument in (string[])["-hide_banner", "-loglevel", "error", "-nostdin", "-protocol_whitelist", InputProtocols(inputPath), .. ReadTimeout(inputPath, InputTimeout),
+                "-ss", from.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture), "-t", length.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture), "-i", inputPath,
+                "-map", "0:" + streamIndex.ToString(CultureInfo.InvariantCulture), "-vn", "-sn", "-dn", "-af", "aresample=async=1:first_pts=0",
+                "-ac", "1", "-ar", PeakRate.ToString(CultureInfo.InvariantCulture), "-f", "s16le", "pipe:1"])
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(PeakTimeout);
+            await _peaks.WaitAsync(timeout.Token);
+            try
+            {
+                using var process = Process.Start(start) ?? throw new ProviderUnavailableException();
+                YieldToPlayback(process);
+                var errors = process.StandardError.ReadToEndAsync(timeout.Token);
+                const int window = PeakRate * PeakMilliseconds / 1000 * sizeof(short);
+                var most = (int)Math.Ceiling(length.TotalMilliseconds / PeakMilliseconds);
+                var peaks = new List<byte>(most);
+                var buffer = new byte[window];
+                try
+                {
+                    while (peaks.Count < most)
+                    {
+                        var read = await process.StandardOutput.BaseStream.ReadAtLeastAsync(buffer, window, false, timeout.Token);
+                        if (read < sizeof(short))
+                        {
+                            break;
+                        }
+
+                        var peak = 0;
+                        for (var i = 0; i + 1 < read; i += 2)
+                        {
+                            peak = Math.Max(peak, Math.Abs((int)BitConverter.ToInt16(buffer, i)));
+                        }
+
+                        peaks.Add((byte)Math.Min(255, peak * 255 / short.MaxValue));
+                    }
+
+                    // What lies past the asked length is not wanted.
+                    if (peaks.Count >= most && !process.HasExited)
+                    {
+                        process.Kill(true);
+                        return [.. peaks];
+                    }
+
+                    await process.WaitForExitAsync(timeout.Token);
+                    await errors;
+                }
+                catch (OperationCanceledException)
+                {
+                    process.Kill(true);
+                    ct.ThrowIfCancellationRequested();
+                    return null;
+                }
+
+                return process.ExitCode == 0 ? [.. peaks] : null;
+            }
+            catch (Win32Exception)
+            {
+                throw new ProviderUnavailableException();
+            }
+            finally
+            {
+                _peaks.Release();
             }
         }
 

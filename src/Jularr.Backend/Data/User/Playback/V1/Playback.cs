@@ -203,6 +203,30 @@ namespace Jularr.Backend.Data.User.Playback.V1
         public int Key { get; }
     }
 
+    // A stretch of the sound of one audio stream of the played file, in milliseconds of its own time.
+    public sealed class PlaybackWaveformParametersV1 : BaseParameters
+    {
+        public PlaybackWaveformParametersV1(long mediaAssetId, int stream, long from, long length)
+        {
+            MediaAssetId = mediaAssetId;
+            Stream = stream;
+            From = from;
+            Length = length;
+        }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.Id))]
+        public long MediaAssetId { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.StreamIndex))]
+        public int Stream { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.PositionMs))]
+        public long From { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.WaveformLengthMs))]
+        public long Length { get; }
+    }
+
     public sealed class PlaybackSubtitleParametersV1 : BaseParameters
     {
         public PlaybackSubtitleParametersV1(long mediaAssetId, string key, bool styled = false, long? positionMs = null)
