@@ -2,7 +2,6 @@ import { progressReporter } from '../Tracking/Progress';
 import { findings, highlights } from './highlights';
 import { initializeReaderMenu } from './ReaderMenu';
 import { modelName, translator } from './Translation/translation';
-import { initializeRetranslation } from './Translation/Retranslate';
 import { createTranslationWorker } from './Translation/worker';
 import { frame, useFrame, type Frame } from './Frame';
 import { initializeReaderSettings } from './Settings';
@@ -11,8 +10,6 @@ import { initializeComicPages } from './ComicPages';
 import { initializeReadAloud } from './Speech';
 import { initializeFigures } from './Figures';
 import { initializeBookmarks } from './bookmarks';
-import { initializeOriginalPages } from './OriginalPages';
-import { initializeViewChoice } from './ViewChoice';
 import { initializeProgressBar } from './ProgressBar';
 import { endReaderLifetime, readerLifetime } from './Lifetime';
 import { handleChapters, handleSteps } from './ChapterNavigation';
@@ -49,7 +46,7 @@ function start(reader: HTMLElement, address = new URL(location.href)): void {
         const side = (event.target as Element | null)?.closest?.<HTMLElement>('[data-side-turn]');
         if (side) reader.querySelector<HTMLButtonElement>(`[data-role=turn-tools] [data-turn="${side.dataset.sideTurn}"]`)?.click();
     });
-    if (reader.dataset.format === 'pages') initializeOriginalPages(reader);
+    if (reader.dataset.format === 'pages') frame().old?.originalPages(reader);
     else if (reader.dataset.format === 'comic') {
         initializeComicPages(reader);
         initializeReaderMenu(reader);
@@ -258,7 +255,6 @@ function initializeText(reader: HTMLElement, address: URL): void {
     initializeReadAloud(reader, content, range => paging!.reveal(range), () => paging!.current());
     initializeReaderMenu(reader, { content, marks: markings, first: () => paging!.current() });
 
-    initializeViewChoice(reader, () => pdfPageOf(paging!.current(), reader));
     const query = address.searchParams;
     const requested = query.get('b') ?? reader.dataset.startBlock ?? null;
     const fraction = query.has('f') ? Number(query.get('f')) : NaN;
@@ -277,7 +273,7 @@ function initializeText(reader: HTMLElement, address: URL): void {
     // Existing translation and annotation services remain the only data owners.
     translation = reader.dataset.localTranslationUrl ? translator(reader, content, createTranslationWorker, () => paging!.ahead()) : undefined;
     const translate = translation?.choose;
-    if (translation) initializeRetranslation(reader, translation, () => paging!.current());
+    frame().old?.textExtras(reader, translation, () => paging!.current(), () => pdfPageOf(paging!.current(), reader));
     const localModel = reader.dataset.localModel || reader.dataset.codexModel;
     const provider = reader.querySelector<HTMLElement>('[data-translation-provider]');
     const showProvider = () => {

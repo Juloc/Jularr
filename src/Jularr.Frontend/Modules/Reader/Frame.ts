@@ -1,4 +1,6 @@
 import type { ReaderSettings } from './Settings';
+import type { CodexView } from './Translation/CodexBar';
+import type { Retranslator } from './Translation/Retranslate';
 
 // What the page around a book does for it. The old pages and the new ones have different bars and panels; the book in them is the same.
 export interface Frame {
@@ -16,6 +18,16 @@ export interface Frame {
     noted(reader: HTMLElement): void;
     /** Another chapter has taken the place of the one before. */
     swapped(next: HTMLElement, previous: HTMLElement): void;
+    /** What only the markup of the old page can start (OldFrame.ts gives it), so the new page does not load it. */
+    old?: {
+        /** A PDF shown as its own pages. */
+        originalPages(reader: HTMLElement): void;
+        /** The choice between text and pages of a PDF, and translating again. */
+        textExtras(reader: HTMLElement, translation: Retranslator | undefined, place: () => HTMLElement | undefined, pdfPage: () => number | null): void;
+        /** The bar of Codex under the book. */
+        codexShow(reader: HTMLElement, visible: boolean): void;
+        codexBar(reader: HTMLElement, view: CodexView): void;
+    };
 }
 
 let used: Frame | undefined;

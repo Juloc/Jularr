@@ -7,11 +7,11 @@ import ts from './transpile.mjs';
 const source = readFileSync(new URL('../Modules/Reader/Translation/translation.ts', import.meta.url), 'utf8');
 const script = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 const exports = {};
-// The Codex bar is stubbed: the translator hands it the chapter, nothing else of it runs here.
+// The Codex bar of the old page is stubbed: the translator hands it the chapter, nothing else of it runs here.
 const bars = [];
 const lifetime = {
-    require: name => name.includes('CodexBar')
-        ? { showCodexBar: () => undefined, codexBar: (_reader, view) => bars.push(view) }
+    require: name => name.includes('Frame')
+        ? { frame: () => ({ old: { codexShow: () => undefined, codexBar: (_reader, view) => bars.push(view) } }) }
         : { readerLifetime: () => new AbortController().signal }
 };
 runInNewContext(script, { exports, ...lifetime });
