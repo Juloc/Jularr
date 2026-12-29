@@ -7,7 +7,7 @@ namespace Jularr.E2E.Tests
     [TestClass]
     public sealed class PlayerControlsTests
     {
-        // A film of a minute with three chapters and a German subtitle file; its playback, its subtitle and its waveform are stand-ins below, so no FFmpeg is needed.
+        // A film of a minute with three chapters and an English subtitle file; its playback, its subtitle and its waveform are stand-ins below, so no FFmpeg is needed.
         private const string Seed = """
             INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle", "ReleaseYear") VALUES (9401, 1, 'Example Film', 2021);
             INSERT INTO "WorkEditions" ("WorkId") SELECT "Id" FROM "Works";
@@ -19,7 +19,7 @@ namespace Jularr.E2E.Tests
                 INSERT INTO "LibraryRoots" ("Name", "MediaTypeId", "StorageMountId", "RelativePath") VALUES ('Films', 1, mount, 'films') RETURNING "Id" INTO root;
                 SELECT "Id" INTO asset FROM "MediaAssets" WHERE "WorkId" = 9401;
                 INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") VALUES (root, 'film.mp4', 100, now(), now(), asset) RETURNING "Id" INTO film;
-                INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId", "IsSubtitle") VALUES (root, 'film.de.srt', 10, now(), now(), asset, TRUE);
+                INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") VALUES (root, 'film.en.srt', 10, now(), now(), asset);
                 UPDATE "StoredFiles" SET "ProbedAt" = now(), "DurationMs" = 60000 WHERE "Id" = film;
                 INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Codec", "Language", "Channels", "IsDefault", "IsForced")
                     VALUES (film, 0, 1, 'h264', NULL, NULL, TRUE, FALSE), (film, 1, 2, 'aac', 'de', 2, TRUE, FALSE);
@@ -59,10 +59,14 @@ namespace Jularr.E2E.Tests
         public async Task Chapters_PlaySign_TwoVoices_AndSync_WorkAsAPersonUsesThem()
         {
             var tone = Tone();
-            await using var jularr = await JularrInstance.StartAsync(new Dictionary<string, string> { ["JULARR_NEW_PAGES"] = "all" });
+            var settings = new Dictionary<string, string>();
+            await using var jularr = await JularrInstance.StartAsync(settings);
             await using var session = await BrowserSession.StartAsync(jularr);
             var page = session.Page;
             await Owner.SetUpAndSignInAsync(page);
+            // The first run is the old one; with the switch on after it, the new pages are served beside the old ones.
+            settings["JULARR_NEW_PAGES"] = "library";
+            await jularr.RestartAsync();
             await jularr.RunSqlAsync(Seed);
             var asset = await jularr.ScalarAsync("SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkId\" = 9401");
 
@@ -90,8 +94,15 @@ namespace Jularr.E2E.Tests
 
             try
             {
+                // what the old page said while the program was started anew is not the player's
+                session.Problems.Clear();
                 await page.SetViewportSizeAsync(1400, 900);
                 await page.GotoAsync("/watch/" + asset);
+                // the new pages have a sign-in of their own
+                await page.GetByLabel("User name").FillAsync(Owner.Username);
+                await page.GetByLabel("Password", new() { Exact = true }).FillAsync(Owner.Password);
+                await page.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
+                await page.WaitForURLAsync("**/watch/*");
                 await page.WaitForFunctionAsync("() => document.querySelector('video').currentTime > 0.5");
 
                 // The chapters open from the key at the top right; a row jumps there, and the line has a gap at each start.
@@ -118,7 +129,7 @@ namespace Jularr.E2E.Tests
                 await page.Locator(".player__options [data-action=subtitles]:visible").ClickAsync();
                 var subtitles = page.Locator("#player-subtitles");
                 await Assertions.Expect(subtitles.GetByRole(AriaRole.Heading, new() { Name = "Your languages" })).ToBeVisibleAsync();
-                await subtitles.Locator("label.over-line", new() { HasText = "German" }).ClickAsync();
+                await subtitles.Locator("label.over-line", new() { HasText = "English" }).ClickAsync();
                 var lines = page.Locator("[data-role=lines-first] p");
                 await Assertions.Expect(lines).ToHaveCountAsync(2);
                 var first = await BoxAsync(lines.Filter(new() { HasText = "First voice" }).Locator("span"));
@@ -155,7 +166,7 @@ namespace Jularr.E2E.Tests
                 await WakeAsync(page);
                 await page.Locator(".player__options [data-action=subtitles]:visible").ClickAsync();
                 await Assertions.Expect(subtitles.Locator("[data-action=sync-subtitle]")).ToContainTextAsync("2.00 s");
-                await Assertions.Expect(subtitles.Locator("label.over-line", new() { HasText = "German" })).ToContainTextAsync("2.00 s");
+                await Assertions.Expect(subtitles.Locator("label.over-line", new() { HasText = "English" })).ToContainTextAsync("2.00 s");
                 await page.Keyboard.PressAsync("Escape");
 
                 // In the bar the keys are the small ones, in the middle of a narrow picture the large ones.
@@ -163,7 +174,7 @@ namespace Jularr.E2E.Tests
                 await page.SetViewportSizeAsync(390, 844);
                 await Assertions.Expect(page.Locator(".player__middle [data-action=toggle]")).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("main"));
 
-                CollectionAssert.AreEqual(Array.Empty<string>(), session.Problems.ToArray());
+                CollectionAssert.AreEqual(Array.Empty<string>(), session.Problems.ToArray(), string.Join("\n", session.Problems));
             }
             catch (Exception exception) when (exception is not AssertInconclusiveException)
             {
