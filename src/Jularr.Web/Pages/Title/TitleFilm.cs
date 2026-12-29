@@ -15,7 +15,7 @@ internal static class TitleFilm
 
     internal static El Size(long bytes) => new(Tag.Span, new Compose((ref Html h) => h.Bytes(bytes)));
 
-    private static El Flags(TitleBody t, string[] codes) => TitleOverview.Spoken(t.Texts, codes) ?? new El(Tag.Span);
+    private static IComponent Flags(TitleBody t, string[] codes) => TitleOverview.Spoken(t.Texts, codes) ?? new El(Tag.Span);
 
     /// <summary>The versions of a film as cards one can take (what cut, how sharp, which languages, how long, how large), and its trailer.</summary>
     public static PanelPart? Versions(TitleBody t)
