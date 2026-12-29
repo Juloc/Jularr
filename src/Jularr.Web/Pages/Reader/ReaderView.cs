@@ -18,6 +18,8 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly Attr Role = Attr.Data("role"), Turn = Attr.Data("turn"), Panel = Attr.Data("panel"), Colour = Attr.Data("color");
     private static readonly string[] Papers = ["#f7f3ec", "#ffffff", "#f4ecd8", "#3a3a3c", "#141414"];
+    // calm colours for a bound book; the first one is the one it has had
+    private static readonly string[] Covers = ["#84b6cb", "#7d8f6d", "#8c4f4a", "#3d4a66", "#b59a6e", "#4a4543"];
     private static readonly int[] Minutes = [0, 10, 15, 30, 45, 60];
     private static readonly decimal[] Rates = [0.75m, 1m, 1.25m, 1.5m, 1.75m, 2m];
 
@@ -380,7 +382,9 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         List<IComponent> lines = [new ChoiceTiles("Mode", "reader.mode", FormState.New(),
             [new Tile("book", "reader.look.book") { Icon = Ic.Book }, new Tile("flat", "reader.look.flat") { Icon = Ic.Copy }, new Tile("scroll", "reader.look.scroll") { Icon = Ic.Sort }], "book")];
         if (prose) lines.Add(new Compose(Size));
-        lines.Add(new Compose(Swatches));
+        lines.Add(new Compose((ref Html h) => Swatches(ref h, "Colour", "reader.colour", Papers, "")));
+        lines.Add(new FormSegmented("Binding", "reader.binding", FormState.New(), [new Choice("soft", "reader.binding.soft"), new Choice("hard", "reader.binding.hard")], "soft"));
+        lines.Add(new Compose((ref Html h) => Swatches(ref h, "Cover", "reader.cover", Covers, "cover")));
         if (prose) lines.Add(new FormSegmented("FontFamily", "reader.font", FormState.New(), [new Choice("serif", "reader.font.serif"), new Choice("sans", "reader.font.sans")], "serif"));
         lines.Add(new Compose((ref Html h) => { h.Open(Tag.P); h.Class("reader__hint muted"u8); h.Set(Role, "reader-settings-save-error"); h.Set(Attr.Role, "alert"); h.Flag(Attr.Hidden); h.T("reader.save_failed"); h.Close(Tag.P); }));
         lines.Add(Folded());
@@ -393,16 +397,21 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         h.Open(Tag.Input); h.Set(Attr.Type, "range"); h.Set(Attr.NameOf, "Size"); h.Set(Attr.Min, "14"); h.Set(Attr.Max, "40"); h.Set(Attr.Value, "20"); h.Flag(Attr.Hidden); h.Close(Tag.Input);
     }
 
-    private static void Swatches(ref Html h)
+    // A row of colours; the last dot is the own one, chosen with the browser's colour picker. The program paints the dots.
+    private static void Swatches(ref Html h, string name, string key, string[] colours, string role)
     {
-        h.Open(Tag.Div); h.Class("swatches"u8); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, "reader.colour");
-        for (var i = 0; i < Papers.Length; i++)
+        h.Open(Tag.Div); h.Class("swatches"u8); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, key); if (role.Length > 0) { h.Set(Role, role); h.Flag(Attr.Hidden); }
+        for (var i = 0; i < colours.Length; i++)
         {
-            h.Open(Tag.Label); h.Class("swatch-pick"u8); h.AttrT(Attr.Title, "reader.colour." + N(i));
-            h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, "Colour"); h.Set(Attr.Value, Papers[i]); h.AttrT(Attr.AriaLabel, "reader.colour." + N(i)); h.Close(Tag.Input);
+            h.Open(Tag.Label); h.Class("swatch-pick"u8); h.AttrT(Attr.Title, key + "." + N(i));
+            h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, colours[i]); h.AttrT(Attr.AriaLabel, key + "." + N(i)); h.Close(Tag.Input);
             h.Open(Tag.Span); h.Class("swatch-dot swatch-cat"u8); h.Close(Tag.Span);
             h.Close(Tag.Label);
         }
+        h.Open(Tag.Label); h.Class("swatch-pick"u8); h.AttrT(Attr.Title, key + ".own");
+        h.Open(Tag.Input); h.Set(Attr.Type, "color"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, colours[0]); h.AttrT(Attr.AriaLabel, key + ".own"); h.Close(Tag.Input);
+        h.Open(Tag.Span); h.Class("swatch-dot free"u8); Icon.Write(ref h, Ic.Palette); h.Close(Tag.Span);
+        h.Close(Tag.Label);
         h.Close(Tag.Div);
     }
 
@@ -416,9 +425,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
             new OverRange("MarginOuter", "reader.margin.outer", 0, 20, 7) { Unit = " %" }, new OverRange("MarginInner", "reader.margin.inner", 0, 20, 8) { Unit = " %" }]);
         lines.AddRange([new OverGroup("reader.layout"), new OverPicks("Layout", "reader.layout", [new("auto", "reader.layout.auto"), new("single", "reader.layout.single"), new("spread", "reader.layout.spread")]),
             new OverGroup("reader.direction"), new OverPicks("Direction", "reader.direction", [new("ltr", "reader.direction.ltr"), new("rtl", "reader.direction.rtl")]),
-            new OverGroup("reader.surface"), new OverPicks("Surface", "reader.surface", [new("paper", "reader.surface.paper"), new("clean", "reader.surface.clean")]),
-            new OverGroup("reader.binding"), new OverPicks("Binding", "reader.binding", [new("soft", "reader.binding.soft"), new("hard", "reader.binding.hard")]),
-            new Compose((ref Html w) => { w.Open(Tag.Label); w.Class("over-line"u8); w.Open(Tag.Span); w.Class("over-name"u8); w.T("reader.colour.own"); w.Close(Tag.Span); w.Open(Tag.Input); w.Set(Attr.Type, "color"); w.Set(Attr.NameOf, "Colour"); w.Set(Attr.Value, Papers[0]); w.Close(Tag.Input); w.Close(Tag.Label); })]);
+            new OverGroup("reader.surface"), new OverPicks("Surface", "reader.surface", [new("paper", "reader.surface.paper"), new("clean", "reader.surface.clean")])]);
         if (prose) lines.Add(new Compose((ref Html h) =>
         {
             h.Open(Tag.P); h.Class("reader__hint muted"u8); h.Set(Role, "book-pages"); h.Set(Attr.Role, "status"); h.Flag(Attr.Hidden);

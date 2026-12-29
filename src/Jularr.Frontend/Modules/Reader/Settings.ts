@@ -21,6 +21,8 @@ export interface ReaderSettings {
     surface: 'paper' | 'clean';
     binding: 'soft' | 'hard';
     colour: string;
+    /** The colour of the cover of a bound book. */
+    cover: string;
     paging: 'flat' | 'book';
     preset: 'book' | 'novel' | 'manga';
     fit: 'page' | 'width';
@@ -52,6 +54,7 @@ export function readerSettings(value: unknown, rtl = false): ReaderSettings {
         binding: stored.binding === 'hard' ? 'hard' : 'soft',
         colour: typeof stored.colour === 'string' && /^#[a-f\d]{6}$/i.test(stored.colour) ? stored.colour
             : stored.theme === 'dark' ? '#141414' : stored.theme === 'sepia' ? '#f4ecd8' : '#f7f3ec',
+        cover: typeof stored.cover === 'string' && /^#[a-f\d]{6}$/i.test(stored.cover) ? stored.cover : '#84b6cb',
         // Flat pages or the book view; a device that had turned the page animation off reads flat.
         paging: stored.paging === 'flat' || stored.paging === 'book' ? stored.paging : stored.animation === 'off' ? 'flat' : 'book',
         preset: stored.preset === 'novel' || stored.preset === 'manga' ? stored.preset : 'book',
@@ -107,7 +110,7 @@ export function initializeReaderSettings(reader: HTMLElement, changed: () => voi
     signal.addEventListener('abort', () => { if (saving || queued) saveProfile(true); });
     const fields = Array.from(reader.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-panel=settings] input:not([type=hidden]), [data-panel=settings] select'));
     const names: Record<string, keyof ReaderSettings> = { Size: 'size', Spacing: 'spacing', Paragraph: 'paragraph', FontFamily: 'font', TextWidth: 'width', MarginTop: 'marginTop', MarginBottom: 'marginBottom', MarginInner: 'marginInner', MarginOuter: 'marginOuter', Indent: 'indent', Hyphenation: 'hyphenation', Illustrations: 'illustrations',
-        Layout: 'layout', Direction: 'direction', Surface: 'surface', Binding: 'binding', Colour: 'colour', Preset: 'preset', Fit: 'fit', Mode: 'mode' };
+        Layout: 'layout', Direction: 'direction', Surface: 'surface', Binding: 'binding', Colour: 'colour', Cover: 'cover', Preset: 'preset', Fit: 'fit', Mode: 'mode' };
     // One button cycles flat pages → book → scrolling; its icon and name show the mode the reader is in.
     const modeButtons = Array.from(reader.querySelectorAll<HTMLElement>('[data-reader-mode]'));
     const mode = () => settings.mode === 'scroll' ? 'scroll' : settings.paging;
@@ -118,6 +121,10 @@ export function initializeReaderSettings(reader: HTMLElement, changed: () => voi
         reader.dataset.direction = settings.direction;
         reader.dataset.surface = settings.surface;
         reader.dataset.paperBinding = settings.binding;
+        // a soft book keeps its plain cover; the colours show where one is bound
+        if (settings.binding === 'hard') reader.dataset.paperCover = settings.cover; else delete reader.dataset.paperCover;
+        const covers = reader.querySelector<HTMLElement>('[data-panel=settings] [data-role=cover]');
+        if (covers) covers.hidden = settings.binding !== 'hard';
         reader.dataset.paging = settings.paging;
         modeButtons.forEach(button => {
             const name = `${button.dataset.modeLabel}: ${button.getAttribute(`data-label-${mode()}`)}`;
@@ -141,8 +148,16 @@ export function initializeReaderSettings(reader: HTMLElement, changed: () => voi
             else if (field instanceof HTMLInputElement && field.type === 'radio') field.checked = field.value === String(value);
             else field.value = String(value);
             if (field instanceof HTMLInputElement && field.type === 'range') frame().slid(field);
-            // a dot of a colour shows the colour it stands for
-            if (field instanceof HTMLInputElement && field.type === 'radio') (field.nextElementSibling as HTMLElement | null)?.style.setProperty('--cat', field.value);
+            // a dot of a colour shows the colour it stands for, the last one the own colour once one was picked
+            const dot = field.nextElementSibling as HTMLElement | null;
+            if (field instanceof HTMLInputElement && field.type === 'radio') dot?.style.setProperty('--cat', field.value);
+            if (field instanceof HTMLInputElement && field.type === 'color' && dot?.matches('.swatch-dot')) {
+                const own = !fields.some(other => other.name === field.name && other.type === 'radio' && other.value === field.value);
+                field.parentElement!.classList.toggle('on', own);
+                dot.classList.toggle('free', !own);
+                dot.classList.toggle('swatch-cat', own);
+                dot.style.setProperty('--cat', field.value);
+            }
         });
     };
     apply();
