@@ -978,7 +978,19 @@ function start(root) {
 
     document.addEventListener('submit', event => {
         const form = event.target, by = event.submitter;
-        const to = new URL(by?.hasAttribute('formaction') ? by.formAction : form.action, location.href).pathname.match(/^\/(title|person)\/(\d+)\/play$/);
+        const path = new URL(by?.hasAttribute('formaction') ? by.formAction : form.action, location.href).pathname;
+        // a playlist's page (/playlist/{id}, /playlist/liked): a song's row (start) and the keys of its head (act=play, shuffle); its other posts (remove, undo) stay the page's own
+        const list = path.match(/^\/playlist\/(\d+|liked)$/);
+        if (list) {
+            const sent = new FormData(form, by), start = Number(sent.get('start')) || null, act = sent.get('act');
+            if (!start && act !== 'play' && act !== 'shuffle') return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (start && isMusic() && item().workUnitId === start) toggle();
+            else startMusic({ ...(list[1] === 'liked' ? { liked: true } : { playlistId: Number(list[1]) }), startWorkUnitId: start, shuffle: act === 'shuffle' });
+            return;
+        }
+        const to = path.match(/^\/(title|person)\/(\d+)\/play$/);
         if (!to) return;
         const data = new FormData(form, by);
         // "play next" and "play later" stay the page's own post: it says so itself, and the queue is read again with the page

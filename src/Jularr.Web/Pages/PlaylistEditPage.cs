@@ -54,7 +54,8 @@ public sealed class PlaylistEditPage(BaseSessionBridge bridge, ReadPlaylistV1 re
 
     public override async ValueTask<Base.Ui.PageResult> Post(PageContext c, FormData form)
     {
-        if (_do != Fresh && _list is null) return Base.Ui.PageResult.Fail(Error.NotFound("playlist_not_found", "No such playlist."));
+        await Load(c);
+        if (_do is not Fresh && _list is null) return Base.Ui.PageResult.Fail(Error.NotFound("playlist_not_found", "No such playlist."));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return Base.Ui.PageResult.Fail(Error.Forbidden("no_account"));
         var name = form.Get("name")?.Trim() ?? "";

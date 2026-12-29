@@ -19,9 +19,11 @@ public sealed class PlaylistSongs(string listId, string playForm, bool sorted, s
         foreach (var row in rows)
         {
             h.Open(Tag.Li); h.Class("sort-row"u8); h.Set(Attr.Data("key"), row.Key.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            // the pager knows a row by its id and adds only those it does not hold
+            h.Set(Attr.Id, "s" + row.Key.ToString(System.Globalization.CultureInfo.InvariantCulture));
             h.Open(Tag.Div); h.Class("row"u8);
             (row.Cover is { } cover ? new CoverThumb(cover) { Square = true, Sign = Ic.Music } : CoverThumb.Without(Ic.Music, square: true)).Write(ref h);
-            h.Open(Tag.Button); h.Class("g listen-song"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.FormId, playForm); h.Set(Attr.NameOf, "start"); h.Set(Attr.Value, row.Unit.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            h.Open(Tag.Button); h.Class("g listen-song"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.FormId, playForm); h.Set(Attr.Data("song"), row.Unit.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Set(Attr.NameOf, "start"); h.Set(Attr.Value, row.Unit.ToString(System.Globalization.CultureInfo.InvariantCulture));
             h.Open(Tag.Span); h.Class("rn"u8); h.Text(row.Name); h.Close(Tag.Span); h.Open(Tag.Span); h.Class("rm"u8); h.Text(row.Line); h.Close(Tag.Span);
             h.Close(Tag.Button);
             if (row.Length is not null) new OnlyWide(new Compose((ref Html w) => { w.Open(Tag.Span); w.Class("muted nowrap"u8); w.Text(row.Length); w.Close(Tag.Span); })).Write(ref h);

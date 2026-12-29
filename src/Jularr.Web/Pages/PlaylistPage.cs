@@ -88,6 +88,7 @@ public sealed class PlaylistPage(BaseSessionBridge bridge, ReadPlaylistV1 read, 
 
     public override async ValueTask<Base.Ui.PageResult> Post(PageContext c, FormData form)
     {
+        await Load(c);      // a post comes without it: only the person's own playlist is changed or played
         if (_list is not { } list) return Base.Ui.PageResult.Fail(Error.NotFound("playlist_not_found", "No such playlist."));
         var door = Door;
         var here = TitlePage.TryId(form.Get("page"), out var page) && page > 1 ? door + "?page=" + page.ToString(CultureInfo.InvariantCulture) : door;
