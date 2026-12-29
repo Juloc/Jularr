@@ -303,6 +303,6 @@ export function initializeBookRenderer(reader: HTMLElement) {
         if (!ready || flights.length) return;
         prints.clear(); root.querySelectorAll<HTMLElement>('[data-book-page]').forEach(element => delete element.dataset.print);
         try { paintBook(); } catch { fail(); }
-    }).observe(reader, { attributes: true, attributeFilter: ['data-book-page-count', 'data-book-page-before', 'data-book-thick-pages', 'data-book-thick-before', 'data-paper-binding'] });
+    }).observe(reader, { attributes: true, attributeFilter: ['data-book-page-count', 'data-book-page-before', 'data-book-thick-pages', 'data-book-thick-before', 'data-paper-binding', 'data-paper-cover'] });
     return { update, turn, enabled, target: () => target };
 }

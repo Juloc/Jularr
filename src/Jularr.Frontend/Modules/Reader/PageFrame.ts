@@ -10,6 +10,12 @@ import { initializeVoice } from './Voice';
 // The bars and panels of the new page (src/Jularr.Web/Pages/Reader). The panels open and close by themselves (popover); what is left is when the bars show (Bars.ts), what a tap on the page does, the chapter keys, and what one chooses in the panels.
 const phone = matchMedia('(max-width: 699.9px), (max-height: 520px)');
 const hinted = 'jularr.reader.hinted';
+const pin = 'jularr.reader.pinned';
+const held = 'jularr.reader.contents';
+// from this width the contents may stay open beside the book
+const beside = matchMedia('(min-width: 1100px) and (min-height: 521px)');
+/** How far a press may move, in pixels, and still be a click. */
+const Drag = 8;
 const panels = '[popover]:popover-open';
 let token = '';
 // whether the pointer is over a bar: it stays so when another chapter takes the place of this one
@@ -50,7 +56,7 @@ export const pageFrame: Frame = {
     swapped(next, previous) {
         // what was looked for shows its places right away
         const sought = next.dataset.query && next.dataset.query !== previous.dataset.query;
-        if (sought) next.querySelector<HTMLElement>('#reader-contents')?.showPopover();
+        if (sought) next.querySelector<HTMLElement>('#reader-contents[popover]')?.showPopover();
         else next.querySelector<HTMLElement>('.reader__canvas')?.focus({ preventScroll: true });
     }
 };
@@ -62,8 +68,9 @@ function initializeBars(reader: HTMLElement): void {
     const bars = '.reader__top, .reader__foot, .reader__tools';
     const inBars = (target: EventTarget | null) => target instanceof Element && target.closest(bars) !== null;
     let clock = 0, page = reader.dataset.page, fromBars = false, covered = false;
+    let pinned = localStorage.getItem(pin) === '1';
     const happened = (event: BarEvent): void => {
-        const next = barStep({ shown: reader.dataset.bars === 'shown', near }, event);
+        const next = barStep({ shown: reader.dataset.bars === 'shown', near }, event, pinned);
         reader.dataset.bars = next.state.shown ? 'shown' : 'hidden';
         near = next.state.near;
         if (next.clock === 'keep') return;
@@ -72,9 +79,31 @@ function initializeBars(reader: HTMLElement): void {
             keyboardInBars: reader.querySelector(`:is(${bars}) :focus-visible`) !== null }), Rest);
     };
     signal.addEventListener('abort', () => window.clearTimeout(clock));
+    const pins = reader.querySelectorAll<HTMLElement>('[data-reader-pin]');
+    const paintPins = (): void => pins.forEach(key => key.setAttribute('aria-pressed', String(pinned)));
+    pins.forEach(key => key.addEventListener('click', () => {
+        pinned = !pinned;
+        if (pinned) localStorage.setItem(pin, '1'); else localStorage.removeItem(pin);
+        paintPins();
+        // let go, they leave the way they always do
+        happened(pinned ? { kind: 'keyboard' } : { kind: 'panel-closed' });
+    }));
+    paintPins();
+    if (pinned) reader.dataset.bars = 'shown';
 
+    // A press that moved is a drag, which has turned the page or done nothing: the click the browser sends after it is none, not for the page and not for what lies on it.
+    let press: { x: number; y: number } | undefined;
+    reader.addEventListener('click', event => {
+        if (!press || event.detail === 0 || Math.hypot(event.clientX - press.x, event.clientY - press.y) <= Drag) return;
+        if (event.target !== reader && !canvas.contains(event.target as Node)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }, true);
+    // a picture dragged with the mouse would be carried off instead of turning the page
+    canvas.addEventListener('dragstart', event => event.preventDefault());
     // The press that closes a panel closes it and does nothing else.
     reader.addEventListener('pointerdown', event => {
+        press = { x: event.clientX, y: event.clientY };
         fromBars = inBars(event.target);
         covered = !fromBars && reader.querySelector(panels) !== null && canvas.contains(event.target as Node);
         if (covered) event.stopPropagation();
@@ -186,16 +215,47 @@ function initializeContents(reader: HTMLElement): void {
         const share = Number(reader.querySelector<HTMLInputElement>('[data-role=seek] input')?.value ?? 0) / 1000;
         panel.querySelector<HTMLElement>('[data-role=chapter-done]')?.style.setProperty('--done', `${Math.round(fractionInSection(offsets, total, section, share) * 100)}%`);
     };
-    panel.addEventListener('toggle', event => {
-        if ((event as ToggleEvent).newState !== 'open') return;
+    const shown = (): void => {
         fill();
         // the chapter one is in stands in sight, unless what was looked for stands above it
         const current = panel.querySelector<HTMLElement>('.reader__chapter-line[aria-current]'), body = panel.querySelector<HTMLElement>('.over-body');
         if (!current || !body || panel.querySelector('.reader__hit')) return;
         const at = current.getBoundingClientRect(), room = body.getBoundingClientRect();
         if (at.top < room.top || at.bottom > room.bottom) body.scrollTop += at.top - room.top - room.height / 2 + at.height / 2;
-    });
+    };
+    panel.addEventListener('toggle', event => { if ((event as ToggleEvent).newState === 'open') shown(); });
     new MutationObserver(fill).observe(reader, { attributes: true, attributeFilter: ['data-book-page-state'] });
+    holdContents(reader, panel, shown);
+}
+
+// On a wide window the contents open at the left beside the book and stay while one reads, until their X closes them; whether they are open is remembered.
+// Narrower they are the panel over the book, as every other one.
+function holdContents(reader: HTMLElement, panel: HTMLElement, shown: () => void): void {
+    const hold = (on: boolean): void => {
+        if (on === panel.classList.contains('held')) return;
+        if (on && panel.matches(':popover-open')) panel.hidePopover();
+        panel.classList.toggle('held', on);
+        if (on) panel.removeAttribute('popover'); else panel.setAttribute('popover', 'auto');
+        panel.setAttribute('role', on ? 'complementary' : 'dialog');
+        if (on) reader.dataset.contents = 'held'; else delete reader.dataset.contents;
+        reader.querySelectorAll(`[popovertarget="${panel.id}"]:not(.over-head *)`).forEach(key => key.setAttribute('aria-expanded', String(on)));
+        if (on) shown();
+    };
+    const keep = (on: boolean): void => {
+        if (on) localStorage.setItem(held, '1'); else localStorage.removeItem(held);
+        hold(on);
+    };
+    reader.addEventListener('click', event => {
+        const key = (event.target as Element).closest<HTMLElement>(`[popovertarget="${panel.id}"]`);
+        if (!key || !beside.matches) return;
+        event.preventDefault();
+        keep(!key.closest('.over-head') && !panel.classList.contains('held'));
+        // the arrow keys go on turning the book beside it
+        if (event.detail > 0) reader.querySelector<HTMLElement>('.reader__canvas')!.focus({ preventScroll: true });
+    });
+    const follow = (): void => hold(beside.matches && localStorage.getItem(held) === '1');
+    beside.addEventListener('change', follow, { signal: readerLifetime() });
+    follow();
 }
 
 // A- and A+ move the one field that holds the size.
@@ -210,15 +270,14 @@ function initializeSizeSteps(reader: HTMLElement): void {
 }
 
 function initializeFullscreen(reader: HTMLElement): void {
-    const key = reader.querySelector<HTMLButtonElement>('[data-reader-fullscreen]');
-    if (!key) return;
-    key.hidden = !document.fullscreenEnabled;
+    const keys = Array.from(reader.querySelectorAll<HTMLButtonElement>('[data-reader-fullscreen]'));
+    keys.forEach(key => { key.hidden = !document.fullscreenEnabled; });
     const paint = () => {
         const on = document.fullscreenElement === reader;
-        key.setAttribute('aria-pressed', String(on));
+        keys.forEach(key => key.setAttribute('aria-pressed', String(on)));
         if (on) reader.dataset.view = 'fullscreen'; else delete reader.dataset.view;
     };
-    key.addEventListener('click', () => { void (document.fullscreenElement === reader ? document.exitFullscreen() : reader.requestFullscreen()).catch(() => undefined); });
+    keys.forEach(key => key.addEventListener('click', () => { void (document.fullscreenElement === reader ? document.exitFullscreen() : reader.requestFullscreen()).catch(() => undefined); }));
     document.addEventListener('fullscreenchange', paint, { signal: readerLifetime() });
     paint();
 }
@@ -239,14 +298,16 @@ function initializeNotes(reader: HTMLElement): void {
     const panel = reader.querySelector<HTMLElement>('#reader-contents');
     if (!panel?.querySelector('[data-role=note-list]')) return;
     // The list is the server's: after a change it is fetched again when it is opened.
-    panel.addEventListener('beforetoggle', async event => {
-        if ((event as ToggleEvent).newState !== 'open' || reader.dataset.noted !== 'true') return;
+    const again = async (): Promise<void> => {
+        if (reader.dataset.noted !== 'true') return;
         const response = await fetch(location.href, { credentials: 'same-origin' }).catch(() => undefined);
         const fresh = response?.ok ? new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('[data-role=note-list]') : null;
         if (!fresh) return;
         panel.querySelector('[data-role=note-list]')!.replaceWith(document.adoptNode(fresh));
         delete reader.dataset.noted;
-    });
+    };
+    panel.addEventListener('beforetoggle', event => { if ((event as ToggleEvent).newState === 'open') void again(); });
+    new MutationObserver(() => { if (panel.classList.contains('held')) void again(); }).observe(reader, { attributes: true, attributeFilter: ['data-noted'] });
     panel.addEventListener('click', async event => {
         const key = (event.target as Element).closest<HTMLElement>('[data-note-delete]');
         if (!key) return;

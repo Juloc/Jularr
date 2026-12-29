@@ -45,7 +45,7 @@ public sealed class ReaderPageTests
 
             var (_, second) = await DownloadsPageTests.GetAsync(app, ReaderPage.AddressOf(84, 1), member);
             Assert.Contains("Nobody had lit it.", second);
-            Assert.DoesNotContain("quiet", second);
+            Assert.DoesNotContain("<em>quiet</em>", second);      // the word alone is also a class of the kit
 
             // what was looked for stands in the list of places, a heading and its text apart
             var (_, found) = await DownloadsPageTests.GetAsync(app, ReaderPage.AddressOf(84, 1) + "&q=nobody", member);
@@ -58,7 +58,7 @@ public sealed class ReaderPageTests
                 """);
             var (hidden, refused) = await DownloadsPageTests.GetAsync(app, ReaderPage.AddressOf(84), member);
             Assert.Equal(HttpStatusCode.NotFound, hidden);
-            Assert.DoesNotContain("quiet", refused);
+            Assert.DoesNotContain("<em>quiet</em>", refused);
             Assert.DoesNotContain("A Made-Up Book", refused);
             await app.StopAsync();
         }
