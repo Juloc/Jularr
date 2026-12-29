@@ -75,6 +75,34 @@ public sealed class PlaylistPageTests
     }
 
     [Fact]
+    public async Task AWholeAlbumOrPlaylistGoesOnAPlaylistButNobodyElses()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member, theirs) = await StartAsync(db);
+        await using var _app = app;
+        const string Songs = "SELECT count(*) FROM \"MusicPlaylistSongs\" WHERE \"PlaylistId\" = 50";
+        // only songs with a file go on a playlist by their album
+        await db.ExecAsync("""
+            INSERT INTO "WorkEditions" ("Id", "WorkId") VALUES (91, 901);
+            INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (91, 901, 91);
+            INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") SELECT "Id", 901, 91, "Id", 2 FROM "WorkUnits" WHERE "WorkId" = 901;
+            INSERT INTO "StorageMounts" ("Id", "Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") OVERRIDING SYSTEM VALUE VALUES (9, 'made-up', 3, '/made-up', FALSE);
+            INSERT INTO "LibraryRoots" ("Id", "Name", "MediaTypeId", "StorageMountId", "RelativePath") OVERRIDING SYSTEM VALUE VALUES (9, 'Music', 6, 9, 'Music');
+            INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt") SELECT 9, "Id" || '.flac', 4, now(), "Id", now() FROM "MediaAssets";
+            SELECT setval(pg_get_serial_sequence('"MusicPlaylists"', 'Id'), 100), setval(pg_get_serial_sequence('"MusicPlaylistSongs"', 'Id'), 100000);
+            """);
+
+        await DownloadsPageTests.PostAsync(app, PlaylistAddPage.Album(901, "/"), member, ("playlist", "50"));
+        Assert.Equal(4, await NumberAsync(db, Songs));
+        await DownloadsPageTests.PostAsync(app, PlaylistAddPage.List(50, "/"), member, ("name", "A Made-Up Copy"));
+        Assert.Equal(4, await NumberAsync(db, "SELECT count(*) FROM \"MusicPlaylistSongs\" AS s JOIN \"MusicPlaylists\" AS l ON l.\"Id\" = s.\"PlaylistId\" WHERE l.\"Name\" = 'A Made-Up Copy'"));
+
+        var (status, _, _) = await DownloadsPageTests.PostAsync(app, PlaylistAddPage.Album(901, "/"), member, ("playlist", theirs.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.NotEqual(HttpStatusCode.SeeOther, status);
+        Assert.Equal(3, await NumberAsync(db, "SELECT count(*) FROM \"MusicPlaylistSongs\" WHERE \"PlaylistId\" = " + theirs.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    [Fact]
     public async Task AnEmptyPlaylistSaysSoAndHasTheKeyThatFillsIt()
     {
         await using var db = await TestDatabase.CreateAsync();

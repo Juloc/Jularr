@@ -17,7 +17,7 @@ namespace Jularr.Backend.Data.Logic.Playback
 
     internal sealed record NewPlayQueueItemRowData(long Id, int SortOrder);
 
-    internal sealed record RecentAlbumRowData(long WorkId, string Title, string[] Artists, int? ReleaseYear, string? CoverUrl, DateTime PlayedAt);
+    internal sealed record RecentAlbumRowData(long WorkId, string Title, string[] Artists, int? ReleaseYear, string? CoverUrl, DateTime PlayedAt, bool IsWatchlisted);
 
     internal sealed class PlayQueueStateData : BaseData
     {

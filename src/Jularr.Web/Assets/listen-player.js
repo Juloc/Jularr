@@ -727,7 +727,6 @@ function start(root) {
         }
         for (const link of all('[data-act="album"]')) link.setAttribute('href', now.href);
         const back = encodeURIComponent(location.pathname);
-        for (const link of all('a[data-act="add"]')) link.setAttribute('href', `/playlist-add?song=${now.workUnitId}&back=${back}`);
         for (const link of all('a[href^="/playlist-add?queue"]')) link.setAttribute('href', `/playlist-add?queue=1&back=${back}`);
         for (const link of all('[data-act="book"]')) {
             link.setAttribute('href', now.href);
@@ -780,9 +779,11 @@ function start(root) {
         const here = document.querySelector('.episode-row .episode-here')?.textContent || document.documentElement.dataset.here;
         if (here) document.documentElement.dataset.here = here;
         // nothing of this page is in play or paused: the server's marks stand (and are hidden while something plays)
+        // the song one came to see (?song=) stays marked whatever plays
+        const asked = `u${new URLSearchParams(location.search).get('song')}`;
         for (const row of rows) {
             row.dataset.was ??= row.classList.contains('current') ? '1' : '0';
-            const on = row === mine, current = on || (!mine && !playing && row.dataset.was === '1');
+            const on = row === mine, current = on || row.id === asked || (!mine && !playing && row.dataset.was === '1');
             row.classList.toggle('current', current);
             row.classList.toggle('playing', on && playing);
             if (on) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current');
@@ -829,6 +830,28 @@ function start(root) {
         }
     }
 
+    const wide = matchMedia('(min-width: 900px) and (min-height: 521px)');
+
+    /** The panel beside the big cover, open or closed as the person left it. */
+    function side(open) {
+        localStorage.setItem('jularr.listen.side', open ? '1' : '');
+        const page = stage();
+        page?.toggleAttribute('data-side', open);
+        for (const key of page?.querySelectorAll('[data-act="queue"], [data-act="chapters"]') ?? []) if (wide.matches) key.setAttribute('aria-pressed', String(open)); else key.removeAttribute('aria-pressed');
+    }
+    wide.addEventListener('change', () => { if (stage()) side(!!localStorage.getItem('jularr.listen.side')); });
+
+    /** The window of the playlists at the song that plays, over this page. */
+    function addToPlaylist() {
+        const link = document.createElement('a');
+        link.href = `/playlist-add?song=${item().workUnitId}&back=${encodeURIComponent(location.pathname)}`;
+        link.dataset.dialog = '';
+        link.hidden = true;
+        stage().append(link);
+        link.click();
+        link.remove();
+    }
+
     // ---- the big player is a page of its own (/listen), the panels are popovers ----
 
     // "Small" goes back to the page before (base's data-back); without one it follows its address. Escape presses it
@@ -841,6 +864,8 @@ function start(root) {
     document.addEventListener('click', event => {
         const target = event.target instanceof Element ? event.target : null;
         // a row's menu, also where the right click has put a copy of it
+        // the cross of the panel beside the cover
+        if (target?.closest('.listen-side .over-head button')) { side(false); return; }
         const act = target?.closest('button[name="queue-act"]');
         if (act) { act.closest('details').open = false; removeSong(Number(act.value)); return; }
         if (!target || !inside(target)) return;
@@ -861,7 +886,10 @@ function start(root) {
         const control = target?.closest('[data-act]');
         if (!control || control.tagName === 'INPUT') return;
         const offers = kindOf(item());
+        // beside the cover a wide window has a panel that the key opens and closes; narrower it is the sheet over the page
+        if (['queue', 'chapters'].includes(control.dataset.act) && stage()?.contains(control) && wide.matches) { event.preventDefault(); side(!stage().hasAttribute('data-side')); return; }
         switch (control.dataset.act) {
+            case 'add': if (isMusic()) addToPlaylist(); break;
             case 'toggle': toggle(); break;
             case 'back': jump(-offers.back); break;
             case 'forward': jump(offers.forward); break;
@@ -931,6 +959,14 @@ function start(root) {
     // ---- the pages: the play keys and the chapter lines of a page turn on; data-listen names the recording, data-at the place ----
 
     document.addEventListener('click', event => {
+        // the card of the queue that runs or stood last: its cover plays on where one is
+        const on = event.target instanceof Element ? event.target.closest('a.media-cover[href="/listen"]') : null;
+        if (on && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!isMusic()) loadQueue({ play: true }); else if (audio.paused) toggle();
+            return;
+        }
         const heart = event.target instanceof Element ? event.target.closest('[data-like]') : null;
         if (heart && !inside(heart)) { like(Number(heart.dataset.like), heart); return; }
         // an album, a playlist, the liked songs, an artist or the songs of the page: all of it, shuffled, or from one song
@@ -1003,6 +1039,7 @@ function start(root) {
     onPage(() => {
         for (const line of document.querySelectorAll('.track[data-listen], .music-tracks .track, [data-like]')) line.disabled = false;
         // under the big player nothing of the frame is in reach of the keyboard
+        if (stage()) side(!!localStorage.getItem('jularr.listen.side'));
         if (stage()) for (const part of document.querySelectorAll('.side, .shell-head, .shell-tabs, .skip')) part.inert = true;
         show();
         if (!item()) { bar.hidden = true; markEmpty(); if (!film() && sessionStorage.getItem('jularr.listen') === 'music') loadQueue({}); }

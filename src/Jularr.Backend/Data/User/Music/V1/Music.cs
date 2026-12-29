@@ -194,8 +194,9 @@ namespace Jularr.Backend.Data.User.Music.V1
         public IReadOnlyList<PlayQueueItemV1> Items { get; } = items;
     }
 
-    public sealed class RecentAlbumV1(long workId, string title, IReadOnlyList<string> artists, int? releaseYear, string? coverUrl, DateTime playedAt) : BaseResponse
+    public sealed class RecentAlbumV1(long workId, string title, IReadOnlyList<string> artists, int? releaseYear, string? coverUrl, DateTime playedAt, bool isWatchlisted = false) : BaseResponse
     {
+        public bool IsWatchlisted { get; } = isWatchlisted;
         public long WorkId { get; } = workId;
         public string Title { get; } = title;
         public IReadOnlyList<string> Artists { get; } = artists;

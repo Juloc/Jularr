@@ -215,20 +215,24 @@ public static class MediaCards
         var (availability, percent, count) = selected is null ? Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits) : (MediaAvailability.None, null, null);
         var play = back is not null && selected is null && (availability is MediaAvailability.Have or MediaAvailability.Partial) && x.PlayAssetId is { } asset && x.PlayAssetTypeId is { } type ? PlayHref(type, asset) : null;
         var asks = back is not null && selected is null && availability == MediaAvailability.Requestable;
+        // an album's card plays it whole and can put it on a playlist
+        var album = x.MediaTypeId == MediaType.Music && play is not null;
         return new MediaCard(x.Title, detailsHref)
         {
+            MenuItems = album ? [MenuItem.Link("listen.add", PlaylistAddPage.Album(x.Id, back!), Ic.Plus, dialog: true)] : null,
             Shape = Shape(x.MediaTypeId, mixed),
             Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Availability = availability, HaveUnsaid = library, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = x.ProgressStateId == ProgressStateType.InProgress ? Math.Clamp(x.ProgressPercent, 0, 100) : null, Heart = heart,
-            CoverHref = play, CoverPost = asks ? new MediaPost(TitleRequest.Door(x.Id), TitleRequest.Fields(back!)) : null, CoverKey = asks ? "media.cover.request" : "media.cover.play",
+            CoverHref = album ? null : play, CoverPost = asks ? new MediaPost(TitleRequest.Door(x.Id), TitleRequest.Fields(back!)) : album ? new MediaPost(TitlePlayPage.Door(x.Id), ("back", back!)) : null,
+            CoverKey = asks ? "media.cover.request" : "media.cover.play",
             OverlayIcon = x.PlayAssetTypeId is { } kind && IsReading(kind) ? Ic.Book : "play",
             Rank = rank, SelectName = selected is null ? null : "id", Value = x.Id.ToString(CultureInfo.InvariantCulture), Selecting = selected is not null, Selected = selected == true,
         };
     }
 
     /// <summary>A started title: its cover with the key that goes on (<see cref="PlayHref"/>), the heart and a thin bar; how far the person is stands with the title.</summary>
-    public static MediaCard Started(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart)
+    public static MediaCard Started(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart, string? back = null)
     {
         var reading = x.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
         return new MediaCard(x.Title, detailsHref)
@@ -237,6 +241,7 @@ public static class MediaCards
             Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = true,
             Started = true, ProgressText = ContinueText(x, texts, brief: true),
             Progress = ContinuePercent(x), OverlayIcon = reading ? Ic.Book : "play", Heart = heart,
+            MenuItems = x.MediaTypeId == MediaType.Music && back is not null ? [MenuItem.Link("listen.add", PlaylistAddPage.Album(x.WorkId, back), Ic.Plus, dialog: true)] : null,
             CoverHref = PlayHref(x.MediaAssetTypeId, x.MediaAssetId),
         };
     }

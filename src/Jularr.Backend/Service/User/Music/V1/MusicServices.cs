@@ -180,7 +180,8 @@ namespace Jularr.Backend.Service.User.Music.V1
                     {MusicQueueLogic.Artists("played.\"WorkId\"")} AS "Artists",
                     work."ReleaseYear"::integer AS "ReleaseYear",
                     {MusicQueueLogic.Cover("played.\"WorkId\"")} AS "CoverUrl",
-                    played."PlayedAt"
+                    played."PlayedAt",
+                    EXISTS (SELECT 1 FROM "WatchlistEntries" AS entry WHERE entry."ProfileId" = @ProfileId AND entry."WorkId" = played."WorkId") AS "IsWatchlisted"
                 FROM
                     (
                         SELECT "WorkId", max("PlayedAt") AS "PlayedAt" FROM "MusicPlays" WHERE "ProfileId" = @ProfileId GROUP BY "WorkId"
@@ -196,7 +197,7 @@ namespace Jularr.Backend.Service.User.Music.V1
             sql.Page = Page;
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             var rows = (await Context.ReadSql.ReadPageAsync<RecentAlbumRowData>(sql, CancellationToken)).Items;
-            return new PageResult<RecentAlbumV1>([.. rows.Select(row => new RecentAlbumV1(row.WorkId, row.Title, row.Artists, row.ReleaseYear, MusicQueueLogic.CoverAddress(row.CoverUrl), row.PlayedAt))], Page);
+            return new PageResult<RecentAlbumV1>([.. rows.Select(row => new RecentAlbumV1(row.WorkId, row.Title, row.Artists, row.ReleaseYear, MusicQueueLogic.CoverAddress(row.CoverUrl), row.PlayedAt, row.IsWatchlisted))], Page);
         }
     }
 }

@@ -11,6 +11,7 @@ using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.Library.V1;
 using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Data.User.Music.V1;
+using Jularr.Backend.Service.User.Library.V1;
 using Jularr.Backend.Data.User.Profile.V1;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.Public.Authentication.V1;
@@ -18,6 +19,7 @@ using Jularr.Backend.Service.System.Media.V1;
 using Jularr.Backend.Service.User.Media.V1;
 using Jularr.Backend.Service.User.Profile.V1;
 using Jularr.Backend.Service.User.Music.V1;
+using Jularr.Backend.Service.User.Request.V1;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +30,12 @@ namespace Jularr.Web.Pages;
 internal sealed record ArtistView(MusicArtistV1 Music, TextSet Texts, string Back, IReadOnlyList<string> Genres, IReadOnlyList<SongV1> Songs, IReadOnlyList<LibraryItemV1> Others,
     ReadProfileResultV1? Profile, int Size, MusicFollowV1? Follow, bool MayRequest, ArtistReadStatus? Read)
 {
+    /// <summary>All titles the person is in, the records too: what is liked of them.</summary>
+    public IReadOnlyList<LibraryItemV1> Works { get; init; } = [];
+
+    /// <summary>The one row that is shown alone as a grid ("Show all"); null: the whole page.</summary>
+    public string? Show { get; init; }
+
     public long Id => Music.Artist.Id;
 
     /// <summary>The page's own address, with its way back.</summary>
@@ -50,6 +58,13 @@ internal static class TitleArtist
         page.HeadInPage(MediaCards.Plain(a.Texts, kind?.TextKey ?? "mylibrary.all")).Back(a.Back);
         page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, kind));
         page.Add(FavoriteHearts.Script);
+        if (All(a) is { } all)
+        {
+            // one row of the page, all of it: the way back leads to the artist
+            page.Back(a.Here);
+            page.Add(all);
+            return;
+        }
         // while the discography is read, the page's content is asked for again once it is there
         if (a.Read is ArtistReadStatus.Reading)
             page.Add(new LiveRegion(Region, PartStart + a.Id.ToString(CultureInfo.InvariantCulture) + "?from=" + Uri.EscapeDataString(a.Back), StreamStart + a.Id.ToString(CultureInfo.InvariantCulture), Content(a)) { Waiting = true });
@@ -58,9 +73,7 @@ internal static class TitleArtist
 
     public static IComponent Content(ArtistView a)
     {
-        var own = a.Music.Albums.Select(x => Own(a, x));
-        var missing = a.Music.Missing.OrderByDescending(x => x.FirstReleaseDate, StringComparer.Ordinal).Select((x, at) => Lacking(a, x, at + 1));
-        var releases = own.Concat(missing).ToArray();
+        var releases = Releases(a);
         // two short rows are one: a single album does not take a row of the page
         int live = releases.Count(x => x.Group == Group.Live), compilations = releases.Count(x => x.Group == Group.Compilations);
         var together = live > 0 && compilations > 0 && live + compilations <= 6;
@@ -69,9 +82,10 @@ internal static class TitleArtist
             a.Read is ArtistReadStatus.Reading ? new Chips("artist.catalog", new Chip(a.Here, null, false, MediaCards.Plain(a.Texts, "artist.loading")) { Waiting = true }) : null,
             a.Read is ArtistReadStatus.Failed ? new EmptyState(Ic.Music, "artist.no_answer", "artist.no_answer_text", a.Here + "&retry=1", "artist.try_again", Ic.Refresh) { Compact = true } : null,
             MostPlayed(a),
-            Releases(a, releases, "artist.albums", Group.Albums), Releases(a, releases, "artist.singles", Group.Singles),
-            Releases(a, releases, together ? "artist.live_compilations" : "artist.live", together ? [Group.Live, Group.Compilations] : [Group.Live]), together ? null : Releases(a, releases, "artist.compilations", Group.Compilations),
-            a.Others.Count == 0 ? null : new PanelPart("artist.others", new MediaRow([.. a.Others.Select(x => TitleShelf.Card(x, a.Texts, a.Profile, a.Here))]) { Size = a.Size }),
+            Row(a, releases, "albums", "artist.albums", Group.Albums), Row(a, releases, "singles", "artist.singles", Group.Singles),
+            Row(a, releases, "live", together ? "artist.live_compilations" : "artist.live", together ? [Group.Live, Group.Compilations] : [Group.Live]),
+            together ? null : Row(a, releases, "compilations", "artist.compilations", Group.Compilations),
+            a.Others.Count == 0 ? null : new MediaRow(Others(a)) { TitleKey = "artist.others", AllHref = a.Here + "&show=others", Size = a.Size },
         }.OfType<IComponent>()];
         return new El(Tag.Div, [Head(a), .. sections.Length == 0 ? [] : new IComponent[] { new TabPanel(null, sections) }]).Class("stack");
     }
@@ -135,38 +149,57 @@ internal static class TitleArtist
 
     private static int? YearOf(string? date) => date is { Length: >= 4 } && int.TryParse(date.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year) ? year : null;
 
-    // newest first; ours and the missing stand in one row
-    private static PanelPart? Releases(ArtistView a, Release[] releases, string titleKey, params Group[] groups)
+    // ours and the missing, the missing numbered newest first
+    private static Release[] Releases(ArtistView a) =>
+    [
+        .. a.Music.Albums.Select(x => Own(a, x, a.Works.FirstOrDefault(work => work.Id == x.WorkId)?.IsWatchlisted == true)),
+        .. a.Music.Missing.OrderByDescending(x => x.FirstReleaseDate, StringComparer.Ordinal).Select((x, at) => Lacking(a, x, at + 1)),
+    ];
+
+    private static MediaCard[] Cards(Release[] releases, Group[] groups) => [.. releases.Where(x => groups.Contains(x.Group)).OrderByDescending(x => x.Year).Select(x => x.Card)];
+
+    private static MediaCard[] Others(ArtistView a) => [.. a.Others.Select(x => TitleShelf.Card(x, a.Texts, a.Profile, a.Here))];
+
+    // newest first; ours and the missing stand in one row, with the arrows and "Show all" of every row
+    private static MediaRow? Row(ArtistView a, Release[] releases, string word, string titleKey, params Group[] groups)
     {
-        var cards = releases.Where(x => groups.Contains(x.Group)).OrderByDescending(x => x.Year).Select(x => x.Card).ToArray();
-        return cards.Length == 0 ? null : new PanelPart(titleKey, new MediaRow(cards) { Size = a.Size, EagerFirst = groups.Contains(Group.Albums) ? 6 : 0 });
+        var cards = Cards(releases, groups);
+        return cards.Length == 0 ? null : new MediaRow(cards) { TitleKey = titleKey, AllHref = a.Here + "&show=" + word, Size = a.Size, EagerFirst = groups.Contains(Group.Albums) ? 6 : 0 };
     }
 
-    private static Release Own(ArtistView a, MusicArtistAlbumV1 x) => new(GroupOf(x.AlbumKindId, x.SecondaryKindIds), x.Year,
-        new MediaCard(x.Title, TitlePage.AddressOf(x.WorkId) + "?from=" + Uri.EscapeDataString(a.Here))
+    // "Show all": one row of the page as a grid; null for the whole page
+    private static MediaRow? All(ArtistView a)
+    {
+        (string Key, MediaCard[] Cards) one = a.Show switch
         {
-            Shape = MediaShape.Square, Image = MediaCards.Image(x.PosterUrl, MediaCards.PosterWidth), Sources = MediaCards.Sources(x.PosterUrl, MediaCards.PosterWidth), KindIcon = Ic.Music,
-            Year = x.Year?.ToString(CultureInfo.InvariantCulture),
-        });
+            "albums" => ("artist.albums", Cards(Releases(a), [Group.Albums])),
+            "singles" => ("artist.singles", Cards(Releases(a), [Group.Singles])),
+            "live" => ("artist.live_compilations", Cards(Releases(a), [Group.Live, Group.Compilations])),
+            "compilations" => ("artist.compilations", Cards(Releases(a), [Group.Compilations])),
+            "others" => ("artist.others", Others(a)),
+            _ => ("", []),
+        };
+        return one.Cards.Length == 0 ? null : new MediaRow(one.Cards) { TitleKey = one.Key, Wrap = true, Size = a.Size, EagerFirst = 8 };
+    }
 
+    private static Release Own(ArtistView a, MusicArtistAlbumV1 x, bool liked) => new(GroupOf(x.AlbumKindId, x.SecondaryKindIds), x.Year,
+        MusicCards.Album(x.WorkId, x.Title, TitlePage.AddressOf(x.WorkId) + "?from=" + Uri.EscapeDataString(a.Here), x.PosterUrl, a.Here, liked, year: x.Year?.ToString(CultureInfo.InvariantCulture)));
+
+    // what the library lacks is paler and has the plus sign; its name and its picture lead to the record's own page, whether it is there or not
     private static Release Lacking(ArtistView a, MusicArtistReleaseV1 x, int at)
     {
-        var year = YearOf(x.FirstReleaseDate);
-        var id = "missing-" + at.ToString(CultureInfo.InvariantCulture);
         var door = PersonWishPage.Door(a.Id);
-        (string, string)[] fields = [("release", x.ReleaseGroupId), ("back", a.Here)];
-        var word = MediaCards.Plain(a.Texts, "artist.not_here");
-        // a release of the discography has its cover's own address and is asked for here; a title the catalog knows is asked for on its page
+        (string, string)[] fields = [("release", x.ReleaseGroupId), ("back", a.Here), (PersonWishPage.Ask, "1")];
         var release = x.CoverUrl.StartsWith("/api/v1/music/", StringComparison.Ordinal);
-        var asks = a.MayRequest && release && x.WorkId is null;
-        return new(GroupOf(x.AlbumKindId, x.SecondaryKindIds), year, new MediaCard(x.Title, x.WorkId is { } work ? TitlePage.AddressOf(work) + "?from=" + Uri.EscapeDataString(a.Here) : a.Here + "#" + id)
+        var asks = a.MayRequest && x.WorkId is null;
+        var page = x.WorkId is { } work ? TitlePage.AddressOf(work) + "?from=" + Uri.EscapeDataString(a.Here) : MusicReleasePage.AddressOf(a.Id, x.ReleaseGroupId, a.Here);
+        return new(GroupOf(x.AlbumKindId, x.SecondaryKindIds), YearOf(x.FirstReleaseDate), new MediaCard(x.Title, page)
         {
-            Id = id, Shape = MediaShape.Square, Dimmed = true, KindIcon = Ic.Music,
+            Id = "missing-" + at.ToString(CultureInfo.InvariantCulture), Shape = MediaShape.Square, Dimmed = true, KindIcon = Ic.Music,
             Image = release ? x.CoverUrl + "?w=250" : MediaCards.Image(x.CoverUrl, MediaCards.PosterWidth),
             Sources = release ? [new(250, x.CoverUrl + "?w=250"), new(500, x.CoverUrl + "?w=500")] : MediaCards.Sources(x.CoverUrl, MediaCards.PosterWidth),
-            Year = year is null ? word : year.Value.ToString(CultureInfo.InvariantCulture) + " \u00b7 " + word,
-            Availability = asks ? MediaAvailability.Requestable : MediaAvailability.Missing,
-            CoverPost = asks ? new MediaPost(door, fields) : null, CoverKey = asks ? "media.cover.request" : "media.cover.play",
+            Year = YearOf(x.FirstReleaseDate)?.ToString(CultureInfo.InvariantCulture),
+            Availability = asks ? MediaAvailability.Requestable : MediaAvailability.Missing, CoverHref = page, CoverKey = "artist.open_release",
             MenuItems = asks ? [MenuItem.Post("artist.wish", door, Ic.Plus, false, fields)] : null,
         });
     }
@@ -175,7 +208,7 @@ internal static class TitleArtist
     public static MenuItem ArtistLink(TextSet texts, MusicArtistRefV1 artist, string from) =>
         MenuItem.Link(null, PersonPage.AddressOf(artist.Id, from), Ic.User, text: MediaCards.Fill(texts, "artist.go_to", artist.Name));
 
-    // the songs of this artist the profile has played most, as the rows of an album; none played: no section
+    // the songs of this artist the profile has played most, as the rows of an album: a row leads to the song's place on its record; none played: no section
     private static PanelPart? MostPlayed(ArtistView a)
     {
         if (a.Songs.Count == 0) return null;
@@ -186,7 +219,7 @@ internal static class TitleArtist
             var album = TitlePlayPage.Door(x.AlbumWorkId);
             var others = x.ArtistRefs.Where(other => other.Id != a.Id).ToArray();
             return new Track((at + 1).ToString(CultureInfo.InvariantCulture), string.IsNullOrWhiteSpace(x.Title) ? MediaCards.UnitText(a.Texts, WorkUnitType.Track, x.Number, null)! : x.Title,
-                "/Player/" + x.MediaAssetId!.Value.ToString(CultureInfo.InvariantCulture), x.DurationMs is > 0 and { } length ? TitleUnits.Clock(length) : null)
+                TitlePage.AddressOf(x.AlbumWorkId) + "?from=" + Uri.EscapeDataString(a.Here) + "&" + TitleBody.SongWord + "=" + id + "#u" + id, x.DurationMs is > 0 and { } length ? TitleUnits.Clock(length) : null)
             {
                 Id = "u" + id, Artists = others.Length == 0 ? x.AlbumTitle : x.AlbumTitle + " \u00b7 " + string.Join(", ", others.Select(other => other.Name)), Heart = new MediaHeart(SongHeartPage.Door(x.WorkUnitId), x.IsLiked, ("back", a.Here)),
                 MenuItems =
@@ -195,7 +228,6 @@ internal static class TitleArtist
                     MenuItem.Post("title.play_next", album, Ic.SkipNext, false, ("back", a.Here), ("next", id)),
                     MenuItem.Post("title.play_later", album, Ic.List, false, ("back", a.Here), ("later", id)),
                     MenuItem.Link("listen.add", PlaylistAddPage.Song(x.WorkUnitId, a.Here), Ic.Plus, dialog: true),
-                    MenuItem.Link("artist.to_album", TitlePage.AddressOf(x.AlbumWorkId) + "?from=" + Uri.EscapeDataString(a.Here), Ic.Music),
                     .. others.Select(other => ArtistLink(a.Texts, other, a.Here)),
                 ],
             };
@@ -229,7 +261,7 @@ public sealed class ArtistPageData(BaseSessionBridge bridge, ReadPersonV1 read, 
             Person = await read.ExecuteAsync<PersonV1>(new PersonParametersV1(id), c.Ct);
             Works = [.. (await readWorks.ExecuteAsync<PageResult<LibraryItemV1>>(new ReadPersonWorksParametersV1(id, 1, 100), c.Ct)).Items.OrderByDescending(x => x.ReleaseYear)];
             Profile = await TitleShelf.ProfileAsync(authentication, readProfile, c.Ct);
-            Artist = await ReadArtistAsync(c, id, again);
+            Artist = await ReadArtistAsync(c, id, again) is { } artist ? artist with { Show = c.Query("show") } : null;
         }
         catch (KeyNotFoundException) { c.Fail(Error.NotFound("person_not_found", "No such person.")); }
         catch (SecurityException) { c.Fail(Error.NotFound("person_not_found", "No such person.")); }
@@ -254,7 +286,7 @@ public sealed class ArtistPageData(BaseSessionBridge bridge, ReadPersonV1 read, 
         var follow = may ? await readFollow.ExecuteAsync<MusicFollowV1>(parameters, c.Ct) : null;
         var albums = music.Albums.Select(x => x.WorkId).Concat(music.Missing.Select(x => x.WorkId).OfType<long>()).ToHashSet();
         return new ArtistView(music, Texts, Back, [.. GenreWords.Shown(Texts, genres.Distinct(StringComparer.OrdinalIgnoreCase)).Take(3)], songs,
-            [.. Works.Where(x => !albums.Contains(x.Id))], Profile, Size, follow, may, status);
+            [.. Works.Where(x => !albums.Contains(x.Id))], Profile, Size, follow, may, status) { Works = Works };
     }
 }
 
@@ -334,10 +366,12 @@ public sealed class PersonFollowPage(BaseSessionBridge bridge, ReadMusicFollowV1
     public override void Define(PageBody page) { }
 }
 
-/// <summary>"Request" on a missing album: the album becomes a title (the same one however often asked) and its page opens, where it is asked for.</summary>
-[Page(PersonPage.Start + "{id}/wish", Base.Service.Permissions.Session, MaxBody = 1024, PostOnly = true), Budget(Calls = 1, Trips = 24)]
-public sealed class PersonWishPage(BaseSessionBridge bridge, OpenMissingAlbumV1 open) : Page
+/// <summary>A missing record becomes a title (the same one however often asked) and its page opens; with <see cref="Ask"/> it is asked for at once ("Request" on the record's page and in a card's menu).</summary>
+[Page(PersonPage.Start + "{id}/wish", Base.Service.Permissions.Session, MaxBody = 1024, PostOnly = true), Budget(Calls = 3, Trips = 40)]
+public sealed class PersonWishPage(BaseSessionBridge bridge, OpenMissingAlbumV1 open, ReadAuthenticationV1 authentication, CreateRequestV1 create, WithdrawRequestV1 withdraw) : Page
 {
+    public const string Ask = "ask";
+
     public static string Door(long person) => PersonPage.Start + person.ToString(CultureInfo.InvariantCulture) + "/wish";
 
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
@@ -346,16 +380,18 @@ public sealed class PersonWishPage(BaseSessionBridge bridge, OpenMissingAlbumV1 
     {
         if (!TitlePage.TryId(c.Route("id"), out var id) || form.Get("release") is not { Length: > 0 and <= 64 } release) return Base.Ui.PageResult.Fail(Error.NotFound("album_not_found", "No such album."));
         var back = RequestChecks.LocalOrNull(form.Get("back")) ?? PersonPage.AddressOf(id);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return Base.Ui.PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        long work;
+        await using (var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct))
         {
-            var work = await open.ExecuteAsync<MusicAlbumWorkV1>(new MusicMissingAlbumParametersV1(id, release), default(NoData), c.Ct);
-            return Base.Ui.PageResult.Redirect(TitlePage.AddressOf(work.WorkId) + "?from=" + Uri.EscapeDataString(back));
+            if (scope is null) return Base.Ui.PageResult.Fail(Error.Forbidden("no_account"));
+            try { work = (await open.ExecuteAsync<MusicAlbumWorkV1>(new MusicMissingAlbumParametersV1(id, release), default(NoData), c.Ct)).WorkId; }
+            catch (KeyNotFoundException) { return Base.Ui.PageResult.Fail(Error.NotFound("album_not_found", "No such album.")); }
+            catch (SecurityException) { return Base.Ui.PageResult.Fail(Error.Forbidden("module_off", "The library is off.")); }
+            catch (UnauthorizedAccessException) { return Base.Ui.PageResult.Fail(Error.Forbidden("no_account")); }
         }
-        catch (KeyNotFoundException) { return Base.Ui.PageResult.Fail(Error.NotFound("album_not_found", "No such album.")); }
-        catch (SecurityException) { return Base.Ui.PageResult.Fail(Error.Forbidden("module_off", "The library is off.")); }
-        catch (UnauthorizedAccessException) { return Base.Ui.PageResult.Fail(Error.Forbidden("no_account")); }
+        var page = TitlePage.AddressOf(work) + "?from=" + Uri.EscapeDataString(back);
+        // asking is the title's own door's work: one place says what a request answers
+        return form.Get(Ask) == "1" ? await new TitleRequest(bridge, authentication, create, withdraw).AskAsync(c, work, page, []) : Base.Ui.PageResult.Redirect(page);
     }
 
     public override void Define(PageBody page) { }

@@ -96,7 +96,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
 
     private MusicHome? _music;
 
-    /// <summary>With <paramref name="music"/> (the music page) its rows stand over the albums while nothing is searched or filtered, in place of the started titles.</summary>
+    /// <summary>With <paramref name="music"/> (the music page) its rows stand between the bar and the albums while nothing is searched or filtered, in place of the started titles.</summary>
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind, MusicHomeReads? music = null)
     {
         _query = MediaListQuery.Read(c, MyLibraryPage.Path, kind, MediaFilterParts.All, await MediaSizes.OfAsync(c), hereIsDefault: true);
@@ -117,9 +117,6 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         var titles = _titles!;
         MediaPages.Head(page, "mylibrary.title", MyLibraryPage.Path, _query.Kind, _texts);
 
-        // the music page starts with its own rows; the albums and what finds among them follow
-        _music?.Add(page, _query, _texts);
-
         page.Add(new MediaListBar(_query.Path, "mylibrary.lists")
         {
             Query = _query.Search.Length > 0 ? _query.Search : null, Keep = _query.Keep,
@@ -135,6 +132,9 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         });
         var chips = _query.Filter.Chips(_texts, _query.FilterHref);
         if (chips.Length > 0) page.Add(new Chips("mediafilter.set", chips));
+
+        // the order of every library page: the bar, the rows, all titles; on the music page the rows are its own
+        _music?.Add(page, _query, _texts);
 
         if (titles.Items.Count == 0 && _query.Number == 1)
         {

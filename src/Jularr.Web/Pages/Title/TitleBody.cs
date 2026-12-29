@@ -37,6 +37,7 @@ internal sealed class TitleBody
     public const string Over = "over", Units = "units", People = "people", Similar = "like", AniList = "anilist", Series = "series", Saves = "saves";
 
     private const string Volume = "band", Listen = "hoeren";
+    public const string SongWord = "song";
 
     public required TitleKnown Known { get; init; }
     public required TextSet Texts { get; init; }
@@ -50,6 +51,8 @@ internal sealed class TitleBody
     public decimal? OpenVolume { get; init; }
     /// <summary>The chapters of the recording are shown in the place of the text's.</summary>
     public bool Listens { get; init; }
+    /// <summary>The song of a record the person came to see (<c>?song=</c>): its row is marked.</summary>
+    public long? Song { get; init; }
     public string Tab { get; private set; } = Over;
 
     /// <summary>How large the covers of a row of titles are: as the person set them on Discover.</summary>
@@ -130,7 +133,7 @@ internal sealed class TitleBody
         var body = new TitleBody
         {
             Size = await MediaSizes.OfAsync(c),
-            Known = known, Texts = texts, From = from, Admin = admin, List = c.Query("view") == "list", Listens = c.Query(Listen) == "1",
+            Known = known, Texts = texts, From = from, Admin = admin, List = c.Query("view") == "list", Listens = c.Query(Listen) == "1", Song = long.TryParse(c.Query(SongWord), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var song) ? song : null,
             OpenVolume = decimal.TryParse(c.Query(Volume), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, number, out var volume) ? volume : null,
         };
         if (known.AniListShown is { } entry)

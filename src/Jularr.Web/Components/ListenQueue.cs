@@ -25,7 +25,7 @@ public sealed class ListenQueue(string labelKey) : IComponent
         // the kit's square cover with its sign; the script gives the picture its address, without one the sign shows
         new CoverThumb("/") { Square = true, Sign = Ic.Music }.Write(ref h);
         h.Open(Tag.Button); h.Class("g listen-song"u8); h.Set(Attr.Type, "button");
-        h.Open(Tag.Span); h.Class("rn"u8); h.Close(Tag.Span); h.Open(Tag.Span); h.Class("rm"u8); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("rn"u8); h.Close(Tag.Span); h.Open(Tag.Span); h.Class("rn muted"u8); h.Close(Tag.Span);
         h.Close(Tag.Button);
         h.Open(Tag.Span); h.Class("muted nowrap"u8); h.Close(Tag.Span);
         // the key is a button, so the list takes no press on it for a drag; it opens the row's menu as the right click does (context.js)

@@ -106,6 +106,7 @@ public static class JularrWebHost
         builder.Services.AddScoped<Pages.ManualSearch>();
         builder.Services.AddScoped<Pages.TitleSearch>();
         builder.Services.AddScoped<Pages.ArtistPageData>();
+        builder.Services.AddScoped<Pages.ReleaseData>();
         builder.Services.AddScoped<Pages.Rematch>();
         builder.Services.AddSingleton<IRegistrationHook, JoinHook>();
         builder.Services.AddSingleton<IPersonDeleting, PersonDeletingHook>();
@@ -134,6 +135,7 @@ public static class JularrWebHost
         Pages.ManualSearch.Map(app);
         Pages.TitleSearch.Map(app);
         Pages.TitleArtist.Map(app);
+        Pages.MusicReleasePage.Map(app);
         var doors = app.MapGroup("").WithMetadata(Base.Ui.BaseEndpoint.Mark);
         doors.MapGameFrame(app, emulatorFiles: !hostServesFiles);       // the emulator of the play screen: its files and, on its own answer only, its wider content policy
         doors.MapGamePlay();                                            // what the play page reads and writes
