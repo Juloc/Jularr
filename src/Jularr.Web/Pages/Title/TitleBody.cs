@@ -145,7 +145,7 @@ internal sealed class TitleBody
         {
             body.ArtistPicture = artist.ImageUrl;
             // the music pages' picture only when this host can show it, else the person's stays
-            try { if ((await c.Request.HttpContext.RequestServices.GetRequiredService<ReadMusicArtistV1>().ExecuteAsync<MusicArtistV1>(new MusicArtistParametersV1(artist.PersonId), c.Ct)).Artist.PictureUrl is { } own && MediaCards.Image(own) is not null) body.ArtistPicture = own; }
+            try { if ((await c.Request.HttpContext.RequestServices.GetRequiredService<ReadMusicArtistHeadV1>().ExecuteAsync<MusicArtistHeadV1>(new MusicArtistParametersV1(artist.PersonId), c.Ct)).PictureUrl is { } own && MediaCards.Image(own) is not null) body.ArtistPicture = own; }
             catch (SecurityException) { }
             catch (KeyNotFoundException) { }
         }
