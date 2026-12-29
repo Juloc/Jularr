@@ -520,13 +520,15 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         Colours(ref h);
         Word(ref h, "add-note", "reader.note", Ic.Edit);
         h.Close(Tag.Div);
-        h.Open(Tag.Div); h.Class("card stack reader__popover"u8); h.Set(Role, "popover"); h.Flag(Attr.Hidden);
+        h.Open(Tag.Div); h.Class("card reader__popover"u8); h.Set(Role, "popover"); h.Flag(Attr.Hidden);
+        h.Open(Tag.Div); h.Class("stack"u8);
         // the kit's text area: without a class of its own it has the radius of areas and grows with the words
         h.Open(Tag.Textarea); h.Set(Attr.Rows, "4"); h.Set(Attr.Maxlength, "4000"); h.AttrT(Attr.AriaLabel, "reader.note"); h.AttrT(Attr.Placeholder, "reader.note"); h.Close(Tag.Textarea);
         h.Open(Tag.Div); h.Class("cluster"u8); Colours(ref h); h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("cluster"u8);
         h.Open(Tag.Button); h.Class("btn go grow"u8); h.Set(Attr.Type, "button"); h.Set(Role, "save-note"); h.T("common.save"); h.Close(Tag.Button);
         h.Open(Tag.Button); h.Class("btn quiet danger-ink"u8); h.Set(Attr.Type, "button"); h.Set(Role, "delete-note"); h.T("reader.remove"); h.Close(Tag.Button);
+        h.Close(Tag.Div);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
 
