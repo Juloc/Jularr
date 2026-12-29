@@ -233,10 +233,10 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     const theater = player.querySelector<HTMLElement>('[data-action=theater]');
     const narrow = matchMedia('(max-width: 1100px)');
     // The new page shows its episodes in a panel over the picture, and a phone held upright under it: one list, carried to where the window has it. The old page has its own.
-    const episodesPanel = player.querySelector<HTMLElement>('.over-panel#player-episodes');
+    const episodesPanel = player.querySelector<HTMLElement>('#player-episodes.over-panel');
     const upright = matchMedia('(max-width: 699.9px) and (orientation: portrait)');
     // The new page has its chapters as a row under the keys. A window at least this high shows it until the person hides it; a lower one only when asked.
-    const strip = player.querySelector<HTMLElement>('.player__strip');
+    const strip = player.querySelector<HTMLElement>('#player-strip');
     const roomy = matchMedia('(min-width: 700px) and (min-height: 620px), (orientation: landscape) and (min-height: 620px)');
     const ChaptersKey = "jularr.player.chapters";
     try { player.classList.toggle('player--no-chapters', localStorage.getItem(ChaptersKey) === 'hidden'); } catch { /* Storage is optional. */ }
@@ -259,11 +259,6 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         });
     });
     player.querySelectorAll('[popover]').forEach(panel => panel.addEventListener('toggle', wake));
-    // The wheel turned down opens the row of chapters in a low window, turned up closes it; over the row it moves the row (the kit), over a panel or the episodes it scrolls them.
-    player.addEventListener('wheel', event => {
-        if (!strip || roomy.matches || event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || (event.target as Element).closest(".over-panel, .player__side, .player__strip-box")) return;
-        if (event.deltaY > 0 !== chaptersShown()) showChapters(event.deltaY > 0);
-    }, { passive: true });
     player.querySelector('#player-episodes')?.addEventListener('toggle', showCurrent);
     narrow.addEventListener('change', layout, { signal });
     upright.addEventListener('change', layout, { signal });
@@ -468,15 +463,17 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     // Each chapter shows the small picture from just after its start.
     function paintChapterPictures(url: string, sheets: Layout): void {
         strip?.querySelectorAll<HTMLElement>(".player__chapter").forEach(card => {
-            const picture = card.querySelector<HTMLElement>(".player__chapter-picture")!;
+            const picture = card.querySelector<HTMLElement>(".player__chapter-picture > span")!;
             const frame = Math.min(sheets.frames - 1, Math.floor(Number(card.dataset.chapter) / sheets.intervalSeconds) + 1);
             const perSheet = sheets.columns * sheets.rows;
             const tile = frame % perSheet;
             card.classList.add("player__chapter--pictured");
-            const scale = picture.offsetWidth > 0 ? picture.offsetWidth / sheets.tileWidth : 160 / sheets.tileWidth;
+            // In shares of the sheet, so it fits a card of any width, shown or not.
+            const share = (place: number, of: number) => of > 1 ? place * 100 / (of - 1) : 0;
+            picture.style.aspectRatio = `${sheets.tileWidth} / ${sheets.tileHeight}`;
             picture.style.backgroundImage = `url("${url}/${Math.floor(frame / perSheet) + 1}")`;
-            picture.style.backgroundSize = `${sheets.columns * sheets.tileWidth * scale}px auto`;
-            picture.style.backgroundPosition = `-${(tile % sheets.columns) * sheets.tileWidth * scale}px -${Math.floor(tile / sheets.columns) * sheets.tileHeight * scale}px`;
+            picture.style.backgroundSize = `${sheets.columns * 100}% ${sheets.rows * 100}%`;
+            picture.style.backgroundPosition = `${share(tile % sheets.columns, sheets.columns)}% ${share(Math.floor(tile / sheets.columns), sheets.rows)}%`;
         });
     }
 
@@ -1112,10 +1109,14 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     };
     player.addEventListener("click", event => {
         const target = event.target as Element;
+        // A key pressed with the mouse does not keep the focus, so Space stays play and pause and the keys can hide again.
+        if (lastPointerType === "mouse" && event.detail > 0) target.closest<HTMLButtonElement>("button")?.blur();
         const chapter = target.closest<HTMLButtonElement>("[data-chapter]");
         if (chapter) {
             video.currentTime = Number(chapter.dataset.chapter);
             chapter.closest<HTMLElement>("[popover]")?.hidePopover();
+            // A picture too low for the keys and the row at once closes the row again (the stylesheet's limit).
+            if (strip && player.querySelector<HTMLElement>(".player__stage")!.clientHeight <= 320) showChapters(false);
             return;
         }
 
@@ -1255,6 +1256,11 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         wake();
     }, { signal });
 
+    // The wheel turned down opens the row of chapters in a low window, turned up closes it; over the row it moves the row (the kit), over a panel or the episodes it scrolls them.
+    player.addEventListener('wheel', event => {
+        if (!strip || roomy.matches || event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || (event.target as Element).closest(".over-panel, .player__side, .player__strip-box")) return;
+        if (event.deltaY > 0 !== chaptersShown()) showChapters(event.deltaY > 0);
+    }, { passive: true });
     // Chrome hides only while playing without an open panel.
     player.addEventListener("pointermove", event => { if (event.pointerType !== "touch") wake(); });
     player.addEventListener("pointerdown", event => { lastPointerType = event.pointerType; if (event.pointerType === "touch" && event.target !== video) wake(); }, { capture: true });
@@ -1284,7 +1290,8 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     function showCurrent(): void {
         const list = player.querySelector<HTMLElement>('.player__episodes');
         const current = list?.querySelector<HTMLElement>('[aria-current=true], .current');
-        const box = list?.closest<HTMLElement>('.over-body, .player__side') ?? list;
+        // Under an upright picture the names stand above the list, so the page stays at its start.
+        const box = list?.closest<HTMLElement>('.player__side') ? null : list?.closest<HTMLElement>('.over-body') ?? list;
         if (box && current) box.scrollTop += current.getBoundingClientRect().top - box.getBoundingClientRect().top - (box.clientHeight - current.offsetHeight) / 2;
     }
 
@@ -1858,9 +1865,10 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         player.classList.remove("player--idle");
         clearTimeout(idle);
         idle = window.setTimeout(() => {
-            if (!video.paused && !seeking && !player.classList.contains("player--mini") && !player.querySelector(':popover-open') && !player.querySelector(':focus-visible')) {
-                player.classList.add("player--idle");
-            }
+            if (video.paused || seeking || player.classList.contains("player--mini") || player.querySelector(':popover-open') || player.querySelector(':focus-visible')) return;
+            // A mouse that rests on the keys or on the chapters keeps them.
+            if (!player.classList.contains("player--touch") && player.querySelector('.player__top:hover, .player__bottom:hover')) wake();
+            else player.classList.add("player--idle");
         }, IdleDelay);
     }
 

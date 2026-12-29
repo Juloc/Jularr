@@ -103,7 +103,7 @@
 
 @media not all and (pointer: coarse) {
   @container stage (min-width: 700px) {
-    .player__middle { position: static; grid-area: 1 / 2; gap: var(--s1); translate: none; }
+    .player__middle { position: static; top: auto; grid-area: 1 / 2; gap: var(--s1); translate: none; }
     .player__middle .player__key { width: 44px; height: 44px; background: none; font-size: 19.2px; }
     .player__middle .player__key--main { width: 48px; height: 48px; background: var(--own); font-size: 24px; }
     .player__middle .player__key:not(.player__key--main):not(:disabled):hover { background: rgb(255 255 255 / 0.16); }
@@ -118,7 +118,8 @@
 .player__strip { position: relative; display: flex; gap: var(--s3); overflow-x: auto; overflow-y: hidden; padding: var(--s2) var(--s1); scrollbar-width: none; }
 .player__chapter { display: flex; flex: none; flex-direction: column; justify-content: center; box-sizing: border-box; width: 168px; height: 140px; padding: var(--s1); border: 0; border-radius: var(--r-l); --own: var(--surface); background: var(--own); color: var(--text); box-shadow: var(--raised); font: inherit; font-size: var(--text-s); text-align: start; cursor: pointer; }
 .player__chapter[aria-pressed="true"] { box-shadow: var(--raised-chosen); }
-.player__chapter-picture { display: none; height: 90px; margin-bottom: var(--s1); border-radius: var(--r-m); background: #000 no-repeat; }
+.player__chapter-picture { position: relative; display: none; overflow: hidden; height: 90px; margin-bottom: var(--s1); border-radius: var(--r-m); background: #000; }
+.player__chapter-picture > span { position: absolute; top: 50%; left: 0; width: 100%; background-repeat: no-repeat; translate: 0 -50%; }     /* one tile of the sheet, in the shape of the film */
 .player__chapter--pictured > .player__chapter-picture { display: block; }
 .player__chapter-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .player__chapter-at { color: var(--text-2); font-variant-numeric: tabular-nums; }
@@ -127,6 +128,16 @@
   .player__strip-box { display: block; }
   .player--no-chapters .player__strip-box { display: none; }
   .player:has(.player__strip-box):not(.player--no-chapters) { --bar: 272px; }
+}
+
+/* the big keys of a finger stay in the middle of what the row of chapters leaves free */
+.player--chapters .player__middle { top: calc(56px + (100% - 56px - var(--bar)) / 2); }
+@media (min-height: 620px) { .player:has(.player__strip-box):not(.player--no-chapters) .player__middle { top: calc(56px + (100% - 56px - var(--bar)) / 2); } }
+/* a low window has smaller pictures */
+@media (max-height: 619.9px) {
+  .player__chapter { width: 128px; height: 116px; }
+  .player__chapter-picture { height: 68px; }
+  .player:has(.player__strip-box).player--chapters { --bar: 246px; }
 }
 
 /* ---- what the picture says by itself ---- */
@@ -216,6 +227,7 @@
   .player__bottom { display: grid; grid-template-columns: 1fr auto; align-items: end; }
   .player__audio { display: none; }
   .player__offers { right: var(--s2); bottom: 51px; }
+  .player--chapters .player__middle { display: none; }     /* no room for both: a chosen chapter closes the row */
   .player__chapter { justify-content: center; height: 52px; }
   .player__chapter-picture, .player__chapter--pictured > .player__chapter-picture { display: none; }
   .player__offer { min-height: 40px; }

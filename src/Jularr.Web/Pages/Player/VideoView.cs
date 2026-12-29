@@ -150,7 +150,7 @@ internal sealed class VideoView(string program) : IComponent
         Icon.Write(ref h, Ic.Volume, "player__loud"); Icon.Write(ref h, Ic.VolumeOff, "player__silent");
         h.Close(Tag.Button);
         h.Open(Tag.Input); h.Class("rng player__volume"u8); h.Set(Attr.Type, "range"); h.Set(Attr.Min, "0"); h.Set(Attr.Max, "1"); h.Set(Attr.Step, "0.05"); h.Set(Attr.Value, "1"); h.Set(Role, "volume"); h.AttrT(Attr.AriaLabel, "video.volume"); h.Close(Tag.Input);
-        if (Chapters.Count > 0) Chip(ref h, "chapters", "video.chapters", "chapters", null, pressed: false);
+        if (Chapters.Count > 0) Chip(ref h, "chapters", "video.chapters", "chapters", null, pressed: false, named: true);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("player__middle"u8);
         Key(ref h, "previous", "video.previous", Ic.SkipBack, href: Neighbour(Item.PreviousMediaAssetId), whenNone: true);
@@ -177,13 +177,13 @@ internal sealed class VideoView(string program) : IComponent
     {
         var texts = h.Texts;
         h.Open(Tag.Div); h.Class("player__strip-box swipe-box"u8);
-        h.Open(Tag.Div); h.Class("player__strip swipe cols"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "video.chapters");
+        h.Open(Tag.Div); h.Class("player__strip swipe cols"u8); h.Set(Attr.Id, "player-strip"); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "video.chapters");
         for (var index = 0; index < Chapters.Count; index++)
         {
             var chapter = Chapters[index];
             var name = chapter.Title is { Length: > 0 } own ? own : MediaCards.Fill(texts, "video.chapter", index + 1);
             h.Open(Tag.Button); h.Class("player__chapter"u8); h.Set(Attr.Type, "button"); h.Set(Chapter, Seconds(chapter.StartMs)); h.Set(Attr.Data("title"), name); h.Set(Attr.AriaPressed, "false");
-            h.Open(Tag.Span); h.Class("player__chapter-picture"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("player__chapter-picture"u8); h.Set(Attr.AriaHidden, "true"); h.Open(Tag.Span); h.Close(Tag.Span); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("player__chapter-name"u8); h.Text(name); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("player__chapter-at"u8); h.Text(Clock(chapter.StartMs)); h.Close(Tag.Span);
             h.Close(Tag.Button);
