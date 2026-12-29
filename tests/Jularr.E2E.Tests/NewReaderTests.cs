@@ -71,6 +71,117 @@ namespace Jularr.E2E.Tests
             }
         }
 
+        [TestMethod]
+        [Timeout(600_000)]
+        public async Task PinContentsReadAloudRightClickAndLook_DoWhatTheySay()
+        {
+            using var reader = await NewReader.StartAsync();
+            var page = reader.Page;
+            var book = reader.Reader;
+            try
+            {
+                // A voice that only says what it was given to read.
+                await page.AddInitScriptAsync("""
+                    const synth = new EventTarget();
+                    Object.assign(synth, { getVoices: () => [{ voiceURI: 'local:en', name: 'Fixture', lang: 'en-US', localService: true, default: true }], cancel() {}, pause() {}, resume() {},
+                        speak(message) { (window.__said ??= []).push(message.text); setTimeout(() => message.onstart?.({}), 0); } });
+                    Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
+                    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { constructor(text) { this.text = text; } }, configurable: true });
+                    """);
+                await reader.OpenAsync(reader.Book, "?s=1&f=0", "book", "ltr");
+
+                // Pinned, the bars stay through a turn, a click in the middle and a reload.
+                await page.Mouse.MoveAsync(700, 20);
+                await page.Locator(".reader__tools [data-reader-pin]").ClickAsync();
+                await page.Mouse.MoveAsync(700, 450);
+                await page.Keyboard.PressAsync("ArrowRight");
+                await Assertions.Expect(book).ToHaveAttributeAsync("data-page", "3");
+                await page.Mouse.ClickAsync(720, 450);
+                await page.WaitForTimeoutAsync(2500);
+                await Assertions.Expect(book).ToHaveAttributeAsync("data-bars", "shown");
+                await reader.OpenAsync(reader.Book, "?s=1&f=0", "book", "ltr");
+                await Assertions.Expect(book).ToHaveAttributeAsync("data-bars", "shown");
+                await Assertions.Expect(page.Locator(".reader__tools [data-reader-pin]")).ToHaveAttributeAsync("aria-pressed", "true");
+
+                // Read aloud only opens the bar; the play key starts.
+                await page.Locator(".reader__tools [data-speech-toggle]").ClickAsync();
+                await Assertions.Expect(page.Locator("[data-speech-play]")).ToBeVisibleAsync();
+                await page.WaitForTimeoutAsync(1500);
+                Assert.AreEqual(0, await page.EvaluateAsync<int>("() => window.__said?.length ?? 0"), "Nothing speaks before play.");
+                await page.Locator("[data-speech-play]").ClickAsync();
+                await page.WaitForFunctionAsync("() => window.__said?.length > 0");
+                await page.Locator("[data-speech-stop]").ClickAsync();
+                await Assertions.Expect(page.Locator("[data-speech-transport]")).ToBeHiddenAsync();
+
+                // The contents stay beside the book while it is turned, and after a reload, until their X.
+                var contents = page.Locator("#reader-contents");
+                await page.Locator(".reader__tools [popovertarget=reader-contents]").ClickAsync();
+                await Assertions.Expect(contents).ToBeVisibleAsync();
+                var paper = (await page.Locator(".reader__paper").BoundingBoxAsync())!;
+                var panel = (await contents.BoundingBoxAsync())!;
+                Assert.IsTrue(paper.X >= panel.X + panel.Width, "The book lies beside the contents.");
+                await page.Keyboard.PressAsync("ArrowRight");
+                await Assertions.Expect(book).ToHaveAttributeAsync("data-page", "3");
+                await Assertions.Expect(contents).ToBeVisibleAsync();
+                await contents.Locator(".reader__chapter-line").Nth(2).ClickAsync();
+                await ChapterAsync(page, "2");
+                await Assertions.Expect(contents).ToBeVisibleAsync();
+                await reader.OpenAsync(reader.Book, "?s=0&f=0", "book", "ltr");
+                await Assertions.Expect(contents).ToBeVisibleAsync();
+                await contents.Locator(".over-head button").ClickAsync();
+                await Assertions.Expect(contents).ToBeHiddenAsync();
+
+                // Right click on the page: read from that very place.
+                await page.EvaluateAsync("() => { window.__said = []; }");
+                var place = await page.EvaluateAsync<System.Text.Json.JsonElement>("""
+                    () => { const line = [...document.querySelectorAll('.reader-book__print [data-print-block="3"]')][0].getBoundingClientRect(); return { x: line.x + 30, y: line.y + line.height / 2 }; }
+                    """);
+                var (x, y) = ((float)place.GetProperty("x").GetDouble(), (float)place.GetProperty("y").GetDouble());
+                await page.Mouse.ClickAsync(x, y, new() { Button = MouseButton.Right });
+                await page.Locator("button[name=reader-menu][value=read]").ClickAsync();
+                await page.WaitForFunctionAsync("() => window.__said?.length > 0");
+                var (said, block) = (await page.EvaluateAsync<string>("() => window.__said[0]"), await page.EvaluateAsync<string>("() => document.querySelector('.reader__content [data-b=\"3\"]').textContent"));
+                StringAssert.Contains(block, said.Trim(), "Reading starts in the paragraph that was clicked.");
+                await page.Locator("[data-speech-stop]").ClickAsync();
+
+                // Marked words get their colour from the right click; the mark in the book view can be removed again.
+                await page.Locator(".reader__tools [data-reader-select]").ClickAsync();
+                await page.WaitForTimeoutAsync(800);
+                var words = await page.EvaluateAsync<System.Text.Json.JsonElement>("""
+                    () => { const text = document.querySelector('.reader__content [data-b="2"]').firstChild; const range = document.createRange(); range.setStart(text, 0); range.setEnd(text, 20);
+                        getSelection().removeAllRanges(); getSelection().addRange(range); const box = range.getClientRects()[0]; return { x: box.x + 20, y: box.y + box.height / 2 }; }
+                    """);
+                await page.Mouse.ClickAsync((float)words.GetProperty("x").GetDouble(), (float)words.GetProperty("y").GetDouble(), new() { Button = MouseButton.Right });
+                await page.Locator("button[name=reader-menu][value=colour2]").ClickAsync();
+                await Assertions.Expect(page.Locator(".reader__content mark.reader__mark")).ToHaveAttributeAsync("data-color", "2");
+                await page.Locator(".reader__tools [data-reader-select]").ClickAsync();
+                await page.WaitForFunctionAsync("() => [...document.querySelectorAll('.reader-book__print [data-print-block=\"2\"]')].some(ink => ink.style.backgroundColor)");
+                var ink = await page.EvaluateAsync<System.Text.Json.JsonElement>("""
+                    () => { const line = [...document.querySelectorAll('.reader-book__print [data-print-block="2"]')].find(ink => ink.style.backgroundColor).getBoundingClientRect(); return { x: line.x + 10, y: line.y + line.height / 2 }; }
+                    """);
+                await page.Mouse.ClickAsync((float)ink.GetProperty("x").GetDouble(), (float)ink.GetProperty("y").GetDouble(), new() { Button = MouseButton.Right });
+                await page.Locator("button[name=reader-menu][value=remove]").ClickAsync();
+                await Assertions.Expect(page.Locator(".reader__content mark.reader__mark")).ToHaveCountAsync(0);
+
+                // A bound book takes its cover colour and keeps it.
+                await page.Locator(".reader__tools [popovertarget=reader-look]").ClickAsync();
+                await page.Locator("label:has(> input[name=Binding][value=hard])").ClickAsync();
+                await page.Locator("label:has(> input[name=Cover][value='#8c4f4a'])").ClickAsync();
+                await page.WaitForFunctionAsync("() => getComputedStyle(document.querySelector('.reader-book')).getPropertyValue('--cover').trim() === '#8c4f4a'");
+                await page.Locator("input[type=color][name=Colour]").FillAsync("#d8e8c8");
+                await page.ReloadAsync();
+                await Assertions.Expect(book).ToHaveAttributeAsync("data-paper-cover", "#8c4f4a");
+                Assert.AreEqual("#d8e8c8", await book.EvaluateAsync<string>("r => r.style.getPropertyValue('--reader-paper')"));
+
+                CollectionAssert.AreEqual(Array.Empty<string>(), reader.Problems);
+            }
+            catch
+            {
+                await Evidence.SaveAsync(page, "new-reader-keys-failed");
+                throw;
+            }
+        }
+
         // While another chapter comes in, two readers stand on the page for a moment.
         private static Task ChapterAsync(IPage page, string section) => page.WaitForFunctionAsync(
             "section => { const all = document.querySelectorAll('.reader'); return all.length === 1 && all[0].dataset.section === section && all[0].dataset.placed === 'true'; }", section, new() { Timeout = 20_000 });
