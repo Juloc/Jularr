@@ -1,6 +1,8 @@
 using Jularr.Backend.Data.User.Media.V1;
+using Jularr.Backend.Data.User.Music.V1;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.User.Media.V1;
+using Jularr.Backend.Service.User.Music.V1;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Jularr.Web;
@@ -18,6 +20,11 @@ public static class CoverEndpoints
             ServeAsync(http, bridge, ct => read.ExecuteAsync<WorkCoverFileV1>(new ExternalCoverParametersV1(u, w), ct)));
         app.MapGet("/api/v1/covers/{workId:long}/{name}", (long workId, string name, string? v, HttpContext http, [FromServices] BaseSessionBridge bridge, [FromServices] ReadWorkCoverV1 read) =>
             ServeAsync(http, bridge, ct => read.ExecuteAsync<WorkCoverFileV1>(new WorkCoverParametersV1(workId, name, v), ct)));
+        // the artist's page: the artist's picture and the covers of the albums the library lacks
+        app.MapGet("/api/v1/music/artists/{personId:long}/picture", (long personId, int? w, HttpContext http, [FromServices] BaseSessionBridge bridge, [FromServices] ReadMusicArtistPictureV1 read) =>
+            ServeAsync(http, bridge, ct => read.ExecuteAsync<WorkCoverFileV1>(new MusicArtistPictureParametersV1(personId, w), ct)));
+        app.MapGet("/api/v1/music/artists/{personId:long}/missing/{releaseGroupId}/cover", (long personId, string releaseGroupId, int? w, HttpContext http, [FromServices] BaseSessionBridge bridge, [FromServices] ReadMissingAlbumCoverV1 read) =>
+            ServeAsync(http, bridge, ct => read.ExecuteAsync<WorkCoverFileV1>(new MusicMissingAlbumParametersV1(personId, releaseGroupId, w), ct)));
     }
 
     private static async Task<IResult> ServeAsync(HttpContext http, BaseSessionBridge bridge, Func<CancellationToken, Task<WorkCoverFileV1>> read)

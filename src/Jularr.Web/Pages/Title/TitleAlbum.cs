@@ -20,7 +20,7 @@ namespace Jularr.Web.Pages;
 internal static class TitleAlbum
 {
     /// <summary>The page of an artist. It is the person's page until the music pages have one of their own.</summary>
-    public static string ArtistHref(long person) => PersonPage.AddressOf(person, null);
+    public static string ArtistHref(long person, string? from = null) => PersonPage.AddressOf(person, from);
 
     /// <summary>Play and Shuffle for the head, the first the main key; none when no song is here.</summary>
     public static (PostButton Play, PostButton Shuffle)? HeadKeys(WorkDetailsV1 work, IReadOnlyList<WorkUnitItemV1> units, string here)
@@ -34,7 +34,7 @@ internal static class TitleAlbum
     {
         var side = new List<IComponent>(2);
         if (t.Artist is { } artist)
-            side.Add(new PanelPart("title.role.artist", new PanelCard(new MediaPeople(new PeopleGroup("title.role.artist", Ic.Music, new MediaCredit(artist.Name, MediaCards.Plain(t.Texts, "title.artist_page"), MediaCards.Image(t.ArtistPicture, 500), ArtistHref(artist.PersonId)))) { Look = PeopleLook.Lines })));
+            side.Add(new PanelPart("title.role.artist", new PanelCard(new MediaPeople(new PeopleGroup("title.role.artist", Ic.Music, new MediaCredit(artist.Name, MediaCards.Plain(t.Texts, "title.artist_page"), MediaCards.Image(t.ArtistPicture, 500), ArtistHref(artist.PersonId, t.Href())))) { Look = PeopleLook.Lines })));
         side.Add(new FactGroups(TitleOverview.Facts(t)) { Look = FactGroupsLook.Sheet });
         if (t.Songs.Count == 0) return [new PanelCols([new EmptyState(Ic.Music, "title.no_units") { Compact = true }], [.. side])];
         var length = t.Songs.Sum(x => x.DurationMs ?? 0);
