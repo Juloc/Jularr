@@ -50,6 +50,8 @@ internal static class TitleOverview
     private static PanelPart? People(TitleBody t, bool beside) => !TitlePeople.Has(t) ? null
         : new PanelPart("title.people", new PanelCard(new MediaPeople(TitlePeople.Groups(t)) { OneRow = true, TwoRows = beside })) { MoreHref = t.Href(TitleBody.People), MoreKey = "title.people_all" };
 
+    private static Compose LinkTo(string href, string words) => new((ref Html h) => { h.Open(Tag.A); h.Set(Attr.Href, href); h.Text(words); h.Close(Tag.A); });
+
     /// <summary>The facts in four groups: when it came out and how much it is, the languages, the team, the rest.</summary>
     internal static FactGroup[] Facts(TitleBody t)
     {
@@ -68,7 +70,11 @@ internal static class TitleOverview
         if (work.MediaTypeId == MediaType.Movie) Add(when, "title.fact.length", TitleHead.Size(work, size, texts));
         else if (size > 0 && !t.IsBook) Add(when, counted, seasons > 1 ? MediaCards.Fill(texts, "title.fact.size_seasons", size, seasons) : size.ToString(CultureInfo.InvariantCulture));
         if (t.Known.Episodes.FirstOrDefault(x => x.RuntimeMinutes is > 0)?.RuntimeMinutes is { } minutes) Add(when, "title.fact.episode_length", MediaCards.Fill(texts, "title.fact.each", minutes));
-        if (work.FranchiseName is { } series) Add(when, "title.fact.franchise", work.FranchisePosition is { } at ? MediaCards.Fill(texts, "title.fact.series_at", series, at.ToString("0.##", CultureInfo.InvariantCulture)) : series);
+        if (work.FranchiseName is { } series)
+        {
+            var words = work.FranchisePosition is { } at ? MediaCards.Fill(texts, "title.fact.series_at", series, at.ToString("0.##", CultureInfo.InvariantCulture)) : series;
+            when.Add(("title.fact.franchise", work.FranchiseId is { } id ? LinkTo(SeriesPage.AddressOf(id, t.Href()), words) : new Text(words)));
+        }
 
         Speak(where, "title.audio", t.Languages?.AudioLanguages ?? []);
         Speak(where, "title.subtitles", t.Languages?.SubtitleLanguages ?? []);
