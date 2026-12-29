@@ -9,15 +9,15 @@ export const Choices = {
     secondPlace: ["above", "top"],
     secondColor: ["white", "yellow", "grey", "green", "blue"]
 } as const;
-// Percent of the usual size, and percent of the picture's height from its lower edge.
-export const Ranges = { size: [50, 200], height: [0, 80], secondSize: [50, 200] } as const;
+// Percent of the usual size, percent of the picture's height from its lower edge, and percent of its width from the middle.
+export const Ranges = { size: [50, 200], height: [0, 80], side: [-40, 40], secondSize: [50, 200] } as const;
 
 export type Field = keyof typeof Choices;
 export interface Look {
-    size: number; font: string; color: string; background: string; edge: string; height: number; bold: boolean;
+    size: number; font: string; color: string; background: string; edge: string; height: number; side: number; bold: boolean;
     secondPlace: string; secondSize: number; secondColor: string;
 }
-export const Usual: Look = { size: 100, font: "plain", color: "white", background: "none", edge: "shadow", height: 3, bold: false, secondPlace: "above", secondSize: 80, secondColor: "yellow" };
+export const Usual: Look = { size: 100, font: "plain", color: "white", background: "none", edge: "shadow", height: 3, side: 0, bold: false, secondPlace: "above", secondSize: 80, secondColor: "yellow" };
 
 /** The stored look; what is missing or unknown is the usual one. */
 export function readLook(stored: string | null): Look {
@@ -65,7 +65,7 @@ const Edges: Record<string, string> = {
 export function lookStyle(look: Look): Record<string, string> {
     return {
         "--sub-size": String(look.size / 100), "--sub-font": Fonts[look.font], "--sub-color": Colors[look.color], "--sub-back": Backgrounds[look.background], "--sub-edge": Edges[look.edge],
-        "--sub-height": String(look.height), "--sub-weight": look.bold ? "700" : "400", "--sub2-size": String(look.secondSize / 100), "--sub2-color": Colors[look.secondColor]
+        "--sub-height": String(look.height), "--sub-side": String(look.side), "--sub-weight": look.bold ? "700" : "400", "--sub2-size": String(look.secondSize / 100), "--sub2-color": Colors[look.secondColor]
     };
 }
 
@@ -80,6 +80,7 @@ export function lookPanel(player: HTMLElement, lines: SubtitleLines): void {
     let look = readLook(stored);
     const panel = player.querySelector<HTMLElement>("#player-look");
     const word = (name: string) => player.querySelector(`[data-look-word="${name}"]`)?.textContent ?? "";
+    const sideText = (value: number) => value === 0 ? word("side.middle") : word(value < 0 ? "side.left" : "side.right").replace("{0}", String(Math.abs(value)));
 
     const show = () => {
         for (const [name, value] of Object.entries(lookStyle(look))) box.style.setProperty(name, value);
@@ -94,7 +95,9 @@ export function lookPanel(player: HTMLElement, lines: SubtitleLines): void {
             const share = (value - Number(input.min)) * 100 / (Number(input.max) - Number(input.min));
             input.style.setProperty("--p", `${share}%`);
             const number = input.parentElement?.querySelector<HTMLElement>("[data-over-number]");
-            if (number) number.textContent = `${value}${number.dataset.overNumber}`;
+            if (number) number.textContent = input.dataset.look === "side" ? sideText(value) : `${value}${number.dataset.overNumber}`;
+            // the middle of "beside" is marked on its line, which fills from no end
+            if (input.dataset.look === "side") input.style.setProperty("--groove", "linear-gradient(to right, transparent calc(50% - 1px), var(--text) 0 calc(50% + 1px), transparent 0), var(--slider-rail)");
         });
         const bold = panel?.querySelector<HTMLInputElement>("input[data-look=bold]");
         if (bold) bold.checked = look.bold;
@@ -107,7 +110,13 @@ export function lookPanel(player: HTMLElement, lines: SubtitleLines): void {
 
     panel?.addEventListener("input", event => {
         const input = event.target as HTMLInputElement;
-        if (input.dataset.look) change({ ...look, [input.dataset.look]: input.type === "checkbox" ? input.checked : Number(input.value) });
+        if (!input.dataset.look) return;
+        let value: number | boolean = input.type === "checkbox" ? input.checked : Number(input.value);
+        // near the middle a finger means the middle
+        if (input.dataset.look === "side" && Math.abs(value as number) <= 2) value = 0;
+        change({ ...look, [input.dataset.look]: value });
+        // the kit writes the slider's plain number after this; the words stand again afterwards
+        if (input.dataset.look === "side") requestAnimationFrame(show);
     });
     panel?.addEventListener("click", event => {
         const key = (event.target as Element).closest<HTMLElement>("[data-look-field], [data-look-reset]");

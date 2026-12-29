@@ -394,6 +394,7 @@ internal sealed class VideoView(string program) : IComponent
         List<IComponent> parts = [Range("size", "video.look.size", 50, 200, 100, 10, " %")];
         parts.AddRange(LookSteps.Select(step => Step(step.Field, step.Text)));
         parts.Add(Range("height", "video.look.height", 0, 80, 3, 1, " %"));
+        parts.Add(Range("side", "video.look.side", -40, 40, 0, 1, " %"));
         parts.Add(new OverSwitch("player-look-bold", "video.look.bold", false) { Data = [("look", "bold")] });
         parts.Add(new OverGroup("video.second"));
         parts.Add(Step("secondPlace", "video.look.place"));
@@ -418,6 +419,7 @@ internal sealed class VideoView(string program) : IComponent
         h.Open(Tag.Div); h.Flag(Attr.Hidden);
         foreach (var (field, _, values, words) in LookSteps) foreach (var value in values) Line(ref h, words + "." + value, "video.look." + field + "." + value);
         foreach (var value in (ReadOnlySpan<string>)["above", "top"]) Line(ref h, "secondPlace." + value, "video.look.place." + value);
+        foreach (var value in (ReadOnlySpan<string>)["middle", "left", "right"]) Line(ref h, "side." + value, "video.look.side." + value);
         h.Close(Tag.Div);
 
         static void Line(ref Html h, string name, string text) { h.Open(Tag.Span); h.Set(Attr.Data("look-word"), name); h.T(text); h.Close(Tag.Span); }
