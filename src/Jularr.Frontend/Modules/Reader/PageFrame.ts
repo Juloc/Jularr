@@ -250,6 +250,8 @@ function holdContents(reader: HTMLElement, panel: HTMLElement, shown: () => void
         if (!key || !beside.matches) return;
         event.preventDefault();
         keep(!key.closest('.over-head') && !panel.classList.contains('held'));
+        // the arrow keys go on turning the book beside it
+        if (event.detail > 0) reader.querySelector<HTMLElement>('.reader__canvas')!.focus({ preventScroll: true });
     });
     const follow = (): void => hold(beside.matches && localStorage.getItem(held) === '1');
     beside.addEventListener('change', follow, { signal: readerLifetime() });

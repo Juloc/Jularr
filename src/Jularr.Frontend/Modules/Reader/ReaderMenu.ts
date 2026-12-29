@@ -33,15 +33,16 @@ function caret(x: number, y: number): Place | undefined {
     return range ? { node: range.startContainer, offset: range.startOffset } : undefined;
 }
 
-// Where in the chapter a place of the window is: in the text itself, or in the printed line of the book view that stands for it.
-function placeAt(book: MenuBook, target: Element, x: number, y: number): Place | undefined {
-    const ink = target.closest<HTMLElement>('[data-print-block]');
-    if (ink) {
-        const inside = caret(x, y);
-        return inBlock(book.content, ink.dataset.printBlock!, Number(ink.dataset.printStart) + (inside && ink.contains(inside.node) ? inside.offset : 0));
-    }
-    const at = book.content.contains(target) ? caret(x, y) : undefined;
-    return at && book.content.contains(at.node) ? at : undefined;
+// Where in the chapter a place of the window is: in the text itself, or in the printed line of the book view that stands for it. A printed line lets the pointer
+// through, but the text position is still found in it. Nothing where the place lies on no words.
+function placeAt(book: MenuBook, x: number, y: number): Place | undefined {
+    const at = caret(x, y), element = at?.node.parentElement;
+    if (!at || !element) return undefined;
+    const box = element.getBoundingClientRect();
+    if (x < box.left || x > box.right || y < box.top || y > box.bottom) return undefined;
+    const ink = element.closest<HTMLElement>('[data-print-block]');
+    if (ink) return inBlock(book.content, ink.dataset.printBlock!, Number(ink.dataset.printStart) + at.offset);
+    return book.content.contains(at.node) ? at : undefined;
 }
 
 export function initializeReaderMenu(reader: HTMLElement, book?: MenuBook): void {
@@ -60,7 +61,7 @@ export function initializeReaderMenu(reader: HTMLElement, book?: MenuBook): void
         const selection = getSelection();
         const range = book && selection && !selection.isCollapsed && book.content.contains(selection.getRangeAt(0).commonAncestorContainer) ? selection.getRangeAt(0).cloneRange() : undefined;
         words = range ? selection!.toString().replace(/\s+/g, ' ').trim() : '';
-        place = range ? { node: range.startContainer, offset: range.startOffset } : book && (placeAt(book, target, event.clientX, event.clientY) ?? (first => first && { node: first, offset: 0 })(book.first()));
+        place = range ? { node: range.startContainer, offset: range.startOffset } : book && (placeAt(book, event.clientX, event.clientY) ?? (first => first && { node: first, offset: 0 })(book.first()));
         const taken = range ? book!.marks.words(range) : false;
         const mark = !taken && book ? book.marks.at(place?.node) : false;
         const shown = taken ? ['colour1', 'colour2', 'colour3', 'colour4', 'note', 'read', 'search', 'copy']
