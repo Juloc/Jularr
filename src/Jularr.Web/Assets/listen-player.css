@@ -1,94 +1,76 @@
-/* The player of music and audiobooks (Components/ListenPlayer.cs): the small bar in the frame, the big one over the window. Its keys, lines and panels are the kit's (OverPanel); here stands only where they are. */
+/* The player of music and audiobooks (Components/ListenPlayer.cs): the small bar in the frame, the big one on /listen over the whole window. Its keys, rows, lines and panels are the kit's; here stands only where they are. */
 .listen { --over-bottom: calc(var(--frame-bar) + var(--s2)); }
 .listen:not([data-kind="music"]) [data-only="music"], .listen[data-kind="music"] [data-only="audiobook"] { display: none; }
-.listen-ring, .listen-picture, .listen-art { flex: none; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; background: var(--surface-2); color: var(--text-2); }
-.listen-ring > *, .listen-picture > *, .listen-art > * { grid-area: 1 / 1; }
-.listen-ring > img, .listen-picture > img, .listen-art > img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.listen-names { display: grid; min-width: 0; line-height: 1.3; }
-.listen-names > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.listen-names > b { font-size: var(--text-m); font-weight: 600; }
-.listen-names > span { color: var(--text-2); font-size: var(--text-s); }
-.listen-keys { display: flex; align-items: center; justify-content: center; }
-.listen-error { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); color: var(--danger); font-size: var(--text-s); }
-.listen-error > span { min-width: 0; overflow-wrap: anywhere; }
+.listen-ring, .listen-picture { flex: none; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; background: var(--surface-2); color: var(--text-2); }
+.listen-ring > *, .listen-picture > * { grid-area: 1 / 1; }
+.listen-ring > img, .listen-picture > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.listen-keys { display: flex; align-items: center; justify-content: center; gap: var(--s2); }
 
 /* ---- the small bar: by its own width, not the window's ---- */
 .listen-bar { container: listen-bar / inline-size; }
-.listen-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); }
-.listen-open { display: flex; align-items: center; gap: var(--s3); min-width: 0; padding: 0; border: 0; border-radius: var(--r-l); background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
-.listen-open:focus-visible, .listen-song:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.listen-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); padding-inline: var(--s2); }
+.listen-open { position: relative; display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+.listen-tap { position: absolute; z-index: 1; inset: 0; }
 /* how far it is, as a ring around the cover */
 .listen-ring { box-sizing: border-box; width: 50px; height: 50px; padding: 3px; border-radius: 50%; background: radial-gradient(closest-side, var(--surface-2) calc(100% - 3px), transparent calc(100% - 2px)), conic-gradient(var(--accent) var(--p, 0%), var(--surface-4) 0); }
 .listen-ring > img { border-radius: 50%; }
 .listen-line, .listen-more, .listen-bar [data-act="prev"], .listen-bar [data-act="forward"], .listen-bar [data-act="shuffle"], .listen-bar [data-act="repeat"], .listen:not([data-kind="music"]) .listen-bar [data-act="next"] { display: none; }
-.listen-row > .listen-error { grid-column: 1 / -1; }
+.listen-row > :last-child { grid-column: 1 / -1; }
 @container listen-bar (min-width: 640px) {
   .listen-row { grid-template: auto auto / minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); column-gap: var(--s4); }
   .listen-open { grid-row: 1 / 3; }
-  .listen-ring { width: 56px; height: 56px; padding: 0; border-radius: var(--r-m); background: var(--surface-2); }
+  .listen-tap { display: none; }
+  .listen-ring { width: 64px; height: 64px; padding: 0; border-radius: var(--r-m); background: var(--surface-2); }
   .listen-ring > img { border-radius: 0; }
-  .listen-line { grid-area: 2 / 2; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s2); color: var(--text-2); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
+  .listen-line { grid-area: 2 / 2; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s2); }
   .listen-row > .listen-keys { grid-area: 1 / 2; }
   .listen[data-kind] .listen-row > .listen-keys > button:not([data-only]), .listen:not([data-kind="music"]) .listen-row > .listen-keys > [data-only="audiobook"], .listen[data-kind="music"] .listen-row > .listen-keys > [data-only="music"] { display: grid; }
-  .listen-more { grid-area: 1 / 3 / 3 / 4; display: flex; align-items: center; justify-content: flex-end; min-width: 0; }
-  .listen-volume { display: none; align-items: center; gap: var(--s2); margin-inline-start: var(--s2); }
+  .listen-more { grid-area: 1 / 3 / 3 / 4; display: flex; align-items: center; justify-content: flex-end; gap: var(--s1); }
+  .listen-volume { display: none; align-items: center; gap: var(--s2); }
   .listen-volume > input { width: 90px; }
 }
+.listen-big-key > a > span { display: none; }
 @container listen-bar (min-width: 900px) { .listen-volume { display: flex; } }
+@container listen-bar (min-width: 1100px) { .listen-big-key > a > span { display: inline; } }
+/* the page of the big player has no bar: its row is away, its panels stay */
+:root:has([data-listen-page]) .listen-row { display: none; }
 
-/* ---- the big one: always dark, over the blurred cover ---- */
-.listen:has(> .listen-big:popover-open) { color-scheme: dark; }     /* the large player is always dark, and so are its panels */
-.listen-big:popover-open { position: fixed; inset: 0; box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0, 1fr); width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); border: 0; overflow: auto; overscroll-behavior: contain; background: var(--bg); color: var(--text); isolation: isolate; outline: 0; }
-.listen-backdrop { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
-.listen-backdrop > img { width: 100%; height: 100%; object-fit: cover; filter: blur(40px) saturate(1.2) brightness(0.45); scale: 1.2; }
-.listen-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s2); padding: var(--s2); }
-.listen-top > span { min-width: 0; overflow: hidden; color: var(--text-2); font-size: var(--text-m); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+/* ---- the big one: over the whole window (the kit's full-window), the cover colouring the ground, light or dark as the person has it ---- */
+.listen-page { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); padding: env(safe-area-inset-top) var(--s3) env(safe-area-inset-bottom); overflow: auto; overscroll-behavior: contain; background: var(--bg); isolation: isolate; outline: 0; }
+.listen-backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
+.listen-backdrop > img { width: 100%; height: 100%; object-fit: cover; opacity: 0.3; filter: blur(60px) saturate(1.6); scale: 1.3; }
+.listen-none, .listen-side { display: none; }
+.listen-page[data-empty] > .listen-none { display: block; }
+.listen-page[data-empty] > .listen-stage, .listen-page[data-empty] > .listen-top > :not(:first-child) { display: none; }
 /* the cover, the line and the keys share one width: the picture's, which a low window makes narrower */
-.listen-stage { --cover: min(430px, 100vw - 2 * var(--s5), 46dvh); display: grid; grid-template-columns: var(--cover); justify-content: center; min-height: 0; padding: var(--s2) var(--s5) var(--s3); }
-.listen-now { display: flex; flex-direction: column; min-width: 0; }
+.listen-stage { --cover: min(430px, 100vw - 2 * var(--s6), 44dvh); display: grid; grid-template-columns: var(--cover); justify-content: center; min-height: 0; }
+.listen-now { display: flex; flex-direction: column; }
+.listen-now :is(h2, p) { margin: 0; overflow-wrap: anywhere; }
 .listen-picture { width: 100%; aspect-ratio: 1; border-radius: var(--r-xl); box-shadow: var(--shadow-float); font-size: 96px; }
-.listen-head { display: flex; align-items: center; gap: var(--s2); min-height: 56px; margin: var(--s4) 0 var(--s3); }
-.listen-head > div { flex: 1; min-width: 0; }
-.listen-head h2, .listen-head p { margin: 0; overflow-wrap: anywhere; }
-.listen-head h2 { font-size: 22px; font-weight: 700; line-height: 1.25; }
-.listen-head p { color: var(--text-2); }
-.listen-times { display: flex; justify-content: space-between; gap: var(--s2); margin: var(--s1) 0 0; color: var(--text-2); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
+.listen-times { display: flex; justify-content: space-between; }
 .listen-now > .listen-keys { justify-content: space-between; padding: var(--s3) 0; }
-.listen-tools { --tool-way: column; --tool-gap: 2px; --tool-pad: 2px; --tool-text: var(--text-xs); --tool-grow: 1; display: flex; margin-top: auto; }
-.listen-side { display: none; }
 
-@media (min-width: 600px) {
-  .listen-top { grid-template-columns: 1fr auto 1fr; }
-  .listen-top > :first-child { justify-self: start; }
-  .listen-top > :last-child { justify-self: end; }
-}
 @media (min-width: 900px) and (min-height: 521px) {
   .listen { --over-end: 16px; }
-  .listen:has(> .listen-big:popover-open) { --over-bottom: auto; --over-top: 64px; }
-  .listen-stage { --cover: min(430px, 46dvh); grid-template-columns: var(--cover) minmax(0, 520px); grid-template-rows: minmax(0, 1fr); column-gap: 72px; padding: var(--s3) var(--s6) var(--s4); }
-  .listen-tools { margin-top: 0; }
-  .listen-tools > :is([data-act="chapters"], [data-act="queue"]) { display: none; }
-  .listen:not([data-kind="music"]) .listen-side[data-only="audiobook"], .listen[data-kind="music"] .listen-side[data-only="music"] { display: grid; grid-template: auto minmax(0, 1fr) / 1fr auto; align-items: center; gap: var(--s2); min-height: 0; }
-  .listen-side > h2 { margin: 0; padding-left: var(--s2); font-size: var(--text-l); font-weight: 600; }
-  .listen-side > :last-child { grid-column: 1 / -1; align-self: start; max-height: 100%; overflow-y: auto; }
+  .listen-stage { --cover: min(430px, 46dvh); grid-template-columns: var(--cover) minmax(0, 560px); grid-template-rows: minmax(0, 1fr); column-gap: 72px; }
+  .listen-now :is([data-act="chapters"], [data-act="queue"]) { display: none; }
+  .listen-page:not([data-kind="music"]) .listen-side[data-only="audiobook"], .listen-page[data-kind="music"] .listen-side[data-only="music"] { display: grid; grid-template: auto minmax(0, 1fr) / 1fr auto; align-items: center; min-height: 0; }
+  .listen-side > :last-child { grid-column: 1 / -1; align-self: stretch; min-height: 0; padding: var(--s2); overflow-y: auto; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  .listen-stage { --cover: calc(100dvh - 88px); grid-template: none / minmax(0, 860px); padding-top: 0; }
+  .listen-stage { --cover: calc(100dvh - 100px); grid-template: none / minmax(0, 860px); }
   .listen-now { display: grid; grid-template-columns: var(--cover) minmax(0, 1fr); grid-auto-rows: min-content; align-content: space-evenly; column-gap: var(--s5); }
   .listen-now > * { grid-column: 2; }
   .listen-now > .listen-picture { grid-area: 1 / 1 / span 6; }
-  .listen-head { margin: 0; }
-  .listen-head h2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .listen-now > .listen-keys { padding: 0; }
-  .listen-tools { --tool-way: row; --tool-gap: 8px; }
 }
 
-/* ---- in the panels ---- */
-.listen-sum { margin: 0 var(--s2) var(--s2); color: var(--text-2); font-size: var(--text-m); }
-.listen-sum:empty { display: none; }
+/* ---- in the queue: the song is the row's key; the row's menu opens at its "..." key, not at a summary the list would take for a drag ---- */
+.listen-song { padding: 0; border: 0; background: none; text-align: start; }
+.listen-song[aria-current="true"] { color: var(--accent-ink); }
+.sort-row > b-menu { display: none; }
+
+/* ---- in the panel of the playlists ---- */
 .listen-new { display: flex; gap: var(--s2); padding: var(--s2); }
 .listen-new > input { flex: 1; min-width: 0; }
-.listen-song { display: flex; align-items: center; gap: var(--s3); padding: 0; border: 0; border-radius: var(--r-s); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.listen-song[aria-current="true"] .listen-names > b { color: var(--accent-ink); }
-.listen-art { width: 48px; height: 48px; border-radius: var(--r-s); }
 @media (forced-colors: active) { .listen-ring { border: 1px solid CanvasText; } .listen-backdrop { display: none; } }

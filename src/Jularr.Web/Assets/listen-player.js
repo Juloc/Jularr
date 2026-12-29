@@ -1,4 +1,4 @@
-// The player in the frame's bar (Components/ListenPlayer.cs): one audio, a queue of items with a kind, the small bar, the big player and the panels. The calls are those of the old player:
+// The player in the frame's bar (Components/ListenPlayer.cs): one audio, a queue of items with a kind, the small bar, the big player (the page /listen, filled while it is shown) and the panels. The calls are those of the old player:
 // a playback session per part, its stream, the place every 15 s, on pause, when the page hides and on the way out. What differs between audiobooks and music stands in listen-logic.js.
 import { onPage } from './c/dom.js';
 import { PREPARE_MS, REPEAT, SKIPS_IN_A_ROW, chapterAt, chapterEnd, chapterTarget, clampPlace, clock, current, fade, hoursMinutes, kindOf, nextIndex, nextPart, nextRepeat, partAt, pictureOf, previousIndex, queueOf, resumePlace, sleepLeft, sleepOf, songItem, wholeAt } from './listen-logic.js';
@@ -8,19 +8,21 @@ if (root) start(root);
 
 function start(root) {
     const bar = root.closest('.frame-bar');
-    const big = root.querySelector('.listen-big');
     const template = root.querySelector('#listen-line');
     const adder = root.querySelector('#listen-add');
     const audio = new Audio();
     audio.preload = 'auto';
     root.append(audio);
 
-    const state = { queue: queueOf([]), place: 0, session: null, loading: false, wanted: false, generation: 0, rate: 1, volume: 1, sleep: null, sleepTimer: 0, token: '', prefs: false, chapter: -2, retried: false, music: { version: 0, shuffled: false, repeat: REPEAT.none }, failed: new Set(), skips: 0, prepared: null, turn: 0, starting: false, claim: false };
+    const state = { queue: queueOf([]), place: 0, session: null, loading: false, wanted: false, generation: 0, rate: 1, volume: 1, sleep: null, sleepTimer: 0, token: '', prefs: false, chapter: -2, retried: false, music: { version: 0, shuffled: false, repeat: REPEAT.none }, failed: new Set(), skips: 0, prepared: null, turn: 0, starting: false, claim: false, looked: false };
     const isMusic = () => item()?.kind === 'music';
     const queueLine = root.querySelector('#listen-song');
     const item = () => current(state.queue);
     const word = (name, values = {}) => Object.entries(values).reduce((text, [key, value]) => text.replace(`{${key}}`, value), root.getAttribute(`data-t-${name}`) || '');
-    const all = selector => root.querySelectorAll(selector);
+    // the big player is the page's, new with every page change; the bar with its panels stays
+    const stage = () => document.querySelector('[data-listen-page]');
+    const all = selector => [...root.querySelectorAll(selector), ...stage()?.querySelectorAll(selector) ?? []];
+    const inside = target => root.contains(target) || !!stage()?.contains(target);
     const press = (key, on) => { key.setAttribute('aria-pressed', String(on)); key.toggleAttribute('data-on', on); };
     const lists = name => all(`[data-list="${name}"]`);
     const set = (field, text) => { for (const el of all(`[data-f="${field}"]`)) if (el.textContent !== text) el.textContent = text; };
@@ -245,6 +247,9 @@ function start(root) {
     const noteId = entry => entry.kind === 'music' ? `m${entry.itemId}` : entry.assetId;
     function note() { try { return JSON.parse(sessionStorage.getItem(NOTE)); } catch { return null; } }
 
+    /** The big player with nothing to play says so; only once the server has answered, so it never flashes. */
+    function markEmpty() { stage()?.toggleAttribute('data-empty', state.looked && !item()); }
+
     function show() {
         bar.hidden = false;
         bar.toggleAttribute('data-keep-on', !!item());
@@ -357,6 +362,7 @@ function start(root) {
         for (const panel of all('[popover]:popover-open')) panel.hidePopover();
         bar.hidden = true;
         bar.removeAttribute('data-keep-on');
+        markEmpty();
     }
 
     /** A new queue from a page: an album, a playlist or the liked songs (all of it, from one song or shuffled). */
@@ -455,6 +461,7 @@ function start(root) {
         const items = state.queue.items.filter(entry => entry.itemId !== id);
         const wasCurrent = index === state.queue.index;
         const play = state.wanted;
+        undoable(state.queue.items[index], state.queue.items[index + 1]?.itemId ?? null);
         if (wasCurrent) {
             report(true);
             state.session = null;
@@ -466,6 +473,26 @@ function start(root) {
         if (wasCurrent) { state.place = 0; media(); if (play) goTo(0, true); }
         render();
         changeQueue(`/api/v1/music/queue/items/${id}`, { method: 'DELETE' });
+    }
+
+    /** A removed song can be put back: the toast names it, its key adds it again and moves it where it stood. */
+    function undoable(entry, before) {
+        document.querySelector('.listen-toast')?.remove();
+        const toasts = document.createElement('div');
+        toasts.className = 'toasts listen-toast';
+        toasts.append(root.querySelector('#listen-removed').content.cloneNode(true));
+        toasts.querySelector('[data-f="removed"]').textContent = word('removed', { title: entry.title });
+        toasts.querySelector('form').addEventListener('submit', event => { event.preventDefault(); toasts.remove(); putBack(entry, before); });
+        document.body.append(toasts);
+        setTimeout(() => toasts.remove(), 8000);
+    }
+
+    async function putBack(entry, before) {
+        if (!isMusic()) { await startMusic({ workUnitIds: [entry.workUnitId] }); return; }
+        const had = new Set(state.queue.items.map(other => other.itemId));
+        await changeQueue('/api/v1/music/queue/items', { method: 'POST', body: { workUnitIds: [entry.workUnitId], next: false } });
+        const added = state.queue.items.find(other => !had.has(other.itemId) && other.workUnitId === entry.workUnitId);
+        if (added && before !== null && state.queue.items.some(other => other.itemId === before)) moveSong(added.itemId, before);
     }
 
     function moveSong(id, before) {
@@ -493,14 +520,49 @@ function start(root) {
             list.replaceChildren(...coming.map(entry => {
                 const line = queueLine.content.firstElementChild.cloneNode(true);
                 line.dataset.key = entry.itemId;
-                const [title, by] = line.querySelector('.listen-names').children;
+                const [title, by] = line.querySelector('.listen-song').children;
                 title.textContent = entry.title;
                 by.textContent = entry.authors;
-                picture(line.querySelector('img'), entry.cover);
+                const img = line.querySelector('img');
+                // without a picture the tile stays plain: an image with no address shows nothing but its ground
+                img.addEventListener('error', () => img.removeAttribute('src'), { once: true });
+                if (entry.cover) img.src = entry.cover;
+                line.querySelector('.row > .muted').textContent = entry.totalMs ? clock(entry.totalMs) : '';
+                rowMenu(line.querySelector('b-menu'), entry);
                 return line;
             }));
             markCurrent(list);
             if (held) list.querySelector(`[data-key="${held}"] .sort-grip`)?.focus();
+        }
+    }
+
+    /** The lines of a row's "⋯", also its right click: the artists, the album, out of the queue. */
+    function rowMenu(menu, entry) {
+        const album = menu.querySelector('a.menu-item');
+        album.href = entry.href;
+        for (const artist of entry.artistRefs) {
+            const line = album.cloneNode(true);
+            line.href = `/person/${artist.id}`;
+            line.lastElementChild.textContent = word('go-to', { name: artist.name });
+            album.before(line);
+        }
+        menu.querySelector('button[name="queue-act"]').value = entry.itemId;
+    }
+
+    /** The names under a title: the artists of a song each a link to their page, else the words. */
+    function credits(field, now, text) {
+        const refs = now.kind === 'music' ? now.artistRefs : [];
+        const key = refs.length ? refs.map(artist => artist.id).join() : `\n${text}`;
+        for (const el of all(`[data-f="${field}"]`)) {
+            if (el.dataset.key === key) continue;
+            el.dataset.key = key;
+            if (!refs.length) { el.textContent = text; continue; }
+            el.replaceChildren(...refs.flatMap((artist, index) => {
+                const link = document.createElement('a');
+                link.href = `/person/${artist.id}`;
+                link.textContent = artist.name;
+                return index ? [', ', link] : [link];
+            }));
         }
     }
 
@@ -606,6 +668,7 @@ function start(root) {
     function buildLists() {
         const now = item();
         for (const list of lists('chapters')) {
+            list.dataset.of = now.assetId ?? '';
             list.replaceChildren(...now.chapters.map(chapter => {
                 const line = template.content.firstElementChild.cloneNode(true);
                 line.dataset.chapter = chapter.startMs;
@@ -637,7 +700,9 @@ function start(root) {
     function render() {
         const now = item();
         const playing = !!now && state.wanted && (state.loading || !audio.paused);
-        for (const key of all('[data-act="toggle"]')) { const name = word(playing ? 'pause' : 'play'); key.setAttribute('aria-label', name); key.title = name; key.toggleAttribute('data-on', playing); }
+        const busy = state.starting || state.loading && state.wanted;
+        for (const key of all('[data-act="toggle"]')) { const name = word(playing ? 'pause' : 'play'); key.setAttribute('aria-label', name); key.title = name; key.toggleAttribute('data-on', playing); key.classList.toggle('busy', busy); }
+        markEmpty();
         const rate = `${String(state.rate).replace('.', root.getAttribute('data-t-decimal') || '.')}×`;
         set('speed', rate);
         for (const pick of all('input[name="listen-speed"]')) pick.checked = Number(pick.value) === state.rate;
@@ -649,12 +714,14 @@ function start(root) {
 
         const music = now.kind === 'music';
         root.setAttribute('data-kind', now.kind);
+        stage()?.setAttribute('data-kind', now.kind);
+        if (lists('chapters').some(list => list.dataset.of !== (now.assetId ?? ''))) { buildLists(); state.chapter = -2; }
         const at = chapterAt(now.chapters, state.place);
         const chapter = now.chapters[at];
         const from = chapter ? chapter.startMs : 0, to = chapter ? chapterEnd(now.chapters, at, now.totalMs) : now.totalMs;
         const span = Math.max(1, to - from), into = Math.min(span, Math.max(0, state.place - from));
-        set('title', music ? now.authors : now.title);
-        set('sub', chapter ? now.title : now.authors);
+        credits('title', now, now.title);
+        credits('sub', now, chapter ? now.title : now.authors);
         set('label', music ? now.album : word('book'));
         set('chapter', chapter ? chapter.title : now.title);
         set('elapsed', clock(into));
@@ -670,6 +737,7 @@ function start(root) {
             range.style.setProperty('--p', `${value / 10}%`);
             range.setAttribute('aria-valuetext', `${clock(into)} / ${clock(span)}`);
         }
+        for (const link of all('[data-act="album"]')) link.setAttribute('href', now.href);
         for (const link of all('[data-act="book"]')) {
             link.setAttribute('href', now.href);
             const name = word(music ? 'to-album' : 'to-book');
@@ -770,34 +838,29 @@ function start(root) {
         }
     }
 
-    // ---- the big player and the panels are popovers, which the browser opens and closes; Back closes the big one too ----
+    // ---- the big player is a page of its own (/listen), the panels are popovers ----
 
-    let afterBack = null;
-
-    big.addEventListener('toggle', event => {
-        if (event.newState === 'open') { history.pushState({ listen: true }, ''); big.focus(); }
-        else if (history.state?.listen) history.back();
-        else if (afterBack) leave();
+    // "Small" goes back to the page before (base's data-back); without one it follows its address. Escape presses it
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !event.defaultPrevented && stage() && !document.querySelector(':popover-open, dialog[open]')) stage().querySelector('[data-act="small"]').click();
     });
-    addEventListener('popstate', () => {
-        if (big.matches(':popover-open')) big.hidePopover();
-        if (afterBack) leave();
-    });
-    function leave() { const to = afterBack; afterBack = null; location.assign(to); }
-    // the page under the big one is covered: the focus stays in the player
-    document.addEventListener('focusin', event => { if (big.matches(':popover-open') && !root.contains(event.target)) big.focus(); });
     // a list opens at what plays
     root.addEventListener('toggle', event => { if (event.newState === 'open') event.target.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'center' }); }, true);
 
-    root.addEventListener('click', event => {
+    document.addEventListener('click', event => {
         const target = event.target instanceof Element ? event.target : null;
+        // a row's menu, also where the right click has put a copy of it
+        const act = target?.closest('button[name="queue-act"]');
+        if (act) { act.closest('details').open = false; removeSong(Number(act.value)); return; }
+        if (!target || !inside(target)) return;
+        const more = target.closest('[data-act="more"]');
+        if (more) { const box = more.getBoundingClientRect(); more.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left, clientY: box.bottom })); return; }
         const list = target?.closest('[data-playlist]');
         if (list) { addSongs(Number(list.dataset.playlist), list.firstElementChild.textContent); return; }
         const line = target?.closest('.sort-row');
         if (line) {
             const id = Number(line.dataset.key);
-            if (target.closest('[data-act="remove"]')) removeSong(id);
-            else if (target.closest('.listen-song')) {
+            if (target.closest('.listen-song')) {
                 const index = state.queue.items.findIndex(entry => entry.itemId === id);
                 state.failed.clear();
                 if (index === state.queue.index) { if (audio.paused) toggle(); } else if (index >= 0) playSong(index, true);
@@ -821,21 +884,19 @@ function start(root) {
             case 'add': if (isMusic()) addTo({ workUnitIds: [item().workUnitId] }); break;
             case 'add-queue': if (isMusic()) addTo({ workUnitIds: state.queue.items.map(entry => entry.workUnitId) }); break;
             case 'retry': state.retried = false; state.failed.clear(); state.skips = 0; goTo(state.place, true); break;
-            case 'book':
-                // the big player's own history entry goes first, then the page of the book is opened like any link
-                if (history.state?.listen) { event.preventDefault(); afterBack = control.getAttribute('href'); history.back(); }
-                break;
         }
     });
 
-    root.addEventListener('sorted', event => moveSong(Number(event.detail.key), event.detail.before === null ? null : Number(event.detail.before)));
-    root.addEventListener('pointerdown', event => { if (event.target.matches?.('input[data-act="seek"]')) event.target.dataset.held = '1'; });
-    root.addEventListener('input', event => {
+    document.addEventListener('sorted', event => { if (inside(event.target)) moveSong(Number(event.detail.key), event.detail.before === null ? null : Number(event.detail.before)); });
+    document.addEventListener('pointerdown', event => { if (event.target.matches?.('input[data-act="seek"]')) event.target.dataset.held = '1'; });
+    document.addEventListener('input', event => {
+        if (!inside(event.target)) return;
         const input = event.target;
         if (input.dataset.act === 'volume') { state.volume = input.value / 100; audio.volume = state.volume; }
     });
-    root.addEventListener('change', event => {
+    document.addEventListener('change', event => {
         const input = event.target, now = item();
+        if (!inside(input)) return;
         if (input.name === 'listen-speed') { speed(Number(input.value)); return; }
         if (input.name === 'listen-sleep') { sleep(input.value); return; }
         if (input.dataset.act !== 'seek' || !now) return;
@@ -884,12 +945,12 @@ function start(root) {
 
     document.addEventListener('click', event => {
         const heart = event.target instanceof Element ? event.target.closest('[data-like]') : null;
-        if (heart && !root.contains(heart)) { like(Number(heart.dataset.like), heart); return; }
+        if (heart && !inside(heart)) { like(Number(heart.dataset.like), heart); return; }
         const playlist = event.target instanceof Element ? event.target.closest('[data-playlist-album]') : null;
-        if (playlist && !root.contains(playlist)) { event.preventDefault(); addTo({ albumWorkId: Number(playlist.dataset.playlistAlbum) }, true); return; }
+        if (playlist && !inside(playlist)) { event.preventDefault(); addTo({ albumWorkId: Number(playlist.dataset.playlistAlbum) }, true); return; }
         // an album, a playlist, the liked songs, an artist or the songs of the page: all of it, shuffled, or from one song
         const music = event.target instanceof Element ? event.target.closest('[data-listen-album], [data-listen-playlist], [data-listen-liked], [data-listen-artist], [data-listen-songs]') : null;
-        if (music && !root.contains(music)) {
+        if (music && !inside(music)) {
             event.preventDefault();
             const start = Number(music.dataset.song) || null;
             const data = music.dataset;
@@ -901,7 +962,7 @@ function start(root) {
             return;
         }
         const key = event.target instanceof Element ? event.target.closest('[data-listen]') : null;
-        if (!key || root.contains(key)) return;
+        if (!key || inside(key)) return;
         event.preventDefault();
         const id = key.dataset.listen, at = key.dataset.at === undefined ? undefined : Number(key.dataset.at);
         if (item()?.kind !== 'audiobook' || item().assetId !== id) load(id, true, at);
@@ -912,7 +973,7 @@ function start(root) {
     // the title page (/title/{id}) and the artist page (/person/{id}): a link to /Player/{asset} is a song's row of an album, else a recording's key or chapter; the play form (play, shuffle, from here) becomes the queue
     document.addEventListener('click', event => {
         const link = event.target instanceof Element ? event.target.closest('a[href*="/Player/"]') : null;
-        if (!link || root.contains(link) || event.button || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (!link || inside(link) || event.button || event.ctrlKey || event.metaKey || event.shiftKey) return;
         const url = new URL(link.href, location.href), asset = url.pathname.match(/^\/Player\/(\d+)$/)?.[1];
         if (!asset) return;
         event.preventDefault();
@@ -944,12 +1005,13 @@ function start(root) {
 
     onPage(() => {
         for (const line of document.querySelectorAll('.track[data-listen], .music-tracks .track, [data-like]')) line.disabled = false;
+        // under the big player nothing of the frame is in reach of the keyboard
+        if (stage()) for (const part of document.querySelectorAll('.side, .shell-head, .shell-tabs, .skip')) part.inert = true;
         show();
-        if (!item()) { bar.hidden = true; if (sessionStorage.getItem('jularr.listen') === 'music') loadQueue({}); }
-        else { markSongs(item()); if (isMusic()) refreshQueue(); }
+        if (!item()) { bar.hidden = true; markEmpty(); if (sessionStorage.getItem('jularr.listen') === 'music') loadQueue({}); }
+        else { render(); if (isMusic()) refreshQueue(); }
     });
 
     const last = sessionStorage.getItem('jularr.listen');
-    if (last && /^\d+$/.test(last)) load(last, false);
-    else loadQueue({});
+    (last && /^\d+$/.test(last) ? load(last, false) : loadQueue({})).finally(() => { state.looked = true; markEmpty(); });
 }
