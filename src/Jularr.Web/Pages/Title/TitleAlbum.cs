@@ -33,8 +33,8 @@ internal static class TitleAlbum
     public static IComponent[] Overview(TitleBody t)
     {
         var side = new List<IComponent>(2);
-        if (t.Artist is { } artist)
-            side.Add(new PanelPart("title.role.artist", new PanelCard(new MediaPeople(new PeopleGroup("title.role.artist", Ic.Music, new MediaCredit(artist.Name, MediaCards.Plain(t.Texts, "title.artist_page"), MediaCards.Image(t.ArtistPicture, 500), ArtistHref(artist.PersonId, t.Href())))) { Look = PeopleLook.Lines })));
+        var by = t.Artists.Select(artist => new MediaCredit(artist.Name, MediaCards.Plain(t.Texts, "title.artist_page"), MediaCards.Image(artist.PersonId == t.Artist?.PersonId ? t.ArtistPicture : artist.ImageUrl, 500), ArtistHref(artist.PersonId, t.Href()))).ToArray();
+        if (by.Length > 0) side.Add(new PanelPart("title.role.artist", new PanelCard(new MediaPeople(new PeopleGroup("title.role.artist", Ic.Music, by)) { Look = PeopleLook.Lines })));
         side.Add(new FactGroups(TitleOverview.Facts(t)) { Look = FactGroupsLook.Sheet });
         if (t.Songs.Count == 0) return [new PanelCols([new EmptyState(Ic.Music, "title.no_units") { Compact = true }], [.. side])];
         var length = t.Songs.Sum(x => x.DurationMs ?? 0);
@@ -49,15 +49,20 @@ internal static class TitleAlbum
         var id = x.WorkUnitId.ToString(CultureInfo.InvariantCulture); var here = t.Href(); var door = TitlePlayPage.Door(t.Work.Id);
         var name = string.IsNullOrWhiteSpace(x.Title) ? MediaCards.UnitText(t.Texts, WorkUnitType.Track, x.Number, null)! : x.Title;
         var artists = string.Join(", ", x.Artists);
+        var album = string.Join(", ", t.Artists.Select(artist => artist.Name));
         return new Track(TitleUnits.Number(x.Number), name, x.MediaAssetId is { } asset ? "/Player/" + asset.ToString(CultureInfo.InvariantCulture) : null, x.DurationMs is > 0 and { } length ? TitleUnits.Clock(length) : null)
         {
-            Id = "u" + id, Current = x.WorkUnitId == t.Known.Next?.UnitId && t.Work.ProgressStateId == ProgressStateType.InProgress, Artists = artists.Length > 0 && artists != t.Artist?.Name ? artists : null, Note = MediaCards.Plain(t.Texts, "title.unit.missing"),
+            Id = "u" + id, Current = x.WorkUnitId == t.Known.Next?.UnitId && t.Work.ProgressStateId == ProgressStateType.InProgress, Artists = artists.Length > 0 && artists != album ? artists : null, Note = MediaCards.Plain(t.Texts, "title.unit.missing"),
             Heart = new MediaHeart(SongHeartPage.Door(x.WorkUnitId), x.IsLiked, ("back", here)),
-            MenuItems = x.MediaAssetId is null ? [] :
+            MenuItems =
             [
-                MenuItem.Post("title.play_from_here", door, "play", false, ("back", here), ("start", id)),
-                MenuItem.Post("title.play_next", door, Ic.SkipNext, false, ("back", here), ("next", id)),
-                MenuItem.Post("title.play_later", door, Ic.List, false, ("back", here), ("later", id)),
+                .. x.MediaAssetId is null ? [] : new[]
+                {
+                    MenuItem.Post("title.play_from_here", door, "play", false, ("back", here), ("start", id)),
+                    MenuItem.Post("title.play_next", door, Ic.SkipNext, false, ("back", here), ("next", id)),
+                    MenuItem.Post("title.play_later", door, Ic.List, false, ("back", here), ("later", id)),
+                },
+                .. x.ArtistRefs.Select(artist => TitleArtist.ArtistLink(t.Texts, artist, here)),
             ],
         };
     }

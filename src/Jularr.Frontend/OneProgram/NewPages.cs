@@ -93,7 +93,7 @@ public sealed class NewPages
             "favorites" or "favorites-rows" => NewPageAreas.Favorites,
             "requests" or "requests-rows" => NewPageAreas.Requests,
             "statistics" => NewPageAreas.Statistics,
-            "title" or "title-similar" or "person" or "song-heart" => NewPageAreas.Title,
+            "title" or "title-similar" or "person" or "person-part" or "song-heart" => NewPageAreas.Title,
             "watch" or "reader" => NewPageAreas.All & ~NewPageAreas.Admin,
             // the size of the covers, for every page that shows some
             "media-size" => NewPageAreas.All & ~NewPageAreas.Admin,

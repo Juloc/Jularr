@@ -3,20 +3,30 @@ using System.Security;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web;
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.Library.V1;
+using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Data.User.Music.V1;
 using Jularr.Backend.Data.User.Profile.V1;
 using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.Public.Authentication.V1;
+using Jularr.Backend.Service.System.Media.V1;
+using Jularr.Backend.Service.User.Media.V1;
+using Jularr.Backend.Service.User.Profile.V1;
 using Jularr.Backend.Service.User.Music.V1;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Jularr.Web.Pages;
 
 /// <summary>What <see cref="PersonPage"/> has read of a music artist. <see cref="Follow"/> is null without the right to follow.</summary>
 internal sealed record ArtistView(MusicArtistV1 Music, TextSet Texts, string Back, IReadOnlyList<string> Genres, IReadOnlyList<SongV1> Songs, IReadOnlyList<LibraryItemV1> Others,
-    ReadProfileResultV1? Profile, int Size, MusicFollowV1? Follow, bool MayRequest)
+    ReadProfileResultV1? Profile, int Size, MusicFollowV1? Follow, bool MayRequest, ArtistReadStatus? Read)
 {
     public long Id => Music.Artist.Id;
 
@@ -30,6 +40,9 @@ internal sealed record ArtistView(MusicArtistV1 Music, TextSet Texts, string Bac
 /// </summary>
 internal static class TitleArtist
 {
+    public const string Region = "artist";
+    private const string StreamStart = "/api/live/artist-read/", PartStart = "/person-part/";
+
     public static void Define(PageBody page, ArtistView a)
     {
         // a phone's bar names the place ("Music"), as on a title's page
@@ -37,25 +50,47 @@ internal static class TitleArtist
         page.HeadInPage(MediaCards.Plain(a.Texts, kind?.TextKey ?? "mylibrary.all")).Back(a.Back);
         page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, kind));
         page.Add(FavoriteHearts.Script);
-        page.Add(Head(a));
+        // while the discography is read, the page's content is asked for again once it is there
+        if (a.Read is ArtistReadStatus.Reading)
+            page.Add(new LiveRegion(Region, PartStart + a.Id.ToString(CultureInfo.InvariantCulture) + "?from=" + Uri.EscapeDataString(a.Back), StreamStart + a.Id.ToString(CultureInfo.InvariantCulture), Content(a)) { Waiting = true });
+        else page.Add(Content(a));
+    }
+
+    public static IComponent Content(ArtistView a)
+    {
         var own = a.Music.Albums.Select(x => Own(a, x));
         var missing = a.Music.Missing.OrderByDescending(x => x.FirstReleaseDate, StringComparer.Ordinal).Select((x, at) => Lacking(a, x, at + 1));
         var releases = own.Concat(missing).ToArray();
-        page.Add(new TabPanel(null, [.. new IComponent?[]
+        IComponent[] sections = [.. new IComponent?[]
         {
+            a.Read is ArtistReadStatus.Reading ? new Chips("artist.catalog", new Chip(a.Here, null, false, MediaCards.Plain(a.Texts, "artist.loading")) { Waiting = true }) : null,
+            a.Read is ArtistReadStatus.Failed ? new EmptyState(Ic.Music, "artist.no_answer", "artist.no_answer_text", a.Here + "&retry=1", "artist.try_again", Ic.Refresh) { Compact = true } : null,
             MostPlayed(a),
             Releases(a, releases, Group.Albums, "artist.albums"), Releases(a, releases, Group.Singles, "artist.singles"),
             Releases(a, releases, Group.Live, "artist.live"), Releases(a, releases, Group.Compilations, "artist.compilations"),
             a.Others.Count == 0 ? null : new PanelPart("artist.others", new MediaRow([.. a.Others.Select(x => TitleShelf.Card(x, a.Texts, a.Profile, a.Here))]) { Size = a.Size }),
-        }.OfType<IComponent>()]));
+        }.OfType<IComponent>()];
+        return new El(Tag.Div, [Head(a), .. sections.Length == 0 ? [] : new IComponent[] { new TabPanel(null, sections) }]).Class("stack");
     }
+
+    /// <summary>Opens the stream an artist's page follows while the discography is read.</summary>
+    public static void Map(IEndpointRouteBuilder endpoints)
+    {
+        var hub = endpoints.ServiceProvider.GetRequiredService<LiveHub>();
+        endpoints.ServiceProvider.GetRequiredService<ArtistReadRuns>().Changed += name => hub.PublishRegion(Topic(name), Region);
+        endpoints.MapLiveStream(StreamStart + "{run}", Base.Service.Permissions.Session, call => Topic(call["run"]), [LiveValue.Check("run", ArtistReadRuns.IsName)]);
+    }
+
+    private static string Topic(string name) => "artist-read:" + name;
 
     private static MediaHero Head(ArtistView a)
     {
         var artist = a.Music.Artist;
         var door = PersonPlayPage.Door(a.Id);
         PostButton Play(string key, ButtonKind kind, string icon, bool shuffle) => new(door, key) { Kind = kind, Mini = false, IconName = icon, Fields = [("back", a.Here), .. shuffle ? new[] { ("shuffle", "1") } : []] };
-        var keys = new List<IComponent>(2) { Play("title.shuffle", ButtonKind.Neutral, Ic.Shuffle, true) };
+        var here = a.Music.Albums.Count > 0;
+        var keys = new List<IComponent>(2);
+        if (here) keys.Add(Play("title.shuffle", ButtonKind.Neutral, Ic.Shuffle, true));
         if (a.Follow is { } follow) keys.Add(FollowKey(a, follow));
 
         var tags = new List<MediaTag>(6);
@@ -73,7 +108,7 @@ internal static class TitleArtist
         {
             Look = MediaHeroLook.Wide, Poster = artist.PictureUrl is { } picture ? picture + "?w=500" : null,
             PosterSources = artist.PictureUrl is { } own ? [new(250, own + "?w=250"), new(500, own + "?w=500")] : [], SquarePoster = true, Back = a.Back, Byline = MediaCards.Plain(a.Texts, word),
-            Tags = [.. tags], PrimaryPost = Play("title.play", ButtonKind.Primary, "play", false), Actions = [.. keys],
+            Tags = [.. tags], PrimaryPost = here ? Play("title.play", ButtonKind.Primary, "play", false) : null, Actions = [.. keys],
         };
     }
 
@@ -118,16 +153,24 @@ internal static class TitleArtist
         var door = PersonWishPage.Door(a.Id);
         (string, string)[] fields = [("release", x.ReleaseGroupId), ("back", a.Here)];
         var word = MediaCards.Plain(a.Texts, "artist.not_here");
-        // one that is no title yet has no page of its own: its name stays on this one
+        // a release of the discography has its cover's own address and is asked for here; a title the catalog knows is asked for on its page
+        var release = x.CoverUrl.StartsWith("/api/v1/music/", StringComparison.Ordinal);
+        var asks = a.MayRequest && release && x.WorkId is null;
         return new(GroupOf(x.AlbumKindId, x.SecondaryKindIds), year, new MediaCard(x.Title, x.WorkId is { } work ? TitlePage.AddressOf(work) + "?from=" + Uri.EscapeDataString(a.Here) : a.Here + "#" + id)
         {
-            Id = id, Shape = MediaShape.Square, Dimmed = true, KindIcon = Ic.Music, Image = x.CoverUrl + "?w=250", Sources = [new(250, x.CoverUrl + "?w=250"), new(500, x.CoverUrl + "?w=500")],
+            Id = id, Shape = MediaShape.Square, Dimmed = true, KindIcon = Ic.Music,
+            Image = release ? x.CoverUrl + "?w=250" : MediaCards.Image(x.CoverUrl, MediaCards.PosterWidth),
+            Sources = release ? [new(250, x.CoverUrl + "?w=250"), new(500, x.CoverUrl + "?w=500")] : MediaCards.Sources(x.CoverUrl, MediaCards.PosterWidth),
             Year = year is null ? word : year.Value.ToString(CultureInfo.InvariantCulture) + " \u00b7 " + word,
-            Availability = a.MayRequest ? MediaAvailability.Requestable : MediaAvailability.Missing,
-            CoverPost = a.MayRequest ? new MediaPost(door, fields) : null, CoverKey = a.MayRequest ? "media.cover.request" : "media.cover.play",
-            MenuItems = a.MayRequest ? [MenuItem.Post("artist.wish", door, Ic.Plus, false, fields)] : null,
+            Availability = asks ? MediaAvailability.Requestable : MediaAvailability.Missing,
+            CoverPost = asks ? new MediaPost(door, fields) : null, CoverKey = asks ? "media.cover.request" : "media.cover.play",
+            MenuItems = asks ? [MenuItem.Post("artist.wish", door, Ic.Plus, false, fields)] : null,
         });
     }
+
+    /// <summary>A line of a song's menu that leads to one of its artists.</summary>
+    public static MenuItem ArtistLink(TextSet texts, MusicArtistRefV1 artist, string from) =>
+        MenuItem.Link("artist.go_to", PersonPage.AddressOf(artist.Id, from), Ic.User) with { Text = MediaCards.Fill(texts, "artist.go_to", artist.Name) };
 
     // the songs of this artist the profile has played most, as the rows of an album; none played: no section
     private static PanelPart? MostPlayed(ArtistView a)
@@ -138,21 +181,86 @@ internal static class TitleArtist
         {
             var id = x.WorkUnitId.ToString(CultureInfo.InvariantCulture);
             var album = TitlePlayPage.Door(x.AlbumWorkId);
+            var others = x.ArtistRefs.Where(other => other.Id != a.Id).ToArray();
             return new Track((at + 1).ToString(CultureInfo.InvariantCulture), string.IsNullOrWhiteSpace(x.Title) ? MediaCards.UnitText(a.Texts, WorkUnitType.Track, x.Number, null)! : x.Title,
                 "/Player/" + x.MediaAssetId!.Value.ToString(CultureInfo.InvariantCulture), x.DurationMs is > 0 and { } length ? TitleUnits.Clock(length) : null)
             {
-                Id = "u" + id, Artists = x.AlbumTitle, Heart = new MediaHeart(SongHeartPage.Door(x.WorkUnitId), x.IsLiked, ("back", a.Here)),
+                Id = "u" + id, Artists = others.Length == 0 ? x.AlbumTitle : x.AlbumTitle + " \u00b7 " + string.Join(", ", others.Select(other => other.Name)), Heart = new MediaHeart(SongHeartPage.Door(x.WorkUnitId), x.IsLiked, ("back", a.Here)),
                 MenuItems =
                 [
                     MenuItem.Post("title.play_from_here", play, "play", false, ("back", a.Here), ("start", id)),
                     MenuItem.Post("title.play_next", album, Ic.SkipNext, false, ("back", a.Here), ("next", id)),
                     MenuItem.Post("title.play_later", album, Ic.List, false, ("back", a.Here), ("later", id)),
                     MenuItem.Link("artist.to_album", TitlePage.AddressOf(x.AlbumWorkId) + "?from=" + Uri.EscapeDataString(a.Here), Ic.Music),
+                    .. others.Select(other => ArtistLink(a.Texts, other, a.Here)),
                 ],
             };
         }).ToArray();
         return new PanelPart("artist.most_played", new TrackList(tracks));
     }
+}
+
+/// <summary>What a person's page shows, read once: the page and the part that fills an artist's page in load the same thing.</summary>
+public sealed class ArtistPageData(BaseSessionBridge bridge, ReadPersonV1 read, ReadPersonWorksV1 readWorks, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, TextCatalog catalog,
+    ReadMusicArtistV1 readArtist, ReadWorkV1 readWork, ReadArtistTopSongsV1 readTop, ReadMusicFollowV1 readFollow, ArtistReadRuns runs)
+{
+    public PersonV1? Person { get; private set; }
+    public IReadOnlyList<LibraryItemV1> Works { get; private set; } = [];
+    public ReadProfileResultV1? Profile { get; private set; }
+    public TextSet Texts { get; private set; } = TextSet.Empty;
+    public string Back { get; private set; } = MyLibraryPage.Path;
+    public int Size { get; private set; }
+    internal ArtistView? Artist { get; private set; }
+
+    public async ValueTask LoadAsync(PageContext c, string? route, string? from, bool again)
+    {
+        if (!TitlePage.TryId(route, out var id)) { c.Fail(Error.NotFound("person_not_found", "No such person.")); return; }
+        Back = RequestChecks.LocalOrNull(from) ?? MyLibraryPage.Path;
+        Texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
+        Size = await MediaSizes.OfAsync(c);
+        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
+        try
+        {
+            Person = await read.ExecuteAsync<PersonV1>(new PersonParametersV1(id), c.Ct);
+            Works = [.. (await readWorks.ExecuteAsync<PageResult<LibraryItemV1>>(new ReadPersonWorksParametersV1(id, 1, 100), c.Ct)).Items.OrderByDescending(x => x.ReleaseYear)];
+            Profile = await TitleShelf.ProfileAsync(authentication, readProfile, c.Ct);
+            Artist = await ReadArtistAsync(c, id, again);
+        }
+        catch (KeyNotFoundException) { c.Fail(Error.NotFound("person_not_found", "No such person.")); }
+        catch (SecurityException) { c.Fail(Error.NotFound("person_not_found", "No such person.")); }
+        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+    }
+
+    // null when the profile knows the person as no music artist: the page stays the person's
+    private async ValueTask<ArtistView?> ReadArtistAsync(PageContext c, long id, bool again)
+    {
+        var parameters = new MusicArtistParametersV1(id);
+        MusicArtistV1 music;
+        try { music = await readArtist.ExecuteAsync<MusicArtistV1>(parameters, c.Ct); }
+        catch (KeyNotFoundException) { return null; }
+        // the page does not wait for the internet: it starts the reading and shows what is known
+        ArtistReadStatus? status = music.Artist.IsUnread ? runs.Start(id, again) : null;
+        var genres = new List<string>(6);
+        foreach (var album in music.Albums.OrderByDescending(x => x.Year).Take(3))
+            genres.AddRange(((await readWork.ExecuteAsync<WorkDetailsV1>(new WorkParametersV1(album.WorkId), c.Ct)).Genres ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        IReadOnlyList<SongV1> songs = await readTop.ExecuteAsync<BaseDataList<SongV1>>(parameters, c.Ct);
+        // following leads to requests: both need the right to request
+        var may = (await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct)).Permissions.Contains("profile.requests.update", StringComparer.Ordinal);
+        var follow = may ? await readFollow.ExecuteAsync<MusicFollowV1>(parameters, c.Ct) : null;
+        var albums = music.Albums.Select(x => x.WorkId).Concat(music.Missing.Select(x => x.WorkId).OfType<long>()).ToHashSet();
+        return new ArtistView(music, Texts, Back, [.. GenreWords.Shown(Texts, genres.Distinct(StringComparer.OrdinalIgnoreCase)).Take(3)], songs,
+            [.. Works.Where(x => !albums.Contains(x.Id))], Profile, Size, follow, may, status);
+    }
+}
+
+/// <summary>The content of an artist's page, asked for again when the discography has been read.</summary>
+[Part("/person-part/{id}", Base.Service.Permissions.Session), Budget(Calls = 12, Trips = 60, Kb = 320)]
+public sealed class PersonArtistPart(ArtistPageData data) : Part
+{
+    public override ValueTask Load(PageContext c) => data.LoadAsync(c, c.Route("id"), c.Query("from"), false);
+
+    public override IComponent Define() => data.Artist is { } artist ? TitleArtist.Content(artist) : new El(Tag.Div);
 }
 
 /// <summary>The post door that plays an artist: all their songs here become the person's queue (<c>shuffle=1</c> mixed, <c>start</c> from one song). With script the bar's player takes the post and the person stays; without it the player opens.</summary>
