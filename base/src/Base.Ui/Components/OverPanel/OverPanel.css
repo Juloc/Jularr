@@ -22,8 +22,8 @@
 .over-head { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: var(--s1) var(--s1) 0 var(--s4); }
 .over-head > h2 { margin: 0; font-size: var(--text-l); font-weight: 600; }
 .over-panel:popover-open ~ .over-panel > .over-head { flex-direction: row-reverse; justify-content: flex-end; padding-left: var(--s1); }
-.over-back, .over-panel:popover-open ~ .over-panel .over-x { display: none; }
-.over-panel:popover-open ~ .over-panel .over-back { display: block; }
+.over-key > .icon.over-back, .over-panel:popover-open ~ .over-panel .over-key > .icon.over-x { display: none; }     /* stronger than the kit's rule that shows the sign of a button */
+.over-panel:popover-open ~ .over-panel .over-key > .icon.over-back { display: block; }
 /* the keys are the kit's buttons (Button.css); here stands only where their two signs lie */
 .over-key { flex: none; display: grid; place-items: center; }
 /* of two signs the second one shows while the key is on */
