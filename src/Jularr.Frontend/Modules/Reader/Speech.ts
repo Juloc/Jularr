@@ -44,6 +44,9 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
     const highlights = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
     const HighlightConstructor = (globalThis as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
     let activeWord: Range | undefined, activeSentence: Range | undefined;
+    // The new page: "Vorlesen" only opens the bar, and the big key in it starts. The old page reads at once.
+    const starts = pause.hasAttribute('data-speech-play');
+    let opened = false;
 
     const clear = () => { activeWord = activeSentence = undefined; highlights?.delete('reader-speech-word'); highlights?.delete('reader-speech-sentence'); };
     // The sleep timer: a chosen number of minutes after which reading aloud stops by itself.
@@ -69,11 +72,14 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
         // Reading aloud takes the focus from a playing video and holds the screen on; pausing or ending gives both up.
         if (state === 'speaking' || state === 'loading') { awake.hold('read-aloud'); focus.claim('read-aloud', () => session?.pause()); }
         else { awake.drop('read-aloud'); focus.release('read-aloud'); }
-        transport.hidden = state === 'idle';
-        toggle.setAttribute('aria-pressed', String(state === 'speaking' || state === 'paused' || state === 'loading'));
-        pause.setAttribute('aria-pressed', String(state === 'paused'));
-        pause.toggleAttribute('data-on', state === 'paused');
-        pause.setAttribute('aria-label', state === 'paused' ? reader.dataset.speechResumeLabel! : reader.dataset.speechPauseLabel!);
+        transport.hidden = state === 'idle' && !opened;
+        toggle.setAttribute('aria-pressed', String(opened || state === 'speaking' || state === 'paused' || state === 'loading'));
+        const running = state === 'speaking' || state === 'loading';
+        const label = state === 'paused' ? reader.dataset.speechResumeLabel! : starts && !running ? reader.dataset.speechStartLabel! : reader.dataset.speechPauseLabel!;
+        // the old key shows "play" while paused, the new one whenever nothing is being read
+        if (starts) pause.title = label; else pause.setAttribute('aria-pressed', String(state === 'paused'));
+        pause.toggleAttribute('data-on', starts ? running : state === 'paused');
+        pause.setAttribute('aria-label', label);
         if (status.dataset.aside !== undefined) status.classList.toggle('sr-only', state !== 'loading' && state !== 'failed');
         status.textContent = state === 'loading' ? reader.dataset.speechLoadingLabel! : state === 'failed' ? reader.dataset.speechFailedLabel! : state === 'paused' ? reader.dataset.speechPausedLabel!
             : state === 'speaking' ? reader.dataset.speechSpeakingLabel! : '';
@@ -178,9 +184,15 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
         if (pendingContext && pendingContext.state !== 'closed') void pendingContext.close().catch(() => {});
         pendingContext = undefined;
     };
+    // the bar goes, and what was being read ends
+    const close = (): void => { opened = false; stop(); changed('idle'); };
     toggle.disabled = false;
     toggle.addEventListener('click', () => {
-        if (session?.state === 'speaking' || session?.state === 'loading') session.pause();
+        if (starts) {
+            if (!transport.hidden) { close(); return; }
+            opened = true;
+            changed('idle');
+        } else if (session?.state === 'speaking' || session?.state === 'loading') session.pause();
         else if (session?.state === 'paused') session.resume();
         else void begin();
     });
@@ -237,8 +249,21 @@ export function initializeReadAloud(reader: HTMLElement, content: HTMLElement, r
         session.start(items(from), { rate: preferences.rate, pitch: preferences.pitch, volume: preferences.volume, language,
             voice: deviceVoice(synth.getVoices(), language, preference?.voiceId ?? null) });
     }
-    pause.addEventListener('click', () => session?.state === 'paused' ? session.resume() : session?.pause());
-    reader.querySelector('[data-speech-stop]')!.addEventListener('click', stop);
+    pause.addEventListener('click', () => {
+        if (session?.state === 'paused') session.resume();
+        else if (starts && session?.state !== 'speaking' && session?.state !== 'loading') void begin();
+        else session?.pause();
+    });
+    reader.querySelector('[data-speech-stop]')!.addEventListener('click', close);
+    // "read aloud from here" (the right click): from the sentence that holds this place
+    reader.addEventListener('reader-read-from', event => {
+        const { node, offset } = (event as CustomEvent<{ node: Node; offset: number }>).detail;
+        opened = true;
+        collect();
+        const from = sentences.findIndex(sentence => sentence.range.comparePoint(node, offset) <= 0);
+        getSelection()?.removeAllRanges();
+        void begin(Math.max(0, from));
+    });
     reader.querySelectorAll('[data-language-choice]').forEach(button => button.addEventListener('click', stop));
     const manual = () => { manualUntil = Date.now() + 3000; };
     reader.querySelector('.reader__canvas')!.addEventListener('wheel', manual, { passive: true });

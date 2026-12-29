@@ -22,7 +22,9 @@ export interface BarState { shown: boolean; near: boolean }
 /** What happens with the bars, and with the clock that puts them away: start it, stop it, or leave it. */
 export interface BarStep { state: BarState; clock: 'start' | 'stop' | 'keep' }
 
-export function barStep({ shown, near }: BarState, event: BarEvent): BarStep {
+/** Pinned ("Leiste festhalten") the bars are there whatever happens. */
+export function barStep({ shown, near }: BarState, event: BarEvent, pinned = false): BarStep {
+    if (pinned) return { state: { shown: true, near: event.kind === 'pointer' ? event.asks : near }, clock: 'stop' };
     switch (event.kind) {
         case 'pointer':
             if (event.asks) return { state: { shown: true, near: true }, clock: 'stop' };

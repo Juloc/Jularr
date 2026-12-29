@@ -41,7 +41,7 @@ test('scroll Reader completes only at the loaded final image bottom, including w
         getBoundingClientRect() { return { top: this.offsetTop - stage.scrollTop, bottom: this.offsetTop + 1000 - stage.scrollTop }; }
         addEventListener() {}
     }
-    const seek = { value: '0', get valueAsNumber() { return Number(this.value); }, addEventListener(name, handler) { events['seek-' + name] = handler; } };
+    const seek = { value: '0', style: { setProperty() {} }, get valueAsNumber() { return Number(this.value); }, addEventListener(name, handler) { events['seek-' + name] = handler; } };
     const reader = {
         dataset: { count: '3', page: '0', pages: '/pages/', progressUrl: '/progress', antiforgery: 'test' },
         style: { setProperty() {} },
@@ -57,6 +57,7 @@ test('scroll Reader completes only at the loaded final image bottom, including w
             ? { progressReporter: () => (value, leaving) => saves.push({ ...value, leaving }) }
             : name.includes('Range') ? { updateRangeValue() {} }
             : name.includes('Frame') ? { frame: () => ({ slid() {}, covered: () => false }) }
+            : name.includes('LineMath') ? { chapterGroove: () => '' }
             : name.includes('LineCard') ? { initializeLineCard() {} }
             : name.includes('bookmarks') ? { initializeBookmarks: () => ({ refresh() {} }) } : { initializeReaderSettings: () => settings },
         Image: TestImage, URL,

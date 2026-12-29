@@ -13,6 +13,23 @@ function load(name, needs = {}) {
 const bars = load('Bars');
 const line = load('LineMath', { './ProgressMath': load('ProgressMath') });
 
+test('pinned, the bars stay through every turn, rest and click', () => {
+    for (const event of [{ kind: 'turn', fromBars: false }, { kind: 'middle' }, { kind: 'rested', panelOpen: false, keyboardInBars: false }, { kind: 'pointer', asks: false }]) {
+        const next = bars.barStep({ shown: true, near: false }, event, true);
+        assert.deepEqual([next.state.shown, next.clock], [true, 'stop'], event.kind);
+    }
+});
+
+test('the line shows where chapters begin and tints the one being read; a book of one chapter keeps the plain line', () => {
+    assert.equal(line.chapterGroove([0], .3, false), '');
+    const groove = line.chapterGroove([0, .25, .5], .3, false);
+    assert.equal(groove.split('var(--surface)').length - 1, 2);
+    assert.match(groove, /45%, transparent\) calc\(25\.000% \+ 4\.50px\) calc\(50\.000% \+ 0\.00px\)/);
+    assert.match(line.chapterGroove([0, .5], 0, true), /to left/);
+    const many = Array.from({ length: 70 }, (_, index) => index / 70);
+    assert.equal(line.chapterGroove(many, 0, false, 200).split('var(--surface)').length - 1, 23);
+});
+
 test('a mouse asks for the bars only at the top or the bottom of the window', () => {
     for (const y of [0, 71, 829, 900]) assert.equal(bars.asksForBars(y, 900), true, String(y));
     for (const y of [72, 450, 828, -1, 901]) assert.equal(bars.asksForBars(y, 900), false, String(y));

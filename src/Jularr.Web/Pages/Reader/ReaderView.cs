@@ -18,6 +18,8 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly Attr Role = Attr.Data("role"), Turn = Attr.Data("turn"), Panel = Attr.Data("panel"), Colour = Attr.Data("color");
     private static readonly string[] Papers = ["#f7f3ec", "#ffffff", "#f4ecd8", "#3a3a3c", "#141414"];
+    // calm colours for a bound book; the first one is the one it has had
+    private static readonly string[] Covers = ["#84b6cb", "#7d8f6d", "#8c4f4a", "#3d4a66", "#b59a6e", "#4a4543"];
     private static readonly int[] Minutes = [0, 10, 15, 30, 45, 60];
     private static readonly decimal[] Rates = [0.75m, 1m, 1.25m, 1.5m, 1.75m, 2m];
 
@@ -58,6 +60,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         Panels(ref h);
         Marking(ref h);
         if (Text is not null) { Speaking(ref h); Picture1(ref h); }
+        RightClick(ref h);
         // what the reader has to say stands where the kit's messages stand
         h.Open(Tag.Div); h.Class("toasts"u8);
         Undo(ref h);
@@ -92,7 +95,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
 
         var original = Book.Language ?? Book.OriginalLanguage ?? h.Texts.Language;
         Data(ref h, "speech-preferences", JsonSerializer.Serialize(text.Speech, Json)); Data(ref h, "speech-url", "/api/v1/profiles/" + N(text.Profile) + "/speech"); Data(ref h, "speech-original-language", original);
-        foreach (var word in (ReadOnlySpan<string>)["translation", "unavailable", "failed", "loading", "speaking", "paused", "pause", "resume"]) Data(ref h, "speech-" + word + "-label", h.Plain("reader.speech." + word));
+        foreach (var word in (ReadOnlySpan<string>)["start", "translation", "unavailable", "failed", "loading", "speaking", "paused", "pause", "resume"]) Data(ref h, "speech-" + word + "-label", h.Plain("reader.speech." + word));
 
         if (Offered(text, h.Texts.Language).Count == 0) return;
         var local = text.Translation!.Model;
@@ -127,7 +130,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
     {
         h.Open(Tag.Header); h.Class("reader__top"u8);
         new OverTool("common.back", Ic.Left) { Href = TitlePage.AddressOf(Source.WorkId), Data = [("reader-back", "")] }.Write(ref h);
-        h.Open(Tag.Div); h.Class("reader__heading"u8);
+        h.Open(Tag.Div); h.Class("reader__heading grow"u8);
         h.Open(Tag.H1); h.Class("reader__title"u8); h.Text(Book.Title); h.Close(Tag.H1);
         if (Text?.Section.Title is { Length: > 0 } chapter && chapter != Book.Title) { h.Open(Tag.P); h.Class("reader__chapter"u8); h.Open(Tag.Span); h.Class("truncated__text"u8); h.Text(chapter); h.Close(Tag.Span); h.Close(Tag.P); }
         h.Close(Tag.Div);
@@ -135,12 +138,17 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
 
         // the keys: in the bar above, on a narrow window a row of their own below
         h.Open(Tag.Nav); h.Class("reader__tools"u8); h.AttrT(Attr.AriaLabel, "reader.tools");
+        // on the narrowest phones the plate takes a second row rather than pushing the words into one another
+        h.Open(Tag.Div); h.Class("pill inline cluster"u8);
         new OverTool("reader.contents", Ic.List) { Opens = ContentsId }.Write(ref h);
         new OverTool("reader.look_of", Ic.Palette) { Opens = LookId }.Write(ref h);
         if (Text is not null) new OverTool("reader.speech", Ic.Headphones) { Pressed = false, Data = [("speech-toggle", "")] }.Write(ref h);
+        if (Text is not null) new OverTool("reader.mark", Ic.Edit) { Pressed = false, Data = [("reader-select", "")] }.Write(ref h);
         new OverTool("reader.bookmark", Ic.BookmarkLine) { Pressed = false, Data = [("reader-bookmark", "")] }.Write(ref h);
-        new OverTool("reader.fullscreen", Ic.Fullscreen) { Pressed = false, Data = [("reader-fullscreen", "")] }.Write(ref h);
+        new OverTool("reader.fullscreen", Ic.Fullscreen) { Pressed = false, Data = [("reader-fullscreen", ""), ("wide", "")] }.Write(ref h);
+        new OverTool("reader.pin", Ic.Pin) { Pressed = false, Data = [("reader-pin", ""), ("wide", "")] }.Write(ref h);
         new OverTool("reader.more", Ic.More) { Opens = MoreId }.Write(ref h);
+        h.Close(Tag.Div);
         h.Close(Tag.Nav);
     }
 
@@ -253,7 +261,6 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
     {
         var texts = h.Texts;
         List<IComponent> body = [];
-        if (Text is not null) body.Add(new Compose(Search));
         var tabs = new List<(string Pane, string Key, Compose Body)>();
         if (Text is not null || Chapters.Count > 0) tabs.Add(("chapters", "reader.chapters", new Compose(ChapterList)));
         else if (Volumes.Count > 1) tabs.Add(("chapters", "reader.volumes", new Compose(ChapterList)));
@@ -266,7 +273,14 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
             tab.Body.Write(ref w);
             w.Close(Tag.Div);
         })));
-        new OverPanel(ContentsId, "reader.contents", [.. body]).Write(ref h);
+        // the search, the tabs and the list have the kit's room between them
+        new OverPanel(ContentsId, "reader.contents", new Compose((ref Html w) =>
+        {
+            w.Open(Tag.Div); w.Class("stack"u8);
+            if (Text is not null) Search(ref w);
+            foreach (var part in body) part.Write(ref w);
+            w.Close(Tag.Div);
+        })) { Data = [("panel", "contents")] }.Write(ref h);
     }
 
     private void ChapterList(ref Html h)
@@ -350,8 +364,10 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
     private void More(ref Html h, ReaderText? text)
     {
         List<IComponent> lines = [];
+        // on a narrow window these two keys stand here instead of in the row of keys
+        lines.Add(new OverAct("reader.fullscreen") { IconName = Ic.Fullscreen, Pressed = false, Data = [("reader-fullscreen", ""), ("narrow", "")] });
+        lines.Add(new OverAct("reader.pin") { IconName = Ic.Pin, Pressed = false, Data = [("reader-pin", ""), ("narrow", "")] });
         if (text is not null && Offered(text, h.Texts.Language).Count > 0) lines.Add(new OverOpens("reader-language", "reader.language") { IconName = Ic.Globe });
-        if (text is not null) lines.Add(new OverAct("reader.select") { IconName = Ic.Edit, Pressed = false, Data = [("reader-select", "")] });
         if (Source.HasPdf) lines.Add(new OverAct("reader.original_pages") { IconName = Ic.Image, Href = ReaderPage.Original(asset) });
         if (Source.ReadingFormatTypeId == ReadingFormatType.Pdf) lines.Add(new OverAct("reader.save_epub") { IconName = Ic.Download, Href = Document + "/ebook", Download = true });
         foreach (var code in Book.TranslatedLanguages)
@@ -367,7 +383,9 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         List<IComponent> lines = [new ChoiceTiles("Mode", "reader.mode", FormState.New(),
             [new Tile("book", "reader.look.book") { Icon = Ic.Book }, new Tile("flat", "reader.look.flat") { Icon = Ic.Copy }, new Tile("scroll", "reader.look.scroll") { Icon = Ic.Sort }], "book")];
         if (prose) lines.Add(new Compose(Size));
-        lines.Add(new Compose(Swatches));
+        lines.Add(new Compose((ref Html h) => Swatches(ref h, "Colour", "reader.colour", Papers, "")));
+        lines.Add(new FormSegmented("Binding", "reader.binding", FormState.New(), [new Choice("soft", "reader.binding.soft"), new Choice("hard", "reader.binding.hard")], "soft"));
+        lines.Add(new Compose((ref Html h) => Swatches(ref h, "Cover", "reader.cover", Covers, "cover")));
         if (prose) lines.Add(new FormSegmented("FontFamily", "reader.font", FormState.New(), [new Choice("serif", "reader.font.serif"), new Choice("sans", "reader.font.sans")], "serif"));
         lines.Add(new Compose((ref Html h) => { h.Open(Tag.P); h.Class("reader__hint muted"u8); h.Set(Role, "reader-settings-save-error"); h.Set(Attr.Role, "alert"); h.Flag(Attr.Hidden); h.T("reader.save_failed"); h.Close(Tag.P); }));
         lines.Add(Folded());
@@ -380,16 +398,21 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         h.Open(Tag.Input); h.Set(Attr.Type, "range"); h.Set(Attr.NameOf, "Size"); h.Set(Attr.Min, "14"); h.Set(Attr.Max, "40"); h.Set(Attr.Value, "20"); h.Flag(Attr.Hidden); h.Close(Tag.Input);
     }
 
-    private static void Swatches(ref Html h)
+    // A row of colours; the last dot is the own one, chosen with the browser's colour picker. The program paints the dots.
+    private static void Swatches(ref Html h, string name, string key, string[] colours, string role)
     {
-        h.Open(Tag.Div); h.Class("swatches"u8); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, "reader.colour");
-        for (var i = 0; i < Papers.Length; i++)
+        h.Open(Tag.Div); h.Class("swatches"u8); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, key); if (role.Length > 0) { h.Set(Role, role); h.Flag(Attr.Hidden); }
+        for (var i = 0; i < colours.Length; i++)
         {
-            h.Open(Tag.Label); h.Class("swatch-pick"u8); h.AttrT(Attr.Title, "reader.colour." + N(i));
-            h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, "Colour"); h.Set(Attr.Value, Papers[i]); h.AttrT(Attr.AriaLabel, "reader.colour." + N(i)); h.Close(Tag.Input);
-            h.Open(Tag.Span); h.Class("swatch-dot swatch-cat"u8); h.Set(Attr.Data("paper"), N(i)); h.Close(Tag.Span);
+            h.Open(Tag.Label); h.Class("swatch-pick"u8); h.AttrT(Attr.Title, key + "." + N(i));
+            h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, colours[i]); h.AttrT(Attr.AriaLabel, key + "." + N(i)); h.Close(Tag.Input);
+            h.Open(Tag.Span); h.Class("swatch-dot swatch-cat"u8); h.Close(Tag.Span);
             h.Close(Tag.Label);
         }
+        h.Open(Tag.Label); h.Class("swatch-pick"u8); h.AttrT(Attr.Title, key + ".own");
+        h.Open(Tag.Input); h.Set(Attr.Type, "color"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, colours[0]); h.AttrT(Attr.AriaLabel, key + ".own"); h.Close(Tag.Input);
+        h.Open(Tag.Span); h.Class("swatch-dot free"u8); Icon.Write(ref h, Ic.Palette); h.Close(Tag.Span);
+        h.Close(Tag.Label);
         h.Close(Tag.Div);
     }
 
@@ -403,9 +426,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
             new OverRange("MarginOuter", "reader.margin.outer", 0, 20, 7) { Unit = " %" }, new OverRange("MarginInner", "reader.margin.inner", 0, 20, 8) { Unit = " %" }]);
         lines.AddRange([new OverGroup("reader.layout"), new OverPicks("Layout", "reader.layout", [new("auto", "reader.layout.auto"), new("single", "reader.layout.single"), new("spread", "reader.layout.spread")]),
             new OverGroup("reader.direction"), new OverPicks("Direction", "reader.direction", [new("ltr", "reader.direction.ltr"), new("rtl", "reader.direction.rtl")]),
-            new OverGroup("reader.surface"), new OverPicks("Surface", "reader.surface", [new("paper", "reader.surface.paper"), new("clean", "reader.surface.clean")]),
-            new OverGroup("reader.binding"), new OverPicks("Binding", "reader.binding", [new("soft", "reader.binding.soft"), new("hard", "reader.binding.hard")]),
-            new Compose((ref Html w) => { w.Open(Tag.Label); w.Class("over-line"u8); w.Open(Tag.Span); w.Class("over-name"u8); w.T("reader.colour.own"); w.Close(Tag.Span); w.Open(Tag.Input); w.Set(Attr.Type, "color"); w.Set(Attr.NameOf, "Colour"); w.Set(Attr.Value, Papers[0]); w.Close(Tag.Input); w.Close(Tag.Label); })]);
+            new OverGroup("reader.surface"), new OverPicks("Surface", "reader.surface", [new("paper", "reader.surface.paper"), new("clean", "reader.surface.clean")])]);
         if (prose) lines.Add(new Compose((ref Html h) =>
         {
             h.Open(Tag.P); h.Class("reader__hint muted"u8); h.Set(Role, "book-pages"); h.Set(Attr.Role, "status"); h.Flag(Attr.Hidden);
@@ -448,7 +469,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         var chapter = mark is null ? null : Contents.LastOrDefault(entry => entry.Level == 0 && entry.SectionIndex <= mark.SectionIndex)?.Title;
         h.Open(Tag.Li); h.Class("reader__entry"u8);
         if (mark is not null) { Data(ref h, "bookmark-id", N(mark.Id)); Data(ref h, "section", N(mark.SectionIndex)); Data(ref h, "block", N(mark.Block)); Data(ref h, "progression", mark.Progression.ToString(CultureInfo.InvariantCulture)); }
-        h.Open(Tag.A); h.Class("over-line"u8); if (mark is not null) h.Set(Attr.Href, pictures ? "?p=" + N(mark.SectionIndex) : "?s=" + N(mark.SectionIndex) + "&b=" + N(mark.Block));
+        h.Open(Tag.A); h.Class("over-line grow"u8); if (mark is not null) h.Set(Attr.Href, pictures ? "?p=" + N(mark.SectionIndex) : "?s=" + N(mark.SectionIndex) + "&b=" + N(mark.Block));
         h.Open(Tag.Span); h.Class("over-name"u8);
         h.Open(Tag.B); if (chapter is not null) h.Text(chapter); h.Close(Tag.B); h.Open(Tag.Br);
         h.Open(Tag.Span); h.Class("reader__words muted"u8); if (mark?.Title is { } words && words != chapter) h.Text(words); h.Close(Tag.Span);
@@ -470,7 +491,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         foreach (var note in Text!.Notes)
         {
             h.Open(Tag.Li); h.Class("reader__entry"u8);
-            h.Open(Tag.A); h.Class("over-line"u8); h.Set(Attr.Href, ReaderPage.AddressOf(asset, note.SectionIndex) + "&b=" + N(note.StartBlock));
+            h.Open(Tag.A); h.Class("over-line grow"u8); h.Set(Attr.Href, ReaderPage.AddressOf(asset, note.SectionIndex) + "&b=" + N(note.StartBlock));
             h.Open(Tag.Span); h.Class("over-name"u8);
             h.Open(Tag.Span); h.Class("reader__quote"u8); h.Set(Colour, N((byte)note.HighlightColorTypeId)); h.Text(note.Quote); h.Close(Tag.Span);
             if (note.Note is { } said) { h.Open(Tag.Br); h.Open(Tag.Span); h.Class("muted"u8); h.Text(said); h.Close(Tag.Span); }
@@ -495,14 +516,20 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
     // What comes up beside a passage one marks: four colours and a note.
     private static void Marking(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("card reader__toolbar"u8); h.Set(Role, "toolbar"); h.Flag(Attr.Hidden);
+        h.Open(Tag.Div); h.Class("card cluster reader__toolbar"u8); h.Set(Role, "toolbar"); h.Flag(Attr.Hidden);
         Colours(ref h);
         Word(ref h, "add-note", "reader.note", Ic.Edit);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("card reader__popover"u8); h.Set(Role, "popover"); h.Flag(Attr.Hidden);
-        h.Open(Tag.Textarea); h.Class("input"u8); h.Set(Attr.Rows, "4"); h.Set(Attr.Maxlength, "4000"); h.AttrT(Attr.AriaLabel, "reader.note"); h.AttrT(Attr.Placeholder, "reader.note"); h.Close(Tag.Textarea);
-        h.Open(Tag.Div); Colours(ref h); h.Close(Tag.Div);
-        h.Open(Tag.Div); Word(ref h, "save-note", "common.save", Ic.Check); Word(ref h, "delete-note", "reader.remove", Ic.Trash); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("stack"u8);
+        // the kit's text area: without a class of its own it has the radius of areas and grows with the words
+        h.Open(Tag.Textarea); h.Class("input textarea"u8); h.Set(Attr.Rows, "4"); h.Set(Attr.Maxlength, "4000"); h.AttrT(Attr.AriaLabel, "reader.note"); h.AttrT(Attr.Placeholder, "reader.note"); h.Close(Tag.Textarea);
+        h.Open(Tag.Div); h.Class("cluster"u8); Colours(ref h); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("cluster"u8);
+        h.Open(Tag.Button); h.Class("btn go grow"u8); h.Set(Attr.Type, "button"); h.Set(Role, "save-note"); h.T("common.save"); h.Close(Tag.Button);
+        h.Open(Tag.Button); h.Class("btn quiet danger-ink"u8); h.Set(Attr.Type, "button"); h.Set(Role, "delete-note"); h.T("reader.remove"); h.Close(Tag.Button);
+        h.Close(Tag.Div);
+        h.Close(Tag.Div);
         h.Close(Tag.Div);
 
         static void Colours(ref Html h)
@@ -510,6 +537,25 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
             foreach (var colour in Enum.GetValues<HighlightColorType>()) new OverKey("reader.highlight." + N((byte)colour), Ic.Edit) { Data = [("color", N((byte)colour))] }.Write(ref h);
         }
         static void Word(ref Html h, string role, string text, string icon) => new OverTool(text, icon) { Data = [("role", role)] }.Write(ref h);
+    }
+
+    // What the right click offers; the program shows the lines that belong to where it was.
+    private void RightClick(ref Html h)
+    {
+        var prose = Text is not null;
+        List<MenuItem> items = [];
+        if (prose)
+        {
+            items.AddRange(Enum.GetValues<HighlightColorType>().Select(colour => Line("reader.highlight." + N((byte)colour), "colour" + N((byte)colour), Ic.Edit)));
+            items.AddRange([Line("reader.note", "note", Ic.Edit), Line("reader.menu.read", "read", Ic.Headphones), Line("reader.search", "search", Ic.Search), Line("reader.menu.copy", "copy", Ic.Copy), Line("reader.remove", "remove", Ic.Trash)]);
+        }
+
+        items.AddRange([Line("reader.bookmark", "bookmark", Ic.BookmarkLine), Line("reader.contents", "contents", Ic.List), Line("reader.look_of", "look", Ic.Palette), Line("reader.fullscreen", "fullscreen", Ic.Fullscreen)]);
+        h.Open(Tag.Div); h.Set(Role, "menu");
+        new Menu("reader.more", [.. items]).Write(ref h);
+        h.Close(Tag.Div);
+
+        static MenuItem Line(string text, string value, string icon) => MenuItem.Submit(text, "reader-menu", value, icon);
     }
 
     // ---- reading aloud ----
@@ -520,7 +566,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         h.Open(Tag.Div); h.Class("reader__speech"u8); h.Set(Attr.Data("speech-transport"), ""); h.Set(Attr.Role, "toolbar"); h.AttrT(Attr.AriaLabel, "reader.speech"); h.Flag(Attr.Hidden);
         h.Open(Tag.Div); h.Class("pill inline"u8);
         new OverKey("reader.speech.back", Ic.SkipBack) { Data = [("speech-back", "")] }.Write(ref h);
-        new OverKey("reader.speech.pause", Ic.Pause) { OtherIcon = "play", Data = [("speech-pause", "")] }.Write(ref h);
+        new OverKey("reader.speech.start", "play") { OtherIcon = "pause", Size = OverKeySize.MainInBar, Data = [("speech-pause", ""), ("speech-play", "")] }.Write(ref h);
         new OverKey("reader.speech.forward", Ic.SkipNext) { Data = [("speech-forward", "")] }.Write(ref h);
         new OverTool("reader.speech.rate", Ic.Gauge) { Opens = "reader-speed", Text = Times(h.Texts, speech.Rate), TextData = [("speech-rate", "")] }.Write(ref h);
         new OverKey("reader.speech.voice", Ic.Sliders) { Opens = "reader-voices" }.Write(ref h);

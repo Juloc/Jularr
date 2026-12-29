@@ -12,6 +12,9 @@
     --reader-paragraph: 1;
 
     &__canvas { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--reader-paper); color: var(--reader-ink); user-select: none; }
+    // a finger that drags sideways turns the page: the browser keeps only up and down and the zoom
+    &[data-format=comic] { --reader-page-fill: none; }
+    &[data-mode=paged] &__canvas { touch-action: pan-y pinch-zoom; }
     ::highlight(reader-speech-sentence) { background-color: var(--accent-soft); }
     ::highlight(reader-speech-word) { background-color: color-mix(in srgb, var(--accent) 28%, transparent); color: inherit; }
     &__paper { height: 100%; }
