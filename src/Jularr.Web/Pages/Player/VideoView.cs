@@ -11,7 +11,7 @@ using Jularr.Backend.Data.User.Playback.V1;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// The markup of the player: the picture, the keys over it, and the panels in which one chooses (sound, subtitles, speed, quality, chapters, episodes, settings). A panel is a popover of the browser, so one closes the other and a tap beside it closes it.
+/// The markup of the player: the picture, the keys over it, the row of the chapters under them, and the panels in which one chooses (sound, subtitles, speed, quality, episodes, settings). A panel is a popover of the browser, so one closes the other and a tap beside it closes it.
 /// A choice is a line with a radio button in it: <c>data-setting</c> names what it sets, and what is chosen shows again wherever <c>data-shows</c> names it.
 /// </summary>
 internal sealed class VideoView(string program) : IComponent
@@ -19,6 +19,7 @@ internal sealed class VideoView(string program) : IComponent
     // The next episode starts after this many seconds unless the person stops it.
     private const int CountdownSeconds = 10, PictureWidth = 480;
     private const string EpisodesId = "player-episodes";
+    private const string SettingsId = "player-settings";
 
     private static readonly string[] SpeedSteps = ["0.5", "0.75", "1", "1.25", "1.5", "2", "3"];
     private static readonly string[] Statuses = ["storage_waking", "storage_unavailable", "playback_file_missing", "playback_conversion_unavailable", "playback_capacity_exhausted", "playback_evicted", "playback_reduced", "playback_slow",
@@ -93,13 +94,6 @@ internal sealed class VideoView(string program) : IComponent
 
         h.Open(Tag.Div); h.Class("player__chrome"u8);
         Head(ref h);
-        h.Open(Tag.Div); h.Class("player__middle"u8);
-        Key(ref h, "previous", "video.previous", Ic.SkipBack, href: Neighbour(Item.PreviousMediaAssetId), whenNone: true);
-        Key(ref h, "back", "video.back", "rewind-10");
-        Toggle(ref h);
-        Key(ref h, "forward", "video.forward", "forward-30");
-        Key(ref h, "next", "video.next", Ic.SkipNext, href: Neighbour(Item.NextMediaAssetId), whenNone: true);
-        h.Close(Tag.Div);
         Foot(ref h);
         h.Close(Tag.Div);
 
@@ -109,19 +103,29 @@ internal sealed class VideoView(string program) : IComponent
         h.Close(Tag.Div);
     }
 
+    // The top row: what plays, with the way to it, and at the right the keys about the playback as a whole. The place before the title is for the key that makes the player small.
     private void Head(ref Html h)
     {
         h.Open(Tag.Div); h.Class("player__top"u8);
-        Key(ref h, "close", "common.back", Ic.Left);
         h.Open(Tag.Div); h.Class("player__heading"u8);
-        h.Open(Tag.P); h.Class("player__title"u8); h.Text(Item.CanonicalTitle); h.Close(Tag.P);
-        if (Context(h.Texts) is { } context) { h.Open(Tag.P); h.Class("player__context"u8); h.Text(context); h.Close(Tag.P); }
+        h.Open(Tag.P); h.Class("player__title"u8); TitleLink(ref h); h.Close(Tag.P);
+        if (Context(h.Texts) is { } context) { h.Open(Tag.P); h.Class("player__context"u8); ContextLink(ref h, context); h.Close(Tag.P); }
         h.Close(Tag.Div);
+        if (Episodes.Count > 0) Chip(ref h, "episodes", "video.episodes", Ic.List, EpisodesId, named: true);
         Key(ref h, "airplay", "video.airplay", "airplay", hidden: true);
         Key(ref h, "cast", "video.cast", Ic.Cast, hidden: true);
         Key(ref h, "pip", "video.pip", "picture-in-picture", hidden: true);
-        Key(ref h, "settings", "video.settings", Ic.Settings, opens: "player-settings");
+        Key(ref h, "close", "common.close", Ic.X);
         h.Close(Tag.Div);
+    }
+
+    private void TitleLink(ref Html h) { h.Open(Tag.A); h.Set(Attr.Href, TitlePage.AddressOf(Item.WorkId)); h.Text(Item.CanonicalTitle); h.Close(Tag.A); }
+
+    // the season of the episode, as the title page addresses it
+    private void ContextLink(ref Html h, string context)
+    {
+        var season = Item.ParentUnitNumber is { } number ? "&season=" + N((long)number) : "";
+        h.Open(Tag.A); h.Set(Attr.Href, TitlePage.AddressOf(Item.WorkId) + "?tab=" + TitleBody.Units + season); h.Text(context); h.Close(Tag.A);
     }
 
     private void Foot(ref Html h)
@@ -146,17 +150,47 @@ internal sealed class VideoView(string program) : IComponent
         Icon.Write(ref h, Ic.Volume, "player__loud"); Icon.Write(ref h, Ic.VolumeOff, "player__silent");
         h.Close(Tag.Button);
         h.Open(Tag.Input); h.Class("rng player__volume"u8); h.Set(Attr.Type, "range"); h.Set(Attr.Min, "0"); h.Set(Attr.Max, "1"); h.Set(Attr.Step, "0.05"); h.Set(Attr.Value, "1"); h.Set(Role, "volume"); h.AttrT(Attr.AriaLabel, "video.volume"); h.Close(Tag.Input);
+        if (Chapters.Count > 0) Chip(ref h, "chapters", "video.chapters", "chapters", null, pressed: false);
+        h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("player__middle"u8);
+        Key(ref h, "previous", "video.previous", Ic.SkipBack, href: Neighbour(Item.PreviousMediaAssetId), whenNone: true);
+        Key(ref h, "back", "video.back", "rewind-10");
+        Toggle(ref h);
+        Key(ref h, "forward", "video.forward", "forward-30");
+        Key(ref h, "next", "video.next", Ic.SkipNext, href: Neighbour(Item.NextMediaAssetId), whenNone: true);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("player__options"u8);
-        if (Episodes.Count > 0) Chip(ref h, "episodes", "video.episodes", Ic.List, null, pressed: false);
-        if (Chapters.Count > 0) Chip(ref h, "chapters", "video.chapters", "chapters", "player-chapters");
         Chip(ref h, "audio", "video.sound", Ic.Volume, "player-audio");
         if (Subtitles.Any()) Chip(ref h, "subtitles", "video.subtitles", Ic.Subtitles, "player-subtitles");
         Chip(ref h, "speed", "video.speed", Ic.Gauge, "player-speed", "speed");
         Chip(ref h, "quality", "video.quality", Ic.Layers, "player-quality", "quality");
+        Key(ref h, "settings", "video.settings", Ic.Settings, opens: SettingsId);
         Key(ref h, "fullscreen", "video.fullscreen", Ic.Fullscreen, hidden: true);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
+        if (Chapters.Count > 0) ChapterRow(ref h);
+        h.Close(Tag.Div);
+    }
+
+    // The chapters as a row under the keys. The program adds the small pictures where the file has them.
+    private void ChapterRow(ref Html h)
+    {
+        var texts = h.Texts;
+        h.Open(Tag.Div); h.Class("player__strip-box swipe-box"u8);
+        h.Open(Tag.Div); h.Class("player__strip swipe cols"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "video.chapters");
+        for (var index = 0; index < Chapters.Count; index++)
+        {
+            var chapter = Chapters[index];
+            var name = chapter.Title is { Length: > 0 } own ? own : MediaCards.Fill(texts, "video.chapter", index + 1);
+            h.Open(Tag.Button); h.Class("player__chapter"u8); h.Set(Attr.Type, "button"); h.Set(Chapter, Seconds(chapter.StartMs)); h.Set(Attr.Data("title"), name); h.Set(Attr.AriaPressed, "false");
+            h.Open(Tag.Span); h.Class("player__chapter-picture"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("player__chapter-name"u8); h.Text(name); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("player__chapter-at"u8); h.Text(Clock(chapter.StartMs)); h.Close(Tag.Span);
+            h.Close(Tag.Button);
+        }
+        h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);
+        h.Close(Tag.Div);
+        new RowEnds().Write(ref h);
         h.Close(Tag.Div);
     }
 
@@ -208,12 +242,13 @@ internal sealed class VideoView(string program) : IComponent
         var episode = Item.WorkUnitTypeId == WorkUnitType.Episode;
         List<IComponent> settings = [Opens("quality"), Opens("speed"), Opens("audio", "video.sound")];
         if (Subtitles.Any()) settings.Add(Opens("subtitles", shows: "subtitle"));
-        if (Chapters.Count > 0) settings.Add(Opens("chapters", shows: null));
+        if (Chapters.Count > 0) settings.Add(new OverSwitch("player-chapter-row", "video.chapters", true) { Data = Set("chapter-row") });
         settings.Add(Opens("fit"));
         if (Markers.Count > 0 || episode) settings.Add(Opens("skip", "video.skipping", null));
         if (episode) settings.Add(new OverSwitch("player-autoplay", "video.autoplay", Preferences.AutoplayNext) { Data = Set("autoplay") });
         settings.Add(Opens("info", shows: null));
-        new OverPanel("player-settings", "video.settings", [.. settings]).Write(ref h);
+        new OverPanel(SettingsId, "video.settings", [.. settings]).Write(ref h);
+        if (Episodes.Count > 0) new OverPanel(EpisodesId, "video.episodes").Write(ref h);
 
         new OverPanel("player-quality", "video.quality", Picks("quality", "video.quality", [.. Enum.GetValues<PlaybackQuality>().Select(quality => Pick(quality == Preferences.DeviceQuality, N((byte)quality), "video.quality." + quality.ToString().ToLowerInvariant()))])).Write(ref h);
         new OverPanel("player-speed", "video.speed", new Compose((ref Html h) => Speeds(ref h, speed))).Write(ref h);
@@ -238,7 +273,6 @@ internal sealed class VideoView(string program) : IComponent
         new OverPanel("player-skip", "video.skipping", new OverGroup("video.skip_intro"), Skips("skip-intro", "video.skip_intro", Preferences.IntroSkipModeTypeId),
             new OverGroup("video.skip_outro"), Skips("skip-outro", "video.skip_outro", Preferences.OutroSkipModeTypeId)).Write(ref h);
         new OverPanel("player-info", "video.info", new Compose(Info)) { Data = [("role", "info-panel")] }.Write(ref h);
-        if (Chapters.Count > 0) new OverPanel("player-chapters", "video.chapters", [.. Chapters.Select((chapter, index) => ChapterLine(texts, chapter, index))]).Write(ref h);
         new OverPanel("player-cast", "video.cast", new Compose(CastTargets)) { Data = [("chromecast", h.Plain("video.chromecast")), ("tv", h.Plain("video.tv"))] }.Write(ref h);
     }
 
@@ -247,12 +281,6 @@ internal sealed class VideoView(string program) : IComponent
 
     private static OverPicks Skips(string setting, string label, SkipMode chosen) =>
         Picks(setting, label, [.. Enum.GetValues<SkipMode>().Select(mode => Pick(mode == chosen, mode.ToString(), "video.skip_mode." + mode.ToString().ToLowerInvariant()))]);
-
-    private static OverAct ChapterLine(TextSet texts, PlaybackChapterV1 chapter, int index)
-    {
-        var name = chapter.Title is { Length: > 0 } own ? own : MediaCards.Fill(texts, "video.chapter", index + 1);
-        return new("video.chapters") { Text = name, Note = Clock(chapter.StartMs), Pressed = false, Data = [("chapter", Seconds(chapter.StartMs)), ("title", name)] };
-    }
 
     private static void Speeds(ref Html h, string speed)
     {
@@ -284,15 +312,15 @@ internal sealed class VideoView(string program) : IComponent
 
     // ---- the episodes ----
 
-    // What runs and what follows: beside the picture once the key for the episodes asks for it, which makes the picture smaller. A phone held upright always has it under the picture.
+    // What a phone held upright shows under the picture: what plays and what follows. In a wider window the program carries the list into the panel over the picture.
     private void Side(ref Html h)
     {
         h.Open(Tag.Aside); h.Class("player__side"u8);
-        if (Episodes.Count > 0) { h.Set(Attr.Id, EpisodesId); h.AttrT(Attr.AriaLabel, "video.episodes"); }
+        if (Episodes.Count > 0) h.AttrT(Attr.AriaLabel, "video.episodes");
         Names(ref h);
         if (Episodes.Count > 0)
         {
-            EpisodesHead(ref h);
+            h.Open(Tag.H2); h.Class("player__side-head"u8); h.T("video.episodes"); h.Close(Tag.H2);
             EpisodeList(ref h);
         }
         h.Close(Tag.Aside);
@@ -302,8 +330,8 @@ internal sealed class VideoView(string program) : IComponent
     {
         var context = Context(h.Texts);
         h.Open(Tag.Div); h.Class("player__names"u8);
-        h.Open(Tag.H2); h.Text(Item.CanonicalTitle); h.Close(Tag.H2);
-        if (context is not null) { h.Open(Tag.P); h.Text(context); h.Close(Tag.P); }
+        h.Open(Tag.H2); TitleLink(ref h); h.Close(Tag.H2);
+        if (context is not null) { h.Open(Tag.P); ContextLink(ref h, context); h.Close(Tag.P); }
         var about = TitleHead.Synopsis(Episodes.FirstOrDefault(episode => episode.MediaAssetId == Item.MediaAssetId)?.Overview ?? Work.Overview);
         if (about is { Length: > 0 }) { h.Open(Tag.P); h.Class("player__about"u8); h.Text(about); h.Close(Tag.P); }
         h.Close(Tag.Div);
@@ -353,26 +381,19 @@ internal sealed class VideoView(string program) : IComponent
         h.Close(Tag.Button);
     }
 
-    private static void Chip(ref Html h, string action, string text, string icon, string? opens, string? shows = null, bool? pressed = null)
+    private static void Chip(ref Html h, string action, string text, string icon, string? opens, string? shows = null, bool? pressed = null, bool named = false)
     {
-        h.Open(Tag.Button); h.Class("player__chip"u8); h.Set(Attr.Type, "button"); h.Set(Act, action); h.AttrT(Attr.Title, text); if (pressed is { } on) h.Set(Attr.AriaPressed, on ? "true" : "false");
+        h.Open(Tag.Button); h.Class("player__chip"u8); if (named) h.Class("player__chip--named"u8); h.Set(Attr.Type, "button"); h.Set(Act, action); h.AttrT(Attr.Title, text); h.AttrT(Attr.AriaLabel, text);
+        if (pressed is { } on) h.Set(Attr.AriaPressed, on ? "true" : "false");
         if (opens is not null) h.Set(Attr.PopoverTarget, opens);
         Icon.Write(ref h, icon);
-        h.Open(Tag.Span); if (shows is not null) { h.Set(Shows, shows); h.AttrT(Attr.AriaLabel, text); } h.T(text); h.Close(Tag.Span);
+        h.Open(Tag.Span); if (shows is not null) h.Set(Shows, shows); h.T(text); h.Close(Tag.Span);
         h.Close(Tag.Button);
     }
 
     private static void Word(ref Html h, string action, string text, bool main = false)
     {
         h.Open(Tag.Button); h.Class("player__word"u8); if (main) h.Class("player__word--main"u8); h.Set(Attr.Type, "button"); h.Set(Act, action); h.T(text); h.Close(Tag.Button);
-    }
-
-    private static void EpisodesHead(ref Html h)
-    {
-        h.Open(Tag.Div); h.Class("player__side-head"u8);
-        h.Open(Tag.H2); h.T("video.episodes"); h.Close(Tag.H2);
-        Key(ref h, "episodes", "common.close", Ic.X);
-        h.Close(Tag.Div);
     }
 
     // What the program finds a choice by: the name of what it sets, and for the one the server chose a mark of that.
