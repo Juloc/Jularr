@@ -97,9 +97,9 @@ namespace Jularr.Backend.Tests
 
             using var asked = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/" + work.Id + "/match/plan", new AdminMedia.RematchWorkDataV1("tvdb", "81189", "The Matrix Show", 2020, version));
             var loss = (await asked.Content.ReadFromJsonAsync<BaseDataList<AdminMedia.RematchLossV1>>())!;
-            // episode 13 of the first season and the empty episode of the third
+            // 26 units of the entry and four more: episode 13 of the first season and the empty episode of the third
             Assert.AreEqual((1, WorkUnitType.Episode, 2), (loss.Count, loss[0].WorkUnitTypeId, loss[0].Count));
-            Assert.AreEqual(29L, await host.ScalarAsync($"SELECT count(*) FROM \"WorkUnits\" WHERE \"WorkId\" = {work.Id}"), "asking changes nothing");
+            Assert.AreEqual(30L, await host.ScalarAsync($"SELECT count(*) FROM \"WorkUnits\" WHERE \"WorkId\" = {work.Id}"), "asking changes nothing");
 
             using var matched = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/" + work.Id + "/match", new AdminMedia.RematchWorkDataV1("tvdb", "81189", "The Matrix Show", 2020, version));
             Assert.AreEqual(HttpStatusCode.OK, matched.StatusCode, await matched.Content.ReadAsStringAsync());
