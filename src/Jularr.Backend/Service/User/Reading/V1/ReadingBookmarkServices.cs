@@ -28,7 +28,8 @@ namespace Jularr.Backend.Service.User.Reading.V1
                     bookmark."SectionIndex",
                     bookmark."Block",
                     bookmark."Progression",
-                    bookmark."Title"
+                    bookmark."Title",
+                    bookmark."CreatedAt"
                 FROM
                     "ReadingBookmarks" AS bookmark
                 WHERE
