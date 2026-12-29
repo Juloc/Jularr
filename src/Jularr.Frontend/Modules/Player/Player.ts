@@ -1146,7 +1146,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         "sync-subtitle": () => syncSubtitles(),
         "sync-second": () => syncSubtitles(true),
         chapters: () => showChapters(!chaptersShown()),
-        "audio-offset-reset": () => setAudioOffset(0),
+        "audio-offset-reset": () => void resetAudio(),
         "subtitle-offset-reset": () => setSubtitleOffset(0),
         airplay: () => (video as AirPlayVideo).webkitShowPlaybackTargetPicker?.(),
         cast: () => { if (casting) castSender?.stop(); else void chooseCastTarget(); },
@@ -1527,14 +1527,18 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         if (signal.aborted || wanted.offsetMs === delivered.offsetMs && wanted.tempo === delivered.tempo) return;
         // while another new conversion is on its way this one waits for it
         if (switching) { offsetTimer = window.setTimeout(() => void deliverAudio(), 600); return; }
+        // the server keeps a shift until it is told to forget it: a start with the sound at zero leaves the old one standing
+        if (wanted.offsetMs === 0 && wanted.tempo === 1) await forgetAudio();
         if (!await replan(audioIndex, quality)) setAudio(delivered, false);
     }
 
     // Back to the file's own sound: what was remembered is forgotten.
     async function resetAudio(): Promise<void> {
-        await forget((player.dataset.startUrl ?? "").replace(/sessions$/, "audio-sync"));
+        await forgetAudio();
         setAudio(Neutral);
     }
+
+    function forgetAudio(): Promise<unknown> { return forget((player.dataset.startUrl ?? "").replace(/sessions$/, "audio-sync")); }
 
     function forget(url: string): Promise<unknown> {
         return fetch(url, { method: "DELETE", credentials: "same-origin", headers: { RequestVerificationToken: antiforgery } }).catch(() => undefined);
