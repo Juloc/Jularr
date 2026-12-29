@@ -135,6 +135,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
 
         // the keys: in the bar above, on a narrow window a row of their own below
         h.Open(Tag.Nav); h.Class("reader__tools"u8); h.AttrT(Attr.AriaLabel, "reader.tools");
+        h.Open(Tag.Div); h.Class("pill inline"u8);
         new OverTool("reader.contents", Ic.List) { Opens = ContentsId }.Write(ref h);
         new OverTool("reader.look_of", Ic.Palette) { Opens = LookId }.Write(ref h);
         if (Text is not null) new OverTool("reader.speech", Ic.Headphones) { Pressed = false, Data = [("speech-toggle", "")] }.Write(ref h);
@@ -143,6 +144,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         new OverTool("reader.fullscreen", Ic.Fullscreen) { Pressed = false, Data = [("reader-fullscreen", ""), ("wide", "")] }.Write(ref h);
         new OverTool("reader.pin", Ic.Pin) { Pressed = false, Data = [("reader-pin", ""), ("wide", "")] }.Write(ref h);
         new OverTool("reader.more", Ic.More) { Opens = MoreId }.Write(ref h);
+        h.Close(Tag.Div);
         h.Close(Tag.Nav);
     }
 
