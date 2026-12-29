@@ -957,7 +957,7 @@ function start(root) {
         report(false, false, true);
     });
 
-    // ---- the pages: the play keys and the chapter lines of a page turn on; data-listen names the recording, data-at the place ----
+    // ---- the pages ----
 
     document.addEventListener('click', event => {
         // the card of the queue that runs or stood last: its cover plays on where one is
@@ -968,26 +968,6 @@ function start(root) {
             if (!isMusic()) loadQueue({ play: true }); else if (audio.paused) toggle();
             return;
         }
-        // an album, a playlist, the liked songs, an artist or the songs of the page: all of it, shuffled, or from one song
-        const music = event.target instanceof Element ? event.target.closest('[data-listen-album], [data-listen-playlist], [data-listen-liked], [data-listen-artist], [data-listen-songs]') : null;
-        if (music && !inside(music)) {
-            event.preventDefault();
-            const start = Number(music.dataset.song) || null;
-            const data = music.dataset;
-            // the list of all songs has no source of its own: the songs the page shows are queued
-            const source = data.listenAlbum ? { albumWorkId: Number(data.listenAlbum) } : data.listenPlaylist ? { playlistId: Number(data.listenPlaylist) } : data.listenArtist ? { artistId: Number(data.listenArtist) }
-                : data.listenSongs ? { workUnitIds: [...document.querySelectorAll('[data-listen-songs][data-song]')].map(line => Number(line.dataset.song)) } : { liked: true };
-            if (start && isMusic() && item().workUnitId === start) toggle();
-            else startMusic({ ...source, startWorkUnitId: start, shuffle: music.dataset.shuffle !== undefined });
-            return;
-        }
-        const key = event.target instanceof Element ? event.target.closest('[data-listen]') : null;
-        if (!key || inside(key)) return;
-        event.preventDefault();
-        const id = key.dataset.listen, at = key.dataset.at === undefined ? undefined : Number(key.dataset.at);
-        if (item()?.kind !== 'audiobook' || item().assetId !== id) load(id, true, at);
-        else if (at !== undefined) goTo(at, true);
-        else if (audio.paused) toggle();
     }, true);
 
     // the title page (/title/{id}) and the artist page (/person/{id}): a link to /Player/{asset} is a song's row of an album, else a recording's key or chapter; the play form (play, shuffle, from here) becomes the queue
@@ -1036,7 +1016,6 @@ function start(root) {
     }, true);
 
     onPage(() => {
-        for (const line of document.querySelectorAll('.track[data-listen], .music-tracks .track')) line.disabled = false;
         // under the big player nothing of the frame is in reach of the keyboard
         if (stage()) side(!!localStorage.getItem('jularr.listen.side'));
         if (stage()) for (const part of document.querySelectorAll('.side, .shell-head, .shell-tabs, .skip')) part.inert = true;

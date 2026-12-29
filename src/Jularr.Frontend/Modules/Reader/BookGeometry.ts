@@ -141,12 +141,6 @@ export function bookDimensions(printedPages: number, microns: number, currentPag
         totalMm: leaves * microns / 1000 + 2 * boardTenths / 10 };
 }
 
-export function paperColour(base: string, warmth: number, brightness: number): string {
-    const rgb = [1, 3, 5].map(start => parseInt(base.slice(start, start + 2), 16));
-    return '#' + rgb.map((value, index) => Math.round(Math.max(0, Math.min(255,
-        (value + ([0, -14, -39][index] * warmth / 100)) * brightness / 100))).toString(16).padStart(2, '0')).join('');
-}
-
 // Orthographic, almost-overhead projection of a page, in A5 millimetres. The page itself stays as flat as a
 // bare leaf (only the small inner crown remains, so the text never bends); the thickness of the stack is
 // `drop`, the height of its cut edge below the page. More leaves add physical height, not extra DOM.

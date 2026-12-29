@@ -45,12 +45,7 @@ export function swipeDelta(dx: number, dy: number, rtl: boolean): number {
     return (dx < 0 ? 1 : -1) * (rtl ? -1 : 1);
 }
 
-// Where the position of a PDF is kept: p12 is page 12. Anything else is another format's position.
-export function locatorPage(locator: string | null | undefined): number | null {
-    const match = /^p(\d{1,6})$/.exec(locator ?? '');
-    return match && Number(match[1]) >= 1 ? Number(match[1]) : null;
-}
-
+// Where the position of a PDF is kept: p12 is page 12.
 export const pageLocator = (page: number): string => `p${page}`;
 
 // How far through the book the page is; the last page completes it.

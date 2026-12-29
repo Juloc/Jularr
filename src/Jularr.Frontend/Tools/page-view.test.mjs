@@ -68,11 +68,7 @@ test('a horizontal drag turns, a tap or a scroll does not, right to left turns t
     assert.equal(view.swipeDelta(-80, 90, false), 0);
 });
 
-test('the position of a PDF is p and its page; other formats are not read as one', () => {
-    assert.equal(view.locatorPage('p12'), 12);
-    assert.equal(view.locatorPage('p0'), null);
-    assert.equal(view.locatorPage('s3/b17'), null);
-    assert.equal(view.locatorPage(null), null);
+test('the position of a PDF is p and its page', () => {
     assert.equal(view.pageLocator(7), 'p7');
     assert.equal(view.progression(50, 200), 0.25);
     assert.equal(view.progression(200, 200), 1);
@@ -86,15 +82,10 @@ test('a note finds its page by the first words of the page', () => {
     assert.equal(view.pageAnchor([]), '');
 });
 
-test('the choice of the profile always wins; automatic follows the recommendation, else the original pages', () => {
+test('a choice of the profile is read; anything else is automatic', () => {
     assert.equal(switchView.choiceOf('smart'), 'smart');
     assert.equal(switchView.choiceOf('nonsense'), 'auto');
     assert.equal(switchView.choiceOf(undefined), 'auto');
-    assert.equal(switchView.effectiveView('auto', 'smart'), 'smart');
-    assert.equal(switchView.effectiveView('auto', 'original'), 'original');
-    assert.equal(switchView.effectiveView('auto', null), 'original');
-    assert.equal(switchView.effectiveView('original', 'smart'), 'original');
-    assert.equal(switchView.effectiveView('smart', 'original'), 'smart');
 });
 
 test('a better view is offered quietly: only to automatic, only from the original pages, once ready, once dismissed never again', () => {

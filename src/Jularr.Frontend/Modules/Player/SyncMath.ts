@@ -16,9 +16,6 @@ export function splitLanguages<T extends Language>(options: T[], wanted: string[
 export interface Timing { offsetMs: number; tempo: number }
 export const Neutral: Timing = { offsetMs: 0, tempo: 1 };
 export const AudioLimit = 10_000, SubtitleLimit = 600_000, MinTempo = 0.9, MaxTempo = 1.1, PointDistance = 60_000;
-/** Off, 25 to 23.976, 23.976 to 25, 24 to 25, 25 to 24. */
-export const Tempos = [1, 0.95904, 1.04271, 1.04167, 0.96];
-
 export const videoTime = (trackMs: number, timing: Timing): number => trackMs / timing.tempo + timing.offsetMs;
 export const trackTime = (videoMs: number, timing: Timing): number => (videoMs - timing.offsetMs) * timing.tempo;
 export const moved = (timing: Timing, byMs: number, limit: number): Timing => ({ ...timing, offsetMs: Math.min(limit, Math.max(-limit, Math.round(timing.offsetMs + byMs))) });
