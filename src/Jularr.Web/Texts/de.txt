@@ -1740,7 +1740,6 @@ works.add.search_now = Jetzt suchen
 works.add.start = Neuen Titel suchen
 works.add.start_text = Gib einen Titel ein und drücke Enter.
 works.add.catalogs = Kataloge
-works.add.col = Titel
 works.add.asking = {done} von {catalogs} Katalogen haben geantwortet
 works.add.found = {count} Treffer
 works.add.none = Nichts gefunden

@@ -1740,7 +1740,6 @@ works.add.search_now = Search now
 works.add.start = Search for a new title
 works.add.start_text = Type a title and press Enter.
 works.add.catalogs = Catalogs
-works.add.col = Title
 works.add.asking = {done} of {catalogs} catalogs have answered
 works.add.found = {count} results
 works.add.none = Nothing found

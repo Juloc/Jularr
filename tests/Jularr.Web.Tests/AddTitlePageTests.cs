@@ -27,6 +27,7 @@ public sealed class AddTitlePageTests
         private int _details;
 
         public int Details => _details;
+        public volatile bool Answers = true;
 
         public Action<HttpMessageHandlerBuilder> Configure(Action<HttpMessageHandlerBuilder> next) => builder => { next(builder); builder.PrimaryHandler = new Handler(this); };
 
@@ -34,7 +35,7 @@ public sealed class AddTitlePageTests
         {
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
-                if (request.RequestUri!.Host != "openlibrary.org") throw new HttpRequestException("no other machine");
+                if (!books.Answers || request.RequestUri!.Host != "openlibrary.org") throw new HttpRequestException("no other machine");
                 var path = request.RequestUri.AbsolutePath;
                 if (path == "/works/OL962W.json") Interlocked.Increment(ref books._details);
                 var json = path switch
@@ -89,7 +90,11 @@ public sealed class AddTitlePageTests
         throw new InvalidOperationException("The catalog did not answer.");
     }
 
-    private static string AddDoor(string body) => WebUtility.HtmlDecode(Regex.Match(body, "action=\"([^\"]*&amp;hit=[0-9]+)\"").Groups[1].Value);
+    private const string AddForm = "action=\"([^\"]*&amp;hit=[0-9]+)\"";
+
+    private static string AddDoor(string body) => WebUtility.HtmlDecode(Regex.Match(body, AddForm).Groups[1].Value);
+
+    private static string[] Switches(string page) => [.. Regex.Matches(page, "role=\"switch\" name=\"(\\w+)\" value=\"1\"( checked)?").Select(match => match.Groups[1].Value + (match.Groups[2].Success ? " on" : " off"))];
 
     [Fact]
     public async Task AMemberIsRefusedAndAPostNeedsTheToken()
@@ -130,7 +135,7 @@ public sealed class AddTitlePageTests
         Assert.Contains("href=\"/works/961\"", found);
         Assert.Contains("Schon da", found);
         // one add key: the title that is here has none
-        Assert.Single(Regex.Matches(found, "&amp;hit=[0-9]+\""));
+        Assert.Single(Regex.Matches(found, AddForm));
         var door = AddDoor(found);
 
         var (status, body, _) = await PostAsync(app, door, admin, true, window: true, ("do", "add"));
@@ -138,7 +143,7 @@ public sealed class AddTitlePageTests
         var id = Assert.Single(await db.ColumnAsync("SELECT \"WorkId\"::text FROM \"WorkExternalIdentities\" WHERE \"Namespace\" = 'openlibrary' AND \"Value\" = 'OL962W'"));
         Assert.Contains("href=\"/works/" + id + "\"", body);
         Assert.Contains("Hinzugefügt", body);
-        Assert.DoesNotContain("&amp;hit=", body);
+        Assert.DoesNotMatch(AddForm, body);
 
         // a second press adds nothing
         var (again, _, _) = await PostAsync(app, door, admin, true, window: false, ("do", "add"));
@@ -149,21 +154,47 @@ public sealed class AddTitlePageTests
     }
 
     [Fact]
-    public async Task TheSwitchesAreKeptForTheAccountAndCountForAnAdd()
+    public async Task TheSwitchesAreOnUntilTheyAreChangedAreKeptForTheAccountAndCountForAnAdd()
     {
         await using var db = await TestDatabase.CreateAsync();
         var net = new MadeUpBooks();
         var (app, admin, _) = await StartAsync(db, net);
         await using var owner = app;
 
-        var (status, _, _) = await PostAsync(app, "/works/add?kind=book&toggle=monitor", admin, true, window: false, ("active", "0"));
+        var (_, first) = await DownloadsPageTests.GetAsync(app, "/works/add", admin);
+        Assert.Equal(["monitor on", "search on"], Switches(first));
+
+        // the switch that is off is not in the form
+        var (status, _, _) = await PostAsync(app, "/works/add?kind=book&toggle=1", admin, true, window: false, ("search", "1"));
         Assert.Equal(HttpStatusCode.SeeOther, status);
         var (_, page) = await DownloadsPageTests.GetAsync(app, "/works/add", admin);
-        Assert.Equal(["false", "true"], Regex.Matches(page, "role=\"switch\" aria-checked=\"(true|false)\"").Select(match => match.Groups[1].Value));
+        Assert.Equal(["monitor off", "search on"], Switches(page));
 
         await PostAsync(app, AddDoor(await FoundAsync(app, admin)), admin, true, window: true, ("do", "add"));
         Assert.Equal(1, net.Details);
         Assert.Equal(["0"], await db.ColumnAsync("SELECT count(*)::text FROM \"WantedItems\""));
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task ACatalogThatDidNotAnswerIsAskedAgainByItsPress()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var net = new MadeUpBooks { Answers = false };
+        var (app, admin, _) = await StartAsync(db, net);
+        await using var owner = app;
+
+        var again = "";
+        for (var i = 0; i < 100 && again.Length == 0; i++)
+        {
+            var (_, body) = await DownloadsPageTests.GetAsync(app, Search, admin);
+            again = WebUtility.HtmlDecode(Regex.Match(body, "href=\"([^\"]*&amp;retry=openlibrary)\"").Groups[1].Value);
+            await Task.Delay(100);
+        }
+
+        net.Answers = true;
+        await DownloadsPageTests.GetAsync(app, again, admin);
+        Assert.Contains("Harbour From Afar", await FoundAsync(app, admin));
         await app.StopAsync();
     }
 

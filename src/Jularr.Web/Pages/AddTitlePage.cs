@@ -61,6 +61,8 @@ public sealed class AddTitle(BaseSessionBridge bridge, ReadMetadataSearchProvide
         // the service refuses a person who may not add titles, before anything is asked of a catalog
         var providers = await readProviders.ExecuteAsync<BaseDataList<ProviderDetailsV1>>(new SearchMetadataParametersV1(), c.Ct);
         if (Words.Length > 0) State = runs.Start(Kind, Words, [.. providers], again);
+        // a press on a catalog that did not answer asks it again
+        if (State is not null && c.Request.Method != "POST" && c.Query("retry") is { Length: > 0 } retry) State = runs.AskAgain(State.Id, retry) ?? State;
         From = c.Query("from") is { } from && State?.Providers.Any(provider => provider.Key == from) == true ? from : null;
         var kept = await settings.GetAllAsync(c.Caller!.UserId, c.Ct);
         (Monitor, SearchNow) = (kept.GetValueOrDefault(MonitorKey) != "false", kept.GetValueOrDefault(SearchKey) != "false");
@@ -72,11 +74,25 @@ public sealed class AddTitle(BaseSessionBridge bridge, ReadMetadataSearchProvide
     public IComponent Content(long? focus)
     {
         var state = State!;
-        var shown = state.Hits.Where(hit => From is null || state.Providers.First(provider => provider.Key == From).Key == hit.Question.ProviderKey).ToArray();
-        var results = new MetadataHits(shown, Actions, focus);
-        var waiting = state.IsRunning ? Math.Max(1, WaitingRows - shown.Length) : 0;
-        return new El(Tag.Div, new Chips("works.add.catalogs", [.. state.Providers.Select(Catalog)]) { Wrap = true }, results.Table(new Compose((ref Html h) => Standing(ref h, state, shown.Length)), waiting)).Class("stack");
+        var shown = state.Hits.Where(hit => From is null || hit.Question.ProviderKey == From).ToArray();
+        var parts = new List<IComponent>(3) { new Chips("works.add.catalogs", [.. state.Providers.Select(Catalog)]) { Wrap = true } };
+        if (shown.Length > 0) parts.Add(new MetadataHits(shown, TitleAddress, Key, _texts, focus).List());
+        else if (!state.IsRunning) parts.Add(new EmptyState(Ic.Search, "works.add.none", "works.add.none_text"));
+        parts.Add(new Muted(new Compose((ref Html h) => Standing(ref h, state, shown.Length))));
+        return new El(Tag.Div, [.. parts]).Class("stack");
     }
+
+    /// <summary>The address of one found title in this search.</summary>
+    public string HitAddress(MetadataHit hit) => Address + "&hit=" + hit.Key.ToString(CultureInfo.InvariantCulture);
+
+    // the title of a row leads to the title where it is here, else to what the catalog says of it
+    private string TitleAddress(MetadataHit hit) => hit.WorkId is { } work ? WorkPage.Path + work.ToString(CultureInfo.InvariantCulture) : HitAddress(hit);
+
+    public string KindWord(MetadataHit hit) => MediaCards.Plain(_texts, "works.kind." + hit.Question.Kind);
+
+    public HitKey Key(MetadataHit hit) => hit.WorkId is { } work
+        ? new HitKey(hit.IsAdded ? "works.add.added" : "works.add.here", hit.IsAdded ? Ic.Right : Ic.Eye, WorkPage.Path + work.ToString(CultureInfo.InvariantCulture))
+        : new HitKey("works.add.add", Ic.Plus, Post: new MediaPost(HitAddress(hit), (AddTitlePage.ActionField, AddTitlePage.AddAction)));
 
     // a catalog with how it stands: a ring while it is asked, then the number of its titles (a press shows only those), or why there are none
     private Chip Catalog(MetadataProviderAnswer provider)
@@ -89,7 +105,7 @@ public sealed class AddTitle(BaseSessionBridge bridge, ReadMetadataSearchProvide
         {
             MetadataAnswerStatus.Asked => new Chip(href, null, on, name) { Waiting = true },
             MetadataAnswerStatus.Answered => new Chip(href, null, on, name, Ic.Check, Count: provider.Count),
-            MetadataAnswerStatus.Failed => new Chip(href, null, on, Why("works.add.failed_catalog"), Ic.Alert, Tone: "danger"),
+            MetadataAnswerStatus.Failed => new Chip(Address + "&retry=" + provider.Key, null, false, Why("works.add.failed_catalog"), Ic.Refresh, Tone: "danger"),
             MetadataAnswerStatus.NotSetUp => new Chip(ProvidersPage.Path, null, false, Why("works.add.not_set_up"), Ic.Alert, Tone: "danger"),
             _ => new Chip(ProvidersPage.Path, null, false, Why("works.add.off"), Ic.Alert, Tone: "warn"),
         };
@@ -101,18 +117,6 @@ public sealed class AddTitle(BaseSessionBridge bridge, ReadMetadataSearchProvide
         var asked = state.Providers.Count(provider => provider.Status is not (MetadataAnswerStatus.NotSetUp or MetadataAnswerStatus.Off));
         if (state.IsRunning) h.T("works.add.asking", ("done", Number(asked - state.Providers.Count(provider => provider.Status == MetadataAnswerStatus.Asked))), ("catalogs", Number(asked)));
         else h.T("works.add.found", ("count", Number(shown)));
-    }
-
-    private void Actions(ref Html h, MetadataHit hit)
-    {
-        if (hit.WorkId is { } work)
-        {
-            var key = work.ToString(CultureInfo.InvariantCulture);
-            RowAction.Link(ref h, WorkPage.Path, key, "", hit.IsAdded ? "works.add.added" : "works.add.here", hit.IsAdded ? Ic.Right : Ic.Eye, RowKind.Main);
-            return;
-        }
-
-        RowAction.Post(ref h, Address + "&hit=", hit.Key.ToString(CultureInfo.InvariantCulture), "", "works.add.add", Ic.Plus, RowKind.Main, AddTitlePage.ActionField, AddTitlePage.AddAction, Address);
     }
 
     /// <summary>Opens the stream the window follows and lets the running searches speak on it.</summary>
@@ -140,19 +144,25 @@ public sealed class AddTitlePage(BaseSessionBridge bridge, AddTitle add, Metadat
 
     private long? _focus;
     private string? _message;
+    private MetadataHit? _detail;
 
     public override async ValueTask Load(PageContext c)
     {
-        if (c.Request.Method != "POST" && await add.LoadAsync(c, again: c.Query("go") is not null) is { } error) c.Fail(error);
+        if (c.Request.Method == "POST") return;
+        if (await add.LoadAsync(c, again: c.Query("go") is not null) is { } error) { c.Fail(error); return; }
+        if (add.State is not { } state) return;
+        if (long.TryParse(c.Query("hit"), NumberStyles.None, CultureInfo.InvariantCulture, out var hit)) _detail = runs.FindHit(state.Id, hit);
+        if (long.TryParse(c.Query("at"), NumberStyles.None, CultureInfo.InvariantCulture, out var at)) _focus = at;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (await add.LoadAsync(c) is { } error) return PageResult.Fail(error);
-        if (c.Query(ToggleField) is "monitor" or "search")
+        if (c.Query(ToggleField) is not null)
         {
-            var key = c.Query(ToggleField) == "monitor" ? AddTitle.MonitorKey : AddTitle.SearchKey;
-            await settings.SetAsync(c.Caller!.UserId, key, form.Get("active") == "1" ? "true" : "false", c.Ct);
+            // the two switches are one form that saves at once; a switch that is off is not in it
+            await settings.SetAsync(c.Caller!.UserId, AddTitle.MonitorKey, form.Get("monitor") == "1" ? "true" : "false", c.Ct);
+            await settings.SetAsync(c.Caller!.UserId, AddTitle.SearchKey, form.Get("search") == "1" ? "true" : "false", c.Ct);
         }
         else if (form.Get(ActionField) == AddAction && long.TryParse(c.Query("hit"), NumberStyles.None, CultureInfo.InvariantCulture, out var key))
         {
@@ -205,20 +215,39 @@ public sealed class AddTitlePage(BaseSessionBridge bridge, AddTitle add, Metadat
     public override void Define(PageBody page)
     {
         page.Title("works.add");
+        if (_detail is { } hit)
+        {
+            Detail(page, hit);
+            return;
+        }
+
         var body = new List<IComponent>(4);
         if (_message is { } message) body.Add(Notice.Warn(message));
         Choice[] kinds = [new(MetadataSearchRuns.AllKinds, "works.add.all"), .. WorksList.Kinds.Select(kind => new Choice(kind.Key, "works.filter." + kind.Key))];
         var words = new FormControl("q", "works.add.words", FormState.Empty, ControlKind.Search, 200, add.Words).LabelHidden();
         // the cursor is in the field, unless a row of the list takes it
         if (_focus is null) words.Autofocus();
-        body.Add(new Form(Path, words, new FormSelect("kind", "works.type", FormState.Empty, kinds, add.Kind) { Dropdown = true, HideLabel = true },
-            new Button("works.add.search", ButtonKind.Primary) { IconName = Ic.Search, Name = "go", Value = "1" }) { Get = true, Layout = "cluster" });
-        body.Add(new El(Tag.Div, Switch("monitor", add.Monitor, "works.add.monitor"), Switch("search", add.SearchNow, "works.add.search_now")).Class("cluster"));
+        // the field takes the width that is left and keeps its key beside it; the kind goes under them where there is no room
+        var line = new El(Tag.Div, new El(Tag.Div, words).Class("g"), new Button("works.add.search", ButtonKind.Primary) { IconName = Ic.Search, Name = "go", Value = "1" }).Class("row");
+        body.Add(new Form(Path, new El(Tag.Div, line).Class("grow"), new FormSelect("kind", "works.type", FormState.Empty, kinds, add.Kind) { Dropdown = true, HideLabel = true }) { Get = true, Layout = "cluster" });
+        body.Add(new Form(add.Address + "&" + ToggleField + "=1", new FormSwitch("monitor", "works.add.monitor", FormState.Empty, add.Monitor), new FormSwitch("search", "works.add.search_now", FormState.Empty, add.SearchNow))
+            { Autosave = true, Layout = "cluster" });
         body.Add(add.State is null ? new EmptyState(Ic.Search, "works.add.start", "works.add.start_text") : _focus is null ? add.Live() : add.Content(_focus));
         page.AddDialog(new DialogCard("works.add", WorksPage.Path, [.. body], [], [], 'w'));
     }
 
-    private PostSwitch Switch(string name, bool on, string label) => new(add.Address + "&" + ToggleField + "=" + name, on, label) { Key = true };
+    // what the catalog says of one found title, in full; the way back leads to its row
+    private void Detail(PageBody page, MetadataHit hit)
+    {
+        var result = hit.Result;
+        var key = add.Key(hit);
+        IComponent act = key.Post is { } post
+            ? new PostButton(post.Action, key.TextKey) { IconName = key.Icon, Kind = ButtonKind.Primary, Fields = post.Fields }
+            : new LinkButton(key.Href!, key.TextKey, ButtonKind.Primary) { IconName = key.Icon };
+        var facts = string.Join(" · ", new[] { add.KindWord(hit), result.ReleaseYear?.ToString(CultureInfo.InvariantCulture) }.OfType<string>().Concat(MetadataHits.Facts(hit)));
+        var back = add.Address + "&at=" + hit.Key.ToString(CultureInfo.InvariantCulture);
+        page.AddDialog(new DialogCard("works.add", back, [new PanelHead(result.Title, facts, result.Overview)], [], [act], 'w') { CrossGoesBack = true });
+    }
 }
 
 internal static class AddTitlePartRoute
