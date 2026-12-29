@@ -3013,6 +3013,7 @@ title.fact.each = {0} Min.
 title.fact.series_at = {0}, Band {1}
 title.people.writing = Drehbuch
 title.artist_page = Alle Alben
+title.languages_more = und {0} weitere
 title.version = Film
 title.versions = Fassungen
 title.version.cinema = Kinofassung
