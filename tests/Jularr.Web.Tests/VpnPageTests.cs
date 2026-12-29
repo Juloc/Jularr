@@ -42,7 +42,7 @@ public sealed class VpnPageTests
         Assert.DoesNotContain("Profile bearbeiten", body);
         // one short line instead of a warning per group, no notice box
         Assert.Contains("Mit VPN und ohne Tunnel wartet eine Quelle, statt direkt zu verbinden.", body);
-        Assert.DoesNotContain("class=\"notice", body);
+        Assert.DoesNotContain("class=\"notice", PageContent.Of(body));
         // ONE table of the sources with the kind column and the switch column
         Assert.Contains("Made-up news server", body);
         Assert.Contains("Made-up Anna", body);

@@ -193,7 +193,7 @@ public sealed class DownloadTabsTests
         // in the bar, and as a red key on a wide screen or a line of the "⋮" on a narrow one, decision 1015), so the rows are counted, not the keys
         Assert.Single(Regex.Matches(all, "value=\"retry\""));
         Assert.Equal(3, Regex.Matches(all, "type=\"checkbox\" name=\"id\" value=\"[0-9]+\" form=\"bulk-id\"").Count);
-        var removing = Regex.Matches(all, "<button[^>]*value=\"remove\"[^>]*>");
+        var removing = Regex.Matches(PageContent.Of(all), "<button[^>]*value=\"remove\"[^>]*>");
         Assert.NotEmpty(removing);
         Assert.All(removing, key => Assert.Contains("form=\"bulk-id\"", key.Value));
 

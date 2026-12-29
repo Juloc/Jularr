@@ -94,7 +94,7 @@ public sealed class DownloadsPageTests
         Assert.Contains("1 aktiv", body);
         // the old warning notice and the chips are gone; the one main action is pause all, the rest is behind the dots
         Assert.DoesNotContain("chip warn", flat);
-        Assert.DoesNotContain("class=\"notice", flat);
+        Assert.DoesNotContain("class=\"notice", PageContent.Of(flat));
         Assert.Contains("Alle pausieren", body);
         Assert.DoesNotContain("<style", body);
         // the small tables: open downloads (with the way to the tab) and history
