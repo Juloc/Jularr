@@ -11,7 +11,7 @@ using Jularr.Backend.Data.User.Playback.V1;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// The markup of the player: the picture, the keys over it, the row of the chapters under them, and the panels in which one chooses (sound, subtitles, speed, quality, episodes, settings). A panel is a popover of the browser, so one closes the other and a tap beside it closes it.
+/// The markup of the player: the picture, the keys over it, and the panels in which one chooses (sound, subtitles, speed, quality, episodes, chapters, settings). A panel is a popover of the browser, so one closes the other and a tap beside it closes it.
 /// A choice is a line with a radio button in it: <c>data-setting</c> names what it sets, and what is chosen shows again wherever <c>data-shows</c> names it.
 /// </summary>
 internal sealed class VideoView(string program) : IComponent
@@ -20,6 +20,7 @@ internal sealed class VideoView(string program) : IComponent
     private const int CountdownSeconds = 10, PictureWidth = 480;
     private const string EpisodesId = "player-episodes";
     private const string SettingsId = "player-settings";
+    private const string ChaptersId = "player-chapters";
 
     private static readonly string[] SpeedSteps = ["0.5", "0.75", "1", "1.25", "1.5", "2", "3"];
     private static readonly string[] Statuses = ["storage_waking", "storage_unavailable", "playback_file_missing", "playback_conversion_unavailable", "playback_capacity_exhausted", "playback_evicted", "playback_reduced", "playback_slow",
@@ -139,6 +140,7 @@ internal sealed class VideoView(string program) : IComponent
         if (Context(h.Texts) is { } context) { h.Open(Tag.P); h.Class("player__context"u8); ContextLink(ref h, context); h.Close(Tag.P); }
         h.Close(Tag.Div);
         if (Episodes.Count > 0) new OverTool("video.episodes", Ic.List) { Opens = EpisodesId, Data = [("action", "episodes")] }.Write(ref h);
+        if (Chapters.Count > 0) new OverTool("video.chapters", "chapters") { Opens = ChaptersId, Data = [("action", "chapters")] }.Write(ref h);
         Key(ref h, "airplay", "video.airplay", "airplay", hidden: true);
         Key(ref h, "cast", "video.cast", Ic.Cast, hidden: true);
         Key(ref h, "pip", "video.pip", "picture-in-picture", hidden: true);
@@ -160,22 +162,17 @@ internal sealed class VideoView(string program) : IComponent
         h.Open(Tag.Div); h.Class("player__bottom"u8);
         h.Open(Tag.Div); h.Class("player__progress"u8);
         h.Open(Tag.Span); h.Class("player__time"u8); h.Set(Role, "time"); h.Text("0:00"); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("player__chapter-now"u8); h.Set(Role, "chapter-now"); h.Flag(Attr.Hidden); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("player__time player__time--left"u8); h.Set(Role, "remaining"); h.Close(Tag.Span);
         h.Open(Tag.Div); h.Class("player__track"u8);
-        h.Open(Tag.Div); h.Class("player__marks"u8); h.Set(Attr.AriaHidden, "true");
-        foreach (var chapter in Chapters.Where(chapter => chapter.StartMs > 0)) { h.Open(Tag.Span); h.Class("player__mark"u8); h.Set(Chapter, Seconds(chapter.StartMs)); h.Close(Tag.Span); }
-        h.Close(Tag.Div);
         h.Open(Tag.Input); h.Class("rng player__timeline"u8); h.Set(Attr.Type, "range"); h.Set(Attr.Min, "0"); h.Set(Attr.Max, "0"); h.Set(Attr.Step, "1"); h.Set(Attr.Value, "0"); h.Set(Role, "timeline"); h.AttrT(Attr.AriaLabel, "video.position"); h.Close(Tag.Input);
         h.Open(Tag.Div); h.Class("player__preview"u8); Hidden(ref h, "preview"); h.Close(Tag.Div);
         h.Close(Tag.Div);
+        h.Open(Tag.Span); h.Class("player__time"u8); h.Set(Role, "remaining"); h.Close(Tag.Span);
         h.Close(Tag.Div);
 
         h.Open(Tag.Div); h.Class("player__actions"u8);
         h.Open(Tag.Div); h.Class("player__audio"u8);
         new OverKey("video.mute", Ic.Volume) { OtherIcon = Ic.VolumeOff, Pressed = false, Data = [("action", "mute")] }.Write(ref h);
         h.Open(Tag.Input); h.Class("rng player__volume"u8); h.Set(Attr.Type, "range"); h.Set(Attr.Min, "0"); h.Set(Attr.Max, "1"); h.Set(Attr.Step, "0.05"); h.Set(Attr.Value, "1"); h.Set(Role, "volume"); h.AttrT(Attr.AriaLabel, "video.volume"); h.Close(Tag.Input);
-        if (Chapters.Count > 0) new OverTool("video.chapters", "chapters") { Pressed = false, Data = [("action", "chapters")] }.Write(ref h);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("player__middle"u8);
         // the sizes of the keys in the bar; where they stand in the middle of the picture (a finger) the program makes them larger
@@ -194,29 +191,24 @@ internal sealed class VideoView(string program) : IComponent
         Key(ref h, "fullscreen", "video.fullscreen", Ic.Fullscreen, hidden: true);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
-        if (Chapters.Count > 0) ChapterRow(ref h);
         h.Close(Tag.Div);
     }
 
-    // The chapters as a row under the keys. The program adds the small pictures where the file has them.
-    private void ChapterRow(ref Html h)
+    // The chapters, each with a small picture where the file has them (the program adds those), its name and where it starts; the program marks the one that plays.
+    private void ChapterList(ref Html h)
     {
         var texts = h.Texts;
-        h.Open(Tag.Div); h.Class("player__strip-box swipe-box"u8);
-        h.Open(Tag.Div); h.Class("player__strip swipe cols"u8); h.Set(Attr.Id, "player-strip"); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "video.chapters");
+        h.Open(Tag.Div); h.Set(Attr.Id, "player-chapter-list");
         for (var index = 0; index < Chapters.Count; index++)
         {
             var chapter = Chapters[index];
             var name = chapter.Title is { Length: > 0 } own ? own : MediaCards.Fill(texts, "video.chapter", index + 1);
-            h.Open(Tag.Button); h.Class("player__chapter"u8); h.Set(Attr.Type, "button"); h.Set(Chapter, Seconds(chapter.StartMs)); h.Set(Attr.Data("title"), name); h.Set(Attr.AriaPressed, "false");
+            h.Open(Tag.Button); h.Class("over-line player__chapter"u8); h.Set(Attr.Type, "button"); h.Set(Chapter, Seconds(chapter.StartMs)); h.Set(Attr.Data("title"), name);
             h.Open(Tag.Span); h.Class("player__chapter-picture"u8); h.Set(Attr.AriaHidden, "true"); h.Open(Tag.Span); h.Close(Tag.Span); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("player__chapter-name"u8); h.Text(name); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("player__chapter-at"u8); h.Text(Clock(chapter.StartMs)); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("over-name"u8); h.Text(name); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("over-value"u8); h.Text(Clock(chapter.StartMs)); h.Close(Tag.Span);
             h.Close(Tag.Button);
         }
-        h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);
-        h.Close(Tag.Div);
-        new RowEnds().Write(ref h);
         h.Close(Tag.Div);
     }
 
@@ -322,13 +314,13 @@ internal sealed class VideoView(string program) : IComponent
         var episode = Item.WorkUnitTypeId == WorkUnitType.Episode;
         List<IComponent> settings = [Opens("quality"), Opens("speed"), Opens("audio", "video.sound")];
         if (Subtitles.Any()) settings.Add(Opens("subtitles", shows: "subtitle"));
-        if (Chapters.Count > 0) settings.Add(new OverSwitch("player-chapter-row", "video.chapters", true) { Data = Set("chapter-row") });
         settings.Add(Opens("fit"));
         if (Markers.Count > 0 || episode) settings.Add(Opens("skip", "video.skipping", null));
         if (episode) settings.Add(new OverSwitch("player-autoplay", "video.autoplay", Preferences.AutoplayNext) { Data = Set("autoplay") });
         settings.Add(Opens("info", shows: null));
         new OverPanel(SettingsId, "video.settings", [.. settings]).Write(ref h);
         if (Episodes.Count > 0) new OverPanel(EpisodesId, "video.episodes").Write(ref h);
+        if (Chapters.Count > 0) new OverPanel(ChaptersId, "video.chapters", new Compose(ChapterList)).Write(ref h);
 
         new OverPanel("player-quality", "video.quality", Picks("quality", "video.quality", [.. Enum.GetValues<PlaybackQuality>().Select(quality => Pick(quality == Preferences.DeviceQuality, N((byte)quality), "video.quality." + quality.ToString().ToLowerInvariant()))])).Write(ref h);
         new OverPanel("player-speed", "video.speed",

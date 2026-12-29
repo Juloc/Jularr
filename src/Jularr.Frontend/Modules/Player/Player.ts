@@ -257,11 +257,6 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     // The new page shows its episodes in a panel over the picture, and a phone held upright under it: one list, carried to where the window has it. The old page has its own.
     const episodesPanel = player.querySelector<HTMLElement>('#player-episodes.over-panel');
     const upright = matchMedia('(max-width: 699.9px) and (orientation: portrait)');
-    // The new page has its chapters as a row under the keys. A window at least this high shows it until the person hides it; a lower one only when asked.
-    const chapterRow = player.querySelector<HTMLElement>('#player-strip');
-    const roomy = matchMedia('(min-width: 700px) and (min-height: 620px), (orientation: landscape) and (min-height: 620px)');
-    const ChaptersKey = "jularr.player.chapters";
-    try { player.classList.toggle('player--no-chapters', localStorage.getItem(ChaptersKey) === 'hidden'); } catch { /* Storage is optional. */ }
     player.querySelectorAll<HTMLElement>('[data-player-tabs]').forEach(wrapper => {
         const nav = wrapper.querySelector<HTMLElement>('nav')!;
         nav.setAttribute('role', 'tablist');
@@ -282,12 +277,12 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     });
     player.querySelectorAll('[popover]').forEach(panel => panel.addEventListener('toggle', wake));
     player.querySelector('#player-episodes')?.addEventListener('toggle', showCurrent);
+    const chapterPanel = player.querySelector<HTMLElement>('#player-chapters.over-panel');
+    chapterPanel?.addEventListener('toggle', showChapter);
     player.querySelectorAll<HTMLElement>("[data-sorted]").forEach(panel => panel.addEventListener("beforetoggle", event => { if ((event as ToggleEvent).newState === "open") arrangeLanguages(panel); }));
     narrow.addEventListener('change', layout, { signal });
     upright.addEventListener('change', layout, { signal });
-    roomy.addEventListener('change', paintChapters, { signal });
     if (episodesPanel) markEpisode(assetOf(player.dataset.startUrl!));
-    paintChapters();
     for (const name of ["audio", "subtitle", "subtitle2", "quality", "fit"]) choices.show(name, choices.selected(name)?.label ?? "");
     showSpeed(preferredSpeed);
     document.addEventListener('fullscreenchange', () => { layout(); orient(); }, { signal });
@@ -486,7 +481,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
 
     // Each chapter shows the small picture from just after its start.
     function paintChapterPictures(url: string, sheets: Layout): void {
-        chapterRow?.querySelectorAll<HTMLElement>(".player__chapter").forEach(card => {
+        chapterPanel?.querySelectorAll<HTMLElement>(".player__chapter").forEach(card => {
             const picture = card.querySelector<HTMLElement>(".player__chapter-picture > span")!;
             const frame = Math.min(sheets.frames - 1, Math.floor(Number(card.dataset.chapter) / sheets.intervalSeconds) + 1);
             const perSheet = sheets.columns * sheets.rows;
@@ -959,10 +954,18 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         (linesBox ? timeline : timeline.parentElement!).style.setProperty("--buffered", `${Math.min(100, end / Math.max(1, Number(timeline.max)) * 100)}%`);
     }
 
-    // Chapter ticks stand at their share of the duration once it is known.
+    // Once the duration is known the chapters show on the line: here as thin gaps in it at their starts, on the old page as ticks over it.
     function placeMarks(): void {
+        if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+        if (linesBox) {
+            // where the knob stands at that second: its 18 px travel inside the line's ends
+            const places = chapters.map(chapter => Number(chapter.dataset.chapter) / video.duration).filter(share => share > 0 && share < 1)
+                .map(share => `calc(${share * 100}% + ${(9 - share * 18).toFixed(2)}px`);
+            if (places.length > 0) timeline.style.setProperty("--gaps", `linear-gradient(to right, #000 0, ${places.map(at => `#000 ${at} - 1.5px), #0000 0 ${at} + 1.5px), #000 0`).join(", ")})`);
+            return;
+        }
         const marks = player.querySelector<HTMLElement>(".player__marks");
-        if (!marks || !Number.isFinite(video.duration) || video.duration <= 0) return;
+        if (!marks) return;
         marks.querySelectorAll<HTMLElement>("[data-chapter]").forEach(mark => mark.style.setProperty("--at", String(Number(mark.dataset.chapter) / video.duration * 100)));
         marks.dataset.ready = "";
     }
@@ -1057,40 +1060,15 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         currentChapter = index;
         const now = player.querySelector<HTMLElement>("[data-role=chapter-now]");
         if (now) { now.textContent = chapterTitleAt(video.currentTime); now.hidden = index < 0; }
-        chapters.forEach((chapter, position) => chapter.setAttribute("aria-pressed", String(position === index)));
+        chapters.forEach((chapter, position) => chapter.setAttribute(chapterPanel ? "aria-current" : "aria-pressed", String(position === index)));
         showChapter();
     }
 
-    // The row of chapters keeps the one that plays in sight.
+    // The list of chapters opens at the one that plays.
     function showChapter(): void {
-        const card = chapterRow && chapters[currentChapter];
-        if (card && chapterRow.clientWidth > 0) chapterRow.scrollLeft = card.offsetLeft - (chapterRow.clientWidth - card.offsetWidth) / 2;
-    }
-
-    function chaptersShown(): boolean {
-        return !!chapterRow && getComputedStyle(chapterRow.parentElement!).display !== "none";
-    }
-
-    function paintChapters(): void {
-        if (!chapterRow) return;
-        const shown = chaptersShown();
-        player.querySelector("[data-action=chapters]")?.setAttribute("aria-pressed", String(shown));
-        const line = player.querySelector<HTMLInputElement>("[data-setting=chapter-row]");
-        if (line) line.checked = shown;
-        showChapter();
-    }
-
-    // A high window remembers a hidden row; a low one opens it for the moment.
-    function showChapters(open: boolean): void {
-        if (!chapterRow) return;
-        if (roomy.matches) {
-            player.classList.toggle("player--no-chapters", !open);
-            try { localStorage.setItem(ChaptersKey, open ? "shown" : "hidden"); } catch { /* Storage is optional. */ }
-        }
-        player.classList.toggle("player--chapters", open && !roomy.matches);
-        paintChapters();
-        if (linesBox || raised > 0) placeCues();
-        wake();
+        const card = chapters[currentChapter];
+        const box = card?.closest<HTMLElement>("#player-chapters.over-panel > .over-body");
+        if (box && box.clientHeight > 0) box.scrollTop += card.getBoundingClientRect().top - box.getBoundingClientRect().top - (box.clientHeight - card.offsetHeight) / 2;
     }
 
     // How much of a line lies behind its knob.
@@ -1147,7 +1125,6 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         "sync-sound": syncSound,
         "sync-subtitle": () => syncSubtitles(),
         "sync-second": () => syncSubtitles(true),
-        chapters: () => showChapters(!chaptersShown()),
         "audio-offset-reset": () => void resetAudio(),
         "subtitle-offset-reset": () => setSubtitleOffset(0),
         airplay: () => (video as AirPlayVideo).webkitShowPlaybackTargetPicker?.(),
@@ -1204,8 +1181,6 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         if (chapter) {
             video.currentTime = Number(chapter.dataset.chapter);
             chapter.closest<HTMLElement>("[popover]")?.hidePopover();
-            // A picture too low for the keys and the row at once closes the row again (the stylesheet's limit).
-            if (chapterRow && player.querySelector<HTMLElement>(".player__stage")!.clientHeight <= 320) showChapters(false);
             return;
         }
 
@@ -1262,7 +1237,6 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
                 else showSubtitle(field.value, language);
                 break;
             }
-            case "chapter-row": showChapters((field as HTMLInputElement).checked); break;
             case "subtitle2": if (field.value === "translate") { setChoice("subtitle2", secondKey); void translateSubtitle(); } else showSecondSubtitle(field.value); break;
             case "speed-range": case "speed-number": case "rate": setSpeed(Number(field.value), true); break;
             case "fit": setChoice("fit", field.value); for (const mode of ["cover", "original"]) player.classList.toggle(`player--fit-${mode}`, field.value === mode); break;
@@ -1338,10 +1312,6 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         if (focused?.matches("input[type=range]") ? event.key.startsWith("Arrow") : focused?.matches("button, a") ? event.key === " " : focused) return;
         if (player.classList.contains("player--mini") && !player.contains(event.target as Node)) return;
-        // In a low window the row of chapters is closed: arrow down opens it, Escape closes it (a panel closes first, by the browser itself).
-        const low = !!chapterRow && !roomy.matches && !player.querySelector(":popover-open");
-        if (low && event.key === "Escape" && chaptersShown()) { event.preventDefault(); showChapters(false); return; }
-        if (low && event.key === "ArrowDown" && !chaptersShown()) { event.preventDefault(); showChapters(true); return; }
         const keys: Record<string, () => void> = {
             " ": actions.toggle, k: actions.toggle, ArrowLeft: () => seek(-10), j: () => seek(-10), ArrowRight: () => seek(30), l: () => seek(30),
             ArrowUp: () => setVolume((casting ? castState.volume : video.volume) + 0.05), ArrowDown: () => setVolume((casting ? castState.volume : video.volume) - 0.05),
@@ -1354,11 +1324,6 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         wake();
     }, { signal });
 
-    // The wheel turned down opens the row of chapters in a low window, turned up closes it; over the row it moves the row (the kit), over a panel or the episodes it scrolls them.
-    player.addEventListener('wheel', event => {
-        if (!chapterRow || roomy.matches || event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || (event.target as Element).closest(".over-panel, .player__side, .player__strip-box")) return;
-        if (event.deltaY > 0 !== chaptersShown()) showChapters(event.deltaY > 0);
-    }, { passive: true });
     // Chrome hides only while playing without an open panel.
     player.addEventListener("pointermove", event => { if (event.pointerType !== "touch") wake(); });
     player.addEventListener("pointerdown", event => { lastPointerType = event.pointerType; if (event.pointerType === "touch" && event.target !== video) wake(); }, { capture: true });
