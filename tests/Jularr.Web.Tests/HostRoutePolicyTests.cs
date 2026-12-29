@@ -83,8 +83,8 @@ public sealed class HostRoutePolicyTests
         // the manifest, both covers and the error page (base's /Error/{code?} and the old /Error/{code:int?}); the player and the reader, where the new host holds only their place (PlayerPlace) and the old pages answer
         Assert.Equal(["/Error", "/Error/5", "/Player/5", "/Read/5", "/api/v1/covers/5/5", "/api/v1/covers/external", "/manifest.webmanifest"], exactDoubles);
 
-        // the new search page is reached although the old route is more specific ({id:long})
-        Assert.StartsWith("new ", await SendAsync(client, "GET", "/admin/wanted/5/search"));
+        // the new search names the part of the title it is for (0: the whole of it), so the old page keeps its address
+        Assert.StartsWith("new ", await SendAsync(client, "GET", "/admin/wanted/5/search/0"));
         Assert.StartsWith("old ", await SendAsync(client, "GET", "/Admin/Wanted/5/Search"));
         Assert.StartsWith("old ", await SendAsync(client, "GET", "/ADMIN/wanted/5/SEARCH"));
         Assert.StartsWith("old ", await SendAsync(client, "GET", "/Admin/Storage"));
