@@ -17,7 +17,7 @@ namespace Jularr.Web.Pages;
 /// indexer with limits, today's use. A row leads to the source's editor (<see cref="SourceEditPage"/>). "Add" opens the catalogue as a picker (<see cref="SourcesAddPage"/>). The data comes from the backend's services as the mapped account.
 /// </summary>
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 5)]
-public sealed class SourcesPage(BaseSessionBridge bridge, ReadAcquisitionConnectionsV1 read) : Page
+public sealed class SourcesPage(BaseSessionBridge bridge, ReadAcquisitionConnectionsV1 read) : JularrPage(bridge)
 {
     public const string Path = SourceViews.SetUp;
 
@@ -25,17 +25,18 @@ public sealed class SourcesPage(BaseSessionBridge bridge, ReadAcquisitionConnect
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await Loading(c, async () =>
         {
-            // the backend returns at most one page; a hundred rows per role are far more than a home setup has
-            var search = (await read.ExecuteAsync<PageResult<AcquisitionConnectionDetailsV1>>(new ReadAcquisitionConnectionsParametersV1(1, 100, AcquisitionConnectionRole.Search), c.Ct)).Items;
-            _indexers = [.. search.Where(x => !Direct(x.AcquisitionConnectionTypeId))];
-            _direct = [.. search.Where(x => Direct(x.AcquisitionConnectionTypeId))];
-            _subtitles = [.. (await read.ExecuteAsync<PageResult<AcquisitionConnectionDetailsV1>>(new ReadAcquisitionConnectionsParametersV1(1, 100, AcquisitionConnectionRole.Subtitles), c.Ct)).Items];
-        }
-        catch (SecurityException) { /* the Acquisition module or the right is off: the empty state says so */ }
+            try
+            {
+                // the backend returns at most one page; a hundred rows per role are far more than a home setup has
+                var search = (await read.ExecuteAsync<PageResult<AcquisitionConnectionDetailsV1>>(new ReadAcquisitionConnectionsParametersV1(1, 100, AcquisitionConnectionRole.Search), c.Ct)).Items;
+                _indexers = [.. search.Where(x => !Direct(x.AcquisitionConnectionTypeId))];
+                _direct = [.. search.Where(x => Direct(x.AcquisitionConnectionTypeId))];
+                _subtitles = [.. (await read.ExecuteAsync<PageResult<AcquisitionConnectionDetailsV1>>(new ReadAcquisitionConnectionsParametersV1(1, 100, AcquisitionConnectionRole.Subtitles), c.Ct)).Items];
+            }
+            catch (SecurityException) { /* the Acquisition module or the right is off: the empty state says so */ }
+        });
     }
 
     private static bool Direct(AcquisitionConnectionType type) => type is AcquisitionConnectionType.Gutenberg or AcquisitionConnectionType.Opds or AcquisitionConnectionType.AnnasArchive or AcquisitionConnectionType.Narou;
@@ -103,7 +104,7 @@ public sealed class SourcesPage(BaseSessionBridge bridge, ReadAcquisitionConnect
 /// import is the first entry. The primary button sets up every ready source that needs nothing from the person (<see cref="SetUpSourcesV1"/>, as the old page's "set up all"), back to <see cref="SourcesPage"/> with a hint that says whether anything was added.
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 1024), Budget(Trips = 4)]
-public sealed class SourcesAddPage(BaseSessionBridge bridge, ReadSourceCatalogV1 read, SetUpSourcesV1 setUp) : Page
+public sealed class SourcesAddPage(BaseSessionBridge bridge, ReadSourceCatalogV1 read, SetUpSourcesV1 setUp) : JularrPage(bridge)
 {
     public const string Path = SourcesPage.Path + "/add";
     private const string FormId = "sources-add";
@@ -112,20 +113,18 @@ public sealed class SourcesAddPage(BaseSessionBridge bridge, ReadSourceCatalogV1
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _catalog = [.. await read.ExecuteAsync<BaseDataList<SourceCatalogItemV1>>(new SourceCatalogParametersV1(), c.Ct)]; }
-        catch (SecurityException) { c.Fail(Error.Forbidden()); }
+        await Loading(c, async () => { _catalog = [.. await read.ExecuteAsync<BaseDataList<SourceCatalogItemV1>>(new SourceCatalogParametersV1(), c.Ct)]; }, new() { Off = Error.Forbidden() });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        SourceSetupResultV1 result;
-        try { result = await setUp.ExecuteAsync<SourceSetupResultV1>(new SourceCatalogParametersV1(), default(NoData), c.Ct); }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden()); }
-        return PageResult.Redirect(SourcesPage.Path, result.Added.Length > 0 ? "sources.hint.added" : "sources.hint.nothing");
+        return await Posting(c, async () =>
+        {
+            SourceSetupResultV1 result;
+            try { result = await setUp.ExecuteAsync<SourceSetupResultV1>(new SourceCatalogParametersV1(), default(NoData), c.Ct); }
+            catch (SecurityException) { return PageResult.Fail(Error.Forbidden()); }
+            return PageResult.Redirect(SourcesPage.Path, result.Added.Length > 0 ? "sources.hint.added" : "sources.hint.nothing");
+        });
     }
 
     // what the old page offered: only sources Jularr supports can be added (Nyaa, planned in the catalogue, has had its add button on the indexers page)

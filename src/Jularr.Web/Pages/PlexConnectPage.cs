@@ -22,7 +22,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 16384), Budget(Trips = 8)]
 public sealed class PlexConnectPage(BaseSessionBridge bridge, ReadPlexServerV1 readPlex, SavePlexServerV1 savePlex, StartPlexServerPinV1 startPin, CompletePlexServerPinV1 completePin,
-    ReadPlexSignInV1 readSignIn, UpdatePlexSignInV1 updateSignIn) : Page
+    ReadPlexSignInV1 readSignIn, UpdatePlexSignInV1 updateSignIn) : JularrPage(bridge)
 {
     public const string Path = MediaServersPage.Path + "/plex";
     private const string PlexAuth = "https://app.plex.tv/auth#";
@@ -44,89 +44,88 @@ public sealed class PlexConnectPage(BaseSessionBridge bridge, ReadPlexServerV1 r
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        await ReadAsync(c.Ct, c.QueryInt("step") ?? 1);
+        await Loading(c, async () => await ReadAsync(c.Ct, c.QueryInt("step") ?? 1));
     }
 
-    private static PageResult Wrong(string field, string code) => PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", new Dictionary<string, string> { [field] = code }));
+    private static PageResult Wrong(string field, string code) => WrongFields(new Dictionary<string, string> { [field] = code });
 
     private static PageResult Unavailable(ServiceUnavailableException exception) => PageResult.Again(new Error(ErrorKind.Unavailable, exception.Code, "Plex did not answer.", TextKey: "plexconnect.err." + exception.Code));
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var http = c.Request.HttpContext;
-        var action = form.Get("do");
-        try
+        return await Posting(c, async () =>
         {
-            if (action is "save" or "pin")
+            var http = c.Request.HttpContext;
+            var action = form.Get("do");
+            try
             {
-                var url = form.Get("url").Trim();
-                var token = form.Get("token").Trim();
-                if (url.Length == 0) return Wrong("url", "required");
-                if (url.Length > 500) return Wrong("url", "too_long");
-                if (token.Length > 500) return Wrong("token", "too_long");
-                if (action == "save")
+                if (action is "save" or "pin")
                 {
-                    // the stored token is never sent to another server: a changed server needs the token typed again
-                    var stored = await readPlex.ExecuteAsync<PlexServerDetailsV1>(new PlexServerParametersV1(), c.Ct);
-                    if (token.Length == 0 && !string.IsNullOrEmpty(stored.BaseUrl) && !MediaServersPage.SameServer(url, stored.BaseUrl)) return Wrong("token", "required");
-                    var test = await savePlex.ExecuteAsync<PlexServerTestV1>(new PlexServerParametersV1(), new SavePlexServerDataV1(url, token.Length == 0 ? null : token), c.Ct);
-                    return PageResult.Redirect(Path + "?step=2", "plexconnect.hint.connected", [("libraries", test.Sections.Length)]);
-                }
+                    var url = form.Get("url").Trim();
+                    var token = form.Get("token").Trim();
+                    if (url.Length == 0) return Wrong("url", "required");
+                    if (url.Length > 500) return Wrong("url", "too_long");
+                    if (token.Length > 500) return Wrong("token", "too_long");
+                    if (action == "save")
+                    {
+                        // the stored token is never sent to another server: a changed server needs the token typed again
+                        var stored = await readPlex.ExecuteAsync<PlexServerDetailsV1>(new PlexServerParametersV1(), c.Ct);
+                        if (token.Length == 0 && !string.IsNullOrEmpty(stored.BaseUrl) && !MediaServersPage.SameServer(url, stored.BaseUrl)) return Wrong("token", "required");
+                        var test = await savePlex.ExecuteAsync<PlexServerTestV1>(new PlexServerParametersV1(), new SavePlexServerDataV1(url, token.Length == 0 ? null : token), c.Ct);
+                        return PageResult.Redirect(Path + "?step=2", "plexconnect.hint.connected", [("libraries", test.Sections.Length)]);
+                    }
 
-                // the person signs in at plex.tv: the service keeps the attempt and its key, the page keeps only the link
-                var pin = await startPin.ExecuteAsync<StartPlexResultV1>(new PlexServerParametersV1(), new SavePlexServerDataV1(url, null), c.Ct);
-                // the browser's nonce binds the attempt to this browser, as the old door sets it (that door also needs ASP.NET's antiforgery, which this host does not have)
-                http.Response.Headers.CacheControl = "no-cache, no-store";
-                http.Response.Cookies.Append(ServiceApi.AuthenticationNonceCookieName, pin.BrowserNonce, new CookieOptions { HttpOnly = true, Secure = http.Request.IsHttps, SameSite = SameSiteMode.Strict, Path = "/", Expires = pin.ExpiresAt });
-                await ReadAsync(c.Ct, 1);
-                _step = 1;
-                _pin = pin;
-                _typedUrl = url;
-                return PageResult.Render();
-            }
-
-            if (action == "complete")
-            {
-                if (!Guid.TryParse(form.Get("challenge"), out var challenge)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-                UpdateResult result;
-                try { result = await completePin.ExecuteAsync<UpdateResult>(new CompletePlexParametersV1(challenge), default(NoData), c.Ct); }
-                catch (UnauthorizedAccessException) { return PageResult.Redirect(Path, "plexconnect.hint.pin_gone"); }
-                if (!result.Success) return PageResult.Redirect(Path, "plexconnect.hint.pin_waiting");
-                http.Response.Cookies.Delete(ServiceApi.AuthenticationNonceCookieName, new CookieOptions { Path = "/", Secure = http.Request.IsHttps, HttpOnly = true, SameSite = SameSiteMode.Strict });
-                return PageResult.Redirect(Path + "?step=2", "plexconnect.hint.signed_in");
-            }
-
-            if (action is "libs" or "final")
-            {
-                var current = await readSignIn.ExecuteAsync<PlexSignInV1>(new PlexServerParametersV1(), c.Ct);
-                if (action == "libs")
-                {
-                    // the boxes are numbered by the server's own list, which is read again now
-                    _chosen = [.. current.SectionKeys.Where((_, i) => form.Get("lib-" + i.ToString(CultureInfo.InvariantCulture)) == "1")];
-                    await ReadAsync(c.Ct, 3);
+                    // the person signs in at plex.tv: the service keeps the attempt and its key, the page keeps only the link
+                    var pin = await startPin.ExecuteAsync<StartPlexResultV1>(new PlexServerParametersV1(), new SavePlexServerDataV1(url, null), c.Ct);
+                    // the browser's nonce binds the attempt to this browser, as the old door sets it (that door also needs ASP.NET's antiforgery, which this host does not have)
+                    http.Response.Headers.CacheControl = "no-cache, no-store";
+                    http.Response.Cookies.Append(ServiceApi.AuthenticationNonceCookieName, pin.BrowserNonce, new CookieOptions { HttpOnly = true, Secure = http.Request.IsHttps, SameSite = SameSiteMode.Strict, Path = "/", Expires = pin.ExpiresAt });
+                    await ReadAsync(c.Ct, 1);
+                    _step = 1;
+                    _pin = pin;
+                    _typedUrl = url;
                     return PageResult.Render();
                 }
 
-                var wanted = form.Get("libs").Split(',', StringSplitOptions.RemoveEmptyEntries);
-                var sections = current.SectionKeys.Where(wanted.Contains).ToArray();
-                await updateSignIn.ExecuteAsync<UpdateResult>(new PlexServerParametersV1(), new SavePlexSignInDataV1(form.Get("signin") == "1", form.Get("registration") == "1", form.Get("approval") == "1", sections), c.Ct);
-                return PageResult.Redirect(MediaServersPage.Path, "plexconnect.hint.done");
-            }
-        }
-        catch (DataValidationException exception) when (exception.Field is nameof(SavePlexServerDataV1.BaseUrl) or nameof(SavePlexServerDataV1.Token))
-        {
-            return Wrong(exception.Field == nameof(SavePlexServerDataV1.BaseUrl) ? "url" : "token", exception.Code);
-        }
-        catch (ServiceUnavailableException exception)
-        {
-            return Unavailable(exception);
-        }
+                if (action == "complete")
+                {
+                    if (!Guid.TryParse(form.Get("challenge"), out var challenge)) return Unreadable();
+                    UpdateResult result;
+                    try { result = await completePin.ExecuteAsync<UpdateResult>(new CompletePlexParametersV1(challenge), default(NoData), c.Ct); }
+                    catch (UnauthorizedAccessException) { return PageResult.Redirect(Path, "plexconnect.hint.pin_gone"); }
+                    if (!result.Success) return PageResult.Redirect(Path, "plexconnect.hint.pin_waiting");
+                    http.Response.Cookies.Delete(ServiceApi.AuthenticationNonceCookieName, new CookieOptions { Path = "/", Secure = http.Request.IsHttps, HttpOnly = true, SameSite = SameSiteMode.Strict });
+                    return PageResult.Redirect(Path + "?step=2", "plexconnect.hint.signed_in");
+                }
 
-        return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+                if (action is "libs" or "final")
+                {
+                    var current = await readSignIn.ExecuteAsync<PlexSignInV1>(new PlexServerParametersV1(), c.Ct);
+                    if (action == "libs")
+                    {
+                        // the boxes are numbered by the server's own list, which is read again now
+                        _chosen = [.. current.SectionKeys.Where((_, i) => form.Get("lib-" + i.ToString(CultureInfo.InvariantCulture)) == "1")];
+                        await ReadAsync(c.Ct, 3);
+                        return PageResult.Render();
+                    }
+
+                    var wanted = form.Get("libs").Split(',', StringSplitOptions.RemoveEmptyEntries);
+                    var sections = current.SectionKeys.Where(wanted.Contains).ToArray();
+                    await updateSignIn.ExecuteAsync<UpdateResult>(new PlexServerParametersV1(), new SavePlexSignInDataV1(form.Get("signin") == "1", form.Get("registration") == "1", form.Get("approval") == "1", sections), c.Ct);
+                    return PageResult.Redirect(MediaServersPage.Path, "plexconnect.hint.done");
+                }
+            }
+            catch (DataValidationException exception) when (exception.Field is nameof(SavePlexServerDataV1.BaseUrl) or nameof(SavePlexServerDataV1.Token))
+            {
+                return Wrong(exception.Field == nameof(SavePlexServerDataV1.BaseUrl) ? "url" : "token", exception.Code);
+            }
+            catch (ServiceUnavailableException exception)
+            {
+                return Unavailable(exception);
+            }
+
+            return Unreadable();
+        });
     }
 
     private static string StepAddress(int step) => step == 1 ? Path : Path + "?step=" + step.ToString(CultureInfo.InvariantCulture);
