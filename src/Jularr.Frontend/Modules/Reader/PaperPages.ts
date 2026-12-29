@@ -34,6 +34,39 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
         if (settings.mode !== 'paged') return all.find(block => Array.from(block.getClientRects()).some(visible));
         return all.find(block => { const box = block.getClientRects()[0]; return box && visible(box); }) ?? all.find(block => Array.from(block.getClientRects()).some(visible));
     };
+    // The first character in view and how far below the top it stands. A paragraph can run over several pages, so its beginning is no place to go back to when
+    // the width changes. It is taken when the person has moved and stays while only the layout changes, so opening and closing a panel ends where it began.
+    let place: { range: Range; below: number } | undefined, placeOf = -1, kept = -1, resting = 0;
+    // A letter after a hyphen the browser set has two boxes: the end of the line before, which can stand on the page before, and its own.
+    const boxOf = (one: HTMLElement | Range): DOMRect | undefined => { const boxes = one.getClientRects(); return boxes[one instanceof Range && one.toString().length === 1 ? boxes.length - 1 : 0]; };
+    const mark = (): void => {
+        const bounds = content.getBoundingClientRect(), rtl = settings.direction === 'rtl';
+        const reached = (box: DOMRect) => settings.mode !== 'paged' ? box.bottom > bounds.top + 1 : rtl ? box.left < bounds.right - 1 : box.right > bounds.left + 1;
+        const range = document.createRange();
+        const shows = () => Array.from(range.getClientRects()).some(reached);
+        place = undefined;
+        placeOf = navigation;
+        const block = blocks().find(one => Array.from(one.getClientRects()).some(reached));
+        if (!block) return;
+        const texts = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+        while (texts.nextNode()) {
+            const text = texts.currentNode as Text;
+            range.selectNodeContents(text);
+            if (!text.data.trim() || !shows()) continue;
+            let from = 0, to = text.length - 1;
+            while (from < to) {
+                const middle = (from + to) >> 1;
+                range.setStart(text, 0); range.setEnd(text, middle + 1);
+                if (shows()) to = middle; else from = middle + 1;
+            }
+            while (from < text.length - 1 && !text.data[from].trim()) from++;
+            range.setStart(text, from); range.setEnd(text, from + 1);
+            const box = boxOf(range);
+            if (box) place = { range, below: box.top - bounds.top };
+            return;
+        }
+    };
+    const placed = (): Range | undefined => placeOf === navigation && place?.range.getClientRects().length ? place.range : undefined;
     const last = () => Math.ceil(pages / columns) - 1;
     // The book has the leaves of this chapter only: past an end the next chapter is opened while this page stays, never a leaf without its text.
     const group = (target: number): BookGroup | undefined =>
@@ -91,6 +124,7 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
             reader.querySelector<HTMLElement>('.reader-book')?.setAttribute('hidden', 'hidden');
             reader.querySelector<HTMLElement>('[data-role=animation-error]')?.removeAttribute('hidden');
         });
+        if (measured && settings.mode === 'paged' && placeOf !== navigation) mark();
         painted();
     };
     const commit = (target: number): void => {
@@ -111,12 +145,15 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
     const reveal = (element: HTMLElement | Range): void => {
         navigation++;
         if (!measured) { waiting = () => reveal(element); return; }
+        show(element, 24);
+    };
+    const show = (element: HTMLElement | Range, below: number): void => {
         if (settings.mode === 'scroll') {
-            content.scrollTop += element.getBoundingClientRect().top - content.getBoundingClientRect().top - 24;
+            content.scrollTop += (boxOf(element) ?? element.getBoundingClientRect()).top - content.getBoundingClientRect().top - below;
             return;
         }
         const bounds = content.getBoundingClientRect();
-        const box = element.getClientRects()[0];
+        const box = boxOf(element);
         if (!box) return;
         const relative = settings.direction === 'rtl' ? bounds.right - box.right : box.left - bounds.left;
         spread = Math.max(0, Math.min(Math.ceil(pages / columns) - 1, spread + Math.floor((relative + 1) / step)));
@@ -131,15 +168,22 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
         paint();
         changed();
     };
-    content.addEventListener('scroll', () => { if (settings.mode === 'scroll') { labelPages(); painted(); } }, { passive: true });
+    content.addEventListener('scroll', () => {
+        if (settings.mode !== 'scroll') return;
+        labelPages(); painted();
+        if (Math.abs(content.scrollTop - kept) <= 1) return;
+        kept = -1; place = undefined;
+        window.clearTimeout(resting);
+        resting = window.setTimeout(() => { if (settings.mode === 'scroll' && !signal.aborted) mark(); }, 150);
+    }, { passive: true });
     const layout = (): void => {
         cancelAnimationFrame(frame);
         // A reader replaced by another chapter keeps observing its removed elements; it must no longer lay out or report.
         if (signal.aborted) return;
-        const anchor = current(), version = navigation;
+        const anchor = placed() ?? current(), version = navigation;
         frame = requestAnimationFrame(() => {
             // A pending view resize must not restore an anchor superseded by a seek/turn.
-            const latest = version === navigation ? anchor : current();
+            const latest = version === navigation ? anchor : placed() ?? current();
             const width = canvas.clientWidth - parseFloat(getComputedStyle(canvas).paddingLeft) - parseFloat(getComputedStyle(canvas).paddingRight);
             const two = settings.layout === 'spread' || settings.layout === 'auto' && width >= Math.max(640, settings.size * 36 + 40);
             columns = two ? 2 : 1;
@@ -170,7 +214,10 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
             const asked = waiting;
             waiting = undefined;
             if (asked) asked();
-            else if (latest) reveal(latest);
+            else if (latest) {
+                show(latest, latest === place?.range ? place.below : 24);
+                kept = content.scrollTop;
+            }
         });
     };
     new ResizeObserver(layout).observe(canvas);

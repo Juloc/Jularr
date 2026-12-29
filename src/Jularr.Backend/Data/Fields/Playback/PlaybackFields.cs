@@ -10,6 +10,8 @@ namespace Jularr.Backend.Data.Fields.Playback
         public static readonly EnumField ProgressPositionTypeId = new(typeof(ProgressPositionType));
         public static readonly LongField PositionMs = new() { Minimum = 0, Maximum = 864_000_000 };
         public static readonly LongField DurationMs = new() { Minimum = 1, Maximum = 864_000_000, Required = false };
+        // How much of a waveform one request may ask for.
+        public static readonly LongField WaveformLengthMs = new() { Minimum = 1, Maximum = 120_000 };
         // A part of an audiobook, and how many it has.
         public static readonly IntField PartNumber = new() { Minimum = 1, Maximum = 1_000_000, Required = false };
         public static readonly IntField SegmentIndex = new() { Minimum = 0, Maximum = 1_000_000 };

@@ -27,6 +27,14 @@ namespace Jularr.Integrations.Logic.Media
         // A large file on a slow share is read whole for its embedded subtitles.
         private static readonly TimeSpan SubtitleTimeout = TimeSpan.FromMinutes(30);
 
+        // Waveforms answer a person who is waiting: two at a time, each with its limit.
+        private static readonly TimeSpan PeakTimeout = TimeSpan.FromSeconds(30);
+        private readonly SemaphoreSlim _peaks = new(2, 2);
+
+        // One peak of the sound every this many milliseconds, from a mono track of this rate.
+        public const int PeakMilliseconds = 50;
+        private const int PeakRate = 4000;
+
         public string? ExecutablePath { get; set; }
         public bool IsAvailable => !string.IsNullOrWhiteSpace(ExecutablePath);
         public TimeSpan InputTimeout { get; set; } = DefaultInputTimeout;
@@ -353,6 +361,91 @@ namespace Jularr.Integrations.Logic.Media
             }
         }
 
+        // The loudest sample of every 50 ms of one audio stream, as one byte (255 is full scale): for the wave a person lines subtitles or sound up with. Read over a pipe, nothing is
+        // written; the run ends with the request. Null when FFmpeg cannot read it in time.
+        public async Task<byte[]?> ReadPeaksAsync(string inputPath, int streamIndex, TimeSpan from, TimeSpan length, CancellationToken ct)
+        {
+            if (!IsAvailable)
+            {
+                throw new ProviderUnavailableException();
+            }
+
+            var start = new ProcessStartInfo(ExecutablePath!)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            // Sound that starts after the asked time is padded with silence, so every peak keeps its place.
+            foreach (var argument in (string[])["-hide_banner", "-loglevel", "error", "-nostdin", "-protocol_whitelist", InputProtocols(inputPath), .. ReadTimeout(inputPath, InputTimeout),
+                "-ss", from.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture), "-t", length.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture), "-i", inputPath,
+                "-map", "0:" + streamIndex.ToString(CultureInfo.InvariantCulture), "-vn", "-sn", "-dn", "-af", "aresample=async=1:first_pts=0",
+                "-ac", "1", "-ar", PeakRate.ToString(CultureInfo.InvariantCulture), "-f", "s16le", "pipe:1"])
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(PeakTimeout);
+            await _peaks.WaitAsync(timeout.Token);
+            try
+            {
+                using var process = Process.Start(start) ?? throw new ProviderUnavailableException();
+                YieldToPlayback(process);
+                var errors = process.StandardError.ReadToEndAsync(timeout.Token);
+                const int window = PeakRate * PeakMilliseconds / 1000 * sizeof(short);
+                var most = (int)Math.Ceiling(length.TotalMilliseconds / PeakMilliseconds);
+                var peaks = new List<byte>(most);
+                var buffer = new byte[window];
+                try
+                {
+                    while (peaks.Count < most)
+                    {
+                        var read = await process.StandardOutput.BaseStream.ReadAtLeastAsync(buffer, window, false, timeout.Token);
+                        if (read < sizeof(short))
+                        {
+                            break;
+                        }
+
+                        var peak = 0;
+                        for (var i = 0; i + 1 < read; i += 2)
+                        {
+                            peak = Math.Max(peak, Math.Abs((int)BitConverter.ToInt16(buffer, i)));
+                        }
+
+                        peaks.Add((byte)Math.Min(255, peak * 255 / short.MaxValue));
+                    }
+
+                    // What lies past the asked length is not wanted.
+                    if (peaks.Count >= most && !process.HasExited)
+                    {
+                        process.Kill(true);
+                        return [.. peaks];
+                    }
+
+                    await process.WaitForExitAsync(timeout.Token);
+                    await errors;
+                }
+                catch (OperationCanceledException)
+                {
+                    process.Kill(true);
+                    ct.ThrowIfCancellationRequested();
+                    return null;
+                }
+
+                return process.ExitCode == 0 ? [.. peaks] : null;
+            }
+            catch (Win32Exception)
+            {
+                throw new ProviderUnavailableException();
+            }
+            finally
+            {
+                _peaks.Release();
+            }
+        }
+
         // Takes attachments of a container (fonts) out in one run, into files of our own naming; the names inside the container are never used as paths.
         // FFmpeg ends this run with a complaint that it has no output, the files are what counts. False when the run was cut off and a file may be half written.
         public async Task<bool> DumpAttachmentsAsync(string inputPath, IReadOnlyList<(int StreamIndex, string Path)> outputs, CancellationToken ct)
@@ -439,9 +532,10 @@ namespace Jularr.Integrations.Logic.Media
 
             // Input seeking and pacing.
             if (request.VideoStreamIndex is not null && !request.CopyVideo) arguments.AddRange(request.HardwareAccelerationArguments);
-            // A retimed audio does not start where the picture does: at video time v it plays the file's audio time (v - offset) * tempo. With a picture it therefore
-            // comes from a second input of the same file with its own seek; audio alone needs just the one. Before the file's first moment there is silence.
-            var retimed = !request.CopyAudio && request.AudioTempo != 1m;
+            // A retimed or later audio does not start where the picture does: at video time v it plays the file's audio time (v - offset) * tempo. With a picture it therefore
+            // comes from a second input of the same file with its own seek; audio alone needs just the one. Only before the file's first moment there is silence: a
+            // later audio that was delayed with silence instead would be missing after every jump, while the picture already plays.
+            var retimed = !request.CopyAudio && (request.AudioTempo != 1m || request.AudioOffsetMs > 0 && startSeconds > 0);
             var audioFrom = retimed ? (startSeconds - request.AudioOffsetMs / 1000m) * request.AudioTempo : 0m;
             var audioSeek = retimed ? Math.Max(audioFrom, 0m).ToString("0.######", CultureInfo.InvariantCulture) : offset;
             var secondInput = retimed && request.VideoStreamIndex is not null;
@@ -499,8 +593,10 @@ namespace Jularr.Integrations.Logic.Media
             {
                 // Tempo keeps the pitch; silence covers the video time before the file's audio begins, both in the one filter chain.
                 var silence = audioFrom < 0 ? (int)Math.Round(-audioFrom / request.AudioTempo * 1000m, MidpointRounding.AwayFromZero) : 0;
-                arguments.AddRange(["-af", "atempo=" + request.AudioTempo.ToString("0.######", CultureInfo.InvariantCulture)
-                    + (silence > 0 ? ",adelay=" + silence.ToString(CultureInfo.InvariantCulture) + ":all=1" : "")]);
+                string?[] filters = [request.AudioTempo != 1m ? "atempo=" + request.AudioTempo.ToString("0.######", CultureInfo.InvariantCulture) : null,
+                    silence > 0 ? "adelay=" + silence.ToString(CultureInfo.InvariantCulture) + ":all=1" : null];
+                var chain = string.Join(',', filters.Where(filter => filter is not null));
+                if (chain.Length > 0) arguments.AddRange(["-af", chain]);
             }
             else if (!request.CopyAudio && request.AudioOffsetMs > 0)
             {

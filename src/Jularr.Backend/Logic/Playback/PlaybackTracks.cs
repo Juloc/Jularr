@@ -99,6 +99,10 @@ namespace Jularr.Backend.Logic.Playback
             return (language, tags.Contains("forced"));
         }
 
+        // "Movie.en.sdh.srt" or ".cc.": subtitles for the hard of hearing, which also write the sounds. Not "hi", which is Hindi.
+        public static bool IsForTheHardOfHearing(string relativePath) =>
+            Path.GetFileNameWithoutExtension(relativePath).Split('.').Skip(1).TakeLast(3).Any(part => part.ToLowerInvariant() is "sdh" or "cc");
+
         // SubRip to WebVTT: a header, two-digit hours and dotted milliseconds.
         public static string SrtToVtt(string srt) =>
             "WEBVTT\n\n" + SrtTime().Replace(srt.Replace("\r\n", "\n").TrimStart('﻿'),

@@ -472,6 +472,10 @@ namespace Jularr.Backend.Tests
         {
             Assert.AreEqual(("de", true), PlaybackTracks.Describe("Film (2001)/Film.de.forced.srt"));
             Assert.AreEqual(("pt-br", false), PlaybackTracks.Describe("Film.pt-br.sdh.srt"));
+            Assert.IsTrue(PlaybackTracks.IsForTheHardOfHearing("Film.en.SDH.srt"));
+            Assert.IsTrue(PlaybackTracks.IsForTheHardOfHearing("Film.cc.de.ass"));
+            Assert.IsFalse(PlaybackTracks.IsForTheHardOfHearing("Film.hi.srt"));
+            Assert.IsFalse(PlaybackTracks.IsForTheHardOfHearing("Sdh.de.srt"));
             Assert.AreEqual(((string?)null, false), PlaybackTracks.Describe("Film (2001)/Film.srt"));
             Assert.AreEqual(((string?)null, false), PlaybackTracks.Describe("Film.The.Cut.srt"));
             StringAssert.Contains(PlaybackTracks.SrtToVtt("1\n0:00:01,000 --> 0:00:02,000\nHi\n"), "00:00:01.000 --> 00:00:02.000");
@@ -1100,6 +1104,62 @@ namespace Jularr.Backend.Tests
 
             transcodes.Stop(session);
             Assert.IsFalse(Directory.Exists(Path.GetDirectoryName(first)));
+        }
+
+        [TestMethod]
+        public async Task Waveform_OfAnAudioStream_HasTheLoudAndTheQuietPart_WithinItsLimitsAndOnlyForWhoMayPlay()
+        {
+            // Opt-in: JULARR_TEST_FFMPEG names an ffmpeg executable.
+            if (Environment.GetEnvironmentVariable("JULARR_TEST_FFMPEG") is not { Length: > 0 } ffmpeg)
+            {
+                Assert.Inconclusive("JULARR_TEST_FFMPEG is not configured.");
+                return;
+            }
+
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var media = new LibraryTests.TemporaryDirectory();
+            var mkv = Path.Combine(media.Path, "clip.mkv");
+            // Two seconds of a loud tone, then two seconds of nothing.
+            using (var generate = System.Diagnostics.Process.Start(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=4", "-f", "lavfi", "-i",
+                "aevalsrc=0.8*sin(2*PI*440*t)*lt(t\\,2):d=4", "-c:v", "mpeg4", "-c:a", "aac", mkv]))
+            {
+                await generate.WaitForExitAsync();
+                Assert.AreEqual(0, generate.ExitCode);
+            }
+
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true, settings: new Dictionary<string, string> { ["Media:FfmpegPath"] = ffmpeg });
+            var (assetId, _) = await CreatePlayableAsync(host, storage.Path, wakeOnDemand: false);
+            File.Copy(mkv, Directory.GetFiles(storage.Path, "Film.mp4", SearchOption.AllDirectories).Single(), true);
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Codec", "IsDefault", "IsForced")
+                SELECT "Id", track.index, track.type, track.codec, TRUE, FALSE FROM "StoredFiles", (VALUES (0, 1, 'mpeg4'), (1, 2, 'aac')) AS track(index, type, codec);
+                """);
+            string Route(long asset, int stream, long from, long length) =>
+                "/api/v1/playback/assets/" + asset + "/audio/" + stream + "/waveform?from=" + from + "&length=" + length;
+
+            using var read = await host.SendAsync(HttpMethod.Get, Route(assetId, 1, 0, 4000));
+            Assert.AreEqual(HttpStatusCode.OK, read.StatusCode, await read.Content.ReadAsStringAsync());
+            var peaks = await read.Content.ReadAsByteArrayAsync();
+            Assert.IsTrue(peaks.Length is >= 79 and <= 80, peaks.Length.ToString());
+            Assert.IsTrue(peaks[2..38].All(peak => peak > 150), string.Join(',', peaks));
+            Assert.IsTrue(peaks[43..].All(peak => peak < 10), string.Join(',', peaks));
+
+            // A window starts where it was asked.
+            using var later = await host.SendAsync(HttpMethod.Get, Route(assetId, 1, 1500, 1000));
+            var window = await later.Content.ReadAsByteArrayAsync();
+            Assert.AreEqual(20, window.Length);
+            Assert.IsTrue(window[..8].All(peak => peak > 150) && window[13..].All(peak => peak < 10), string.Join(',', window));
+
+            // At most 120 s at once, only an audio stream of this file, only a file there is, only with a sign-in.
+            using var tooLong = await host.SendAsync(HttpMethod.Get, Route(assetId, 1, 0, 120_001));
+            Assert.AreEqual(HttpStatusCode.BadRequest, tooLong.StatusCode);
+            using var picture = await host.SendAsync(HttpMethod.Get, Route(assetId, 0, 0, 1000));
+            Assert.AreEqual(HttpStatusCode.NotFound, picture.StatusCode);
+            using var missing = await host.SendAsync(HttpMethod.Get, Route(assetId + 99, 1, 0, 1000));
+            Assert.AreEqual(HttpStatusCode.NotFound, missing.StatusCode);
+            using var anonymous = ((TestServer)host.Services.GetRequiredService<IServer>()).CreateClient();
+            using var refused = await anonymous.GetAsync(Route(assetId, 1, 0, 1000));
+            Assert.AreEqual(HttpStatusCode.Unauthorized, refused.StatusCode);
         }
 
         [TestMethod]

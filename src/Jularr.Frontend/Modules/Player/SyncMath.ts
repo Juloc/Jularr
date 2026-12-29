@@ -15,7 +15,7 @@ export function splitLanguages<T extends Language>(options: T[], wanted: string[
 // Sound or subtitles against the picture, the same rule as in the TV app (AudioSync.kt, SubtitleSync.kt): video time v plays the track's own time (v - offset) * tempo.
 export interface Timing { offsetMs: number; tempo: number }
 export const Neutral: Timing = { offsetMs: 0, tempo: 1 };
-export const AudioLimit = 10_000, SubtitleLimit = 600_000, MinTempo = 0.9, MaxTempo = 1.1, PointDistance = 60_000, NearLine = 5_000;
+export const AudioLimit = 10_000, SubtitleLimit = 600_000, MinTempo = 0.9, MaxTempo = 1.1, PointDistance = 60_000;
 /** Off, 25 to 23.976, 23.976 to 25, 24 to 25, 25 to 24. */
 export const Tempos = [1, 0.95904, 1.04271, 1.04167, 0.96];
 
@@ -43,13 +43,9 @@ export function twoPoint(first: Point, second: Point, limit: number): Timing | "
     return Math.abs(offsetMs) > limit ? "doesNotFit" : { offsetMs, tempo };
 }
 
-/** "This line starts now": the line closest to now begins now. Null when none is near, so that a press never moves the subtitles by many seconds. */
-export function lineStartsNow(starts: number[], videoMs: number, timing: Timing): Timing | null {
-    const at = trackTime(videoMs, timing);
-    const line = starts.reduce<number | null>((best, start) => best === null || Math.abs(start - at) < Math.abs(best - at) ? start : best, null);
-    if (line === null || Math.abs(videoTime(line, timing) - videoMs) > NearLine) return null;
-    const offsetMs = Math.round(videoMs - line / timing.tempo);
-    return Math.abs(offsetMs) > SubtitleLimit ? null : { ...timing, offsetMs };
+/** The line that starts at this place of the track starts now. */
+export function startsNow(startMs: number, videoMs: number, timing: Timing): Timing {
+    return moved({ ...timing, offsetMs: 0 }, videoMs - startMs / timing.tempo, SubtitleLimit);
 }
 
 /** "+200 ms", and from a full second on in seconds, "−7,36 s". */
