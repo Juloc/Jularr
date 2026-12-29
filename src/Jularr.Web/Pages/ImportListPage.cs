@@ -248,8 +248,8 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
     // the error of a stopped job: the codes of the backend's ServiceError, in the words of the Logs page where it has them
     private static string JobErrorKey(Html h, string error)
     {
-        var code = error.Replace('_', '-');
-        return h.Texts.Has("import.error." + code) ? "import.error." + code : h.Texts.Has("logs.error." + code) ? "logs.error." + code : "import.job.failed_text";
+        var own = "import.error." + error.Replace('_', '-');
+        return h.Texts.Has(own) ? own : ErrorWords.Key(h.Texts, error) ?? "import.job.failed_text";
     }
 
     private static string ActionName(string action) => action switch { "3" => "search", "2" => "monitor", _ => "add" };
