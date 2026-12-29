@@ -58,6 +58,31 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(1L, await ReadAsync("SELECT count(*) FROM pg_prepared_statements WHERE statement LIKE '%plan_cache_mode%' AND statement LIKE 'SELECT current_setting%'", false));
         }
 
+        private sealed record Divisor(int Value);
+
+        [TestMethod]
+        public async Task AStatementThatFailsWhileItIsPrepared_DoesNotSpoilTheConnectionForTheNextOne()
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(TestPostgres.ResolveConnectionString($"Data Source=sql-half-{Guid.NewGuid():N}")) { Pooling = true }.ConnectionString;
+            await using var database = SqlDatabase.Create(connectionString, SqlLane.Web, 1, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(15));
+            async Task<object?> DivideAsync(int by)
+            {
+                await using var read = new SqlContext(database);
+                read.PrepareReadTransaction(System.Data.IsolationLevel.ReadCommitted);
+                var sql = new SqlStatement { Statement = "SELECT 1 / @Value" };
+                sql.Parameters.Add(new Divisor(by));
+                return await read.ReadSql.ExecuteScalarAsync(sql);
+            }
+
+            Assert.AreEqual(1, await DivideAsync(1));
+
+            // The second use prepares the statement. The server refuses it while it plans, after it has taken the text: where a page somebody leaves is cancelled as well.
+            Assert.AreEqual(PostgresErrorCodes.DivisionByZero, (await Assert.ThrowsExactlyAsync<PostgresException>(() => DivideAsync(0))).SqlState);
+
+            Assert.AreEqual(1, await DivideAsync(1), "The same connection, the same statement: the next person sees the page.");
+            Assert.AreEqual(1, await DivideAsync(1));
+        }
+
         [TestMethod]
         public async Task ReadOnly_RejectsSequenceMutation_AndDoesNotLeakToNextTransaction()
         {
