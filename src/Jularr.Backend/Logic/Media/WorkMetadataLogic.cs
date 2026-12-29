@@ -13,18 +13,20 @@ namespace Jularr.Backend.Logic.Media
 
         // A Work matched to the wrong provider entry takes the chosen one: its provider identities, titles, facts and units without files go,
         // its files, requests and manual edits stay; the following metadata import fills it again.
+        // The catalogs a title of this type can be matched to by hand.
+        public static bool CanRematch(MediaType mediaType, string catalog) => mediaType switch
+        {
+            MediaType.Movie => catalog == "tmdb_movie",
+            MediaType.Series => catalog is "tvdb" or "tmdb_tv",
+            MediaType.Book => catalog is "openlibrary" or "anilist",
+            MediaType.Music => catalog == "musicbrainz",
+            MediaType.Game => catalog == "igdb",
+            _ => false
+        };
+
         public static async Task RematchWorkAsync(this LogicContext ctx, WorkRematchData data, MediaType mediaType, CancellationToken ct)
         {
-            var allowed = mediaType switch
-            {
-                MediaType.Movie => data.Namespace == "tmdb_movie",
-                MediaType.Series => data.Namespace is "tvdb" or "tmdb_tv",
-                MediaType.Book => data.Namespace is "openlibrary" or "anilist",
-                MediaType.Music => data.Namespace == "musicbrainz",
-                MediaType.Game => data.Namespace == "igdb",
-                _ => false
-            };
-            if (!allowed)
+            if (!CanRematch(mediaType, data.Namespace))
             {
                 throw new DataValidationException(nameof(data.Namespace), "unknown_catalog_value");
             }

@@ -28,7 +28,6 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             // Each kind takes its own time, between 0.7 and 4 seconds.
             await Task.Delay(700 + ((int)mediaType * 977 + (int)(subtype ?? 0) * 1409) % 3300, ct);
             if (mediaType == MediaType.Music) throw new ServiceUnavailableException("metadata_unavailable");
-            var kind = subtype is { } sub ? sub.ToString() : mediaType.ToString();
             var catalog = mediaType switch { MediaType.Movie => "tmdb_movie", MediaType.Series => "tvdb", MediaType.Game => "igdb", _ => subtype is null ? "openlibrary" : "anilist" };
             var sql = new SqlStatement();
             sql.Statement =
@@ -50,18 +49,22 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             var library = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadSql.ReadListAsync<PreviewWorkData>(sql, token), ct, mode: SqlAccessMode.ReadOnly);
             // Every second title has a picture, the cover of a title of the library, so both rows can be judged; each kind begins elsewhere.
             var shift = (int)mediaType + (int)(subtype ?? 0);
-            var found = Endings.Select((ending, index) => new MetadataSearchResultV1(catalog, "preview-" + kind + "-" + index.ToString(CultureInfo.InvariantCulture), query + ending,
+            var found = Endings.Select((ending, index) => new MetadataSearchResultV1(catalog, Id(catalog, shift * 10 + index), query + ending,
                 index == 1 ? "The Very Long Night of " + query : null, index == 3 ? null : 2024 - index,
                 "Eine erfundene Beschreibung für die Vorschau: Jemand sucht etwas, findet etwas anderes und bleibt am Ende doch, weil die Geschichte noch nicht zu Ende erzählt ist.",
                 null, mediaType == MediaType.Book ? "Erika Mustermann" : null, (index + shift) % 2 == 0 && library.Count > 0 ? library[(index / 2 + shift) % library.Count].PosterUrl : null)).ToList();
             // one title of the library among the films
             if (mediaType == MediaType.Movie && library.FirstOrDefault(work => work.MediaTypeId == (int)MediaType.Movie) is { } here)
             {
-                found.Insert(1, new MetadataSearchResultV1(catalog, "preview-here", here.CanonicalTitle, null, here.ReleaseYear, null, here.Id, null, here.PosterUrl));
+                found.Insert(1, new MetadataSearchResultV1(catalog, Id(catalog, 999), here.CanonicalTitle, null, here.ReleaseYear, null, here.Id, null, here.PosterUrl));
             }
 
             return found;
         }
+
+        // An id in the shape the catalog's own are, so the way to its page shows as it will.
+        private static string Id(string catalog, int number) => catalog == "openlibrary" ? "OL99" + number.ToString("000000", CultureInfo.InvariantCulture) + "W"
+            : (99_000_000 + number).ToString(CultureInfo.InvariantCulture);
 
         private sealed record PreviewWorkData(long Id, string CanonicalTitle, int? ReleaseYear, int MediaTypeId, string PosterUrl);
     }

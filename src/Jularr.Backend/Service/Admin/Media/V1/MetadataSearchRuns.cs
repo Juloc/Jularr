@@ -7,6 +7,7 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Logic.Common;
 using Microsoft.Extensions.DependencyInjection;
@@ -63,6 +64,9 @@ namespace Jularr.Backend.Service.Admin.Media.V1
 
         // The search of this name has something new.
         public event Action<string>? Changed;
+
+        // Whether a title of this type can be matched to an entry of this catalog by hand, as RematchWorkV1 decides it.
+        public static bool CanRematch(MediaType mediaType, string catalog) => WorkMetadataLogic.CanRematch(mediaType, catalog);
 
         public static bool IsName(string text) => text.Length == 32 && text.All(x => x is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
 
