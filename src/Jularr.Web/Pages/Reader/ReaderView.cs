@@ -92,7 +92,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
 
         var original = Book.Language ?? Book.OriginalLanguage ?? h.Texts.Language;
         Data(ref h, "speech-preferences", JsonSerializer.Serialize(text.Speech, Json)); Data(ref h, "speech-url", "/api/v1/profiles/" + N(text.Profile) + "/speech"); Data(ref h, "speech-original-language", original);
-        foreach (var word in (ReadOnlySpan<string>)["translation", "unavailable", "failed", "loading", "speaking", "paused", "pause", "resume"]) Data(ref h, "speech-" + word + "-label", h.Plain("reader.speech." + word));
+        foreach (var word in (ReadOnlySpan<string>)["start", "translation", "unavailable", "failed", "loading", "speaking", "paused", "pause", "resume"]) Data(ref h, "speech-" + word + "-label", h.Plain("reader.speech." + word));
 
         if (Offered(text, h.Texts.Language).Count == 0) return;
         var local = text.Translation!.Model;
@@ -532,7 +532,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         h.Open(Tag.Div); h.Class("reader__speech"u8); h.Set(Attr.Data("speech-transport"), ""); h.Set(Attr.Role, "toolbar"); h.AttrT(Attr.AriaLabel, "reader.speech"); h.Flag(Attr.Hidden);
         h.Open(Tag.Div); h.Class("pill inline"u8);
         new OverKey("reader.speech.back", Ic.SkipBack) { Data = [("speech-back", "")] }.Write(ref h);
-        new OverKey("reader.speech.pause", Ic.Pause) { OtherIcon = "play", Data = [("speech-pause", "")] }.Write(ref h);
+        new OverKey("reader.speech.start", Ic.Play) { OtherIcon = "pause", Size = OverKeySize.MainInBar, Data = [("speech-pause", ""), ("speech-play", "")] }.Write(ref h);
         new OverKey("reader.speech.forward", Ic.SkipNext) { Data = [("speech-forward", "")] }.Write(ref h);
         new OverTool("reader.speech.rate", Ic.Gauge) { Opens = "reader-speed", Text = Times(h.Texts, speech.Rate), TextData = [("speech-rate", "")] }.Write(ref h);
         new OverKey("reader.speech.voice", Ic.Sliders) { Opens = "reader-voices" }.Write(ref h);

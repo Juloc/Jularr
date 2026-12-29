@@ -1705,6 +1705,7 @@ reader.speech.rate = Tempo
 reader.speech.volume = Lautstärke
 reader.speech.timer = Einschlaftimer
 reader.speech.stop = Vorlesen beenden
+reader.speech.start = Vorlesen starten
 reader.speech.pause = Pause
 reader.speech.resume = Weiter vorlesen
 reader.speech.loading = Wird vorbereitet …

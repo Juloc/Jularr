@@ -1705,6 +1705,7 @@ reader.speech.rate = Speed
 reader.speech.volume = Volume
 reader.speech.timer = Sleep timer
 reader.speech.stop = Stop reading aloud
+reader.speech.start = Start reading aloud
 reader.speech.pause = Pause
 reader.speech.resume = Go on reading
 reader.speech.loading = Getting ready …
