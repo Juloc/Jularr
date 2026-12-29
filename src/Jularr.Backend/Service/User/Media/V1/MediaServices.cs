@@ -8,6 +8,7 @@ using Jularr.Backend.Data.User.Library.V1;
 using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Data;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.User.Library.V1;
@@ -25,14 +26,16 @@ namespace Jularr.Backend.Service.User.Media.V1
 
         protected override async Task<IServiceOutput> OnRead()
         {
-            // The platforms a game can be requested for.
+            // The platforms a game can be requested for, each with whether it is here and whether the person waits for it.
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 SELECT
                     platform."Id",
                     platform."Name",
-                    platform."Abbreviation"
+                    platform."Abbreviation",
+                    {{GamePlatformLogic.PlatformIsAvailable}} AS "IsAvailable",
+                    {{GamePlatformLogic.PlatformIsRequested}} AS "IsRequested"
                 FROM
                     "ProfileWorks" AS visible
                     JOIN "WorkPlatforms" AS listed ON listed."WorkId" = visible."WorkId"
@@ -129,7 +132,17 @@ namespace Jularr.Backend.Service.User.Media.V1
                     ) AS "Platforms",
                     franchise."Id" AS "FranchiseId",
                     franchise."Name" AS "FranchiseName",
-                    NOT EXISTS (
+                    -- A game with listed platforms: one of them is neither here nor already requested. Everything else: nothing here and no running request.
+                    CASE WHEN work."MediaTypeId" = 7 AND EXISTS (SELECT 1 FROM "WorkPlatforms" AS listed WHERE listed."WorkId" = work."Id") THEN EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "WorkPlatforms" AS listed
+                        WHERE
+                            listed."WorkId" = work."Id"
+                            AND NOT {{GamePlatformLogic.PlatformIsAvailable}}
+                            AND NOT {{GamePlatformLogic.PlatformIsRequested}}
+                    ) ELSE NOT EXISTS (
                         SELECT
                             1
                         FROM
@@ -157,7 +170,7 @@ namespace Jularr.Backend.Service.User.Media.V1
                         WHERE
                             plex."WorkId" = work."Id"
                             AND plex."Namespace" = 'plex'
-                    ))) AS "IsRequestable",
+                    ))) END AS "IsRequestable",
                     latest."Id" AS "RequestId",
                     latest."AcquisitionRequestStatusTypeId" AS "RequestStatusTypeId",
                     work."RuntimeMinutes"::integer AS "RuntimeMinutes",
@@ -202,7 +215,19 @@ namespace Jularr.Backend.Service.User.Media.V1
                     ) AS "IsTitleLocalized",
                     ({{AnimeDubLogic.WorkHasGermanDub}}) AS "HasGermanDub",
                     music."AlbumKindId",
-                    music."SecondaryKindIds" AS "AlbumSecondaryKindIds"
+                    music."SecondaryKindIds" AS "AlbumSecondaryKindIds",
+                    (
+                        SELECT
+                            min(anilist."Value"::integer)
+                        FROM
+                            "WorkExternalIdentities" AS anilist
+                        WHERE
+                            anilist."WorkId" = work."Id"
+                            AND anilist."Namespace" = 'anilist'
+                            AND anilist."Value" ~ '^[0-9]{1,9}$'
+                    ) AS "AniListId",
+                    EXISTS (SELECT 1 FROM "WantedItems" AS wanted WHERE wanted."WorkId" = work."Id") AS "IsWanted",
+                    coalesce(latest."IsPartial", FALSE) AS "IsRequestPartial"
                 FROM
                     "ProfileWorks" AS visible
                     JOIN "Works" AS work ON work."Id" = visible."WorkId"
@@ -224,13 +249,17 @@ namespace Jularr.Backend.Service.User.Media.V1
                     LEFT JOIN LATERAL (
                         SELECT
                             request."Id",
-                            request."AcquisitionRequestStatusTypeId"
+                            request."AcquisitionRequestStatusTypeId",
+                            request."IsPartial"
                         FROM
                             "AcquisitionRequests" AS request
                         WHERE
                             request."WorkId" = work."Id"
                             AND request."RequestedByProfileId" = @ProfileId
+                        -- One that is on its way before one that is over: a title may have several for different seasons.
                         ORDER BY
+                            request."AcquisitionRequestStatusTypeId" BETWEEN 1 AND 5 DESC,
+                            request."IsPartial",
                             request."CreatedAt" DESC,
                             request."Id" DESC
                         LIMIT 1
@@ -407,6 +436,8 @@ namespace Jularr.Backend.Service.User.Media.V1
                 WHERE
                     unit."WorkId" = @WorkId
                     AND unit."WorkUnitTypeId" = 5
+                    -- A song kept behind the edition (MusicEditionLogic.LeftOverNumber) is not missing.
+                    AND unit."Number" <= 1000
                     AND NOT EXISTS (
                         SELECT
                             1
@@ -572,14 +603,32 @@ namespace Jularr.Backend.Service.User.Media.V1
                 LibrarySortType.Year => "work.\"ReleaseYear\" DESC NULLS LAST, visible.\"Title\", work.\"Id\"",
                 LibrarySortType.Progress => "workProgress.\"ProgressPercent\" DESC NULLS LAST, visible.\"Title\", work.\"Id\"",
                 LibrarySortType.Title => "visible.\"Title\", work.\"Id\"",
+                LibrarySortType.Rating => "work.\"Rating\" DESC NULLS LAST, visible.\"Title\", work.\"Id\"",
                 _ => "entry.\"CreatedAt\" DESC NULLS LAST, visible.\"Title\", work.\"Id\""
             };
-            var needsProgress = Parameters.LibrarySortTypeId == LibrarySortType.Progress || Parameters.ProgressStateId is not null;
             var sql = new SqlStatement();
             sql.Statement = WorkCardProjection.Page(
                 $$"""
                 SELECT
                     work."Id"
+                {{Candidates(Parameters, Parameters.LibrarySortTypeId == LibrarySortType.Progress || Parameters.ProgressStateId is not null)}}
+                ORDER BY
+                    {{orderBy}}
+                LIMIT @PageSize
+                OFFSET @Offset
+                """,
+                "TRUE", Parameters.IncludeDetails);
+            Bind(sql, Parameters, Auth.ProfileId!.Value);
+            sql.DisableJit = true;
+            // The favorites of one profile are few: a search or a filter reads the same rows by the same way.
+            sql.KeepsPlan = true;
+            sql.Page = Page;
+            return await Context.ReadSql.ReadPageAsync<LibraryItemV1>(sql, CancellationToken);
+        }
+
+        // The favorites of the profile that pass the filters: what the page is taken from and what is counted.
+        internal static string Candidates(ReadWatchlistParametersV1 parameters, bool needsProgress) =>
+            $$"""
                 FROM
                     "WatchlistEntries" AS entry
                     JOIN "ProfileWorks" AS visible ON visible."ProfileId" = entry."ProfileId" AND visible."WorkId" = entry."WorkId"
@@ -597,54 +646,41 @@ namespace Jularr.Backend.Service.User.Media.V1
                     )
                     AND (@ReleaseYearFrom::integer IS NULL OR work."ReleaseYear" >= @ReleaseYearFrom)
                     AND (@ReleaseYearTo::integer IS NULL OR work."ReleaseYear" <= @ReleaseYearTo)
-                    {{(Parameters.ProgressStateId is null ? "" : "AND workProgress.\"ProgressStateId\" = @ProgressStateId")}}
+                    {{(parameters.ProgressStateId is null ? "" : "AND workProgress.\"ProgressStateId\" = @ProgressStateId")}}
                     AND (@Query::text IS NULL OR EXISTS (
                         SELECT 1 FROM "WorkTitles" AS title WHERE title."WorkId" = work."Id"
                             AND title."Title" ILIKE '%' || replace(replace(replace(@Query, '\', '\\'), '%', '\%'), '_', '\_') || '%'
                     ))
-                    {{WorkCardFilters.Where(Parameters.Genres, Parameters.ExcludedGenres, Parameters.AudioLanguages, Parameters.SubtitleLanguages, Parameters.MinimumRating)}}
-                ORDER BY
-                    {{orderBy}}
-                LIMIT @PageSize
-                OFFSET @Offset
-                """,
-                "TRUE", Parameters.IncludeDetails);
-            sql.Parameters.Add(new WorkListFilterData(Parameters.MediaTypeIds, Parameters.MediaSubtypeIds, Parameters.ReleaseYearFrom, Parameters.ReleaseYearTo, Parameters.ProgressStateId, Parameters.LibrarySortTypeId,
-                string.IsNullOrWhiteSpace(Parameters.Query) ? null : Parameters.Query.Trim()));
-            sql.Parameters.Add(new WorkFactFilterData(Parameters.Genres, Parameters.ExcludedGenres, Parameters.AudioLanguages, Parameters.SubtitleLanguages, Parameters.MinimumRating));
+                    {{WorkCardFilters.Where(parameters.Genres, parameters.ExcludedGenres, parameters.AudioLanguages, parameters.SubtitleLanguages, parameters.MinimumRating)}}
+                    {{WorkCardFilters.Availability(parameters.AvailabilityTypeIds)}}
+                """;
+
+        internal static void Bind(SqlStatement sql, ReadWatchlistParametersV1 parameters, long profileId)
+        {
+            sql.Parameters.Add(new WorkListFilterData(parameters.MediaTypeIds, parameters.MediaSubtypeIds, parameters.ReleaseYearFrom, parameters.ReleaseYearTo, parameters.ProgressStateId, parameters.LibrarySortTypeId,
+                string.IsNullOrWhiteSpace(parameters.Query) ? null : parameters.Query.Trim()));
+            sql.Parameters.Add(new WorkFactFilterData(parameters.Genres, parameters.ExcludedGenres, parameters.AudioLanguages, parameters.SubtitleLanguages, parameters.MinimumRating));
             sql.Parameters.Add(LanguageCodes.Aliases);
-            sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
-            sql.DisableJit = true;
-            sql.Page = Page;
-            return await Context.ReadSql.ReadPageAsync<LibraryItemV1>(sql, CancellationToken);
+            sql.Parameters.Add(new ProfileParameters(profileId));
         }
     }
 
     [ServiceEndpoint("GET", "/api/v1/watchlist/count")]
-    public sealed class ReadWatchlistCountV1 : UserService<ReadWatchlistCountParametersV1>
+    public sealed class ReadWatchlistCountV1 : UserService<ReadWatchlistParametersV1>
     {
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<WatchlistCountV1>()];
-        protected override ModuleRequirement GetInstanceModules(ReadWatchlistCountParametersV1 parameters) => ModuleRequirement.All("Library");
-        protected override ServicePermission GetPermission(ReadWatchlistCountParametersV1 parameters, Type resultType) => new("profile.media.read");
+        protected override ModuleRequirement GetInstanceModules(ReadWatchlistParametersV1 parameters) => ModuleRequirement.All("Library");
+        protected override ServicePermission GetPermission(ReadWatchlistParametersV1 parameters, Type resultType) => new("profile.media.read");
 
         protected override async Task<IServiceOutput> OnRead()
         {
-            // The favorites the profile can open.
+            // The favorites the profile can open that pass the filters of a list; its page, order and details do not count.
+            var needsProgress = Parameters.ProgressStateId is not null;
             var sql = new SqlStatement();
-            sql.Statement =
-                """
-                SELECT
-                    count(*)::integer AS "Total"
-                FROM
-                    "WatchlistEntries" AS entry
-                    JOIN "ProfileWorks" AS visible ON visible."ProfileId" = entry."ProfileId" AND visible."WorkId" = entry."WorkId"
-                WHERE
-                    entry."ProfileId" = @ProfileId
-                    AND NOT visible."IsHidden"
-                    AND visible."WorkId" = ANY(ARRAY(SELECT favorite."WorkId" FROM "WatchlistEntries" AS favorite WHERE favorite."ProfileId" = @ProfileId));
-                """;
+            sql.Statement = (needsProgress ? "WITH \"UnitProgressCounts\" AS MATERIALIZED (" + WorkCardProjection.ProgressCounts + ")\n" : "") +
+                "SELECT count(*)::integer AS \"Total\"\n" + ReadWatchlistV1.Candidates(Parameters, needsProgress);
+            ReadWatchlistV1.Bind(sql, Parameters, Auth.ProfileId!.Value);
             sql.DisableJit = true;
-            sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             return await Context.ReadSql.ReadRequiredAsync<WatchlistCountV1>(sql, CancellationToken);
         }
     }
@@ -713,7 +749,7 @@ namespace Jularr.Backend.Service.User.Media.V1
             // Specials after the numbered seasons; an episode counts as here when a video of it has a present file.
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 SELECT
                     season."Number"::integer AS "SeasonNumber",
                     season."Title",
@@ -734,7 +770,21 @@ namespace Jularr.Backend.Service.User.Media.V1
                             AND NOT file."IsSubtitle"
                     )))::integer AS "AvailableCount",
                     season."Id",
-                    count(watched."Id")::integer AS "WatchedCount"
+                    count(watched."Id")::integer AS "WatchedCount",
+                    -- Not here, not looked for and not asked for by this profile: what a request for the season would bring.
+                    (count(episode."Id") FILTER (WHERE NOT EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "MediaAssets" AS asset
+                            JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id"
+                        WHERE
+                            asset."WorkId" = season."WorkId"
+                            AND asset."WorkUnitId" = episode."Id"
+                            AND asset."MediaAssetTypeId" = 1
+                            AND file."MissingSince" IS NULL
+                            AND NOT file."IsSubtitle"
+                    ) AND NOT {{RequestUnitLogic.EpisodeIsAsked}}))::integer AS "OpenCount"
                 FROM
                     "WorkUnits" AS season
                     LEFT JOIN "WorkUnits" AS episode ON episode."ParentWorkUnitId" = season."Id" AND episode."WorkUnitTypeId" = 2
@@ -801,7 +851,32 @@ namespace Jularr.Backend.Service.User.Media.V1
                             AND (season."Number", episode."Number") >= (coalesce(unitGroup."FirstParentNumber", 0), unitGroup."FirstNumber")
                             AND (season."Number", episode."Number") <= (coalesce(unitGroup."LastParentNumber", 0), unitGroup."LastNumber")
                         LIMIT 1
-                    ) AS "GroupName"
+                    ) AS "GroupName",
+                    ARRAY(
+                        SELECT DISTINCT
+                            code
+                        FROM
+                            "StoredFiles" AS spoken
+                            CROSS JOIN LATERAL unnest(spoken."AudioLanguageCodes") AS code
+                        WHERE
+                            spoken."MediaAssetId" = playable."Id"
+                            AND spoken."MissingSince" IS NULL
+                        ORDER BY
+                            code
+                    ) AS "AudioLanguages",
+                    ARRAY(
+                        SELECT DISTINCT
+                            code
+                        FROM
+                            "StoredFiles" AS written
+                            CROSS JOIN LATERAL unnest(written."SubtitleLanguageCodes") AS code
+                        WHERE
+                            written."MediaAssetId" = playable."Id"
+                            AND written."MissingSince" IS NULL
+                        ORDER BY
+                            code
+                    ) AS "SubtitleLanguages",
+                    {{RequestUnitLogic.EpisodeIsAsked}} AS "IsAsked"
                 FROM
                     "WorkUnits" AS episode
                     JOIN "WorkUnits" AS season ON season."Id" = episode."ParentWorkUnitId"

@@ -38,7 +38,7 @@ internal sealed record PersonJularr(AccountDetailsV1 Account, IReadOnlyList<Prof
 
 /// <summary>
 /// Jularr's card on base's person page <c>/people/{id}</c> (<see cref="IPersonCard"/>; the owner's decision of 2026-12-20: people come from base, the old Accounts and Request users pages go): the request rule (or the person's own limits),
-/// the blocked media types, the transcoding priority and whether the person may confirm source checks, with "Edit" to <see cref="PersonJularrPage"/>. A person with no Jularr account gets one line that says so.
+/// the blocked media types, the transcoding priority and whether the person may confirm source checks or download to devices, with "Edit" to <see cref="PersonJularrPage"/>. A person with no Jularr account gets one line that says so.
 /// </summary>
 public sealed class PersonJularrCard(BaseSessionBridge bridge, PersonChangeAccounts accounts, ReadAccountV1 account, ReadProfileMediaAccessV1 media, ReadAccountRequestRuleV1 rule) : IPersonCard
 {
@@ -61,6 +61,7 @@ public sealed class PersonJularrCard(BaseSessionBridge bridge, PersonChangeAccou
         })));
         facts.Add(("person.priority", new T(data.Account.TranscodingPriority ? "person.yes" : "person.no")));
         facts.Add(("person.confirm", new T(data.Account.MayConfirmSources ? "person.yes" : "person.no")));
+        facts.Add(("person.download", new T(data.Account.MayDownload ? "person.yes" : "person.no")));
         return new Card("person.card", new Facts([.. facts]), new LinkButton(PersonJularrPage.Address(personId), "person.edit", ButtonKind.Outline) { IconName = Ic.Edit });
     }
 
@@ -81,7 +82,7 @@ public sealed class PersonJularrCard(BaseSessionBridge bridge, PersonChangeAccou
 
 /// <summary>
 /// The form of Jularr's card, <c>/admin/people/{id}/jularr</c>: one form, one save. The rule (the default, or one chosen), "own limits" with limit, period, approval, media and quality profiles shown only while it is on (<see cref="ShownWhen"/>),
-/// the blocked media types, the transcoding priority and source checks. The account's name, role and state are base's and are not written (UpdateAccountFlagsV1 sets only the two switches). A failed save shows what was typed.
+/// the blocked media types, the transcoding priority, source checks and downloads. The account's name, role and state are base's and are not written (UpdateAccountFlagsV1 sets only these switches). A failed save shows what was typed.
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 8192), Budget(Trips = 10)]
 public sealed class PersonJularrPage(BaseSessionBridge bridge, PersonChangeAccounts accounts, ReadAccountV1 account, ReadProfileMediaAccessV1 media, ReadAccountRequestRuleV1 rule, ReadRequestRulesV1 rules,
@@ -174,8 +175,8 @@ public sealed class PersonJularrPage(BaseSessionBridge bridge, PersonChangeAccou
         var a = data.Account;
         try
         {
-            // only the two switches: name, role and state are base's and are not written, so a block or role change by another admin in between stays
-            await updateFlags.ExecuteAsync<UpdateResult>(new AccountParametersV1(a.Id), new UpdateAccountFlagsDataV1(form.Get("confirm") == "1", form.Get("priority") == "1"), c.Ct);
+            // only the switches: name, role and state are base's and are not written, so a block or role change by another admin in between stays
+            await updateFlags.ExecuteAsync<UpdateResult>(new AccountParametersV1(a.Id), new UpdateAccountFlagsDataV1(form.Get("confirm") == "1", form.Get("priority") == "1", form.Get("download") == "1"), c.Ct);
             if (data.Media.Count > 0)
                 await updateMedia.ExecuteAsync<UpdateResult>(new ProfileMediaAccessParametersV1(data.Media[0].ProfileId), new UpdateProfileMediaAccessDataV1(blocked), c.Ct);
             if (ruleData is not null) await saveRule.ExecuteAsync<UpdateResult>(new AccountRequestRuleParametersV1(a.Id), ruleData, c.Ct);
@@ -198,13 +199,13 @@ public sealed class PersonJularrPage(BaseSessionBridge bridge, PersonChangeAccou
         {
             var choices = new List<Choice> { new("default", "person.rule_default") };
             choices.AddRange(_rules.Where(x => !x.IsDefault).Select(x => new Choice(x.Id.ToString(CultureInfo.InvariantCulture), "", Text: x.Name)));
-            children.Add(new FormSelect("rule", "person.rule", Form, [.. choices], own.IsInherited ? "default" : own.RequestRuleId.ToString(CultureInfo.InvariantCulture)));
+            children.Add(new FormSelect("rule", "person.rule", Form, [.. choices], own.IsInherited ? "default" : own.RequestRuleId.ToString(CultureInfo.InvariantCulture)) { Dropdown = true });
             children.Add(new FormSwitch("override", "person.rule_own", Form, own.IsOverridden, "person.rule_own_hint"));
             var ownFields = new List<IComponent>
             {
                 new FormControl("limit", "rules.f.limit", Form, ControlKind.Number, 0, own.RequestLimit is { } l ? l.ToString(CultureInfo.InvariantCulture) : "").Hint("rules.f.limit_hint").Range("1", "10000"),
                 new FormControl("period", "rules.f.period", Form, ControlKind.Number, 0, own.PeriodDays.ToString(CultureInfo.InvariantCulture)).Range("1", "365"),
-                new FormSelect("approval", "rules.f.approval", Form, [new Choice("0", "rules.manual"), new Choice("1", "rules.automatic")], own.IsAutomaticApproval ? "1" : "0"),
+                new FormSelect("approval", "rules.f.approval", Form, [new Choice("0", "rules.manual"), new Choice("1", "rules.automatic")], own.IsAutomaticApproval ? "1" : "0") { Dropdown = true },
                 new CheckList("media", "rules.f.media", Form, [.. data.Media.Select(x => PersonJularr.Row(x.Key, own.AllowedMediaKeys.Contains(x.Key)))]),
             };
             if (_profiles.Count > 0)
@@ -215,6 +216,7 @@ public sealed class PersonJularrPage(BaseSessionBridge bridge, PersonChangeAccou
         if (data.Media.Count > 0) children.Add(new CheckList("blocked", "person.blocked", Form, [.. data.Media.Select(x => PersonJularr.Row(x.Key, x.IsBlocked))]));
         children.Add(new FormSwitch("priority", "person.priority", Form, data.Account.TranscodingPriority, "person.priority_hint"));
         children.Add(new FormSwitch("confirm", "person.confirm", Form, data.Account.MayConfirmSources, "person.confirm_hint"));
+        children.Add(new FormSwitch("download", "person.download", Form, data.Account.MayDownload, "person.download_hint"));
         children.Add(new ActionBar(null, null, new LinkButton(back, "common.cancel", ButtonKind.Quiet), new Button("common.save", ButtonKind.Primary)));
         page.Add(new Form(Address(_person), [.. children]));
     }

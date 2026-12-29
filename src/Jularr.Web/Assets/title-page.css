@@ -1,0 +1,6 @@
+/* What the page of a title needs beyond base: AniList's blue for what AniList counts too (the sign of its line, the mark of an episode) and where that line stands under the entry */
+:root { --sync-mark: oklch(0.72 0.14 236); --on-sync-mark: oklch(0.2 0.05 250); }
+.ani-counted { --seen-mark: var(--sync-mark); --on-seen-mark: var(--on-sync-mark); }
+/* the line and the keys at its end; on a phone the keys first */
+.ani-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
+@media (max-width: 899px) { .ani-foot { flex-flow: column-reverse; align-items: stretch; } }

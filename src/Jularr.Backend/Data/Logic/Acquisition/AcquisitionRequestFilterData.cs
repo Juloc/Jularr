@@ -8,8 +8,10 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 {
     internal sealed class AcquisitionRequestFilterData : BaseData
     {
-        public AcquisitionRequestFilterData(RequestTabType requestTabTypeId, MediaType[] mediaTypeIds, MediaSubtype[] mediaSubtypeIds)
+        public AcquisitionRequestFilterData(RequestTabType requestTabTypeId, MediaType[] mediaTypeIds, MediaSubtype[] mediaSubtypeIds, RequestTabType[] requestTabTypeIds, string? search)
         {
+            RequestTabTypeIds = requestTabTypeIds;
+            Search = search;
             RequestTabTypeId = requestTabTypeId;
             MediaTypeIds = mediaTypeIds;
             MediaSubtypeIds = mediaSubtypeIds;
@@ -17,6 +19,12 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.RequestTabTypeId))]
         public RequestTabType RequestTabTypeId { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.RequestTabTypeIds))]
+        public RequestTabType[] RequestTabTypeIds { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Search))]
+        public string? Search { get; }
 
         [DataField(typeof(WorkFields), nameof(WorkFields.MediaTypeIds))]
         public MediaType[] MediaTypeIds { get; }
@@ -27,8 +35,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
     internal sealed class AcquisitionRequestTypeFilterData : BaseData
     {
-        public AcquisitionRequestTypeFilterData(MediaType[] mediaTypeIds, MediaSubtype[] mediaSubtypeIds)
+        public AcquisitionRequestTypeFilterData(MediaType[] mediaTypeIds, MediaSubtype[] mediaSubtypeIds, string? search = null)
         {
+            Search = search;
             MediaTypeIds = mediaTypeIds;
             MediaSubtypeIds = mediaSubtypeIds;
         }
@@ -38,6 +47,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
         [DataField(typeof(WorkFields), nameof(WorkFields.MediaSubtypeIds))]
         public MediaSubtype[] MediaSubtypeIds { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Search))]
+        public string? Search { get; }
     }
 
     internal sealed class ProfileRequestFilterData : BaseData

@@ -10,8 +10,6 @@ import de.juloc.jularr.core.app.media.TitleFormat
 import de.juloc.jularr.core.app.media.YearSpan
 import de.juloc.jularr.core.app.media.meetsRating
 
-private const val FIRST_YEAR = 1940
-
 /** The three Discover scopes Search reads, named as the server names them. */
 enum class SearchScope(val slug: String, val format: TitleFormat) {
     MOVIES("movies", TitleFormat.MOVIE),
@@ -41,14 +39,6 @@ data class SearchFilters(
 
     /** Everything off; the type stays. */
     fun reset(): SearchFilters = SearchFilters(type)
-
-    /** For a screen that offers one genre and one year. */
-    val genre: Int? get() = genres.with.singleOrNull()
-    val year: Int? get() = years.single
-
-    fun withGenre(next: Int?): SearchFilters = copy(genres = GenreFilter(setOfNotNull(next)))
-
-    fun withYear(next: Int?): SearchFilters = copy(years = YearSpan.of(next))
 }
 
 /** What is on, genres first; the order is no filter. */
@@ -93,9 +83,6 @@ fun scopeQuery(scope: SearchScope, filters: SearchFilters, known: ScopeGenres, p
         minimumRating = filters.minimumRating,
     )
 }
-
-/** From next year back to 1940, as the website lists them. */
-fun searchYears(thisYear: Int): List<Int> = (thisYear + 1 downTo FIRST_YEAR).toList()
 
 /** The scopes' pages take turns, each in its own order. */
 fun interleave(parts: List<List<HomeCard>>): List<HomeCard> {

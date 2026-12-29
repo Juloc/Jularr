@@ -209,7 +209,7 @@ public sealed class TranslationPage(BaseSessionBridge bridge, ReadInstanceModule
         if (saved.Length > 0 && !models.Choices.Contains(saved, StringComparer.Ordinal)) choices.Add(new Choice(saved, "", Text: saved));
         var free = Math.Round(models.VerifiedFreeBytes / 1e9, 1).ToString("0.#", CultureInfo.InvariantCulture);
         yield return new FormControl("machines", "translation.f.machines", Form, ControlKind.Multiline, MaxMachineText, string.Join('\n', models.Machines.Select(machine => machine.Address))).Hint("translation.f.machines_hint");
-        yield return new FormSelect("model", "translation.f.model", Form, [.. choices], saved).Hint("translation.f.model_hint");
+        yield return new FormSelect("model", "translation.f.model", Form, [.. choices], saved) { Dropdown = true }.Hint("translation.f.model_hint");
         yield return new FormControl("free", "translation.f.free", Form, ControlKind.Text, 12, free).Hint("translation.f.free_hint").Hints(inputmode: "decimal");
         yield return new HiddenField("do", "save");
         yield return new HiddenField("free_was", free);

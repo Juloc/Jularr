@@ -4,6 +4,7 @@ import UIKit
 /// The connect pages for `-demo <screen>`, fed without network and without the Keychain.
 enum ConnectDemo: String, Sendable {
     case connect, connected, accounts, pair
+    case searching = "connect-searching", found = "connect-found", nothing = "connect-nothing", denied = "connect-denied"
     case connecting = "connect-loading", noServer = "connect-error"
     case expired = "pair-expired", signedOut = "accounts-signed-out", signOut = "sign-out"
 
@@ -25,7 +26,8 @@ enum ConnectDemo: String, Sendable {
         }
         if self == .signedOut, let jonas = store.accounts.last { store.markSignedOut(jonas.id, refused: "demo-Jonas") }
 
-        let model = ConnectModel(store: store, gateway: DemoGateway(), defaults: nil, deviceName: UIDevice.current.model)
+        let model = ConnectModel(store: store, gateway: DemoGateway(), search: DemoSearch(screen: self),
+                                 defaults: nil, deviceName: UIDevice.current.model)
         model.server = server
         switch self {
         case .connecting:
@@ -42,7 +44,7 @@ enum ConnectDemo: String, Sendable {
             model.signedOutNotice = store.accounts.last
         case .signOut:
             model.askSignOut = store.accounts.first
-        case .connect, .connected, .accounts:
+        case .connect, .connected, .accounts, .searching, .found, .nothing, .denied:
             break
         }
         return model
@@ -52,12 +54,34 @@ enum ConnectDemo: String, Sendable {
 /// Answers like a server that cannot be reached, so a demo screen never changes under the camera.
 struct DemoGateway: ServerGateway {
     func checkServer(_ origin: ServerOrigin) async throws { throw APIError.unreachable }
+    func publicURL(_ origin: ServerOrigin) async throws -> String? { nil }
     func startPairing(_ origin: ServerOrigin, deviceName: String, replacing: String?) async throws -> Pairing { throw APIError.unreachable }
     func claim(_ origin: ServerOrigin, pairingID: String) async throws -> String? { nil }
     func profileName(_ origin: ServerOrigin, token: SessionToken) async throws -> String { throw APIError.unreachable }
     func accountID(_ origin: ServerOrigin, token: SessionToken) async throws -> Int64 { throw APIError.unreachable }
     func texts(_ origin: ServerOrigin, token: SessionToken) async throws -> [String: String] { throw APIError.unreachable }
     func signOut(_ origin: ServerOrigin, token: SessionToken) async throws {}
+}
+
+/// The home network of a demo screen; nothing is sent.
+struct DemoSearch: ServerSearch {
+    let screen: ConnectDemo
+
+    func events() -> AsyncStream<SearchEvent> {
+        AsyncStream { continuation in
+            switch screen {
+            // Stays open, so the page goes on searching under the camera.
+            case .searching: return
+            case .found:
+                let home = ServerOrigin(scheme: "http", host: "192.0.2.10", port: 8097)
+                let outside = ServerOrigin(scheme: "https", host: "jularr.example.com")
+                continuation.yield(.found(FoundServer(origin: home, name: "Jularr", publicAddress: outside)))
+            case .denied: continuation.yield(.denied)
+            default: break
+            }
+            continuation.finish()
+        }
+    }
 }
 
 struct ConnectDemoView: View {

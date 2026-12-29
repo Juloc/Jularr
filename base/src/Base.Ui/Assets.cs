@@ -24,7 +24,7 @@ public sealed class Assets
     public string BuildId { get; }
 
     /// <summary>
-    /// The address of a file: <c>/a/&lt;hash of this file&gt;/&lt;path&gt;</c>. The hash covers the file's own bytes and, for a script or a stylesheet, the addresses of the files it names (an import, a <c>url()</c>),
+    /// The address of a file: <c>/a/&lt;hash of this file&gt;/&lt;path&gt;</c>. The hash covers the file's own bytes and, for a script or a stylesheet, the addresses of the files it names (an import, a <c>new URL('./file.js', import.meta.url)</c> of a worker or worklet, a <c>url()</c>),
     /// so a changed file gets a new address and so does everything that names it, and nothing else does.
     /// </summary>
     public string Url(string path) =>
@@ -59,6 +59,9 @@ public sealed class Assets
         // kit.css and the standalone part files are made from the sources the assemblies carry (decision 862)
         foreach (var (path, bytes) in KitCss.Files(KitCss.Sources(assemblies)))
             if (!raw.TryAdd(path, bytes)) throw new InvalidOperationException($"The file '{path}' exists twice.");
+
+        // the pages an ordinary link opens as a window (DIALOG-01): DialogHost.js imports their routes
+        if (!raw.TryAdd("c/dialog-pages.js", DialogPages.Module(assemblies))) throw new InvalidOperationException("The file 'c/dialog-pages.js' exists twice.");
 
         if (generated is not null)
             foreach (var (path, bytes) in generated)
@@ -97,7 +100,7 @@ public sealed class Assets
         }
     }
 
-    private static readonly System.Text.RegularExpressions.Regex ScriptRef = new(@"(?<pre>\b(?:from|import)\s*\(?\s*)(?<q>['""])(?<ref>\.{1,2}/[^'""\r\n]+)\k<q>", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex ScriptRef = new(@"(?<pre>\b(?:from|import|new\s+URL)\s*\(?\s*)(?<q>['""])(?<ref>\.{1,2}/[^'""\r\n]+)\k<q>", System.Text.RegularExpressions.RegexOptions.Compiled);
     private static readonly System.Text.RegularExpressions.Regex StyleRef = new(@"url\(\s*(?<q>['""]?)(?<ref>[^)'""\s]+)\k<q>\s*\)", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     private static (byte[] Bytes, string Hash) Finish(string path, SortedDictionary<string, byte[]> raw, Dictionary<string, (byte[] Bytes, string Hash)> done, List<string> chain)
@@ -110,6 +113,7 @@ public sealed class Assets
         var isStyle = path.EndsWith(".css", StringComparison.Ordinal);
         if (isScript || isStyle)
         {
+            bytes = Encoding.UTF8.GetBytes(isStyle ? LeanFiles.Style(Encoding.UTF8.GetString(bytes)) : LeanFiles.Script(Encoding.UTF8.GetString(bytes)));
             string Swap(string reference)
             {
                 if (reference.StartsWith("data:", StringComparison.Ordinal) || reference.StartsWith('#') || reference.Contains("://", StringComparison.Ordinal) || reference.StartsWith('/')) return reference;

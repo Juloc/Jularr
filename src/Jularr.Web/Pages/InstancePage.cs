@@ -110,7 +110,7 @@ public sealed class InstancePage(BaseSessionBridge bridge, ReadInstanceSettingsV
             new HiddenField("version", s.Version.ToString(CultureInfo.InvariantCulture)),
             new Card("instance.general",
                 new FormControl("name", "instance.f.name", Form, ControlKind.Text, 128, s.Name).Required(),
-                new FormSelect("locale", "instance.f.locale", Form, languages, s.UiLocaleId.ToString(CultureInfo.InvariantCulture))),
+                new FormSelect("locale", "instance.f.locale", Form, languages, s.UiLocaleId.ToString(CultureInfo.InvariantCulture)) { Dropdown = true }),
             new Card("instance.limits",
                 new FormSwitch("confirm_sources", "instance.f.confirm_sources", Form, s.UsersConfirmSources, "instance.f.confirm_sources_hint"),
                 new FormControl("subtitles", "instance.f.subtitles", Form, ControlKind.Text, 80, string.Join(", ", s.SubtitleLanguages)).Hint("instance.f.subtitles_hint"),

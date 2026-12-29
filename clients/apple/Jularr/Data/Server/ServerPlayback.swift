@@ -19,14 +19,21 @@ struct ServerPlayback: PlaybackSource {
             guard let id = file?.id else { throw APIError.notFound }
             return id
         }
+        guard let id = DetailsData(seasons: try await seasons(of: title)).nextEpisode?.assetID else { throw APIError.notFound }
+        return id
+    }
+
+    func seasons(of title: Title) async throws -> [Season] {
+        guard let work = Int64(title.id), work > 0 else { throw APIError.invalidResponse }
         let mapping = ServerMapping(origin: client.origin)
         var seasons: [Season] = []
         for season in try await client.get([DTO.Season].self, "/api/v1/works/\(work)/seasons") {
             let episodes = try await client.get([DTO.Episode].self, "/api/v1/works/\(work)/seasons/\(season.seasonNumber)/episodes")
-            seasons.append(Season(number: season.seasonNumber, episodes: episodes.map { mapping.episode($0) }))
+            if !episodes.isEmpty {
+                seasons.append(Season(number: season.seasonNumber, episodes: episodes.map { mapping.episode($0) }))
+            }
         }
-        guard let id = DetailsData(seasons: seasons).nextEpisode?.assetID else { throw APIError.notFound }
-        return id
+        return seasons
     }
 
     func item(_ asset: Int64) async throws -> PlaybackItem {
@@ -65,10 +72,11 @@ struct ServerPlayback: PlaybackSource {
         let offered = tracks.filter { $0.isSupported && $0.isPicture != true }
         func list(_ type: Int) -> [PlaybackTrack] {
             offered.filter { $0.mediaTrackTypeId == type }.map { track in
-                PlaybackTrack(key: track.key, language: (track.languageCode ?? track.language).map { Language.code($0) },
+                PlaybackTrack(key: track.key, language: Language.tags([track.languageCode ?? track.language].compactMap { $0 }).first,
                               title: track.title.flatMap { $0.isEmpty ? nil : $0 }, isForced: track.isForced ?? false,
                               isSelected: track.isSelected ?? false, isSecond: track.isSecond ?? false,
-                              offsetMs: track.offsetMs ?? 0, tempo: track.tempo.flatMap { $0 > 0 ? $0 : nil } ?? 1)
+                              offsetMs: track.offsetMs ?? 0, tempo: track.tempo.flatMap { $0 > 0 ? $0 : nil } ?? 1,
+                              channels: track.channels.flatMap { $0 > 0 ? $0 : nil })
             }
         }
         return PlaybackTracks(audio: list(Self.audioTrack), subtitles: list(Self.subtitleTrack))

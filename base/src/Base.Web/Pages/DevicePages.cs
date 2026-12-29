@@ -10,7 +10,7 @@ namespace Base.Web.Pages;
 /// the device the person is using signs them out (the cookie is cleared and the sign-in follows); ending another leads back to the account with a hint.
 /// </summary>
 [Page("/account/devices/{id:guid}/end", Permissions.Session, MaxBody = 4096)]
-internal sealed class DeviceEndPage(ReadDevices read, EndDevice end) : Page
+internal sealed class DeviceEndPage(ReadDevices read, EndDevice end, DropHubJoin dropJoin, HubJoinCookies joinCookies) : Page
 {
     private SessionListItem? _device;
 
@@ -28,8 +28,11 @@ internal sealed class DeviceEndPage(ReadDevices read, EndDevice end) : Page
         var id = c.RouteGuid("id") ?? Guid.Empty;
         var result = await c.Run(end, id);
         if (!result.Ok) return PageResult.Fail(result.Error!);
-        // ending the session of this very request ends it for good: the person signs in again
-        return id == c.Caller!.SessionId ? PageResult.SignedOut("/sign-in") : PageResult.Redirect("/account", "devices.ended");
+        if (id != c.Caller!.SessionId) return PageResult.Redirect("/account", "devices.ended");
+        // ending the session of this very request ends it for good: the person signs in again, and a sign-in through the hub that waits in this browser goes too, as at a sign-out
+        if (joinCookies.Read(c.Request) is { } waiting) await c.Run(dropJoin, waiting);
+        joinCookies.Clear(c.Request.HttpContext);
+        return PageResult.SignedOut("/sign-in");
     }
 
     public override void Define(PageBody page) =>
@@ -39,7 +42,7 @@ internal sealed class DeviceEndPage(ReadDevices read, EndDevice end) : Page
 
 /// <summary>The question before every device except this one is signed out; the answer is a hint with how many there were.</summary>
 [Page("/account/devices/end-others", Permissions.Session, MaxBody = 4096)]
-internal sealed class DevicesEndOthersPage(EndOtherDevices endOthers) : Page
+internal sealed class DevicesEndOthersPage(EndOtherDevices endOthers, TokenScopes scopes) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
@@ -50,5 +53,5 @@ internal sealed class DevicesEndOthersPage(EndOtherDevices endOthers) : Page
     }
 
     public override void Define(PageBody page) =>
-        page.Title("devices.end_others").AddDialog(new ConfirmDialog("devices.end_others", [new Muted("devices.end_others_text")], "devices.end_others", "/account/devices/end-others", "/account"));
+        page.Title("devices.end_others").AddDialog(new ConfirmDialog("devices.end_others", [new Muted("devices.end_others_text"), .. scopes.Any ? [new Muted("account.keys_end")] : Array.Empty<IComponent>()], "devices.end_others", "/account/devices/end-others", "/account"));
 }

@@ -129,7 +129,7 @@ namespace Jularr.Frontend.Pages.Admin.Storage
             foreach (var protocol in AddProtocols()) dialogs.Add(AddDialog(protocol, csrf));
 
             // An action of a card swaps the figures and the cards together.
-            page.Content.Add(new Region("storage-connections", figures, new CardGrid([.. cards])).Class("storage__cards").Paged(mounts.Count, _mounts?.PageSize ?? 25));
+            page.Content.Add(new Region("storage-connections", figures, new FeatureGrid([.. cards])).Class("storage__cards").Paged(mounts.Count, _mounts?.PageSize ?? 25));
             page.Content.AddRange(dialogs);
             if (FormError is not null) page.Content.Add(new P(ErrorText.Of(FormError)).Attribute("role", "alert"));
 

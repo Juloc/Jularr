@@ -112,15 +112,15 @@ struct WatchlistSyncTests {
 
     @Test func markingAndUnmarkingElsewhereReachTheList() async throws {
         let model = try AppModel(demo: DemoSource())
-        let silo = try #require(model.title("silo"))
-        await model.toggleWatchlist(silo)
-        #expect(model.watchlisted.first?.id == "silo")
-        #expect(model.title("silo")?.watchlisted == true)
-        await model.toggleWatchlist(try #require(model.title("silo")))
-        #expect(!model.watchlisted.contains { $0.id == "silo" })
-        await model.toggleWatchlist(try #require(model.title("frieren")))
-        #expect(!model.watchlisted.contains { $0.id == "frieren" })
-        #expect(model.library.titles.first { $0.id == "frieren" }?.watchlisted == false)
+        let varnholm = try #require(model.title("varnholm"))
+        await model.toggleWatchlist(varnholm)
+        #expect(model.watchlisted.first?.id == "varnholm")
+        #expect(model.title("varnholm")?.watchlisted == true)
+        await model.toggleWatchlist(try #require(model.title("varnholm")))
+        #expect(!model.watchlisted.contains { $0.id == "varnholm" })
+        await model.toggleWatchlist(try #require(model.title("yunasbriefe")))
+        #expect(!model.watchlisted.contains { $0.id == "yunasbriefe" })
+        #expect(model.library.titles.first { $0.id == "yunasbriefe" }?.watchlisted == false)
     }
 
     @Test func theViewsSplitTheList() throws {
@@ -136,5 +136,7 @@ struct WatchlistSyncTests {
 
 extension RefusingSource {
     func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title] { [] }
-    func search(_ text: String, kind: TitleKind?) async throws -> SearchResults { SearchResults() }
+    func search(_ text: String, kind: TitleKind?) -> AsyncThrowingStream<SearchResults, any Error> {
+        AsyncThrowingStream { $0.finish() }
+    }
 }

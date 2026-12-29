@@ -27,6 +27,8 @@ internal data class PhoneColors(
     val onAccent: Color,
     val error: Color,
     val brand: Color,
+    /** What stands on a fill of [text], such as a filter that is on. */
+    val onText: Color,
     /** The dark pill on a picture and what stands on it. */
     val mark: Color,
     val onMark: Color,
@@ -39,14 +41,14 @@ internal fun phoneColors(light: Boolean, accentHex: String): PhoneColors {
         PhoneColors(
             light = true, background = Color(0xFFF3F3F5), surface = Color(0xFFFFFFFF), high = Color(0xFFE3E3E7),
             sheet = Color(0xFFFFFFFF), text = PhoneAccent.OnLight, muted = Color(0xFF55575F), meta = Color(0xFF55575F), soft = Color(0x12000000),
-            accent = accent, onAccent = onAccent, error = Color(0xFFB3261E), brand = Color(0xFF8040F7),
+            accent = accent, onAccent = onAccent, error = Color(0xFFB3261E), brand = Color(0xFF8040F7), onText = Color.White,
             mark = Color(0xE0FFFFFF), onMark = PhoneAccent.OnLight,
         )
     } else {
         PhoneColors(
             light = false, background = Color(0xFF0F1013), surface = Color(0xFF16191F), high = Color(0xFF24262C),
             sheet = Color(0xFF1B1C21), text = Color(0xFFF2F2F4), muted = Color(0xFFA5A6AE), meta = Color(0xFFC0C1C9), soft = Color(0x1FFFFFFF),
-            accent = accent, onAccent = onAccent, error = Color(0xFFFF8A8A), brand = Color(0xFF9A70FF),
+            accent = accent, onAccent = onAccent, error = Color(0xFFFF8A8A), brand = Color(0xFF9A70FF), onText = Color(0xFF16171B),
             mark = Color(0xD90F1013), onMark = Color.White,
         )
     }
@@ -64,6 +66,9 @@ internal object CoverColors {
     val Favourite = Color(0xFFFFA5D4)
     val FavouriteOnLight = Color(0xFFDB2777)
 }
+
+/** The number on the filter button, the same in the light and the dark look. */
+internal val FilterBadge = Color(0xFF8040F7)
 
 /** The circles of the accounts on this phone, in the order they were added. */
 private val AccountColors = listOf(Color(0xFF5B6BD6), Color(0xFFB45329), Color(0xFF2F7D5B), Color(0xFF8E5AB5), Color(0xFF2B7C99))

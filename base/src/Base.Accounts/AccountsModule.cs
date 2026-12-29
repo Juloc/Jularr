@@ -34,6 +34,7 @@ public static class AccountsModule
         services.AddSingleton<FrameHandovers>();
         services.AddSingleton<SignInStepStore>();       // the pending second step of a sign-in (AUTH-06, decision 417)
         services.AddSingleton<RememberedDeviceStore>();     // the devices a person asked the sign-in to remember for 30 days (AUTH-18, decision 419)
+        services.TryAddSingleton(TokenScopes.None);      // an app's own scopes (BaseAppOptions.TokenScopes) are registered before this call (decision 1088)
         services.AddSingleton<AccessTokenStore>();
         services.AddSingleton<TokenCallerReader>();       // the reader of the tool door (1.3): NOT the ICallerReader of the app, which stays the session's (SEC-07)
         services.AddSingleton<AuditStore>();
@@ -58,6 +59,8 @@ public static class AccountsModule
         services.AddSingleton(new RegistrationPolicy(registration));
         services.AddSingleton<RegistrationService>();
         services.AddSingleton<HubAccounts>();
+        services.AddSingleton<HubJoinStore>();              // the sign-ins through the hub that wait for one press (migration 039)
+        services.AddSingleton<HubJoins>();
         services.AddSingleton<OidcAccounts>();            // the person of an outside OpenID Connect provider, by (issuer, sub) only (AUTH-19)
         services.TryAddSingleton(ConnectOptions.Off);       // an app that offers connect (BaseAppOptions.Connect) registers its options before this call (CONTRACT-03)
         services.AddSingleton<ConnectStore>();

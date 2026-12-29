@@ -53,8 +53,9 @@ namespace Jularr.Backend.Data.User.Request.V1
 
     public sealed class CreateRequestDataV1 : BaseData
     {
-        public CreateRequestDataV1(long uiLocaleId, long? gamePlatformId = null, long? acquisitionProfileId = null, BookWantType? bookWantTypeId = null)
+        public CreateRequestDataV1(long uiLocaleId, long? gamePlatformId = null, long? acquisitionProfileId = null, BookWantType? bookWantTypeId = null, long[]? workUnitIds = null)
         {
+            WorkUnitIds = workUnitIds;
             BookWantTypeId = bookWantTypeId;
             UiLocaleId = uiLocaleId;
             GamePlatformId = gamePlatformId;
@@ -75,6 +76,10 @@ namespace Jularr.Backend.Data.User.Request.V1
         // A book: e-book (without a value), audiobook or both.
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.BookWantTypeId), false)]
         public BookWantType? BookWantTypeId { get; }
+
+        // Only these seasons and episodes of a series; without any the whole title with what comes later.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.WorkUnitIds), false)]
+        public long[]? WorkUnitIds { get; }
     }
 
     public sealed class RequestProfileOptionV1 : BaseResponse
@@ -107,8 +112,9 @@ namespace Jularr.Backend.Data.User.Request.V1
     {
         public RequestDetailsV1(long id, long workId, string canonicalTitle, string requestedLanguage, AcquisitionRequestStatusType acquisitionRequestStatusTypeId, DateTime createdAt,
             long? operationId = null, string? manualUrl = null, ActivityEventType? latestStepTypeId = null, DateTime? latestStepAt = null, bool readsTranslated = false,
-            MediaType mediaTypeId = MediaType.Movie, MediaSubtype? mediaSubtypeId = null, string? posterUrl = null, string? qualityName = null, bool isWithdrawable = false)
+            MediaType mediaTypeId = MediaType.Movie, MediaSubtype? mediaSubtypeId = null, string? posterUrl = null, string? qualityName = null, bool isWithdrawable = false, string[]? unitKeys = null)
         {
+            UnitKeys = unitKeys ?? [];
             MediaTypeId = mediaTypeId;
             MediaSubtypeId = mediaSubtypeId;
             PosterUrl = posterUrl;
@@ -177,6 +183,10 @@ namespace Jularr.Backend.Data.User.Request.V1
 
         // Until it is imported the requester can take the request back.
         public bool IsWithdrawable { get; }
+
+        // What of a series was asked for: a season as "3", an episode as "4x2"; empty for the whole title.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.UnitKeys))]
+        public string[] UnitKeys { get; }
     }
 
     // What a viewer sees of the request: its state, the percent while downloading, the language searched and, when nothing was found in it, the languages the last search saw.

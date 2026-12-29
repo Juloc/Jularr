@@ -597,7 +597,7 @@ namespace Jularr.E2E.Tests
         }
 
         // A short test pattern with sound, as WebM the browser plays directly; without FFmpeg only bytes for the import.
-        public static async Task<string> WriteVideoAsync(string? ffmpeg, string file)
+        public static async Task<string> WriteVideoAsync(string? ffmpeg, string file, string? soundLanguage = null)
         {
             if (ffmpeg is null)
             {
@@ -607,7 +607,7 @@ namespace Jularr.E2E.Tests
 
             using var process = Process.Start(new ProcessStartInfo(ffmpeg, ["-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=24:duration=10",
                 "-f", "lavfi", "-i", "sine=frequency=440:duration=10", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "200k",
-                "-c:a", "libopus", "-shortest", "-y", file])
+                "-c:a", "libopus", .. soundLanguage is null ? Array.Empty<string>() : ["-metadata:s:a:0", "language=" + soundLanguage], "-shortest", "-y", file])
             { RedirectStandardError = true })!;
             var errors = await process.StandardError.ReadToEndAsync();
             await process.WaitForExitAsync();

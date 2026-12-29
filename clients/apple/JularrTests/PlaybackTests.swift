@@ -95,7 +95,7 @@ struct PlaybackSessionTests {
         #expect(opened?.plan.sessionID == "s2")
         #expect(source.calls.ended == ["s1"])
         _ = try await sessions(source, memory).open(8, StartRequest())
-        #expect(source.calls.starts.withLock { $0 } == [["mp4", "hls"], ["hls"], ["hls"]])
+        #expect(source.calls.starts.withLock { $0 } == [["mp4", "hls", "hls-fmp4"], ["hls"], ["hls"]])
     }
 
     @Test func aFileThatFailedIsConvertedFromThenOn() async throws {
@@ -104,7 +104,7 @@ struct PlaybackSessionTests {
         sessions(source, memory).convert(7)
         _ = try await sessions(source, memory).open(7, StartRequest())
         _ = try await sessions(source, memory).open(8, StartRequest())
-        #expect(source.calls.starts.withLock { $0 } == [["hls"], ["mp4", "hls"]])
+        #expect(source.calls.starts.withLock { $0 } == [["hls"], ["mp4", "hls", "hls-fmp4"]])
     }
 
     @Test func everySessionIsEndedExactlyOnce() async throws {
@@ -384,7 +384,7 @@ extension ServerStubTests {
         let sent = try #require(ServerStub.sent.withLock { $0.first })
         #expect(sent.method == "POST")
         let body = try #require(try JSONSerialization.jsonObject(with: Data(sent.body.utf8)) as? [String: Any])
-        #expect(body["containers"] as? [String] == ["mp4", "hls"])
+        #expect(body["containers"] as? [String] == ["mp4", "hls", "hls-fmp4"])
         #expect(body["videoCodecs"] as? [String] == ["h264", "hevc"])
         #expect(body["audioCodecs"] as? [String] == ["aac", "mp3", "ac3", "eac3"])
         #expect(body["maxAudioChannels"] as? Int == 6)

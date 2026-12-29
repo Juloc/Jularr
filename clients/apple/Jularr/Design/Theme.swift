@@ -19,31 +19,35 @@ enum Theme {
 }
 
 enum Flags {
+    /// The flag of the language's country, else its code in capitals.
     static func text(_ languages: [String]) -> String {
-        languages.map { code in
-            switch code {
-            case "de": "🇩🇪"
-            case "en": "🇺🇸"
-            case "ja": "🇯🇵"
-            case "es": "🇪🇸"
-            case "fr": "🇫🇷"
-            case "it": "🇮🇹"
-            case "ko": "🇰🇷"
-            default: ""
+        languages.compactMap { value in
+            guard let country = Language.country(value) else {
+                let code = Language.code(value)
+                return code.isEmpty ? nil : code.uppercased()
             }
+            // Two "regional indicator" letters make the flag.
+            return String(String.UnicodeScalarView(country.uppercased().unicodeScalars.compactMap {
+                Unicode.Scalar($0.value - 65 + 0x1F1E6)
+            }))
         }.joined(separator: " ")
+    }
+
+    /// The flag before the language's name; a name that is only the code stands alone.
+    static func named(_ language: String, _ name: String) -> String {
+        let mark = text([language])
+        return mark.isEmpty || mark == name ? name : "\(mark) \(name)"
     }
 
     /// Only the viewer's own languages: a flag alone is sound, with "CC" subtitles only.
     static func line(audio: [String], subtitles: [String], viewer: [String]) -> String {
         var marks: [String] = []
         for code in viewer.prefix(2) {
-            let flag = text([code])
-            if flag.isEmpty { continue }
-            if audio.contains(code) {
-                marks.append(flag)
-            } else if subtitles.contains(code) {
-                marks.append("\(flag) CC")
+            // The file's own region decides the flag.
+            if let found = audio.first(where: { Language.code($0) == code }) {
+                marks.append(text([found]))
+            } else if let found = subtitles.first(where: { Language.code($0) == code }) {
+                marks.append("\(text([found])) CC")
             }
         }
         return marks.joined(separator: " ")
@@ -72,6 +76,30 @@ extension Title {
         case .downloading(let percent): Texts.loadingPercent(percent)
         case .notInLanguage(let language, _): Texts.notIn(language)
         case .nowhere: Texts.nowhere
+        }
+    }
+
+    /// Beside the ring the percent says it all, without the word "loading".
+    var shortStateText: String? {
+        if case .downloading(let percent?) = state { return "\(percent) %" }
+        return stateText
+    }
+
+    /// "2024 · Film"; an unknown year is left out.
+    var yearAndKind: String {
+        let word = switch kind {
+        case .movie: Texts.oneMovie
+        case .series: Texts.oneSeries
+        case .anime: Texts.anime
+        }
+        return [year.map(String.init), word].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// What is under way with the title. That it is there or missing is said by the cover's marks, not in words.
+    var progressText: String? {
+        switch state {
+        case .available, .missing: nil
+        default: shortStateText
         }
     }
 }

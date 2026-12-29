@@ -27,6 +27,7 @@ struct LanguageChoice: Equatable, Hashable, Sendable {
         var spellings: [String: [String]] = [:]
         for value in raw {
             let code = Language.code(value)
+            if code.isEmpty { continue }
             if spellings[code] == nil { order.append(code) }
             spellings[code, default: []].append(value)
         }

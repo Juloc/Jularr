@@ -157,6 +157,53 @@ namespace Jularr.Backend.Service.User.Playback.V1
         }
     }
 
+    // The same two addresses for copied video in fragmented MP4.
+    [ServiceEndpoint("GET", "/api/v1/cast/{castToken}/init.mp4", RateLimit = ServiceApi.CastRateLimit)]
+    public sealed class ReadCastInitV1 : PublicService<CastPlaylistParametersV1>
+    {
+        private readonly PlaybackTranscodes _transcodes;
+        private readonly PlaybackCastTokens _tokens;
+
+        internal ReadCastInitV1(PlaybackTranscodes transcodes, PlaybackCastTokens tokens)
+        {
+            _transcodes = transcodes;
+            _tokens = tokens;
+        }
+
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<CastStreamV1>()];
+        protected override ModuleRequirement GetInstanceModules(CastPlaylistParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var (sessionId, profileId) = _tokens.Read(Parameters.CastToken);
+            var path = await _transcodes.GetInitAsync(sessionId, profileId, CancellationToken);
+            return new CastStreamV1(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous), "video/mp4");
+        }
+    }
+
+    [ServiceEndpoint("GET", "/api/v1/cast/{castToken}/segments/{index:int}.m4s", RateLimit = ServiceApi.CastRateLimit)]
+    public sealed class ReadCastFragmentV1 : PublicService<CastSegmentParametersV1>
+    {
+        private readonly PlaybackTranscodes _transcodes;
+        private readonly PlaybackCastTokens _tokens;
+
+        internal ReadCastFragmentV1(PlaybackTranscodes transcodes, PlaybackCastTokens tokens)
+        {
+            _transcodes = transcodes;
+            _tokens = tokens;
+        }
+
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<CastStreamV1>()];
+        protected override ModuleRequirement GetInstanceModules(CastSegmentParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var (sessionId, profileId) = _tokens.Read(Parameters.CastToken);
+            var path = await _transcodes.GetFragmentAsync(sessionId, profileId, Parameters.Index, CancellationToken);
+            return new CastStreamV1(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous), "video/mp4");
+        }
+    }
+
     // The text a cast device shows: a subtitle of the asset its signed session plays, as WebVTT.
     [ServiceEndpoint("GET", "/api/v1/cast/{castToken}/subtitles/{key}", RateLimit = ServiceApi.CastRateLimit)]
     public sealed class ReadCastSubtitleV1 : PublicService<CastSubtitleParametersV1>

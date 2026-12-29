@@ -10,20 +10,22 @@ namespace Base.Web.Pages;
 /// current password or a weak new one stands at its field, and a lockout says how long to wait. After a change the person is back on the account with a hint. A person of the hub has no password here and goes back to the account.
 /// </summary>
 [Page("/account/password", Permissions.Session, MaxBody = 4096)]
-internal sealed class PasswordPage(ChangePassword change, AddPassword add, ReadHasPassword readHas) : Page
+internal sealed class PasswordPage(ChangePassword change, AddPassword add, ReadHasPassword readHas, TokenScopes scopes) : Page
 {
-    private bool _hasPassword = true;
+    private bool _hasPassword = true, _hubConnected;
 
     public override async ValueTask Load(PageContext c)
     {
         if (c.Caller!.ViaHub || c.Caller.ViaOidc) { c.Redirect("/account"); return; }
         // a person who signed in with a passkey and has no password adds one (decision 788); everybody else changes theirs
-        if (await c.Run(readHas, default) is { Ok: true } has) _hasPassword = has.Value;
+        if (await c.Run(readHas, default) is { Ok: true } has) (_hasPassword, _hubConnected) = (has.Value.HasPassword, has.Value.HubConnected);
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (await c.Run(readHas, default) is { Ok: true, Value: false })
+        var facts = await c.Run(readHas, default);
+        if (facts.Ok) _hubConnected = facts.Value.HubConnected;
+        if (facts is { Ok: true, Value.HasPassword: false })
         {
             _hasPassword = false;
             var added = await c.Run(add, new AddPasswordInput(form.Get("next")));
@@ -32,6 +34,12 @@ internal sealed class PasswordPage(ChangePassword change, AddPassword add, ReadH
         var result = await c.Run(change, new ChangePasswordInput(form.Get("current"), form.Get("next")));
         return result.Ok ? PageResult.Redirect("/account", "account.password_done") : PageResult.Again(result.Error!);
     }
+
+    /// <summary>A password change does not end the connection to the hub (as it removes no passkey): the page says so and leads to where it is ended.</summary>
+    private IComponent[] HubStays() => _hubConnected ? [new Muted("account.password_hub"), new LinkButton("/account/hub", "hub.unlink", ButtonKind.Quiet)] : [];
+
+    /// <summary>The keys of the app's own doors end with the other devices (decision 1088); said only by an app that has such keys.</summary>
+    private IComponent[] KeysEnd() => scopes.Any ? [new Muted("account.keys_end")] : [];
 
     public override void Define(PageBody page)
     {
@@ -42,9 +50,10 @@ internal sealed class PasswordPage(ChangePassword change, AddPassword add, ReadH
                 [
                     new ProblemNotice(Form.Problem),
                     new Form("/account/password",
-                        new Muted("account.password_add_intro"),
+                        [new Muted("account.password_add_intro"),
                         new FormControl("next", "account.next", Form, ControlKind.Password).Hint("setup.password_hint").Hints("new-password").Reveal().Required().NoEcho().Autofocus(),
-                        Notice.Info("account.password_note")) { Id = id },
+                        Notice.Info("account.password_note"), .. KeysEnd()]) { Id = id },
+                    .. HubStays(),
                 ],
                 [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("account.password_add", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]));
             return;
@@ -53,9 +62,10 @@ internal sealed class PasswordPage(ChangePassword change, AddPassword add, ReadH
             [
                 new ProblemNotice(Form.Problem),
                 new Form("/account/password",
-                    new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Reveal().Required().NoEcho().Autofocus(),
+                    [new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Reveal().Required().NoEcho().Autofocus(),
                     new FormControl("next", "account.next", Form, ControlKind.Password).Hint("setup.password_hint").Hints("new-password").Reveal().Required().NoEcho(),
-                    Notice.Info("account.password_note")) { Id = id },
+                    Notice.Info("account.password_note"), .. KeysEnd()]) { Id = id },
+                .. HubStays(),
             ],
             [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("account.password_save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]));
     }

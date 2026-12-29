@@ -47,12 +47,18 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             string[]? editionTitles = null, string[]? isbns = null, string? originalLanguage = null, string? formats = null, string? qualitySizes = null,
             int? runtimeMinutes = null, string? releaseProfiles = null, string[]? monitoredEditionLanguages = null, string[]? unmonitoredEditionLanguages = null,
             string? releaseGroupRatings = null, string[]? languageTitles = null, string[]? wantedLanguages = null, string[]? missingLanguages = null, string[]? languageChains = null, string? languageRules = null,
-            string[]? importedReleaseIdentities = null, string? platformName = null, bool isAudiobook = false, int trackCount = 0)
+            string[]? importedReleaseIdentities = null, string? platformName = null, bool isAudiobook = false, int trackCount = 0, bool isAudioPlayEpisode = false, string? seriesName = null, decimal? seriesPosition = null, EditionFormat? audioEditionFormatId = null,
+            string[]? importedReleaseTitles = null)
         {
+            AudioEditionFormatId = audioEditionFormatId;
+            IsAudioPlayEpisode = isAudioPlayEpisode;
+            SeriesName = seriesName;
+            SeriesPosition = seriesPosition;
             TrackCount = trackCount;
             IsAudiobook = isAudiobook;
             PlatformName = platformName;
             ImportedReleaseIdentities = importedReleaseIdentities ?? [];
+            ImportedReleaseTitles = importedReleaseTitles ?? [];
             LanguageRules = languageRules ?? "[]";
             LanguageChains = languageChains ?? [];
             WantedLanguages = wantedLanguages ?? [];
@@ -97,9 +103,23 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
         public long WorkId { get; }
 
+        // A plain book that is an episode of an audio play series, known by its release group id; its franchise is the series.
+        [DataField(typeof(AudioSeriesFields), nameof(AudioSeriesFields.Switch))]
+        public bool IsAudioPlayEpisode { get; }
+
+        [DataField(typeof(FranchiseFields), nameof(FranchiseFields.Name), false)]
+        public string? SeriesName { get; }
+
+        [DataField(typeof(FranchiseFields), nameof(FranchiseFields.Position), false)]
+        public decimal? SeriesPosition { get; }
+
         // The wish for the book's audiobook; the e-book is another one.
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsAudiobook))]
         public bool IsAudiobook { get; }
+
+        // The recording an audiobook wish means, when every request behind it means the same one; empty for either.
+        [DataField(typeof(AudiobookListFields), nameof(AudiobookListFields.KindId), false)]
+        public EditionFormat? AudioEditionFormatId { get; }
 
         // A wanted game's platform, as the library's folders name it.
         [DataField(typeof(GamePlatformFields), nameof(GamePlatformFields.Name), false)]
@@ -139,6 +159,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         // The releases of this target an import (or a person's assignment) already put into the library.
         [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.ImportedReleaseIdentities))]
         public string[] ImportedReleaseIdentities { get; }
+
+        [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.ImportedReleaseTitles))]
+        public string[] ImportedReleaseTitles { get; }
 
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsPaused))]
         public bool IsPaused { get; }
@@ -363,6 +386,10 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             DownloadConnectionId = downloadConnectionId;
         }
 
+        // A person picked this release; a search that chooses for itself, also one a person started, is not marked.
+        [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.IsChosenByHand))]
+        public bool IsChosenByHand { get; init; }
+
         // None for a download without a work (the search across the indexers).
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.Id), false)]
         public long? WantedItemId { get; }
@@ -461,8 +488,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public DownloadData(long operationId, long wantedItemId, long workId, MediaType? mediaTypeId, MediaSubtype? mediaSubtypeId, string canonicalTitle, int? releaseYear, long acquisitionConnectionId,
             string? externalId, string title, DateTime startedAt, string? qualityKey, string? author, string? sourceUrl,
             string? sourceLinkUrl, int trackCount, long? gamePlatformId, string? platformName, DateTime? downloadWaitUntil, int? expectedParentUnitNumber = null, int? expectedUnitStart = null, int? expectedUnitEnd = null,
-            bool isPaused = false, long? indexerConnectionId = null, byte[]? protectedDownloadUrl = null)
+            bool isPaused = false, long? indexerConnectionId = null, byte[]? protectedDownloadUrl = null, bool isChosenByHand = false)
         {
+            IsChosenByHand = isChosenByHand;
             IndexerConnectionId = indexerConnectionId;
             ProtectedDownloadUrl = protectedDownloadUrl;
             DownloadWaitUntil = downloadWaitUntil;
@@ -537,6 +565,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
         [DataField(typeof(OperationFields), nameof(OperationFields.SourceLinkUrl))]
         public string? SourceLinkUrl { get; }
+
+        [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.IsChosenByHand))]
+        public bool IsChosenByHand { get; }
 
         // Set while a direct source asks Jularr to wait before its file host is contacted.
         [DataField(typeof(OperationFields), nameof(OperationFields.DownloadWaitUntil), false)]
@@ -664,6 +695,57 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
         [DataField(typeof(OperationFields), nameof(OperationFields.Id))]
         public long OperationId { get; }
+    }
+
+    // A film (no unit) or an episode of a Work in one library, and the size a file of it would have.
+    internal sealed class SameSizeFileSearchData : BaseData
+    {
+        public SameSizeFileSearchData(long libraryRootId, long workId, long sizeBytes, WorkUnitType? workUnitTypeId, decimal? unitNumber, decimal? parentUnitNumber)
+        {
+            LibraryRootId = libraryRootId;
+            WorkId = workId;
+            SizeBytes = sizeBytes;
+            WorkUnitTypeId = workUnitTypeId;
+            UnitNumber = unitNumber;
+            ParentUnitNumber = parentUnitNumber;
+        }
+
+        [DataField(typeof(LibraryRootFields), nameof(LibraryRootFields.Id))]
+        public long LibraryRootId { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.SizeBytes))]
+        public long SizeBytes { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.WorkUnitTypeId), false)]
+        public WorkUnitType? WorkUnitTypeId { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.UnitNumber), false)]
+        public decimal? UnitNumber { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.UnitNumber), false)]
+        public decimal? ParentUnitNumber { get; }
+    }
+
+    internal sealed class SameSizeFileData : BaseData
+    {
+        public SameSizeFileData(long id, long mediaAssetId, string relativePath)
+        {
+            Id = id;
+            MediaAssetId = mediaAssetId;
+            RelativePath = relativePath;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.Id))]
+        public long MediaAssetId { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.RelativePath))]
+        public string RelativePath { get; }
     }
 
     internal sealed class LibraryFilePathData : BaseData

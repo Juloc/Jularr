@@ -24,6 +24,38 @@ class SubtitleLogicTest {
         return state.copy(timing = state.timing.copy(offsetMs = offset.toInt()))
     }
 
+    @Test fun anActionChangesAndNamesOnlyTheChosenTrack() {
+        val synced = SyncedTracks()
+        synced.put(0, "de")
+        synced.put(1, "en")
+        synced.choose(1)
+        assertEquals("en", synced.apply(synced.state.shiftBy(1, 0)))
+        assertEquals(50, synced.timingOf("en").offsetMs)
+        assertEquals(0, synced.timingOf("de").offsetMs)
+        synced.choose(0)
+        assertEquals(0, synced.state.timing.offsetMs)
+    }
+
+    @Test fun theChoiceFallsBackToTheFirstWhenTheSecondGoesOrChanges() {
+        val synced = SyncedTracks()
+        synced.put(0, "de")
+        synced.choose(1)
+        assertEquals(0, synced.slot)
+        synced.put(1, "en")
+        synced.choose(1)
+        synced.apply(synced.state.mark(1_000))
+        synced.put(1, "en")
+        assertEquals(1, synced.slot)
+        synced.put(1, "ja")
+        assertEquals(0, synced.slot)
+        synced.put(1, "en")
+        synced.choose(1)
+        // A two-point helper belongs to one track.
+        assertNull(synced.state.firstPoint)
+        synced.put(1, null)
+        assertEquals(0, synced.slot)
+    }
+
     @Test fun twoPointsGiveTempoAndShiftBeyondTheSoundsLimit() {
         val truth = SubtitleTiming(offsetMs = 45_000, tempo = 1.04271)
         var state = shiftedTo(SubtitleSync(), 120_000, truth).mark(120_000)

@@ -63,6 +63,52 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Marks_UpToAnEpisode_FinishThoseBeforeItAndAreTakenBackAlone()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (show, unit) = await CreateSeriesAsync(host);
+            async Task<WorkMarkV1> MarkAsync(long? unitId, bool isUpTo)
+            {
+                using var marked = await host.SendAsync(HttpMethod.Put, "/api/v1/works/" + show + "/marks", new MarkWorkDataV1(unitId, isUpTo));
+                Assert.AreEqual(HttpStatusCode.OK, marked.StatusCode, await marked.Content.ReadAsStringAsync());
+                return (await marked.Content.ReadFromJsonAsync<WorkMarkV1>())!;
+            }
+
+            // The first was finished long ago, the second is in the middle; "up to" the first of season 2 takes season 1's aired episodes with it, not the specials and not the unaired one.
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "WorkUnitId", "ProgressPositionTypeId", "PositionMs", "DurationMs", "IsCompleted", "CompletedAt")
+                SELECT {ProfileSql}, {show}, entry.* FROM (VALUES ({unit["1x1"]}::bigint, 1, 0, 60000, TRUE, now() - interval '9 days'), ({unit["1x2"]}, 1, 5000, 60000, FALSE, NULL)) AS entry;
+                """);
+            var mark = await MarkAsync(unit["2x1"], true);
+            Assert.IsTrue(mark.HadStarted);
+            Assert.AreEqual((unit["1x2"], 5000L), (mark.StartedUnitId!.Value, mark.StartedPositionMs!.Value));
+            Assert.AreEqual(3L, await CountAsync(host, $"\"IsCompleted\" AND \"WorkUnitId\" IN ({unit["1x1"]}, {unit["1x2"]}, {unit["2x1"]})"));
+            Assert.AreEqual(3L, await CountAsync(host, $"\"WorkId\" = {show}"));
+
+            // Taken back: what was finished before stays, the place in the second returns, the third is open.
+            using var undone = await host.SendAsync(HttpMethod.Put, "/api/v1/works/" + show + "/marks/undo",
+                new UndoWorkMarkDataV1(mark.MarkedAt, mark.HadStarted, mark.StartedUnitId, mark.StartedPositionMs, mark.StartedProgression));
+            Assert.AreEqual(HttpStatusCode.OK, undone.StatusCode, await undone.Content.ReadAsStringAsync());
+            Assert.AreEqual(1L, await CountAsync(host, "\"IsCompleted\" AND \"WorkUnitId\" = " + unit["1x1"]));
+            Assert.AreEqual(1L, await CountAsync(host, "NOT \"IsCompleted\" AND \"PositionMs\" = 5000 AND \"WorkUnitId\" = " + unit["1x2"]));
+            Assert.AreEqual(2L, await CountAsync(host, $"\"WorkId\" = {show}"));
+
+            // A volume is read without a page of it opened here; a film is the title itself; a unit of another title is not found.
+            var book = await CreateWorkAsync(host, MediaType.Book, "Book");
+            await host.Fixture.RunSqlAsync($"""INSERT INTO "WorkUnits" ("WorkId", "WorkUnitTypeId", "Number") VALUES ({book}, 3, 1), ({book}, 3, 2), ({book}, 3, 3);""");
+            var second = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"WorkUnits\" WHERE \"WorkId\" = {book} AND \"Number\" = 2"))!;
+            using var foreign = await host.SendAsync(HttpMethod.Put, "/api/v1/works/" + show + "/marks", new MarkWorkDataV1(second));
+            Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
+            (show, _) = (book, unit);
+            Assert.IsFalse((await MarkAsync(second, false)).HadStarted);
+            Assert.AreEqual(1L, await CountAsync(host, $"\"IsCompleted\" AND \"ProgressPositionTypeId\" = 2 AND \"Progression\" = 1 AND \"WorkUnitId\" = {second}"));
+            show = await CreateWorkAsync(host, MediaType.Movie, "Film");
+            await MarkAsync(null, false);
+            Assert.AreEqual(1L, await CountAsync(host, $"\"IsCompleted\" AND \"WorkUnitId\" IS NULL AND \"WorkId\" = {show}"));
+        }
+
+        [TestMethod]
         public async Task Progress_FilmsBooksAndGames_FollowTheirOwnRules()
         {
             using var storage = new LibraryTests.TemporaryDirectory();
@@ -99,6 +145,33 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Progress_AFinishedGame_IsMarkedOnTheRowOfItsPlayTime()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            const string row = "SELECT concat_ws(' ', \"IsCompleted\"::text, (\"CompletedAt\" IS NOT NULL)::text, \"ProgressPositionTypeId\"::text, \"PositionMs\"::text) FROM \"MediaProgress\"";
+
+            // Played: the mark is set and taken away, the play time and the last play stay as they were.
+            var played = await CreateWorkAsync(host, MediaType.Game, "Played");
+            await host.Fixture.RunSqlAsync($"INSERT INTO \"MediaProgress\" (\"ProfileId\", \"WorkId\", \"ProgressPositionTypeId\", \"PositionMs\", \"UpdatedAt\") VALUES ({ProfileSql}, {played}, 3, 90000, TIMESTAMPTZ '2026-01-02 10:00:00+00')");
+            var playedAt = await host.ScalarAsync("SELECT \"UpdatedAt\" FROM \"MediaProgress\"");
+            await ChangeAsync(host, played, ProgressAction.Watched, null);
+            Assert.AreEqual("true true 3 90000", await host.ScalarAsync(row));
+            Assert.AreEqual(playedAt, await host.ScalarAsync("SELECT \"UpdatedAt\" FROM \"MediaProgress\""));
+            await ChangeAsync(host, played, ProgressAction.Unwatched, null);
+            Assert.AreEqual("false false 3 90000", await host.ScalarAsync(row));
+            Assert.AreEqual(playedAt, await host.ScalarAsync("SELECT \"UpdatedAt\" FROM \"MediaProgress\""));
+
+            // Never played: the mark makes the row, without play time.
+            await host.Fixture.RunSqlAsync("DELETE FROM \"MediaProgress\"");
+            var fresh = await CreateWorkAsync(host, MediaType.Game, "Fresh");
+            await ChangeAsync(host, fresh, ProgressAction.Watched, null);
+            Assert.AreEqual("true true 3 0", await host.ScalarAsync(row));
+            await ChangeAsync(host, fresh, ProgressAction.Unwatched, null);
+            Assert.AreEqual("false false 3 0", await host.ScalarAsync(row));
+        }
+
+        [TestMethod]
         public async Task Continue_SeveralStartedEpisodes_ListsTheTitleOnceWithTheLastTouched()
         {
             using var storage = new LibraryTests.TemporaryDirectory();
@@ -130,6 +203,13 @@ namespace Jularr.Backend.Tests
             using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/continue");
             var shelf = (await response.Content.ReadFromJsonAsync<BaseDataList<ContinueItemV1>>())!;
             Assert.AreEqual(secondAsset, shelf.Single(item => item.WorkId == show).MediaAssetId);
+
+            // the row of one medium alone
+            foreach (var (query, found) in new[] { ("mediaTypeIds=2", 1), ("mediaTypeIds=1", 0), ("mediaSubtypeIds=1", 0) })
+            {
+                using var one = await host.SendAsync(HttpMethod.Get, "/api/v1/continue?" + query);
+                Assert.AreEqual(found, (await one.Content.ReadFromJsonAsync<BaseDataList<ContinueItemV1>>())!.Count(item => item.WorkId == show), query);
+            }
         }
 
         [TestMethod]
@@ -365,6 +445,103 @@ namespace Jularr.Backend.Tests
             await host.Fixture.RunSqlAsync($"INSERT INTO \"ProfilePlaybackPreferences\" (\"ProfileId\", \"AudioLanguage\") SELECT {ProfileSql}, 'de'");
             Assert.AreEqual((german, german, german, german), await ChosenAsync(host, show, unit["1x2"], first, last));
         }
+
+        [TestMethod]
+        public async Task SeveralFiles_OfAnEpisode_WithoutAPreferredAudioTheContentLanguagesChoose_SoundBeforeSubtitles()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (show, unit) = await CreateSeriesAsync(host);
+            await AddFilesAsync(host, show, unit["1x1"]);
+            var (oldest, middle, german) = await AddThreeFilesAsync(host, show, unit["1x2"]);
+            await AddFilesAsync(host, show, unit["1x3"]);
+            var first = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x1"]}"))!;
+            var last = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x3"]}"))!;
+            await FinishAsync(host, show, unit["1x1"], 1);
+
+            // A forced subtitle file does not count, the other one beside the middle (Japanese only) file does.
+            await AddSubtitleFileAsync(host, show, oldest, "continue/oldest.id.forced.srt");
+            await AddSubtitleFileAsync(host, show, middle, "continue/middle.id.srt");
+
+            await SetContentLanguagesAsync(host, "de", null);
+            Assert.AreEqual((german, german, german, german), await ChosenAsync(host, show, unit["1x2"], first, last), "German sound");
+            await SetContentLanguagesAsync(host, "id", null);
+            Assert.AreEqual((middle, middle, middle, middle), await ChosenAsync(host, show, unit["1x2"], first, last), "Indonesian subtitle file");
+            await SetContentLanguagesAsync(host, "id", "de");
+            Assert.AreEqual((german, german, german, german), await ChosenAsync(host, show, unit["1x2"], first, last), "sound in the second language before subtitles");
+
+            // The preferred audio of the player comes before the content languages.
+            await SetContentLanguagesAsync(host, "de", null);
+            await host.Fixture.RunSqlAsync($"INSERT INTO \"ProfilePlaybackPreferences\" (\"ProfileId\", \"AudioLanguage\") SELECT {ProfileSql}, 'fr'");
+            Assert.AreEqual((oldest, oldest, oldest, oldest), await ChosenAsync(host, show, unit["1x2"], first, last), "preferred audio");
+
+            // An embedded track counts like a file beside it, a forced one does not.
+            await host.Fixture.RunSqlAsync("DELETE FROM \"ProfilePlaybackPreferences\"");
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced")
+                SELECT "Id", 8, 3, 'tha', FALSE, "MediaAssetId" = {middle} FROM "StoredFiles" WHERE "MediaAssetId" IN ({middle}, {german}) AND "RelativePath" LIKE '%.mkv'
+                """);
+            await SetContentLanguagesAsync(host, "th", null);
+            Assert.AreEqual((german, german, german, german), await ChosenAsync(host, show, unit["1x2"], first, last), "embedded subtitles");
+        }
+
+        [TestMethod]
+        public async Task NextAndPrevious_FollowTheLanguagesBeforeTheWatchedVersion_AndKeepItWhereBothHaveThem()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (show, unit) = await CreateSeriesAsync(host);
+
+            // Episode two also exists in a German version; its file is the older one, so only the watched version puts the Japanese one first.
+            await AddFilesAsync(host, show, unit["1x1"]);
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "WorkVersions" ("WorkId", "WorkEditionId") SELECT "WorkId", "Id" FROM "WorkEditions" WHERE "WorkId" = {show};
+                INSERT INTO "MediaAssets" ("WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId")
+                SELECT {show}, max("Id"), {unit["1x2"]}, 1 FROM "WorkVersions" WHERE "WorkId" = {show};
+                INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt")
+                SELECT root."Id", 'continue/german.mkv', 1000, now(), asset."Id", now()
+                FROM "LibraryRoots" AS root, "MediaAssets" AS asset WHERE root."Name" = 'Continue {show}' AND asset."WorkUnitId" = {unit["1x2"]};
+                """);
+            var german = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x2"]}"))!;
+            await AddFilesAsync(host, show, unit["1x2"], unit["1x3"]);
+            var watched = (long)(await host.ScalarAsync($"SELECT max(\"Id\") FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x2"]}"))!;
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced")
+                SELECT "Id", 0, 2, CASE WHEN "MediaAssetId" = {german} THEN 'ger' ELSE 'jpn' END, TRUE, FALSE FROM "StoredFiles";
+                """);
+            var first = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x1"]}"))!;
+            var last = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x3"]}"))!;
+
+            Assert.AreEqual((watched, watched), await AroundAsync(host, first, last), "no language set");
+            await SetContentLanguagesAsync(host, "de", null);
+            Assert.AreEqual((german, german), await AroundAsync(host, first, last), "German sound");
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced")
+                SELECT "Id", 1, 2, 'ger', FALSE, FALSE FROM "StoredFiles" WHERE "MediaAssetId" = {watched};
+                """);
+            Assert.AreEqual((watched, watched), await AroundAsync(host, first, last), "both German");
+        }
+
+        // The next episode after one asset and the previous one before another, as the player names them.
+        private static async Task<(long Next, long Previous)> AroundAsync(Host host, long assetBefore, long assetAfter)
+        {
+            var before = await host.SendAsync(HttpMethod.Get, "/api/v1/playback/assets/" + assetBefore);
+            var after = await host.SendAsync(HttpMethod.Get, "/api/v1/playback/assets/" + assetAfter);
+            using (before)
+            using (after)
+            {
+                return ((await before.Content.ReadFromJsonAsync<PlaybackItemV1>())!.NextMediaAssetId!.Value,
+                    (await after.Content.ReadFromJsonAsync<PlaybackItemV1>())!.PreviousMediaAssetId!.Value);
+            }
+        }
+
+        private static Task SetContentLanguagesAsync(Host host, string first, string? second) => host.Fixture.RunSqlAsync(
+            $"UPDATE \"Profiles\" SET \"FirstContentLanguage\" = '{first}', \"SecondContentLanguage\" = {(second is null ? "NULL" : "'" + second + "'")} WHERE \"Id\" = {ProfileSql}");
+
+        private static Task AddSubtitleFileAsync(Host host, long show, long assetId, string path) => host.Fixture.RunSqlAsync($"""
+            INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt")
+            SELECT "Id", '{path}', 10, now(), {assetId}, now() FROM "LibraryRoots" WHERE "Name" = 'Continue {show}'
+            """);
 
         // The file of an episode as the episode list, the continue row and the player's next and previous episode name it.
         private static async Task<(long Listed, long Continued, long Next, long Previous)> ChosenAsync(Host host, long show, long unitId, long assetBefore, long assetAfter)

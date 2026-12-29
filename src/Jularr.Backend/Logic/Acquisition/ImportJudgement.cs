@@ -26,6 +26,9 @@ namespace Jularr.Backend.Logic.Acquisition
     {
         public static ImportVerdict Clear { get; } = new(ImportVerdictKind.Clear);
 
+        // The files of a clear download that name another series: they are no episodes of this one and stay where they are.
+        public IReadOnlyList<string> OtherSeries { get; init; } = [];
+
         public string? ProposalJson => Kind == ImportVerdictKind.Doubt ? JsonSerializer.Serialize(Proposal ?? []) : null;
     }
 
@@ -149,7 +152,7 @@ namespace Jularr.Backend.Logic.Acquisition
                 return mapped.Any(candidate => IsQualityNotAllowed(profile, candidate.Parsed, release))
                     ? new ImportVerdict(ImportVerdictKind.Doubt, QualityNotAllowed, [.. mapped.Select(candidate => new ImportFileProposal(candidate.Video.RelativePath,
                         candidate.Mapped!.Value.Season, candidate.Mapped.Value.Start, null, null))])
-                    : ImportVerdict.Clear;
+                    : ImportVerdict.Clear with { OtherSeries = [.. candidates.Where(candidate => candidate.Conflicts).Select(candidate => candidate.Video.RelativePath)] };
             }
 
             // Files whose names say nothing: as many files as episodes wanted can follow each other, in the order of their names.
@@ -170,7 +173,7 @@ namespace Jularr.Backend.Logic.Acquisition
         // release, which the profile allowed when it was taken; otherwise such a name read as Unknown and a good download waited for a person.
         private static bool IsQualityNotAllowed(QualityProfile? profile, ReleaseInfo? parsed, ReleaseInfo? release)
         {
-            var quality = parsed is not null && (!string.IsNullOrWhiteSpace(parsed.DocumentFormat) || parsed.Source != ReleaseSource.Unknown && parsed.Resolution is not null) ? parsed : release ?? parsed;
+            var quality = parsed is not null && (!string.IsNullOrWhiteSpace(parsed.DocumentFormat) || ReleaseQuality.IsStated(parsed)) ? parsed : release ?? parsed;
             return profile is not null && quality is not null && profile.AllowedQualities.Length > 0
                 && !profile.AllowedQualities.Contains(profile.Item(ReleaseQuality.GetKey(quality, profile.IsMovie)), StringComparer.OrdinalIgnoreCase);
         }

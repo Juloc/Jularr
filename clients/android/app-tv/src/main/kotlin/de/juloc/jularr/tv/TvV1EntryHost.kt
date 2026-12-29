@@ -9,13 +9,16 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.core.api.AppApiException
+import de.juloc.jularr.core.api.InstanceAddressClient
 import de.juloc.jularr.core.api.TvServerDiscoveryClient
+import de.juloc.jularr.core.app.server.PublicAddress
 import de.juloc.jularr.core.model.DevicePairingStarted
 import de.juloc.jularr.core.model.DiscoveredJularrServer
 import de.juloc.jularr.core.model.InstanceCapabilities
@@ -26,6 +29,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -55,6 +59,8 @@ internal fun TvV1EntryHost(
     var discovering by remember { mutableStateOf(false) }
     var discoveryRevision by remember { mutableStateOf(0) }
     val refreshStored = remember { AtomicBoolean(false) }
+    val scope = rememberCoroutineScope()
+    var connecting by remember { mutableStateOf(false) }
     suspend fun storeCapabilities(restored: InstanceCapabilities) {
         val key = tvAccountKey(requireNotNull(origin), session.accountKey)
         withContext(Dispatchers.IO) { capabilityStore.write(key, restored) }
@@ -175,20 +181,35 @@ internal fun TvV1EntryHost(
         TvV1EntryPhase.Setup -> TvSetupScreen(
             initialOrigin = origin.orEmpty(),
             error = error?.let { tvV1ErrorText(it) },
-            busy = false,
+            busy = connecting,
             discovering = discovering,
             discovered = discovered,
             onDiscoverAgain = { discoveryRevision++ },
             onConnect = { entered ->
                 // TvSetupScreen validates the address before it calls this callback.
-                capabilityStore.deleteAll()
-                startup.discard()
-                origin = TvServerOrigin.normalize(entered)
-                settings.origin = origin
-                pairing = null
-                capabilities = null
-                error = null
-                phase = TvV1EntryPhase.Restoring
+                connecting = true
+                scope.launch {
+                    try {
+                        val typed = TvServerOrigin.normalize(entered)
+                        session.selectServer(typed)
+                        val signedIn = session.hasDeviceToken || session.accounts().any { it.hasToken }
+                        val chosen = signInOrigin(typed, signedIn, InstanceAddressClient()::publicUrl)
+                        capabilityStore.deleteAll()
+                        startup.discard()
+                        origin = chosen
+                        settings.origin = chosen
+                        pairing = null
+                        capabilities = null
+                        error = null
+                        phase = TvV1EntryPhase.Restoring
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (failure: Exception) {
+                        error = failure
+                    } finally {
+                        connecting = false
+                    }
+                }
             },
         )
 
@@ -294,6 +315,10 @@ internal fun TvV1EntryHost(
         }
     }
 }
+
+/** A server found at home is new to this TV: it is kept under its public address, when it has one, to work away from home too. */
+internal suspend fun signInOrigin(typed: String, signedIn: Boolean, publicUrl: suspend (String) -> String?): String =
+    if (signedIn) typed else PublicAddress.of(typed, publicUrl) ?: typed
 
 /** A start that has to ask the server shows nothing before this, so a quick answer never flashes a message. */
 private const val CHECKING_DELAY_MILLIS = 500L

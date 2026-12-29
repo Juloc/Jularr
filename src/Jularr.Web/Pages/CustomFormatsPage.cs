@@ -186,7 +186,7 @@ public sealed class CustomFormatEditPage(BaseSessionBridge bridge, ReadCustomFor
         {
             var item = i < existing.Length ? existing[i] : null;
             children.Add(new Card(null,
-                new FormSelect(F(i, "kind"), "formats.f.kind", Form, Kinds, item is null ? "" : ((byte)item.Kind).ToString(CultureInfo.InvariantCulture)),
+                new FormSelect(F(i, "kind"), "formats.f.kind", Form, Kinds, item is null ? "" : ((byte)item.Kind).ToString(CultureInfo.InvariantCulture)) { Dropdown = true },
                 new FormControl(F(i, "name"), "formats.f.label", Form, ControlKind.Text, 100, item?.Name ?? ""),
                 new FormControl(F(i, "value"), "formats.f.value", Form, ControlKind.Text, 500, item?.Value ?? ""),
                 new FormControl(F(i, "resolution"), "formats.f.resolution", Form, ControlKind.Number, 0, item?.Resolution?.ToString(CultureInfo.InvariantCulture) ?? ""),

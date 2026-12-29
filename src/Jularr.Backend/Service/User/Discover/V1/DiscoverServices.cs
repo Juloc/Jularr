@@ -254,7 +254,7 @@ namespace Jularr.Backend.Service.User.Discover.V1
                     var localIds = items.Select(item => item.WorkId).ToHashSet();
                     items.AddRange((await DiscoverQueries.ItemsAsync(Context, mediaType, works, Auth.ProfileId!.Value, CancellationToken)).Where(item => !localIds.Contains(item.WorkId)));
                 }
-                catch (ServiceUnavailableException exception) when (exception.Code != "tvdb_key_missing" || Data.MediaTypeId is null)
+                catch (ServiceUnavailableException exception) when (!Data.NeedsProvider && (exception.Code != "tvdb_key_missing" || Data.MediaTypeId is null))
                 {
                 }
             }
@@ -376,8 +376,7 @@ namespace Jularr.Backend.Service.User.Discover.V1
         }
     }
 
-    // The start page's shelves of whole catalogs, all in one statement; scopes of other catalogs keep their own feeds, which IncludeKept adds from the lists Discover keeps,
-    // in one statement more. No shelf ever asks a provider.
+    // The start page's shelves of whole catalogs, all in one statement; scopes of other catalogs keep their own feeds.
     [ServiceEndpoint("POST", "/api/v1/discover/shelves")]
     public sealed class ReadDiscoverShelvesV1 : UserService<DiscoverParametersV1, ReadDiscoverShelvesDataV1>
     {
@@ -399,28 +398,22 @@ namespace Jularr.Backend.Service.User.Discover.V1
             return await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 var whole = await ctx.ReadWholeExternalWorkCatalogsAsync(ct);
-                var kept = Data.IncludeKept && await ctx.KeepsDiscoverListsAsync(ct);
-                if (whole.Count == 0 && !kept) return new BaseDataList<DiscoverShelfV1>([]);
+                if (whole.Count == 0) return new BaseDataList<DiscoverShelfV1>([]);
 
                 var scopes = await DiscoverQueries.ReadScopesAsync(ctx, Auth.ProfileId!.Value, ct);
-                var asked = scopes.Where(scope => Data.ScopeSlug is null || scope.Slug == Data.ScopeSlug)
-                    .SelectMany(scope => scope.Feeds.Where(feed => Data.DiscoverFeedTypeIds is null || Data.DiscoverFeedTypeIds.Contains(feed)).Select(feed => (Scope: scope, Feed: feed)))
-                    .Select((shelf, index) => (shelf.Scope, shelf.Feed, Index: index,
-                        IsWhole: whole.Contains(DiscoverScopes.Namespace(shelf.Scope)) && !DiscoverScopes.IsProviderOrdered(shelf.Scope.MediaSubtypeId, shelf.Feed, null)))
-                    .ToArray();
+                var shelves = scopes.Where(scope => (Data.ScopeSlug is null || scope.Slug == Data.ScopeSlug) && whole.Contains(DiscoverScopes.Namespace(scope)))
+                    .SelectMany(scope => scope.Feeds.Where(feed => (Data.DiscoverFeedTypeIds is null || Data.DiscoverFeedTypeIds.Contains(feed))
+                        && !DiscoverScopes.IsProviderOrdered(scope.MediaSubtypeId, feed, null)).Select(feed => (Scope: scope, Feed: feed))).ToArray();
+                if (shelves.Length == 0) return new BaseDataList<DiscoverShelfV1>([]);
 
-                ExternalWorkShelfQueryData Query(bool isWhole) => new([.. asked.Where(shelf => shelf.IsWhole == isWhole).Select(shelf => new ExternalWorkShelfData(shelf.Index,
-                    DiscoverScopes.Namespace(shelf.Scope), shelf.Scope.MediaTypeId, shelf.Scope.MediaSubtypeId, shelf.Feed))], Auth.ProfileId!.Value, DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime));
-
-                var read = asked.Any(shelf => shelf.IsWhole) ? await ctx.ReadExternalWorkShelvesAsync(Query(true), ct) : [];
-                var others = kept && asked.Any(shelf => !shelf.IsWhole) ? await ctx.ReadKeptExternalShelvesAsync(Query(false), ct) : [];
-                var dubbed = await DiscoverQueries.ReadGermanDubsInBatchAsync(ctx, read.Select(row => (row.Namespace, row.WorkId, (int?)null))
-                    .Concat(others.Select(row => (row.Namespace, row.WorkId, row.SeasonNumber))), ct);
-                var rows = read.Concat(others).ToLookup(row => row.Shelf);
-                // A whole catalog answers its shelf even when empty; a list nobody kept is no shelf.
-                return new BaseDataList<DiscoverShelfV1>([.. asked.Where(shelf => shelf.IsWhole || rows.Contains(shelf.Index)).Select(shelf => shelf.Scope.IsCatalog
-                    ? new DiscoverShelfV1(shelf.Scope.Slug, shelf.Feed, [], [.. rows[shelf.Index].Select(row => DiscoverQueries.CatalogItem(row, dubbed))])
-                    : new DiscoverShelfV1(shelf.Scope.Slug, shelf.Feed, [.. rows[shelf.Index].Select(row => DiscoverQueries.ToItem(shelf.Scope.MediaTypeId, row))], []))]);
+                var query = new ExternalWorkShelfQueryData([.. shelves.Select((shelf, index) => new ExternalWorkShelfData(index, DiscoverScopes.Namespace(shelf.Scope), shelf.Scope.MediaTypeId,
+                    shelf.Scope.MediaSubtypeId, shelf.Feed))], Auth.ProfileId!.Value, DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime));
+                var read = await ctx.ReadExternalWorkShelvesAsync(query, ct);
+                var dubbed = await DiscoverQueries.ReadGermanDubsInBatchAsync(ctx, read.Select(row => (row.Namespace, row.WorkId, (int?)null)), ct);
+                var rows = read.ToLookup(row => row.Shelf);
+                return new BaseDataList<DiscoverShelfV1>([.. shelves.Select((shelf, index) => shelf.Scope.IsCatalog
+                    ? new DiscoverShelfV1(shelf.Scope.Slug, shelf.Feed, [], [.. rows[index].Select(row => DiscoverQueries.CatalogItem(row, dubbed))])
+                    : new DiscoverShelfV1(shelf.Scope.Slug, shelf.Feed, [.. rows[index].Select(row => DiscoverQueries.ToItem(shelf.Scope.MediaTypeId, row))], []))]);
             }, CancellationToken, mode: SqlAccessMode.ReadOnly);
         }
     }
@@ -447,7 +440,8 @@ namespace Jularr.Backend.Service.User.Discover.V1
             return await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 var profileId = Auth.ProfileId!.Value;
-                var stored = await ctx.ReadStoredTasteShelvesAsync(profileId, ct);
+                var stored = (await ctx.ReadStoredTasteShelvesAsync(profileId, ct))
+                    .Where(shelf => shelf.GenreRank == 0 || shelf.GenreRank >= ExternalWorkLogic.TypeGenreRank == Data.OfEachType).ToList();
                 if (stored.Count == 0) return new BaseDataList<DiscoverTasteShelfV1>([]);
                 var scopes = (await DiscoverQueries.ReadScopesAsync(ctx, profileId, ct)).Where(scope => Data.ScopeSlugs.Contains(scope.Slug)).ToList();
                 var rows = stored.Select(shelf => (Shelf: shelf, Scope: scopes.FirstOrDefault(scope => scope.Slug == shelf.ScopeSlug)))
@@ -472,6 +466,22 @@ namespace Jularr.Backend.Service.User.Discover.V1
                         : new DiscoverTasteShelfV1(genre, row.Scope.Slug, [.. found[index].Select(item => DiscoverQueries.ToItem(row.Scope.MediaTypeId, item))], []);
                 })]);
             }, CancellationToken, mode: SqlAccessMode.ReadOnly);
+        }
+    }
+
+    // "Because you watched X" of the profile, the newest title first, read from what the background job stored (RefreshDiscoverTasteV1).
+    [ServiceEndpoint("POST", "/api/v1/discover/seeds")]
+    public sealed class ReadDiscoverSeedsV1 : UserService<DiscoverParametersV1, ReadDiscoverTasteDataV1>
+    {
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<BaseDataList<DiscoverSeedV1>>()];
+        protected override ModuleRequirement GetInstanceModules(DiscoverParametersV1 parameters) => ModuleRequirement.All("Library");
+        protected override ServicePermission GetPermission(DiscoverParametersV1 parameters, Type resultType) => new("profile.media.read");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            return await Context.ExecuteBatchAsync(async (ctx, ct) => new BaseDataList<DiscoverSeedV1>([.. await ctx.ReadStoredTasteSeedsAsync(Auth.ProfileId!.Value, Data.ScopeSlugs, ct)]),
+                CancellationToken, mode: SqlAccessMode.ReadOnly);
         }
     }
 
@@ -659,12 +669,9 @@ namespace Jularr.Backend.Service.User.Discover.V1
             return [.. rows.Select(row => CatalogItem(row, dubbed))];
         }
 
-        public static DiscoverCatalogItemV1 CatalogItem(ExternalWorkShelfItemData work, IReadOnlySet<(long WorkId, int? SeasonNumber)> dubbed)
-        {
-            var season = (work as ExternalKeptShelfItemData)?.SeasonNumber;
-            return new(work.Namespace, work.Value, work.Title, work.ReleaseYear, work.Creator, work.WorkId, work.ImageUrl, work.Rating, work.MediaStateTypeId ?? MediaStateType.NotRequested, season,
-                work.CatalogFormatId, dubbed.Contains((work.WorkId, season)));
-        }
+        public static DiscoverCatalogItemV1 CatalogItem(ExternalWorkShelfItemData work, IReadOnlySet<(long WorkId, int? SeasonNumber)> dubbed) => new(work.Namespace, work.Value, work.Title,
+            work.ReleaseYear, work.Creator, work.WorkId, work.ImageUrl, work.Rating, work.MediaStateTypeId ?? MediaStateType.NotRequested, catalogFormatId: work.CatalogFormatId,
+            hasGermanDub: dubbed.Contains((work.WorkId, null)));
 
         // Films and series are discovered through TMDB's lists, series as TheTVDB's; anime series and the other types through their catalogs.
         public static Task RequireCatalogTypeAsync(LogicContext context, MediaType mediaType, MediaSubtype? subtype, long profileId, CancellationToken ct) =>

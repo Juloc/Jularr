@@ -140,15 +140,16 @@ struct APIClientTests {
         #expect(kept.value == ["new"])
     }
 
-    @Test func refusedGetWithAReplacedTokenIsTriedOnce() async throws {
+    @Test(arguments: ["GET", "POST"])
+    func refusedWithAReplacedTokenIsTriedOnce(method: String) async throws {
         let token = SessionToken("old")
         let session = Stub.session([.init(status: 401, headers: [APIClient.tokenHeader: "new"]), .init()])
-        _ = try await APIClient(origin: home, token: token, session: session).send("/a")
+        _ = try await APIClient(origin: home, token: token, session: session).send("/a", method: method)
         #expect(Stub.sent.withLock { $0 } == ["Bearer old", "Bearer new"])
     }
 
-    @Test func refusedPostIsNotRepeated() async {
-        let session = Stub.session([.init(status: 401, headers: [APIClient.tokenHeader: "new"]), .init()])
+    @Test func refusedWithTheSameTokenIsNotRepeated() async {
+        let session = Stub.session([.init(status: 401), .init()])
         let client = APIClient(origin: home, token: SessionToken("old"), session: session)
         await #expect(throws: APIError.unauthorized) { try await client.send("/a", method: "POST") }
         #expect(Stub.sent.withLock { $0.count } == 1)
@@ -212,6 +213,7 @@ private final class ScriptedGateway: ServerGateway {
     }
 
     func checkServer(_ origin: ServerOrigin) async throws {}
+    func publicURL(_ origin: ServerOrigin) async throws -> String? { nil }
     func startPairing(_ origin: ServerOrigin, deviceName: String, replacing: String?) async throws -> Pairing { throw APIError.unreachable }
     func profileName(_ origin: ServerOrigin, token: SessionToken) async throws -> String { "Mira" }
     func accountID(_ origin: ServerOrigin, token: SessionToken) async throws -> Int64 { 1 }
@@ -407,6 +409,7 @@ private final class FailingCheck: ServerGateway {
         throw error
     }
 
+    func publicURL(_ origin: ServerOrigin) async throws -> String? { nil }
     func startPairing(_ origin: ServerOrigin, deviceName: String, replacing: String?) async throws -> Pairing { throw APIError.unreachable }
     func claim(_ origin: ServerOrigin, pairingID: String) async throws -> String? { nil }
     func profileName(_ origin: ServerOrigin, token: SessionToken) async throws -> String { "Mira" }
@@ -420,7 +423,8 @@ struct HttpFallbackTests {
     private func asked(after error: APIError) async -> (origins: [String], address: ConnectModel.Address) {
         let gateway = FailingCheck(error)
         let store = AccountStore(secrets: MemorySecrets(), defaults: nil)
-        let model = ConnectModel(store: store, gateway: gateway, defaults: nil, deviceName: "iPhone")
+        let model = ConnectModel(store: store, gateway: gateway, search: DemoSearch(screen: .nothing), defaults: nil,
+                                 deviceName: "iPhone")
         model.input = "192.168.1.20:8097"
         model.connect()
         await model.connectTask?.value
@@ -449,10 +453,12 @@ struct HttpFallbackTests {
 
 struct ConnectTextsTests {
     @Test func serverWordsReplaceOurs() {
-        var texts = ConnectTexts(german: true)
+        var texts = ConnectTexts(language: "de")
         #expect(texts.who == "Wer schaut?")
         texts.server = ["tv.account_who": "Who is watching?"]
         #expect(texts.who == "Who is watching?")
-        #expect(ConnectTexts(german: false).next == "Continue")
+        #expect(ConnectTexts(language: "en").next == "Continue")
+        #expect(ConnectTexts(language: "id").next == "Lanjutkan")
+        #expect(ConnectTexts(language: "fr").next == "Continue")
     }
 }

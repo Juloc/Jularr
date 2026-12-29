@@ -10,6 +10,10 @@ namespace Jularr.Integrations.Logic.AniList
         private const int ListChunk = 500;
         private const int ListChunkLimit = 20;
 
+        // What is read of a list entry, from the list and as the answer of a write.
+        private const string EntrySelection = "id mediaId status progress progressVolumes score(format: POINT_100) updatedAt repeat private notes customLists advancedScores startedAt { year month day } completedAt { year month day } "
+            + "media { episodes chapters volumes title { romaji english } format startDate { year } coverImage { large } }";
+
         // The moment AniList allows requests again after it limited them; null when nothing holds them.
         public static DateTimeOffset? BlockedUntil => new DateTimeOffset(Interlocked.Read(ref _blockedUntilTicks), TimeSpan.Zero) is var until && until > DateTimeOffset.UtcNow ? until : null;
 
@@ -46,19 +50,22 @@ namespace Jularr.Integrations.Logic.AniList
         }
 
         // The whole anime or manga list, chunk by chunk; an entry that sits on several lists counts once.
-        public async Task<IReadOnlyList<AniListListEntry>> ReadListAsync(string token, int userId, AniListMediaType type, CancellationToken ct)
+        public async Task<AniListList> ReadListAsync(string token, int userId, AniListMediaType type, CancellationToken ct)
         {
             var entries = new Dictionary<int, AniListListEntry>();
+            AniListOptions? options = null;
             for (var chunk = 1; chunk <= ListChunkLimit; chunk++)
             {
                 using var document = await PostAsync("query ($userId: Int, $type: MediaType, $chunk: Int, $perChunk: Int) { MediaListCollection(userId: $userId, type: $type, chunk: $chunk, perChunk: $perChunk) { hasNextChunk "
-                    + "lists { entries { id mediaId status progress progressVolumes score(format: POINT_100) updatedAt media { episodes chapters volumes title { romaji english } format startDate { year } coverImage { large } } } } } }",
+                    + "user { mediaListOptions { scoreFormat animeList { customLists advancedScoring advancedScoringEnabled } mangaList { customLists advancedScoring advancedScoringEnabled } } } "
+                    + "lists { entries { " + EntrySelection + " } } } }",
                     new Dictionary<string, object> { ["userId"] = userId, ["type"] = Name(type), ["chunk"] = chunk, ["perChunk"] = ListChunk }, ct, token);
                 if (Child(Child(document.RootElement, "data"), "MediaListCollection") is not { } collection)
                 {
                     throw new AniListException(AniListFailure.InvalidResponse, "AniList did not answer with a list.");
                 }
 
+                options ??= Options(collection);
                 if (collection.TryGetProperty("lists", out var lists) && lists.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var entry in lists.EnumerateArray().Where(list => list.ValueKind == JsonValueKind.Object && list.TryGetProperty("entries", out var rows) && rows.ValueKind == JsonValueKind.Array)
@@ -74,7 +81,96 @@ namespace Jularr.Integrations.Logic.AniList
                 }
             }
 
-            return [.. entries.Values];
+            return new AniListList([.. entries.Values], options);
+        }
+
+        // What the person changed of an entry by hand, and nothing else of it; the answer is the entry as AniList has it now.
+        public async Task<AniListListEntry> SaveEntryAsync(string token, AniListEntryChange change, CancellationToken ct)
+        {
+            var variables = new Dictionary<string, object>();
+            var declared = new List<string>();
+            var written = new List<string>();
+            void Write(string field, string type, object? value)
+            {
+                if (value is null)
+                {
+                    return;
+                }
+
+                variables[field] = value;
+                declared.Add("$" + field + ": " + type);
+                written.Add(field + ": $" + field);
+            }
+
+            Write("id", "Int", change.ListEntryId);
+            Write("mediaId", "Int", change.ListEntryId is null ? change.MediaId : null);
+            Write("status", "MediaListStatus", change.Status);
+            Write(change.IsManga ? "progressVolumes" : "progress", "Int", change.Progress);
+            Write("scoreRaw", "Int", change.Score);
+            Write("advancedScores", "[Float]", change.Scores);
+            Write("startedAt", "FuzzyDateInput", Fuzzy(change.Started));
+            Write("completedAt", "FuzzyDateInput", Fuzzy(change.Finished));
+            Write("repeat", "Int", change.Repeats);
+            Write("notes", "String", change.Notes);
+            Write("private", "Boolean", change.IsPrivate);
+            Write("customLists", "[String]", change.Lists);
+            using var document = await PostAsync($"mutation ({string.Join(", ", declared)}) {{ SaveMediaListEntry({string.Join(", ", written)}) {{ {EntrySelection} }} }}", variables, ct, token);
+            return Child(Child(document.RootElement, "data"), "SaveMediaListEntry") is { } saved && ListEntry(saved, change.IsManga) is { } entry
+                ? entry
+                : throw new AniListException(AniListFailure.InvalidResponse, "AniList did not confirm the entry.");
+        }
+
+        // The title leaves the person's list.
+        public async Task DeleteEntryAsync(string token, long listEntryId, CancellationToken ct)
+        {
+            using var document = await PostAsync("mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }", new Dictionary<string, object> { ["id"] = listEntryId }, ct, token);
+            if (!(Child(Child(document.RootElement, "data"), "DeleteMediaListEntry") is { } answer && answer.TryGetProperty("deleted", out var deleted) && deleted.ValueKind == JsonValueKind.True))
+            {
+                throw new AniListException(AniListFailure.InvalidResponse, "AniList did not confirm the entry.");
+            }
+        }
+
+        // An ISO day as AniList takes it; an empty one takes the date away, null leaves it.
+        private static Dictionary<string, int?>? Fuzzy(string? day) => day is null ? null
+            : DateOnly.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? new() { ["year"] = date.Year, ["month"] = date.Month, ["day"] = date.Day }
+            : new() { ["year"] = null, ["month"] = null, ["day"] = null };
+
+        private static AniListOptions? Options(JsonElement collection)
+        {
+            if (Child(Child(collection, "user"), "mediaListOptions") is not { } options || Text(options, "scoreFormat") is not { } format)
+            {
+                return null;
+            }
+
+            // Scores by category exist in these two scales only, and are kept in the person's own.
+            var scored = format is "POINT_100" or "POINT_10_DECIMAL";
+            AniListTypeOptions Of(JsonElement? list) => list is not { } type ? new([], [])
+                : new(scored && type.TryGetProperty("advancedScoringEnabled", out var enabled) && enabled.ValueKind == JsonValueKind.True ? Names(type, "advancedScoring") : [], Names(type, "customLists"));
+            return new AniListOptions(format, Of(Child(options, "animeList")), Of(Child(options, "mangaList")));
+        }
+
+        private static string[] Names(JsonElement element, string property) =>
+            element.TryGetProperty(property, out var names) && names.ValueKind == JsonValueKind.Array
+                ? [.. names.EnumerateArray().Where(name => name.ValueKind == JsonValueKind.String).Select(name => name.GetString()!).Where(name => name.Length > 0)]
+                : [];
+
+        private static AniListEntryFields EntryFields(JsonElement row)
+        {
+            string Day(string property)
+            {
+                int Part(string name) => Child(row, property) is { } date && date.TryGetProperty(name, out var part) && part.TryGetWhole(out var number) ? number : 0;
+                var (year, month, day) = (Part("year"), Part("month"), Part("day"));
+                return year is < 1 or > 9999 ? "" : month is < 1 or > 12 ? year.ToString("0000", CultureInfo.InvariantCulture)
+                    : day >= 1 && day <= DateTime.DaysInMonth(year, month) ? new DateOnly(year, month, day).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                    : new DateOnly(year, month, 1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+            }
+
+            var scores = Child(row, "advancedScores") is { } given
+                ? given.EnumerateObject().Where(score => score.Value.ValueKind == JsonValueKind.Number && score.Value.TryGetDecimal(out var number) && number > 0).ToDictionary(score => score.Name, score => score.Value.GetDecimal())
+                : [];
+            string[] lists = Child(row, "customLists") is { } own ? [.. own.EnumerateObject().Where(list => list.Value.ValueKind == JsonValueKind.True).Select(list => list.Name)] : [];
+            return new AniListEntryFields(Day("startedAt"), Day("completedAt"), row.TryGetProperty("repeat", out var again) && again.TryGetWhole(out var repeats) && repeats > 0 ? repeats : 0,
+                row.TryGetProperty("notes", out var notes) && notes.ValueKind == JsonValueKind.String ? notes.GetString()! : "", row.TryGetProperty("private", out var hidden) && hidden.ValueKind == JsonValueKind.True, scores, lists);
         }
 
         // Only progress changes (and the start of a planned entry); no status, score, note or date besides that is ever written.
@@ -131,12 +227,20 @@ namespace Jularr.Integrations.Logic.AniList
             var cover = Https(Child(media, "coverImage") is { } image ? Text(image, "large") : null);
             var year = Child(media, "startDate") is { } start ? Count(start, "year", 2200) : null;
             return new AniListListEntry(id, listEntryId, isManga, title.Length > 500 ? title[..500] : title, cover is { Length: <= 500 } ? cover : null, Text(media, "format") == "NOVEL", year is >= 1800 ? year : null,
-                status, Whole("progress"), Whole("progressVolumes"), points, Count(media, isManga ? "chapters" : "episodes", 100_000), Count(media, "volumes", 10_000), updatedAt);
+                status, Whole("progress"), Whole("progressVolumes"), points, Count(media, isManga ? "chapters" : "episodes", 100_000), Count(media, "volumes", 10_000), updatedAt) { Fields = EntryFields(row) };
         }
 
         private static DateTimeOffset? UnixTime(JsonElement element) =>
             element.TryGetProperty("updatedAt", out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var seconds) && seconds > 0
                 ? DateTimeOffset.FromUnixTimeSeconds(seconds)
                 : null;
+    }
+    file static class JsonNumbers
+    {
+        public static bool TryGetWhole(this JsonElement element, out int number)
+        {
+            number = 0;
+            return element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out number);
+        }
     }
 }

@@ -157,6 +157,10 @@ namespace Jularr.Backend.Tests
             CollectionAssert.AreEqual(new long[] { 50, 60, 10, 20, 30, 40 }, await LibraryAsync(host, "librarySortTypeId=2"));
             CollectionAssert.AreEqual(new long[] { 20, 10, 50, 60, 30, 40 }, await LibraryAsync(host, "librarySortTypeId=4"));
 
+            // Highest rating first; titles without one come last, and ties are ordered by title.
+            await host.Fixture.RunSqlAsync("UPDATE \"Works\" SET \"Rating\" = CASE \"Id\" WHEN 20 THEN 9 ELSE 8 END WHERE \"Id\" IN (10, 20, 40)");
+            CollectionAssert.AreEqual(new long[] { 20, 10, 40, 50, 60, 30 }, await LibraryAsync(host, "librarySortTypeId=5"));
+
             // A page holds the cards of its own titles, in the order of the whole list, and the next page goes on from there.
             CollectionAssert.AreEqual(new long[] { 60, 40 }, await LibraryAsync(host, "librarySortTypeId=3&page=2&pageSize=2"));
             using var page = await host.SendAsync(HttpMethod.Get, "/api/v1/library?librarySortTypeId=3&page=1&pageSize=2");
@@ -165,6 +169,16 @@ namespace Jularr.Backend.Tests
             Assert.IsFalse(cards[0].IsWatchlisted);
             Assert.IsTrue(cards[1].IsWatchlisted);
             Assert.AreEqual(MediaSubtype.Anime, cards[0].MediaSubtypeId);
+
+            // The newest first; titles added at the same moment stand by their title, also across the edge of a page and in one medium.
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "StoredFiles" AS file SET "CreatedAt" = now() - CASE WHEN asset."WorkId" IN (20, 40, 60) THEN interval '1 hour' WHEN asset."WorkId" = 50 THEN interval '2 hours' ELSE interval '3 hours' END
+                FROM "MediaAssets" AS asset WHERE asset."Id" = file."MediaAssetId";
+                """);
+            CollectionAssert.AreEqual(new long[] { 60, 20, 40, 50, 10, 30 }, await LibraryAsync(host, "page=1"));
+            CollectionAssert.AreEqual(new long[] { 60, 20 }, await LibraryAsync(host, "page=1&pageSize=2"));
+            CollectionAssert.AreEqual(new long[] { 40, 50 }, await LibraryAsync(host, "page=2&pageSize=2"));
+            CollectionAssert.AreEqual(new long[] { 20, 10, 30 }, await LibraryAsync(host, "mediaTypeIds=1"));
         }
 
         [TestMethod]

@@ -7,7 +7,9 @@ struct TouchLayer: View {
     @Binding var controls: Bool
     /// True while a tap that showed the controls may still become a double tap.
     @Binding var settling: Bool
-    let close: () -> Void
+    /// Closes what lies open over the video; a tap that did so does nothing else.
+    let interrupt: () -> Bool
+    let swipe: (_ startY: Double, _ height: Double, _ moveX: Double, _ moveY: Double) -> Void
     @State private var taps = TapCounter()
     /// A single tap waiting to see whether a second one follows.
     @State private var single: Task<Void, Never>?
@@ -21,7 +23,7 @@ struct TouchLayer: View {
                 tap: { x, width in tap(x, width) },
                 hold: { model.holdFast($0) },
                 pinch: { model.format = model.format.pinched($0) },
-                swipeDown: close))
+                swipe: swipe))
                 .ignoresSafeArea()
             marks.allowsHitTesting(false)
         }
@@ -47,7 +49,7 @@ struct TouchLayer: View {
             .font(.headline.monospacedDigit())
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .glassEffect(.regular, in: Capsule())
+            .glassOverVideo(in: Capsule())
     }
 
     /// The first tap was half of a double tap: controls it brought go again.
@@ -57,6 +59,10 @@ struct TouchLayer: View {
     }
 
     private func tap(_ x: Double, _ width: Double) {
+        if interrupt() {
+            single?.cancel()
+            return
+        }
         let zone = TapCounter.Zone(x: x, width: width)
         switch taps.tap(zone, at: ProcessInfo.processInfo.systemUptime) {
         case .first:

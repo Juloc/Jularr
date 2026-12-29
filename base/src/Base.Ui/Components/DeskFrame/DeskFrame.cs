@@ -39,7 +39,7 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
     /// <summary>A fraction of the work area as the step of 5 % a stylesheet class names (0 to 100).</summary>
     private static string Step(string prefix, double fraction) => prefix + ((int)Math.Round(Math.Clamp(fraction, 0, 1) * 20, MidpointRounding.AwayFromZero) * 5).ToString(CultureInfo.InvariantCulture);
 
-    private static readonly Attr DataApp = Attr.Data("app"), DataHref = Attr.Data("href"), DataFrame = Attr.Data("frame"), DataDock = Attr.Data("dock"), DataOwn = Attr.Data("own"), DataAct = Attr.Data("act");
+    private static readonly Attr DataApp = Attr.Data("app"), DataHref = Attr.Data("href"), DataFrame = Attr.Data("frame"), DataOwn = Attr.Data("own"), DataAct = Attr.Data("act");
 
     public void Write(ref Html h) => Write(ref h, false);
 
@@ -48,6 +48,23 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         h.Open(Tag.Button); h.Class("d-wc"u8); if (icon is null) h.Class("max"u8); h.Set(Attr.Type, "button"); h.Set(DataAct, act); h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey);
         if (icon is null) { h.Open(Tag.I); h.Close(Tag.I); } else Icon.WriteSmall(ref h, icon);
         h.Close(Tag.Button);
+    }
+
+    // back means back (decision 1065): the arrow at the start of the title bar. Hidden: every page has its own before its heading (decision 1074); Desk.js shows this one only in a tab that a desk of before has told its apps to hide theirs
+    private static void Back(ref Html h)
+    {
+        h.Open(Tag.Button); h.Class("d-wc"u8); h.Class("d-wback"u8); h.Set(Attr.Type, "button"); h.Set(DataAct, "back"); h.AttrT(Attr.AriaLabel, "desk.back"); h.AttrT(Attr.Title, "desk.back");
+        h.Flag(Attr.Hidden);
+        Icon.WriteSmall(ref h, Ic.ArrowLeft);
+        h.Close(Tag.Button);
+    }
+
+    // the sign for a tab of its own (decision 1051): a real link to the same address as the window menu's line; the script keeps both current (Desk.js #apartAt)
+    private static void Apart(ref Html h, string href)
+    {
+        h.Open(Tag.A); h.Class("d-wc"u8); h.Class("d-wopen"u8); h.Set(Attr.Href, href); h.Set(Attr.Target, "_blank"); h.Set(Attr.Rel, "noopener noreferrer"); h.AttrT(Attr.AriaLabel, "desk.open_tab"); h.AttrT(Attr.Title, "desk.open_tab");
+        Icon.WriteSmall(ref h, Ic.External);
+        h.Close(Tag.A);
     }
 
     /// <param name="framed">The host lists the origin of this window's address (SEC-02): the script shows the program in the window; else the window keeps what the page wrote.</param>
@@ -60,19 +77,21 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         h.Class(Step("wx-", place.X)); h.Class(Step("wy-", place.Y)); h.Class(Step("ww-", place.W)); h.Class(Step("wh-", place.H));
         h.Set(Attr.AriaLabel, app.Name);
         var filled = Symbols?.Fill([app])[0] ?? app;
-        h.Set(DataApp, app.Id); h.Set(DataHref, place.Href); if (Title is { Length: > 0 } own) h.Set(Attr.Data("title"), own);
+        h.Set(DataApp, app.Id); h.Set(DataHref, place.Href); if (place is { State: "min", Was: { } was } && DeskWindow.States.Contains(was)) h.Set(Attr.Data("was"), was); if (Title is { Length: > 0 } own) h.Set(Attr.Data("title"), own);
         if (Own) { h.Flag(DataFrame); h.Flag(DataOwn); }
-        else if (framed && Live) { h.Flag(DataFrame); if (filled.Dock) h.Flag(DataDock); }      // data-dock: only the window of an app whose manifest opted in (decision 475)
+        else if (framed && Live) { h.Flag(DataFrame); DeskDock.MarkDock(ref h, filled); }      // data-dock: what the app's manifest says, when it is known
         var a = app;
         var title = new Inline((ref Html w) =>
         {
+            Back(ref w);
             new AppIcon(filled).Write(ref w);
             w.Open(Tag.B); if (Bar is not null) w.Class("sr-only"u8); w.Text(Title is { Length: > 0 } ? Title : a.Name); w.Close(Tag.B);
             if (Bar is { } bar) { w.Open(Tag.Span); w.Class("d-wtools"u8); bar.Write(ref w); w.Close(Tag.Span); }
             else { w.Open(Tag.Span); w.Class("d-grow"u8); w.Close(Tag.Span); }
-            // minimise, maximise and close: buttons that only the script of the desk shows (b-desk:defined), a window without script is where the desk left it
+            // minimise, maximise and close: buttons that only the script of the desk shows (scripting: enabled), a window without script is where the desk left it
             w.Open(Tag.Span); w.Class("d-wctl"u8);
             Control(ref w, "reload", "desk.reload", Ic.Refresh);      // reload the program in this window (the owner, 21 Dec: the layouts stay on the maximise button and in the menu)
+            if (a.Href is { Length: > 0 } href && href[0] != '#') Apart(ref w, href);
             Control(ref w, "min", "desk.minimize", Ic.Minus);
             Control(ref w, "max", "desk.maximize", null);
             Control(ref w, "close", "common.close", Ic.X);
@@ -166,6 +185,13 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     /// <summary>The notices the bell opens; none: the list of the base's notifications (decision 399, filled by the script from <c>/notifications/panel</c>). <see cref="NoticeCount"/> is the number on the bell; 0: the person's unread notifications.</summary>
     public IComponent? Notices { get; init; }
 
+    /// <summary>The panel over the clock has three keys under its list (decision 1048): "Mark all read", "Clear all" and "All notifications", in place of the list's head and the link under the panel. For the base's own panel
+    /// (<see cref="Notices"/> null); a host that writes its own list sets <see cref="NoticeList.Keys"/> on it. Default false.</summary>
+    public bool NoticeKeys { get; init; }
+
+    /// <summary>The panel of the notices offers push on this device while it has none (decision 1079); set it only where push can work (<c>PasskeySite.Available</c>).</summary>
+    public bool OfferPush { get; init; }
+
     public int NoticeCount { get; init; }
 
     /// <summary>The unread notices per app (<see cref="TrayText.PerApp"/>): the phone's status bar shows each as a small icon; none: only the total.</summary>
@@ -192,11 +218,24 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     /// <summary>The 3D picture of the start button (a path of this server, e.g. the family's <c>julos</c> picture); none, or a picture that is not a path of this server: the kit's grid symbol (decision 850).</summary>
     public string? StartImage { get; init; }
 
-    /// <summary>The 3D picture of the remote key, the first key of the remote group of the taskbar (a path of this server, e.g. the family's <c>remote</c> picture); none, or a path that is not one of this server: the kit's monitor symbol.</summary>
+    /// <summary>The picture of a program of a remote group that carries none and is not an app of this desk (a path of this server, e.g. the family's <c>remote</c> picture); none, or a path that is not one of this server: the kit's monitor symbol.</summary>
     public string? RemoteImage { get; init; }
 
-    /// <summary>The id of the app that shows the remote sessions (the Remote app): while a session is told (<c>setSession</c>), its window has no key of its own; the remote group's first key stands for it (the owner, 22 Dec: one remote icon).</summary>
+    /// <summary>
+    /// What the program of an app may ask the browser for in its window, beside its own full screen and writing the clipboard (decision 966): by the app's id, words of <see cref="DeskAsks"/>. Written by the host from what the owner connected,
+    /// never from a request. The browser still asks the person before the microphone. Every other window gets nothing of it.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Asks { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The origins whose window names the microphone: the page's <c>Permissions-Policy</c> has to name them too, or the browser refuses it silently.</summary>
+    internal IReadOnlyList<string> MicrophoneOrigins => [.. apps.Where(a => Asks.TryGetValue(a.Id, out var words) && DeskAsks.Clean(words).Contains(DeskAsks.Microphone))
+        .Select(a => DeskFrames.OriginOf(a.Href)).OfType<string>().Where(Origins.Contains).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>The id of the app that shows the remote sessions (the Remote app, decision 969): its key stands by itself and opens it (a window without a session, else a new one); a window with sessions belongs to their groups.</summary>
     public string? RemoteApp { get; init; }
+
+    /// <summary>The name of the desk when it may ask once to be installed as an app (<see cref="InstallAsk"/>, decision 970); null: it never asks.</summary>
+    public string? AskInstall { get; init; }
 
 
     internal static bool Searching(string? query) => query is { } q && AppSearch.Fold(q).Length > 0;
@@ -224,7 +263,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     internal void Write(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string next)
     {
         h.UseWorkspace(Workspace.Desktop);
-        h.Use("c/DeskFrame.css"); h.Use("c/TaskParts.css");       // the desk's own look, first: a later part file refines it
+        h.Use("c/DeskFrame.css"); h.Use("c/DeskFlush.css"); h.Use("c/DeskGroups.css"); h.Use("c/ProgramBar.css"); h.Use("c/Tabs.css"); h.Use("c/Meter.css"); h.Use("c/Meter.js"); h.Use("c/Swipe.js"); h.Use("c/TaskParts.css");       // the desk's own look, first: a later part file refines it
         var origins = Origins;
         var listed = Symbols?.Fill(apps) ?? apps;
         foreach (var window in Windows) window.Symbols = Symbols;
@@ -244,8 +283,11 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Close(Tag.Nav);
         h.Open(Tag.BDesk); h.Class("d-desk"u8);
         if (SaveTo is { } save) h.Set(DataSave, save);
+        h.Set(Attr.Data("icons"), h.Icons.File); if (h.Icons.Filled) h.Set(Attr.Data("pack"), "filled");       // the marks of the machines are drawn by the script (ServerMark.js)
+        if (state.Machines is { Count: > 0 } machines) h.Set(Attr.Data("machines"), System.Text.Json.JsonSerializer.Serialize(machines, System.Text.Json.JsonSerializerOptions.Web));
         if (Base.Service.RequestChecks.IsOwnImagePath(RemoteImage)) h.Set(Attr.Data("remote-icon"), RemoteImage!);
         if (RemoteApp is { } ra && ra.Length > 0) h.Set(Attr.Data("remote-app"), ra);
+        if (Asks.Count > 0) h.Set(Attr.Data("asks"), System.Text.Json.JsonSerializer.Serialize(Asks.ToDictionary(x => x.Key, x => string.Join(' ', DeskAsks.Clean(x.Value)))));
         // the places of this app open as windows (decision 502): the script reads the id of the app and the path of this desk (it never opens that one); a deep link names the place to open
         var places = OwnPlaces && Places is not null;
         if (places) { h.Set(Attr.Data("places"), Places!.Id); h.Set(Attr.Data("places-name"), Places.Name); h.Set(Attr.Data("desk-path"), action); if (DeskPlaces.OpenPath(Open, action) is { } open) h.Set(Attr.Data("open"), open); }
@@ -268,6 +310,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         foreach (var own in OwnApps) { h.Open(Tag.Template); h.Class("d-owntpl"u8); h.Set(Attr.Data("app"), own.AppId); own.Write(ref h, false); h.Close(Tag.Template); }
         if (places) WritePlacesIcon(ref h, Symbols?.Fill([Places!])[0] ?? Places!);
         h.Close(Tag.BDesk);
+        if (AskInstall is { Length: > 0 } own_) new InstallAsk(own_) { Image = StartImage }.Write(ref h);
 
         var unread = NoticeCount > 0 ? NoticeCount : caller.Unread;
         new Launcher(state, shown, action) { SaveTo = SaveTo, Query = Query, Glance = Glance, WidgetTiles = tiles, Origins = origins, WidgetsAvailable = WidgetCatalog.Count > 0 }.Write(ref h);
@@ -367,7 +410,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
 
     /// <summary>
     /// The app switcher (decision 395, <c>Switch.js</c>): the strip of Alt+Tab (filled by the script from the windows), the line of an overview without a window and "close all" (the phone's three navigation buttons are <see cref="WritePhoneBars"/>). It stands BEFORE the menu bar, so that
-    /// <c>b-switch:defined ~</c> shows the overview button only where the script runs (PAGE-01); every word is written here, the script makes no text. Every part is hidden until the script gives the desk a mode.
+    /// <c>@media (scripting: enabled)</c> shows the overview button only where the script runs (PAGE-01); every word is written here, the script makes no text. Every part is hidden until the script gives the desk a mode.
     /// </summary>
     private static void WriteSwitch(ref Html h)
     {
@@ -396,7 +439,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Close(Tag.Span);
     }
 
-    private static readonly string[] ToolIcons = [Ic.Grid, Ic.Keyboard, Ic.Monitor, Ic.Clipboard, Ic.Folder, Ic.Key, Ic.Volume, Ic.More, Ic.Down];
+    private static readonly string[] ToolIcons = [Ic.Grid, Ic.Keyboard, Ic.Monitor, Ic.Clipboard, Ic.Folder, Ic.Key, Ic.Volume, Ic.VolumeOff, Ic.More, Ic.Wifi, Ic.Terminal, Ic.Plus, Ic.Mic, Ic.MicOff, Ic.Cpu, Ic.Memory, Ic.Disk, Ic.Plug, Ic.Down];
 
     /// <summary>The window the script copies for a program that opens in one: the same markup as a window of the page, empty (nothing of a program is written from text by the script, SEC-05).</summary>
     private void WriteTemplate(ref Html h)
@@ -431,14 +474,14 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     private static void WriteTaskWords(ref Html h)
     {
         h.Open(Tag.Template); h.Set(Attr.Id, "d-words");
-        foreach (var (word, key) in new[] { ("active", "desk.tb_active"), ("open", "desk.tb_open"), ("min", "desk.minimised"), ("sessions", "desk.tb_sessions"), ("remote", "desk.tb_remote"), ("minimise", "desk.minimize"), ("restore", "desk.tb_restore"),
-            ("front", "desk.tb_front"), ("closeWin", "desk.tb_close_window"), ("openApp", "desk.open"), ("newWin", "desk.tb_new"), ("pin", "desk.pin"), ("unpin", "desk.unpin"), ("start", "desk.tb_start"), ("pinned", "desk.tb_pinned"), ("showSessions", "desk.tb_sessions_show") })
+        foreach (var (word, key) in new[] { ("active", "desk.tb_active"), ("open", "desk.tb_open"), ("min", "desk.minimised"), ("minimise", "desk.minimize"), ("restore", "desk.tb_restore"),
+            ("front", "desk.tb_front"), ("closeWin", "desk.tb_close_window"), ("openApp", "desk.open"), ("pin", "desk.pin"), ("unpin", "desk.unpin"), ("start", "desk.tb_start"), ("pinned", "desk.tb_pinned"), ("again", "desk.tb_again"), ("cad", "desk.tb_cad"), ("disconnect", "desk.tb_disconnect") })
         { h.Open(Tag.I); h.Set(Attr.Data("w"), word); h.T(key); h.Close(Tag.I); }
         foreach (var (word, key, arg) in new[] { ("programs", "desk.tb_programs", "name"), ("closeNamed", "desk.close_named", "name"), ("many", "desk.tb_many", "n") })
         { h.Open(Tag.I); h.Set(Attr.Data("w"), word); h.T(key, arg, "{" + arg + "}"); h.Close(Tag.I); }
         h.Close(Tag.Template);
         h.Open(Tag.Template); h.Set(Attr.Id, "d-icons");
-        foreach (var name in new[] { Ic.Check, Ic.Minus, Ic.Plus, Ic.Monitor, Ic.Pin, Ic.PinOff, Ic.Restore, Ic.Square, Ic.X })
+        foreach (var name in new[] { Ic.Check, Ic.Copy, Ic.Keyboard, Ic.Minus, Ic.Plus, Ic.Monitor, Ic.Pin, Ic.PinOff, Ic.Restore, Ic.Square, Ic.Terminal, Ic.X })
         { h.Open(Tag.I); h.Set(Attr.Data("i"), name); Icon.WriteSmall(ref h, name); h.Close(Tag.I); }
         h.Close(Tag.Template);
     }
@@ -518,9 +561,9 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         var panel = new AnchoredPopover(NoticesId, new Inline((ref Html p) =>
         {
             WritePhoneHead(ref p, caller, settings);
-            p.Open(Tag.H2); p.Class("grid-title"u8); p.T("notif.title"); p.Close(Tag.H2);
+            if (OfferPush) new PushSwitch { Offer = true }.Write(ref p);
             if (Notices is { } n) n.Write(ref p);
-            else DeskPanel.Write(ref p, unread);
+            else DeskPanel.Write(ref p, unread, NoticeKeys);
             DeskCalendar.Write(ref p, new TrayData { Zone = caller.Zone, DeviceZone = caller.DeviceZone });
             // a phone: the grip at the foot closes the panel by a tap, or pushed up (Phone.js); the approved mock-up of 20 Dec
             p.Open(Tag.Button); p.Class("p-grip"u8); p.Set(Attr.Type, "button"); p.Set(Attr.PopoverTarget, NoticesId); p.Set(Attr.Of("popovertargetaction"), "hide"); p.AttrT(Attr.AriaLabel, "notif.close"); p.Close(Tag.Button);

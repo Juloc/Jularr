@@ -35,7 +35,10 @@ namespace Jularr.Backend.Logic.Acquisition
                     ON CONFLICT ("WorkId", "GamePlatformId", "IsAudiobook") DO UPDATE SET
                         "WorkId" = EXCLUDED."WorkId",
                         -- An approved request is an event: a target that waits for the feed is due again (the search takes only what lacks a file, quality or language).
-                        "NextSearchAt" = CASE WHEN "WantedItems"."NextSearchAt" = 'infinity' THEN NULL ELSE "WantedItems"."NextSearchAt" END
+                        -- One that only rests since its last request was withdrawn goes on; one an administrator paused does not.
+                        "NextSearchAt" = CASE WHEN "WantedItems"."NextSearchAt" = 'infinity' OR "WantedItems"."IsPausedByWithdrawal" THEN NULL ELSE "WantedItems"."NextSearchAt" END,
+                        "IsPaused" = "WantedItems"."IsPaused" AND NOT "WantedItems"."IsPausedByWithdrawal",
+                        "IsPausedByWithdrawal" = FALSE
                     RETURNING
                         "Id"
                 )
@@ -122,6 +125,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     "WantedItems" AS wanted
                 SET
                     "IsPaused" = @IsPaused,
+                    "IsPausedByWithdrawal" = wanted."IsPausedByWithdrawal" AND wanted."IsPaused" AND @IsPaused,
                     "NextSearchAt" = CASE WHEN wanted."IsPaused" AND NOT @IsPaused THEN NULL ELSE wanted."NextSearchAt" END,
                     "AcquisitionProfileId" = @AcquisitionProfileId,
                     "LibraryRootId" = @LibraryRootId,

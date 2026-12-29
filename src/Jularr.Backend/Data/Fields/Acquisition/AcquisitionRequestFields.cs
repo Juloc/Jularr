@@ -6,6 +6,8 @@ namespace Jularr.Backend.Data.Fields.Acquisition
     public static class AcquisitionRequestFields
     {
         public static readonly EnumField RequestTabTypeId = new(typeof(RequestTabType));
+        public static readonly EnumArrayField RequestTabTypeIds = new(typeof(RequestTabType)) { MaximumLength = 6, IsSet = true };
+        public static readonly StringField Search = new() { MaximumLength = 200, Required = false, Trim = true };
         public static readonly EnumField RequestListFilterTypeId = new(typeof(RequestListFilterType));
         public static readonly EnumField RequestSortTypeId = new(typeof(RequestSortType));
         public static readonly LongField Id = new() { Minimum = 1 };
@@ -18,6 +20,11 @@ namespace Jularr.Backend.Data.Fields.Acquisition
         public static readonly BoolField IsEbookWanted = new();
         public static readonly BoolField IsAudiobookWanted = new();
         public static readonly BoolField IsPlainBook = new();
+        public static readonly BoolField IsPartial = new();
+        public static readonly BoolField IsAsked = new();
+        public static readonly BoolField IsNarrowed = new();
+        public static readonly LongArrayField WorkUnitIds = new() { Minimum = 1, MaximumLength = 500, IsSet = true };
+        public static readonly StringArrayField UnitKeys = new() { ItemMaximumLength = 24 };
         public static readonly EnumField BookWantTypeId = new(typeof(BookWantType)) { Required = false };
         public static readonly BoolField IsBlocked = new();
         public static readonly BoolField IsProfileAllowed = new();

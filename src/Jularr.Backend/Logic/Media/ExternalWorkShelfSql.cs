@@ -40,6 +40,7 @@ namespace Jularr.Backend.Logic.Media
             Of("Adult", shelf => shelf.Adult),
             Of("GermanDub", shelf => shelf.GermanDub),
             Of("AnyGenres", shelf => shelf.AnyGenres),
+            Of("Sharing", shelf => shelf.Sharing),
             Of("Unseen", shelf => shelf.Unseen),
             Of("FromFeeds", shelf => shelf.FromFeeds),
             Of("Stored", shelf => shelf.Stored),

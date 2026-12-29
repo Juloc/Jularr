@@ -13,6 +13,25 @@ namespace Jularr.Backend.Logic.Playback
         // FFmpeg's AC-3 and AAC conversions go up to 5.1.
         private const int MaxEncodedChannels = 6;
 
+        // A client that names this container beside "hls" plays fragmented MP4, so an MKV's video can be copied into it, HEVC included.
+        public const string FragmentedContainer = "hls-fmp4";
+
+        // Whether a file's video may be copied into fragmented MP4; its keyframes still have to allow it.
+        public static bool CanCopyIntoFragments(string container, IReadOnlyList<PlaybackTrackData> tracks, IReadOnlySet<string> containers, IReadOnlySet<string> videoCodecs,
+            PlaybackQualityTarget? target, long? bitRate)
+        {
+            var video = Select(tracks, MediaTrackType.Video);
+            if (container != "mkv" || !containers.Contains("hls") || !containers.Contains(FragmentedContainer) || video?.Codec is not { } codec || !videoCodecs.Contains(codec)
+                || ExceedsTarget(tracks, bitRate, target))
+            {
+                return false;
+            }
+
+            // Dolby Vision without a usable base layer has wrong colours as plain HEVC.
+            return codec == "h264" && video.BitDepth is null or 8
+                || codec == "hevc" && video.BitDepth is null or <= 10 && video.DynamicRange != "DV";
+        }
+
         // What a device's quality allows at most; a limit of the instance can only lower it.
         public static PlaybackQualityTarget QualityTarget(PlaybackQuality quality, PlaybackQualityTarget? limit = null)
         {
@@ -51,10 +70,11 @@ namespace Jularr.Backend.Logic.Playback
 
         public static PlaybackConversion? PlanConversion(IReadOnlyList<PlaybackTrackData> tracks, IReadOnlySet<string> containers, IReadOnlySet<string> videoCodecs,
             IReadOnlySet<string> audioCodecs, int? audioStreamIndex = null, int? audioKilobits = null, PlaybackQualityTarget? target = null, long? bitRate = null,
-            int maxAudioChannels = 2, bool synced = false)
+            int maxAudioChannels = 2, bool synced = false, bool fragmented = false)
         {
             // HLS delivers H.264 and AAC; matching streams within the target are copied, a chosen audio track replaces the default.
             // For a device that takes more than two channels, surround sound stays: AC-3 and E-AC-3 are copied, the rest becomes AC-3 or AAC.
+            // Fragmented MP4 (only after CanCopyIntoFragments) copies the video as it is and converts MP3.
             var video = Select(tracks, MediaTrackType.Video);
             var audio = audioStreamIndex is { } chosen ? tracks.FirstOrDefault(track => track.StreamIndex == chosen) : Select(tracks, MediaTrackType.Audio);
             if (tracks.Count == 0 || !containers.Contains("hls") || video is not null && !videoCodecs.Contains("h264") || audio is not null && !audioCodecs.Contains("aac"))
@@ -62,11 +82,11 @@ namespace Jularr.Backend.Logic.Playback
                 return null;
             }
 
-            var copyVideo = video is null || video.Codec == "h264" && !ExceedsTarget(tracks, bitRate, target);
+            var copyVideo = video is null || fragmented || video.Codec == "h264" && !ExceedsTarget(tracks, bitRate, target);
             var channels = audio?.Channels ?? 0;
             var surround = audioKilobits is null && maxAudioChannels > 2 && channels > 2;
             var toAc3 = surround && audioCodecs.Contains("ac3");
-            var copyAudio = !synced && (audio is null || audioKilobits is null && audio.Codec is { } codec && audioCodecs.Contains(codec) && codec switch
+            var copyAudio = !synced && (audio is null || audioKilobits is null && audio.Codec is { } codec && audioCodecs.Contains(codec) && !(fragmented && codec == "mp3") && codec switch
             {
                 "ac3" or "eac3" => surround && channels <= maxAudioChannels,
                 "aac" or "mp3" => !surround || !toAc3 && channels <= Math.Min(maxAudioChannels, MaxEncodedChannels),
@@ -221,7 +241,7 @@ namespace Jularr.Backend.Logic.Playback
             return (await ctx.ReadRequiredAsync<PlaybackSessionIdData>(sql, ct)).PublicId;
         }
 
-        public static async Task UpdatePlaybackAsync(this LogicContext ctx, PlaybackUpdateData data, CancellationToken ct)
+        public static async Task<bool> UpdatePlaybackAsync(this LogicContext ctx, PlaybackUpdateData data, CancellationToken ct)
         {
             // Only the owning profile's open session moves.
             var sql = new SqlStatement();
@@ -264,7 +284,8 @@ namespace Jularr.Backend.Logic.Playback
                             JOIN "Works" AS work ON work."Id" = asset."WorkId" AND work."MediaTypeId" = 6
                         WHERE
                             asset."Id" = session."MediaAssetId"
-                    ) AS "IsSong";
+                    ) AS "IsSong",
+                    old."PositionMs" <> new."PositionMs" AS "IsMoved";
                 """;
             sql.Parameters.Add(data);
             var session = await ctx.ReadOptionalAsync<PlaybackMovedSessionData>(sql, ct) ?? throw new KeyNotFoundException("The playback session is not active.");
@@ -274,7 +295,7 @@ namespace Jularr.Backend.Logic.Playback
             if (parts.Count > 0)
             {
                 await ctx.SaveListeningPlaceAsync(session.StoredFileId, data, parts, ct);
-                return;
+                return session.IsMoved;
             }
 
             // A song has no place to resume: it counts as a play, and only its completion is kept.
@@ -283,16 +304,60 @@ namespace Jularr.Backend.Logic.Playback
                 await ctx.CountPlayAsync(data, ct);
                 if (!data.IsCompleted)
                 {
-                    return;
+                    return session.IsMoved;
                 }
             }
 
-            // Completion stays; a finished item restarts at zero.
-            sql = new SqlStatement();
+            await ctx.WriteMediaProgressAsync(new MediaProgressData(session.Id, data.ProfileId, data.PositionMs, data.DurationMs, data.IsCompleted), ct);
+
+            return session.IsMoved;
+        }
+
+        // Progress watched earlier counts only when it is newer than the server's; whether it was taken.
+        public static async Task<bool> SaveLateMediaProgressAsync(this LogicContext ctx, MediaProgressData data, CancellationToken ct)
+        {
+            if (await ctx.WriteMediaProgressAsync(data, ct) is not { } saved)
+            {
+                return false;
+            }
+
+            if (data.IsCompleted)
+            {
+                // AniList is told of what was completed since it was last checked; this was completed before that.
+                var sql = new SqlStatement();
+                sql.Statement =
+                    """
+                    UPDATE
+                        "AniListEntries" AS entry
+                    SET
+                        "PushCheckedAt" = @WatchedAt
+                    FROM
+                        "AniListEntryUnits" AS covered
+                        JOIN "MediaAssets" AS asset ON asset."WorkId" = covered."WorkId" AND asset."WorkUnitId" IS NOT DISTINCT FROM covered."WorkUnitId"
+                    WHERE
+                        asset."Id" = @Id
+                        AND covered."ProfileId" = @ProfileId
+                        AND entry."ProfileId" = covered."ProfileId"
+                        AND entry."MediaId" = covered."MediaId"
+                        AND entry."PushCheckedAt" > @WatchedAt;
+                    """;
+                sql.Parameters.Add(new MediaProgressData(data.Id, data.ProfileId, data.PositionMs, data.DurationMs, data.IsCompleted, saved.UpdatedAt));
+                await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+            }
+
+            return true;
+        }
+
+        // The one writer of a video's progress, for a playback session and for what was watched without a network. Null when a late report
+        // changes nothing: it is not newer than the stored one (30 seconds are the time a report may travel) or says the same.
+        private static Task<MediaProgressSavedData?> WriteMediaProgressAsync(this LogicContext ctx, MediaProgressData data, CancellationToken ct)
+        {
+            // Completion stays; a finished item restarts at zero. A late report was watched as long before now as the device says passed.
+            var sql = new SqlStatement();
             sql.Statement =
                 """
                 INSERT INTO
-                    "MediaProgress" ("ProfileId", "WorkId", "WorkUnitId", "ProgressPositionTypeId", "PositionMs", "DurationMs", "IsCompleted", "CompletedAt")
+                    "MediaProgress" ("ProfileId", "WorkId", "WorkUnitId", "ProgressPositionTypeId", "PositionMs", "DurationMs", "IsCompleted", "CompletedAt", "UpdatedAt")
                 SELECT
                     @ProfileId,
                     asset."WorkId",
@@ -301,9 +366,11 @@ namespace Jularr.Backend.Logic.Playback
                     CASE WHEN @IsCompleted THEN 0 ELSE @PositionMs END,
                     @DurationMs,
                     @IsCompleted,
-                    CASE WHEN @IsCompleted THEN now() END
+                    CASE WHEN @IsCompleted THEN seen."At" END,
+                    seen."At"
                 FROM
                     "MediaAssets" AS asset
+                    CROSS JOIN (SELECT now() - greatest(@SentAt::timestamptz - @WatchedAt::timestamptz, interval '0') AS "At") AS seen
                 WHERE
                     asset."Id" = @Id
                 ON CONFLICT ("ProfileId", "WorkId", "WorkUnitId") DO UPDATE
@@ -312,11 +379,17 @@ namespace Jularr.Backend.Logic.Playback
                     "DurationMs" = COALESCE(EXCLUDED."DurationMs", "MediaProgress"."DurationMs"),
                     "IsCompleted" = "MediaProgress"."IsCompleted" OR EXCLUDED."IsCompleted",
                     "CompletedAt" = COALESCE("MediaProgress"."CompletedAt", EXCLUDED."CompletedAt"),
-                    "UpdatedAt" = now();
+                    "UpdatedAt" = EXCLUDED."UpdatedAt"
+                WHERE
+                    @WatchedAt::timestamptz IS NULL
+                    OR "MediaProgress"."UpdatedAt" < EXCLUDED."UpdatedAt" - interval '30 seconds'
+                    AND ("MediaProgress"."PositionMs", "MediaProgress"."DurationMs", "MediaProgress"."IsCompleted")
+                        IS DISTINCT FROM (EXCLUDED."PositionMs", COALESCE(EXCLUDED."DurationMs", "MediaProgress"."DurationMs"), "MediaProgress"."IsCompleted" OR EXCLUDED."IsCompleted")
+                RETURNING
+                    "UpdatedAt";
                 """;
             sql.Parameters.Add(data);
-            sql.Parameters.Add(new MediaAssetIdData(session.Id));
-            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+            return ctx.ReadOptionalAsync<MediaProgressSavedData>(sql, ct);
         }
 
         // Once per session, when half of the song or four minutes were heard. The source is the queue's that holds the song, else its album.

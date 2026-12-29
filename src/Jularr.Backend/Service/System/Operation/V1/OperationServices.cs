@@ -140,10 +140,12 @@ namespace Jularr.Backend.Service.System.Operation.V1
         private readonly ILogger<ExecuteLibraryScanV1> _logger;
         private readonly BookWorkMatching _books;
         private readonly AudiobookIdentification _audiobooks;
+        private readonly LibraryReplacements _replacements;
 
         internal ExecuteLibraryScanV1(StorageAccess storage, MediaProbeClient probe, GameRomIdentification roms, MusicTagIdentification music, WorkMetadata metadata, ILogger<ExecuteLibraryScanV1> logger, BookWorkMatching books,
-            AudiobookIdentification audiobooks)
+            AudiobookIdentification audiobooks, LibraryReplacements replacements)
         {
+            _replacements = replacements;
             _audiobooks = audiobooks;
             _logger = logger;
             _books = books;
@@ -216,17 +218,22 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 batch.Add(new ScannedFile(file.RelativePath, file.SizeBytes, file.ModifiedAt, facts?.ReleaseName, facts?.ReleaseGroup, facts?.QualityKey, facts?.Edition, facts?.Revision ?? 1));
                 if (batch.Count == BatchSize)
                 {
-                    processed += await SaveBatchAsync(root.Id, seenAt, batch, processed);
+                    processed += await SaveBatchAsync(root.Id, storage, directory, seenAt, batch, processed);
                 }
             }
 
             // A file no scan takes by its name may be held already: a game's installer or .md ROM an import placed, an .m4b a music library took before. The scan still sees those.
             var scanned = LibraryFileTypes.GetScanExtensions(root.MediaTypeId, root.MediaSubtypeId);
             var held = root.MediaTypeId is MediaType.Game or MediaType.Music ? await ReadHeldPathsAsync(root.Id, scanned) : [];
-            IReadOnlySet<string> extensions = held.Count == 0 ? scanned : scanned.Concat(held.Select(LibraryFileTypes.Extension)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // Tracks and playlists of a game are no game by their name: they are taken in once the whole root is known, as files of a set only.
+            var isGames = root.MediaTypeId == MediaType.Game;
+            var gameFiles = new List<StorageFile>();
+            var parts = new List<StorageFile>();
+            var extensions = scanned.Concat(held.Select(LibraryFileTypes.Extension)).Concat(isGames ? GameFileSet.PartExtensions : []).ToHashSet(StringComparer.OrdinalIgnoreCase);
             await foreach (var file in storage.EnumerateFilesAsync(directory, extensions, state, CancellationToken))
             {
-                if (!scanned.Contains(LibraryFileTypes.Extension(file.RelativePath)) && !held.Contains(file.RelativePath))
+                var isPart = isGames && GameFileSet.PartExtensions.Contains(LibraryFileTypes.Extension(file.RelativePath));
+                if (!scanned.Contains(LibraryFileTypes.Extension(file.RelativePath)) && !held.Contains(file.RelativePath) && !isPart)
                 {
                     continue;
                 }
@@ -247,7 +254,24 @@ namespace Jularr.Backend.Service.System.Operation.V1
                     folders.Add(StoragePath.Parent(file.RelativePath));
                 }
 
+                if (isGames)
+                {
+                    gameFiles.Add(file);
+                    if (isPart && !held.Contains(file.RelativePath))
+                    {
+                        parts.Add(file);
+                        continue;
+                    }
+                }
+
                 await AddAsync(file);
+            }
+
+            var gameSets = isGames ? GameFileSet.Find([.. gameFiles.Select(file => file.RelativePath)], await GameSetTexts.ReadAsync(storage, directory, gameFiles, CancellationToken)) : [];
+            var members = gameSets.SelectMany(set => set.Files).Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
+            foreach (var part in parts.Where(part => members.Contains(part.RelativePath)))
+            {
+                await AddAsync(part);
             }
 
             foreach (var text in texts.Where(text => !folders.Contains(StoragePath.Parent(text.RelativePath))))
@@ -255,12 +279,20 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 await AddAsync(text);
             }
 
-            processed += await SaveBatchAsync(root.Id, seenAt, batch, processed);
+            processed += await SaveBatchAsync(root.Id, storage, directory, seenAt, batch, processed);
 
             // Only a complete scan may mark files missing.
             if (!state.IsComplete)
             {
                 await Context.ExecuteBatchAsync((ctx, ct) => ctx.UpdateOperationAsync(new OperationProgressData(Parameters.OperationId, processed, OperationStatusType.Failed, "scan_incomplete"), ct),
+                    CancellationToken);
+                return new UpdateResult(false);
+            }
+
+            // A folder without a single entry that held files is far more likely a missing mount or share than a library somebody emptied, who leaves folders behind: nothing turns missing.
+            if (processed == 0 && (await storage.ListAsync(directory, CancellationToken)).Count == 0 && await Context.ExecuteBatchAsync((ctx, ct) => ctx.HoldsPresentFilesAsync(root.Id, ct), CancellationToken))
+            {
+                await Context.ExecuteBatchAsync((ctx, ct) => ctx.UpdateOperationAsync(new OperationProgressData(Parameters.OperationId, 0, OperationStatusType.Failed, "storage_not_mounted"), ct),
                     CancellationToken);
                 return new UpdateResult(false);
             }
@@ -284,6 +316,12 @@ namespace Jularr.Backend.Service.System.Operation.V1
             if (root.MediaTypeId == MediaType.Game)
             {
                 await _roms.IdentifyAsync(Context, root.Id, storage, directory, CancellationToken);
+                await Context.ExecuteBatchAsync(async (ctx, ct) =>
+                {
+                    await ctx.ClearWaitingGameFilesAsync(root.Id, ct);
+                    await ctx.ApplyGameFileSetsAsync(root.Id, gameSets, ct);
+                    return true;
+                }, CancellationToken);
             }
 
             // Albums tagged with their MusicBrainz release group name their album.
@@ -307,11 +345,19 @@ namespace Jularr.Backend.Service.System.Operation.V1
 
             // Books, manga and light novels: a folder whose title names one Work (here or in the catalog) is that Work.
             var unfinishedBooks = root.MediaTypeId == MediaType.Book && await AssignBookFoldersAsync(root.Id, root.MediaSubtypeId);
+            if (root.MediaTypeId == MediaType.Book)
+            {
+                await _audiobooks.KeepPostersAsync(Context, root.Id, storage, directory, CancellationToken);
+            }
+
+            // Imported videos whose tracks are now read may replace earlier versions; one imported while this scan ran is analysed by the next.
+            await _replacements.ReplaceProbedAsync(Context, root.Id, CancellationToken);
+            var unprobed = _probe.IsAvailable && await Context.ExecuteBatchAsync((ctx, ct) => ctx.HasUnprobedReplacementAsync(new LibraryRootIdData(root.Id), ct), CancellationToken);
 
             await Context.ExecuteBatchAsync((ctx, ct) => ctx.UpdateOperationAsync(new OperationProgressData(Parameters.OperationId, processed, OperationStatusType.Completed), ct), CancellationToken);
-            if (unfinished || unfinishedBooks || unfinishedAudiobooks)
+            if (unfinished || unfinishedBooks || unfinishedAudiobooks || unprobed)
             {
-                // Titles still waiting for their catalog entry are taken by the next scan, which starts once this one is completed.
+                // Titles still waiting for their catalog entry and videos still to analyse are taken by the next scan, which starts once this one is completed.
                 await Context.ExecuteBatchAsync(async (ctx, ct) =>
                 {
                     await ctx.QueueLibraryScanAsync(new OperationCreationData(OperationKind.LibraryScan, root.Id, null), ct);
@@ -348,14 +394,17 @@ namespace Jularr.Backend.Service.System.Operation.V1
             return files.Select(file => file.RelativePath).Where(path => !scanned.Contains(LibraryFileTypes.Extension(path))).ToHashSet(StringComparer.Ordinal);
         }
 
-        private async Task<int> SaveBatchAsync(long libraryRootId, DateTime seenAt, List<ScannedFile> batch, long processed)
+        private async Task<int> SaveBatchAsync(long libraryRootId, StorageFiles storage, string directory, DateTime seenAt, List<ScannedFile> batch, long processed)
         {
             if (batch.Count == 0)
             {
                 return 0;
             }
 
-            var data = new StoredFileBatchData(libraryRootId, seenAt, JsonSerializer.Serialize(batch));
+            // An import may have replaced or removed a file since it was listed: a path without a present row is saved only while its file is still there.
+            var present = await ReadPresentPathsAsync(libraryRootId, seenAt, batch);
+            var gone = await FindGoneFilesAsync(storage, directory, batch.Select(file => file.RelativePath).Where(path => !present.Contains(path)), CancellationToken);
+            var data = new StoredFileBatchData(libraryRootId, seenAt, JsonSerializer.Serialize(batch.Where(file => !gone.Contains(file.RelativePath))));
             var count = batch.Count;
             batch.Clear();
             await Context.ExecuteBatchAsync(async (ctx, ct) =>
@@ -364,6 +413,67 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 return await ctx.UpdateOperationAsync(new OperationProgressData(Parameters.OperationId, processed + count, OperationStatusType.Running), ct);
             }, CancellationToken);
             return count;
+        }
+
+        // The paths of the batch whose row says the file is there; they cost no call to the storage.
+        private async Task<HashSet<string>> ReadPresentPathsAsync(long libraryRootId, DateTime seenAt, List<ScannedFile> batch)
+        {
+            var data = new StoredFileBatchData(libraryRootId, seenAt, JsonSerializer.Serialize(batch));
+            var files = await Context.ExecuteBatchAsync((ctx, ct) =>
+            {
+                var sql = new SqlStatement();
+                sql.Statement =
+                    """
+                    SELECT
+                        file."Id",
+                        file."RelativePath",
+                        file."SizeBytes",
+                        file."ModifiedAt",
+                        NULL::bigint AS "WorkId"
+                    FROM
+                        jsonb_to_recordset(@Files::jsonb) AS item("RelativePath" text)
+                        JOIN "StoredFiles" AS file ON file."LibraryRootId" = @LibraryRootId AND file."RelativePath" = item."RelativePath"
+                    WHERE
+                        file."MissingSince" IS NULL;
+                    """;
+                sql.Parameters.Add(data);
+                return ctx.ReadSql.ReadListAsync<StoredFileCandidateData>(sql, ct);
+            }, CancellationToken);
+            return files.Select(file => file.RelativePath).ToHashSet(StringComparer.Ordinal);
+        }
+
+        // The paths below the directory that hold no file any more, asked with one listing per folder (the first scan of a big library asks for every file).
+        // Only an answer counts: storage that fails keeps its files.
+        internal static async Task<HashSet<string>> FindGoneFilesAsync(StorageFiles storage, string directory, IEnumerable<string> paths, CancellationToken ct)
+        {
+            var gone = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var folder in paths.GroupBy(StoragePath.Parent, StringComparer.Ordinal))
+            {
+                var path = StoragePath.Combine(directory, folder.Key);
+                try
+                {
+                    HashSet<string> files = [];
+                    try
+                    {
+                        files = (await storage.ListAsync(path, ct)).Where(entry => !entry.IsDirectory).Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
+                    }
+                    catch (Exception exception) when (exception is IOException or Integrations.Data.Nas.NasMountException)
+                    {
+                        // A folder that is not there holds nothing; any other failure says nothing about its files.
+                        if (await storage.GetAsync(path, ct) is not null)
+                        {
+                            continue;
+                        }
+                    }
+
+                    gone.UnionWith(folder.Where(file => !files.Contains(StoragePath.Name(file))));
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Integrations.Data.Nas.NasMountException)
+                {
+                }
+            }
+
+            return gone;
         }
 
         private async Task CountPagesAsync(long libraryRootId, StorageFiles storage, string directory)

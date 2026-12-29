@@ -3,13 +3,15 @@
 # Each step says ok, FAIL or SKIP in one line; the last line is "check: green" or "check: red (what failed)", and the exit code says the same.
 #
 #   base/tools/check.sh [--quick]      in an app (in the base repository: tools/check.sh checks the base and its start app)
+#   ... --quick --shard i/n            only the tests of shard i of n (tools/shard.sh, decision 983); --quick --part guards: everything but the tests.
+#                                      The workflow on GitHub runs these on several runners side by side; tools/shard-proof.sh proves that together they ran all.
 #
 # An app of 1.0 (its base/ has src/Base.Ui) also gets the budget step: its tests include the app's PageBudgetTests (service calls, trips and size of every page, PERF-02,
 # PERF-04), and the walkthrough prints the table of times. Since decision 725 (the owner, 13 Dec) the check blocks only on the build, the tests (security
 # tests among them), the migration and the guards of the base; what the walkthrough measures (layout shifts, page times, budgets) and a page over its budget
 # are warnings, named under their step and counted in the last line. An app must HAVE a PageBudgetTests.
-# Two more guards of the kit layer (KIT-07): "ui guard" (an app only: tools/ui-guard.sh, no CSS beyond tokens and no free class beyond the layout helpers, today's hits on
-# scripts/ui-allow.txt that only shrinks) and "test count" (tools/test-count.sh: fewer tests than the target branch fail; no comparison possible is a skip).
+# One more look at the kit layer (KIT-07, an app only): "ui guard" (tools/ui-guard.sh) names CSS beyond tokens and free classes beyond the layout helpers that are not on
+# scripts/ui-allow.txt yet; a warning, never red (decision 1078).
 # --quick leaves the walkthrough out (for a change no page shows). A step that cannot run on this machine (no Docker, no Chromium) is
 # skipped and named in the last line; it never turns the check red. BASE_REPO names the base repository for the file rules (default: ../base).
 # Logs of a red run stay in ~/.cache/base-check/<app>/ for reading.
@@ -25,12 +27,26 @@ if disk_full; then exit 2; fi
 here="$(cd "$(dirname "$0")" && pwd)"
 if [ -f "$here/../MANIFEST" ]; then root="$(cd "$here/../.." && pwd)"; is_app=1; else root="$(cd "$here/.." && pwd)"; is_app=0; fi
 cd "$root" || exit 2
-quick=0
-[ "${1:-}" != --quick ] || quick=1
-[ -z "${1:-}" ] || [ "$1" = --quick ] || { echo "usage: check.sh [--quick]" >&2; exit 2; }
+quick=0; shard=""; part=""
+usage() { echo "usage: check.sh [--quick [--shard i/n | --part guards]]" >&2; exit 2; }
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --quick) quick=1 ;;
+    --shard) shard="${2:-}"; [[ "$shard" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] && [ "${BASH_REMATCH[1]}" -le "${BASH_REMATCH[2]}" ] || usage; shift ;;
+    --part) part="${2:-}"; [ "$part" = guards ] || usage; shift ;;
+    *) usage ;;
+  esac
+  shift
+done
+[ -z "$shard$part" ] || [ "$quick" -eq 1 ] || usage
+[ -z "$shard" ] || [ -z "$part" ] || usage
 
 export DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_CLI_UI_LANGUAGE=en
 logs="${XDG_CACHE_HOME:-$HOME/.cache}/base-check/$(basename "$root")"
+if [ -n "$shard" ]; then
+  . "$here/shard.sh"
+  export CHECK_SHARD_OUT="${CHECK_SHARD_OUT:-$logs-shard-${shard%/*}}"; rm -rf "$CHECK_SHARD_OUT"
+fi
 rm -rf "$logs"; mkdir -p "$logs"
 start=$SECONDS
 failed=(); notes=(); warnings=()
@@ -59,9 +75,13 @@ step() {
 
 # the tests: the app's own scripts/test.sh when it has one, else every test project with a throwaway PostgreSQL (TEST-01)
 tests() {
+  local shard_filter=()
+  [ -z "$shard" ] || shard_plan "${shard%/*}" "${shard#*/}" || return 1
   if [ -x scripts/test.sh ]; then
     command -v docker >/dev/null 2>&1 || [ -n "${BASE_TEST_DB:-}" ] || { echo "Docker is not available and BASE_TEST_DB is not set"; return 3; }
-    nice -n 10 scripts/test.sh; return
+    # a shard with no class runs nothing
+    [ -z "$shard" ] || shard_filter_for || return 0
+    nice -n 10 scripts/test.sh "${shard_filter[@]}"; return
   fi
   local projects; projects="$(ls tests/*/*.csproj 2>/dev/null)"
   [ -n "$projects" ] || { echo "the app has no tests yet"; return 3; }
@@ -79,7 +99,11 @@ tests() {
   local p code=0
   # `--project` is the form of Microsoft.Testing.Platform (global.json "test": {"runner": ...}, xunit.v3); an app still on the older runner (xunit 2) takes the project as a plain argument (decision 573)
   local mtp=""; grep -qs 'Microsoft.Testing.Platform' "$root/global.json" && mtp="--project"
-  for p in $projects; do nice -n 10 dotnet test $mtp "$p" || code=1; done
+  [ -z "$shard" ] || projects="$(shard_projects)"
+  for p in $projects; do
+    [ -z "$shard" ] || shard_filter_for "$p" || continue
+    nice -n 10 dotnet test $mtp "$p" "${shard_filter[@]}" || code=1
+  done
   return $code
 }
 
@@ -129,31 +153,50 @@ conflict_markers() {
 
 sln="$(ls ./*.slnx ./*.sln 2>/dev/null | head -n1)"
 [ -n "$sln" ] || { echo "check: red (no solution file in $root)"; exit 1; }
+if [ -n "$shard" ]; then
+  step "build" shard_build
+  if [ ${#failed[@]} -eq 0 ]; then
+    export BASE_BUDGET_REPORT="$logs/budget-over.txt"; : >"$BASE_BUDGET_REPORT"
+    step "tests" tests
+    warn_lines "$BASE_BUDGET_REPORT"
+    if [ -f "$CHECK_SHARD_OUT/classes.ran" ]; then
+      shard_count "$logs/tests.log"
+      echo "       shard $shard: $(grep -c . "$CHECK_SHARD_OUT/classes.ran") of $(grep -c . "$CHECK_SHARD_OUT/classes.all") classes, $(cat "$CHECK_SHARD_OUT/total") tests run, $(cat "$CHECK_SHARD_OUT/listed") listed in all"
+    fi
+  fi
+  notes+=("shard $shard: the tests only")
+else
 step "conflict markers" conflict_markers
 step "build" nice -n 10 dotnet build "$sln" -clp:ErrorsOnly
-if [ ${#failed[@]} -eq 0 ]; then
+fi
+if [ -z "$shard" ] && [ ${#failed[@]} -eq 0 ]; then
   [ "$is_app" -eq 0 ] || step "file rules" rules
-  [ "$is_app" -eq 0 ] || step "ui guard" "$here/ui-guard.sh"
-  step "test count" "$here/test-count.sh"
+  # an app that styles something of its own is named, never red: looks do not hold a version back (decision 1078)
+  [ "$is_app" -eq 0 ] || { "$here/ui-guard.sh" 2>&1 | grep -E '^  (css|class)' >"$logs/ui-guard.txt"; echo "  ok   ui guard ($(wc -l <"$logs/ui-guard.txt") new)"; warn_lines "$logs/ui-guard.txt"; }
   # the base only: an app does not have these scripts. The guard of the major version, a fresh app that builds and is clean, and the move of a 0.x app
   if [ "$is_app" -eq 0 ]; then
     step "rules index" rules_index
     warn_lines "$logs/index-stale.txt"
     step "sync guard" scripts/test-sync-guard.sh
     step "lift apps" scripts/test-lift-apps.sh
-    step "new app" scripts/test-new-app.sh
+    # --part guards: the workflow runs it in its own job (new-app)
+    [ "$part" = guards ] || step "new app" scripts/test-new-app.sh
     step "migration" scripts/test-migrate.sh
     step "layout check" scripts/test-check-layout.sh
     step "ui guard script" scripts/test-ui-guard.sh
     step "walkthrough pages" scripts/test-walkthrough-pages.sh
     step "walkthrough project" scripts/test-walkthrough-project.sh
+    step "shards" scripts/test-shard.sh
   elif [ -d base/src/Base.Ui ]; then
     step "page budgets" budget_test
   fi
-  export BASE_BUDGET_REPORT="$logs/budget-over.txt"; : >"$BASE_BUDGET_REPORT"
-  step "tests" tests
-  warn_lines "$BASE_BUDGET_REPORT"        # pages over their budget in calls, trips or size (an app's PageBudgetTests): reported, not red (decision 725)
-  if [ "$quick" -eq 1 ]; then notes+=("walkthrough left out (--quick)")
+  if [ "$part" != guards ]; then
+    export BASE_BUDGET_REPORT="$logs/budget-over.txt"; : >"$BASE_BUDGET_REPORT"
+    step "tests" tests
+    warn_lines "$BASE_BUDGET_REPORT"      # pages over their budget in calls, trips or size (an app's PageBudgetTests): reported, not red (decision 725)
+  fi
+  if [ "$part" = guards ]; then notes+=("guards only: no tests")
+  elif [ "$quick" -eq 1 ]; then notes+=("walkthrough left out (--quick)")
   else
     # what the walkthrough saw, the folder of the pictures, the table of times of an app of 1.0 and the pages over 30 ms (named, not red), under the line of its step
     walk() {

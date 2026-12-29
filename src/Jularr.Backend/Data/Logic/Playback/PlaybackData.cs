@@ -68,8 +68,9 @@ namespace Jularr.Backend.Data.Logic.Playback
     // The session an update moved.
     internal sealed class PlaybackMovedSessionData : BaseData
     {
-        public PlaybackMovedSessionData(long id, long storedFileId, bool isSong)
+        public PlaybackMovedSessionData(long id, long storedFileId, bool isSong, bool isMoved)
         {
+            IsMoved = isMoved;
             IsSong = isSong;
             Id = id;
             StoredFileId = storedFileId;
@@ -84,6 +85,10 @@ namespace Jularr.Backend.Data.Logic.Playback
         // The session plays music: no place to resume is kept for it.
         [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.Flag))]
         public bool IsSong { get; }
+
+        // The report names another place than the one before it.
+        [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.Flag))]
+        public bool IsMoved { get; }
     }
 
     // The place a player asks a song to start at.
@@ -167,8 +172,11 @@ namespace Jularr.Backend.Data.Logic.Playback
 
     internal sealed class PlaybackTrackData : BaseData
     {
-        public PlaybackTrackData(int streamIndex, MediaTrackType mediaTrackTypeId, string? codec, bool isDefault, string? language = null, int? height = null, int? channels = null)
+        public PlaybackTrackData(int streamIndex, MediaTrackType mediaTrackTypeId, string? codec, bool isDefault, string? language = null, int? height = null, int? channels = null, int? bitDepth = null,
+            string? dynamicRange = null)
         {
+            BitDepth = bitDepth;
+            DynamicRange = dynamicRange;
             Channels = channels;
             StreamIndex = streamIndex;
             MediaTrackTypeId = mediaTrackTypeId;
@@ -198,6 +206,13 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Channels), false)]
         public int? Channels { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.BitDepth), false)]
+        public int? BitDepth { get; }
+
+        // HDR10, HLG, DV and so on as probed; none for a standard picture.
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.DynamicRange), false)]
+        public string? DynamicRange { get; }
     }
 
     internal sealed class PlaybackSessionCreationData : BaseData

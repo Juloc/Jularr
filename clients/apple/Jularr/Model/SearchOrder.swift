@@ -1,9 +1,11 @@
 /// The answer of a search: what can be watched first, then the rest.
 struct SearchResults: Equatable, Sendable {
+    /// How far the catalogs outside the library are.
+    enum Online: Equatable, Sendable { case asking, answered, silent }
+
     var here: [Title] = []
     var missing: [Title] = []
-    /// The online catalogs did not answer.
-    var onlyOwn = false
+    var online = Online.answered
     /// The pages that come next; nil when everything is shown.
     var next: SearchPages?
 
@@ -50,11 +52,11 @@ struct MoreResults: Equatable, Sendable {
 
 enum SearchOrder {
     /// The library's hits lead; the other catalogs take turns; a title both know is shown once.
-    static func join(library: [Title], outside: [[Title]], onlyOwn: Bool = false) -> SearchResults {
+    static func join(library: [Title], outside: [[Title]], online: SearchResults.Online = .answered) -> SearchResults {
         let own = StartRows.distinct(library)
         let known = Set(own.map(\.id))
         let rest = StartRows.distinct(StartRows.interleave(outside)).filter { !known.contains($0.id) }
         return SearchResults(here: own + rest.filter { $0.state == .available }, missing: rest.filter { $0.state != .available },
-                             onlyOwn: onlyOwn)
+                             online: online)
     }
 }

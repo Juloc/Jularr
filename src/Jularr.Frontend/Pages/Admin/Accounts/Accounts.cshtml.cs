@@ -16,7 +16,7 @@ namespace Jularr.Frontend.Pages.Admin.Accounts
 {
     public sealed class AccountsModel(ReadAccountsV1 accounts, ReadAccountV1 account, UpdateAccountV1 update,
         ReadAccountSessionsV1 sessions, RevokeAccountSessionV1 revokeSession,
-        ReadProfileMediaAccessV1 readMedia, UpdateProfileMediaAccessV1 updateMedia, CreateAccountPasswordLinkV1 passwordLink, ReadInstancePresentationV1 presentation, IAntiforgery antiforgery, UiText texts) : JularrPage
+        ReadProfileMediaAccessV1 readMedia, UpdateProfileMediaAccessV1 updateMedia, CreateAccountPasswordLinkV1 passwordLink, HostSignIn signIn, ReadInstancePresentationV1 presentation, IAntiforgery antiforgery, UiText texts) : JularrPage
     {
         private PageResult<AccountDetailsV1>? _accounts;
         private AccountDetailsV1? _selected;
@@ -73,9 +73,11 @@ namespace Jularr.Frontend.Pages.Admin.Accounts
                             [new SelectOption("True", texts["common.yes"]), new SelectOption("False", texts["common.no"])]);
                         form.Select(item => item.TranscodingPriority, "admin.accounts.transcodingPriority",
                             [new SelectOption("True", texts["common.yes"]), new SelectOption("False", texts["common.no"])]);
+                        form.Select(item => item.MayDownload, "admin.accounts.mayDownload",
+                            [new SelectOption("True", texts["common.yes"]), new SelectOption("False", texts["common.no"])]);
                         form.Save();
                     }, Address(_selected.Id), antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
-                        _input ?? new UpdateAccountDataV1(_selected.DisplayName, _selected.AccountRoleTypeId, _selected.IsEnabled, _selected.MayConfirmSources, _selected.TranscodingPriority),
+                        _input ?? new UpdateAccountDataV1(_selected.DisplayName, _selected.AccountRoleTypeId, _selected.IsEnabled, _selected.MayConfirmSources, _selected.TranscodingPriority, _selected.MayDownload),
                         _input is null ? null : FormError));
                     split.Secondary.Add(new P(new Text("admin.accounts.sessionWarning")));
 
@@ -135,9 +137,9 @@ namespace Jularr.Frontend.Pages.Admin.Accounts
             return Page();
         }
 
-        public async Task<IActionResult> OnPostAsync(string? displayName, AccountRoleType accountRoleTypeId, [BindRequired] bool isEnabled, bool? mayConfirmSources, bool? transcodingPriority)
+        public async Task<IActionResult> OnPostAsync(string? displayName, AccountRoleType accountRoleTypeId, [BindRequired] bool isEnabled, bool? mayConfirmSources, bool? transcodingPriority, bool? mayDownload)
         {
-            _input = new UpdateAccountDataV1(displayName ?? "", accountRoleTypeId, isEnabled, mayConfirmSources, transcodingPriority);
+            _input = new UpdateAccountDataV1(displayName ?? "", accountRoleTypeId, isEnabled, mayConfirmSources, transcodingPriority, mayDownload);
             await update.ExecuteAsync<UpdateResult>(SelectedParameters(), _input, HttpContext.RequestAborted);
             return LocalRedirect(Address(AccountId));
         }
@@ -153,6 +155,9 @@ namespace Jularr.Frontend.Pages.Admin.Accounts
 
         public async Task<IActionResult> OnPostPasswordLinkAsync()
         {
+            // with base as the one sign-in a person gets a new invitation from base's page of the people
+            if (signIn.IsBase) return Redirect("/people");
+
             _creatingLink = true;
             var result = await passwordLink.ExecuteAsync<AccountPasswordLinkResultV1>(SelectedParameters(), default, HttpContext.RequestAborted);
             _creatingLink = false;

@@ -51,6 +51,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     "WantedItems" AS wanted
                 SET
                     "IsPaused" = NOT @IsMonitored,
+                    "IsPausedByWithdrawal" = FALSE,
                     "NextSearchAt" = CASE WHEN wanted."IsPaused" AND @IsMonitored THEN NULL ELSE wanted."NextSearchAt" END,
                     "UpdatedAt" = now(),
                     "Version" = wanted."Version" + 1

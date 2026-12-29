@@ -1,5 +1,8 @@
 using Jularr.Backend.Data.Enums.Provider;
+using System.Globalization;
 using Jularr.Backend.Data.Logic.AniList;
+using Jularr.Backend.Data.User.AniList.V1;
+using Jularr.Integrations.Data.AniList;
 
 namespace Jularr.Backend.Logic.AniList
 {
@@ -68,6 +71,75 @@ namespace Jularr.Backend.Logic.AniList
             var completes = total is { } all && progress >= all && entry.Status != "COMPLETED";
             return new AniListPush(entry.MediaId, entry.ListEntryId, entry.IsManga, progress, entry.Status == "PLANNING" && progress > 0, completes, entry.Status == "COMPLETED" && total is { } end && progress < end);
         }
+
+        // What a person's own change writes: only what is different from the entry as last read. As AniList's own editor does it, the last episode completes the entry and a completed one has them all,
+        // progress starts a planned one, and a beginning or an end without a date gets today's.
+        public static AniListEntryChange PlanEdit(WorkAniListEntryData entry, AniListEntryFields? fields, AniListTypeOptions? options, SaveWorkAniListEntryDataV1 wanted, DateOnly today)
+        {
+            var total = entry.IsManga ? entry.TotalVolumes : entry.TotalCount;
+            var reached = entry.IsManga ? entry.ProgressVolumes : entry.Progress;
+            var progress = wanted.Progress is { } asked ? total is { } most ? Math.Min(asked, most) : asked : reached;
+            var status = wanted.Status is { } named && Statuses.Contains(named) ? named : entry.Status;
+            if (status == entry.Status && progress != reached)
+            {
+                status = total is { } all && progress >= all ? "COMPLETED" : status == "COMPLETED" || status == "PLANNING" && progress > 0 ? "CURRENT" : status;
+            }
+            else if (status == "COMPLETED" && status != entry.Status && progress == reached)
+            {
+                progress = total ?? progress;
+            }
+
+            // Dates are only filled in where the entry's own are known to be missing.
+            var now = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var started = Day(wanted.Started, fields?.Started);
+            var finished = Day(wanted.Finished, fields?.Finished);
+            if (entry.Status == "PLANNING" && status is ("CURRENT" or "COMPLETED") && started is { Length: 0 })
+            {
+                started = now;
+            }
+
+            if (status == "COMPLETED" && entry.Status is not ("COMPLETED" or "REPEATING") && finished is { Length: 0 })
+            {
+                finished = now;
+            }
+
+            // A list or a category the person does not have (any more) is not written back.
+            var lists = wanted.Lists is { } sent && options is not null ? options.Lists.Where(sent.Contains).ToArray() : null;
+            var scores = wanted.CategoryScores is { } given && options is { Categories.Count: > 0 } ? options.Categories.Select((_, i) => Number(given.ElementAtOrDefault(i))).ToArray() : null;
+            return new AniListEntryChange(entry.ListEntryId, entry.MediaId, entry.IsManga)
+            {
+                Status = status != entry.Status ? status : null,
+                Progress = progress != reached ? progress : null,
+                Score = wanted.Score is { } points && points != entry.Score ? points : null,
+                Scores = scores is not null && !scores.SequenceEqual(options!.Categories.Select(name => fields?.Scores.GetValueOrDefault(name) ?? 0)) ? scores : null,
+                Started = started != fields?.Started ? started : null,
+                Finished = finished != fields?.Finished ? finished : null,
+                Repeats = wanted.Repeats is { } again && again != fields?.Repeats ? again : null,
+                Notes = wanted.Notes is { } notes && notes != fields?.Notes ? notes : null,
+                IsPrivate = wanted.IsPrivate is { } hidden && hidden != fields?.IsPrivate ? hidden : null,
+                Lists = lists is not null && !lists.ToHashSet().SetEquals(fields?.Lists ?? []) ? lists : null
+            };
+        }
+
+        // A title that is not on the list yet, with everything the person named.
+        public static AniListEntryChange PlanAdd(AniListAddData title, AniListTypeOptions? options, SaveWorkAniListEntryDataV1 wanted) => new(null, title.MediaId, title.IsManga)
+        {
+            Status = wanted.Status is { } named && Statuses.Contains(named) ? named : "PLANNING",
+            Progress = wanted.Progress,
+            Score = wanted.Score,
+            Scores = wanted.CategoryScores is { } given && options is { Categories.Count: > 0 } ? [.. options.Categories.Select((_, i) => Number(given.ElementAtOrDefault(i)))] : null,
+            Started = wanted.Started is { Length: > 0 } ? wanted.Started : null,
+            Finished = wanted.Finished is { Length: > 0 } ? wanted.Finished : null,
+            Repeats = wanted.Repeats,
+            Notes = wanted.Notes,
+            IsPrivate = wanted.IsPrivate,
+            Lists = wanted.Lists is { } sent && options is not null ? [.. options.Lists.Where(sent.Contains)] : null
+        };
+
+        // A year or a month alone is shown as no day; an empty field is then no wish to take it away.
+        private static string? Day(string? wanted, string? known) => wanted is null || wanted.Length == 0 && known is { Length: > 0 and < 10 } ? known : wanted;
+
+        private static decimal Number(string? score) => decimal.TryParse(score, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number) ? number : 0;
 
         // The status the entry has after the write.
         public static string StatusAfter(string status, AniListPush push) => push.Completes ? "COMPLETED" : push.StartsTracking || push.Reopens ? "CURRENT" : status;

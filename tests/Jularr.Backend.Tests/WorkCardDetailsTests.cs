@@ -47,6 +47,26 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Details_SongKeptBehindTheEdition_CountsOnlyWithAFile_AndAnEpisodeOfThatNumberAlways()
+        {
+            await using var host = await CreateAsync();
+            await SeedAsync(host);
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "ParentWorkUnitId", "WorkUnitTypeId", "Number") OVERRIDING SYSTEM VALUE VALUES (944, 903, 932, 2, 1001);
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (906, 6, 'Album');
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number") OVERRIDING SYSTEM VALUE VALUES (961, 906, 5, 1), (962, 906, 5, 2), (963, 906, 5, 1001), (964, 906, 5, 1002);
+                INSERT INTO "WorkEditions" ("Id", "WorkId") VALUES (906, 906);
+                INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (906, 906, 906);
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") VALUES (961, 906, 906, 961, 2), (964, 906, 906, 964, 2);
+                INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") VALUES
+                    (961, 801, 'f/961', 10, now(), now(), 961), (964, 801, 'f/964', 10, now(), now(), 964);
+                """);
+
+            var items = await ReadAsync(host, Library);
+            Assert.AreEqual((4, 3), (items.Single(item => item.Id == 903).UnitCount, items.Single(item => item.Id == 906).UnitCount));
+        }
+
+        [TestMethod]
         public async Task Details_FilmSeriesAndBook_CarryTheirFactsAndTheFileThatPlaysNow()
         {
             await using var host = await CreateAsync();

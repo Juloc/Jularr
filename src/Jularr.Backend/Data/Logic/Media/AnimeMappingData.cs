@@ -97,6 +97,18 @@ namespace Jularr.Backend.Data.Logic.Media
         public DateTime? GeneratedAt { get; }
     }
 
+    // AniList's schedule: JSON rows of AniListId, Episode and AirsAt.
+    internal sealed class ReleaseTimeData : BaseData
+    {
+        public ReleaseTimeData(string releaseTimes)
+        {
+            ReleaseTimes = releaseTimes;
+        }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.ReleaseTimes))]
+        public string ReleaseTimes { get; }
+    }
+
     // MyDubList's loaded German dub list: the ETags of its two files and how many AniList entries it gave.
     internal sealed class AnimeDubSourceData : BaseData
     {

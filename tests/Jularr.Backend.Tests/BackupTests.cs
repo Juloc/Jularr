@@ -277,6 +277,39 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("<key id=\"7\" />", File.ReadAllText(Path.Combine(keys.Path, "key-7.xml")));
         }
 
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task BasesSecretKeyChangesOnlyWhenTheDatabaseWasRestored(bool restores)
+        {
+            if (OperatingSystem.IsWindows()) Assert.Inconclusive("The stand-in for pg_restore is a shell script.");
+            using var folder = new LibraryTests.TemporaryDirectory();
+            using var source = new LibraryTests.TemporaryDirectory();
+            using var keys = new LibraryTests.TemporaryDirectory();
+            var tool = Path.Combine(folder.Path, "pg-restore.sh");
+            await File.WriteAllTextAsync(tool, "#!/bin/sh\nexit " + (restores ? "0" : "1") + "\n");
+            File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var baseData = Path.Combine(folder.Path, "base-data");
+            Directory.CreateDirectory(baseData);
+            await File.WriteAllTextAsync(Path.Combine(baseData, "secret.key"), "the key in use");
+            await using var host = await CreateHostAsync(new Dictionary<string, string>
+            {
+                ["Backup:Path"] = folder.Path,
+                ["Backup:PgRestorePath"] = tool,
+                ["DataProtection:KeyDirectory"] = keys.Path,
+                ["BASE_DATA"] = baseData
+            });
+            await WriteBackupAsync(folder.Path, "jularr-20261001-120000", BackupFiles.SchemaFingerprint);
+            var backedUp = Path.Combine(source.Path, "backed-up.key");
+            await File.WriteAllTextAsync(backedUp, "the key of the backup");
+            BackupFiles.SealKeys(source.Path, Path.Combine(folder.Path, "jularr-20261001-120000", BackupFiles.SealedKeysName), "correct horse", backedUp);
+
+            using var answer = await host.SendAsync(HttpMethod.Post, Route + "/jularr-20261001-120000/restore", new RestoreBackupDataV1("correct horse"));
+
+            Assert.AreEqual(restores, answer.IsSuccessStatusCode, await answer.Content.ReadAsStringAsync());
+            Assert.AreEqual(restores ? "the key of the backup" : "the key in use", await File.ReadAllTextAsync(Path.Combine(baseData, "secret.key")));
+        }
+
         private static async Task WriteBackupAsync(string root, string name, string fingerprint)
         {
             var folder = Path.Combine(root, name);

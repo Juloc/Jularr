@@ -44,12 +44,15 @@ internal fun SearchField(
     onSubmit: (String) -> Unit,
     onFocus: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** The button at the end of the field. */
+    trailing: @Composable () -> Unit,
 ) {
     val manager = LocalFocusManager.current
     val hint = phoneString(R.string.mobile_search_hint)
     Row(
-        modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp).fillMaxWidth().height(52.dp)
-            .clip(CircleShape).background(Phone.colors.soft).padding(start = 18.dp, end = 6.dp),
+        modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().height(52.dp)
+            // The fill alone is round: a clip would cut the number on the filter button.
+            .background(Phone.colors.soft, CircleShape).padding(start = 18.dp, end = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -76,11 +79,15 @@ internal fun SearchField(
                 }
             },
         )
-        if (text.isNotEmpty()) {
-            val clear = phoneString(R.string.mobile_search_clear)
-            Box(Modifier.size(48.dp).clip(CircleShape).clickable { onChange("") }, contentAlignment = Alignment.Center) {
-                Icon(PhoneIcons.Close, contentDescription = clear, modifier = Modifier.size(20.dp))
+        // The two buttons stand together, without the gap of the field.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (text.isNotEmpty()) {
+                val clear = phoneString(R.string.mobile_search_clear)
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable { onChange("") }, contentAlignment = Alignment.Center) {
+                    Icon(PhoneIcons.Close, contentDescription = clear, modifier = Modifier.size(20.dp))
+                }
             }
+            trailing()
         }
     }
 }

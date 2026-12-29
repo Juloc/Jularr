@@ -40,10 +40,14 @@ Built once, when the admin pages move to base; the old menu stays as it is until
 | Group | Entries |
 | --- | --- |
 | (no heading) | Dashboard, Activity |
-| Media | Works, Library |
-| Acquisition | Downloads, Wanted, Search, Sources, Quality profiles |
-| Connections | Integrations, Storage, AI |
-| System | Users, Settings, Languages, Maintenance |
+| Media | Works, Libraries |
+| Acquisition | Wanted, Search, Downloads, Sources, Quality profiles |
+| System | People, Users, Integrations, Connections, AI, Storage, Settings, Installation, Languages, Maintenance |
+
+As built (`src/Jularr.Web/JularrMenu.cs`, 2026-12-22): the administration is a menu of its own behind "Administration" at the foot; base swaps the side
+menu and writes the way back, the entries stand under the headings of the table above (the owner, 2026-12-24: everything in sight, with headings; no switch and no folding). A person's menu is Discover, Library and Favourites
+as foldable groups with the same media under each (`/discover/anime`, `/library/anime`, `/favorites/anime`; `alles` is every medium), then Calendar,
+My requests and Statistics. Changing the group keeps the medium; a medium that is switched off (Features) is not shown.
 
 - No "Administration" heading and no page search above the menu. The one search at the top finds titles, and in the admin area also
   admin pages and single settings (for example "proxy" leads to Instance).

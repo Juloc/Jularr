@@ -19,6 +19,9 @@ struct ServerOrigin: Hashable, Codable, Sendable {
         return "\(scheme)://\(name)" + (port.map { ":\($0)" } ?? "")
     }
 
+    /// For people to read: without the scheme and its default port.
+    var display: String { String(string.dropFirst(scheme.count + 3)) }
+
     var isSecure: Bool { scheme == "https" }
 
     func matches(_ url: URL) -> Bool {

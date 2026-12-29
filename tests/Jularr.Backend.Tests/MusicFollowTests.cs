@@ -153,6 +153,26 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("Over", (await ReadAsync<PageResult<MusicNewReleaseV1>>(host, NewReleases)).Items.Single().Title);
         }
 
+        [TestMethod]
+        public async Task ReleaseThatIsAnAudiobook_IsNeitherOpenedNorLoadedAsAnAlbum()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await CreateHostAsync(storage.Path, new MusicArtistTests.FakeArtistSources());
+            await SaveAsync(host, new SaveMusicFollowDataV1(loadsAtOnce: true));
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "PersonFollows" SET "FollowedAt" = now() - interval '30 days', "LoadsAtOnceSince" = now() - interval '30 days';
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") OVERRIDING SYSTEM VALUE VALUES (900, 3, 'Episode');
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (900, 'musicbrainz', 'dddddddd-0000-0000-0000-000000000001');
+                """);
+            await AddReleaseAsync(host, 1, "Episode", Day(-4));
+            await MusicArtistTests.RunAsync(host);
+
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionRequests\""));
+            Assert.IsNull((await ReadAsync<PageResult<MusicNewReleaseV1>>(host, NewReleases)).Items.Single().WorkId);
+            using var opened = await host.SendAsync(HttpMethod.Post, "/api/v1/music/artists/1/missing/dddddddd-0000-0000-0000-000000000001/work");
+            Assert.AreEqual(HttpStatusCode.NotFound, opened.StatusCode, await opened.Content.ReadAsStringAsync());
+        }
+
         private static string Day(int fromToday) => $"to_char(current_date + {fromToday}, 'YYYY-MM-DD')";
 
         private static Task AddReleaseAsync(Host host, int number, string title, string date, int kind = 1, string secondary = "") => host.Fixture.RunSqlAsync($"""

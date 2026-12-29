@@ -134,7 +134,7 @@ public sealed class TakeoverPage(BaseSessionBridge bridge, RunTakeoverV1 run) : 
         page.Add(new Muted("takeover.connect_text"));
         page.Add(new Form(Path,
             new HiddenField("step", "connect"),
-            new FormSelect("source", "takeover.f.source", Form, choices, ((byte)TakeoverSourceType.Prowlarr).ToString(CultureInfo.InvariantCulture)),
+            new FormSelect("source", "takeover.f.source", Form, choices, ((byte)TakeoverSourceType.Prowlarr).ToString(CultureInfo.InvariantCulture)) { Dropdown = true },
             new FormControl("url", "takeover.f.url", Form, ControlKind.Text, 500).Required().Hint("takeover.f.url_hint"),
             new FormControl("key", "takeover.f.key", Form, ControlKind.Password, 200).Required().NoEcho().Hint("takeover.f.key_hint"),
             new ActionBar(null, null, new Button("takeover.preview", ButtonKind.Primary))));
@@ -162,7 +162,7 @@ public sealed class TakeoverPage(BaseSessionBridge bridge, RunTakeoverV1 run) : 
             options.AddRange(libraries.Select(x => new Choice(x.LibraryRootId!.Value.ToString(CultureInfo.InvariantCulture), "takeover.library_default", Text: x.LibraryName)));
             children.Add(new HiddenField("folder" + number, folders[i].Path));
             children.Add(new Muted(new Text(folders[i].Path)));
-            children.Add(new FormSelect("library" + number, "takeover.folder_label", Form, [.. options], chosen?.LibraryRootId?.ToString(CultureInfo.InvariantCulture) ?? "").Hint("takeover.folder_hint"));
+            children.Add(new FormSelect("library" + number, "takeover.folder_label", Form, [.. options], chosen?.LibraryRootId?.ToString(CultureInfo.InvariantCulture) ?? "") { Dropdown = true }.Hint("takeover.folder_hint"));
         }
 
         if (sizes.Length > 0)

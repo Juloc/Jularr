@@ -24,7 +24,7 @@ namespace Jularr.Backend.Logic.Account
         private static readonly AccountAuthenticationData MissingAccount = new(1, 1, null, false, false);
         private static readonly string MissingPasswordHash = PasswordHasher.HashPassword(MissingAccount, Guid.NewGuid().ToString());
 
-        // Only the two switches; the role and state stay, so no session ends and no other admin's change is undone.
+        // Only the switches; the role and state stay, so no session ends and no other admin's change is undone.
         public static async Task UpdateAccountFlagsAsync(this LogicContext ctx, AccountFlagsData data, CancellationToken ct)
         {
             var sql = new SqlStatement();
@@ -35,6 +35,7 @@ namespace Jularr.Backend.Logic.Account
                 SET
                     "MayConfirmSources" = @MayConfirmSources,
                     "TranscodingPriority" = @TranscodingPriority,
+                    "MayDownload" = coalesce(@MayDownload, account."MayDownload"),
                     "UpdatedAt" = clock_timestamp()
                 WHERE
                     account."Id" = @Id;
@@ -60,6 +61,7 @@ namespace Jularr.Backend.Logic.Account
                     "IsEnabled" = @IsEnabled,
                     "MayConfirmSources" = coalesce(@MayConfirmSources, account."MayConfirmSources"),
                     "TranscodingPriority" = coalesce(@TranscodingPriority, account."TranscodingPriority"),
+                    "MayDownload" = coalesce(@MayDownload, account."MayDownload"),
                     "CredentialRevision" = account."CredentialRevision" + CASE
                         WHEN account."AccountRoleTypeId" <> @AccountRoleTypeId OR account."IsEnabled" <> @IsEnabled THEN 1
                         ELSE 0
@@ -111,7 +113,147 @@ namespace Jularr.Backend.Logic.Account
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
+        public static async Task<AccountStateData?> ReadAccountStateAsync(this LogicContext ctx, long accountId, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = """SELECT "AccountRoleTypeId", "IsEnabled" FROM "Accounts" WHERE "Id" = @AccountId;""";
+            sql.Parameters.Add(new AccountParameters(accountId));
+            return await ctx.ReadOptionalAsync<AccountStateData>(sql, ct);
+        }
+
+        public static async Task<Guid?> FindPersonOfAccountAsync(this LogicContext ctx, long accountId, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = """SELECT "BaseUserId" FROM "AccountBaseUsers" WHERE "AccountId" = @AccountId;""";
+            sql.Parameters.Add(new AccountParameters(accountId));
+            return await ctx.ReadSql.ExecuteScalarAsync(sql, ct) is Guid person ? person : null;
+        }
+
+        public static async Task<IReadOnlyList<MappedPersonData>> ReadMappedPeopleAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    person."BaseUserId",
+                    account."AccountRoleTypeId",
+                    account."IsEnabled"
+                FROM
+                    "AccountBaseUsers" AS person
+                INNER JOIN
+                    "Accounts" AS account ON account."Id" = person."AccountId"
+                ORDER BY
+                    account."Id";
+                """;
+            return await ctx.ReadSql.ReadListAsync<MappedPersonData>(sql, ct);
+        }
+
+        public static async Task<bool> HasAccountsAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    EXISTS (SELECT 1 FROM "Accounts");
+                """;
+            return await ctx.ReadSql.ExecuteScalarAsync(sql, ct) is true;
+        }
+
+        public static async Task<IReadOnlyList<MappedPasswordData>> ReadMappedPasswordsAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    person."BaseUserId",
+                    password."PasswordHash",
+                    password."ChangedAt"
+                FROM
+                    "AccountBaseUsers" AS person
+                INNER JOIN
+                    "AccountPasswords" AS password ON password."AccountId" = person."AccountId"
+                ORDER BY
+                    person."AccountId";
+                """;
+            return await ctx.ReadSql.ReadListAsync<MappedPasswordData>(sql, ct);
+        }
+
+        // Whether the person set or changed a password on base after that moment (base's history).
+        public static async Task<bool> HasPasswordSetOnBaseSinceAsync(this LogicContext ctx, PersonSinceParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            base.account_audit AS done
+                        WHERE
+                            done.user_id = @BaseUserId
+                            AND done.event IN ('password.changed', 'password.added', 'invite.used')
+                            AND done.at > @ChangedAt);
+                """;
+            sql.Parameters.Add(parameters);
+            return await ctx.ReadSql.ExecuteScalarAsync(sql, ct) is true;
+        }
+
+        // The accounts whose person has replaced the password on base since it was last set here. Base's tables exist only where it ever ran.
+        public static async Task<IReadOnlyList<long>> ReadAccountsWithPasswordReplacedOnBaseAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var has = new SqlStatement();
+            has.Statement =
+                """
+                SELECT
+                    to_regclass('base.account_audit') IS NOT NULL;
+                """;
+            if (await ctx.ReadSql.ExecuteScalarAsync(has, ct) is not true)
+            {
+                return [];
+            }
+
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    person."AccountId"
+                FROM
+                    "AccountBaseUsers" AS person
+                INNER JOIN
+                    "AccountPasswords" AS password ON password."AccountId" = person."AccountId"
+                WHERE
+                    EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            base.account_audit AS done
+                        WHERE
+                            done.user_id = person."BaseUserId"
+                            AND done.event IN ('password.changed', 'password.added', 'invite.used')
+                            AND done.at > password."ChangedAt")
+                ORDER BY
+                    person."AccountId";
+                """;
+            return [.. (await ctx.ReadSql.ReadListAsync<AccountParameters>(sql, ct)).Select(row => row.AccountId)];
+        }
+
+        // Whether the account is the only enabled Owner.
+        public static async Task<bool> IsLastOwnerAsync(this LogicContext ctx, long accountId, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    EXISTS (SELECT 1 FROM "Accounts" WHERE "Id" = @AccountId AND "AccountRoleTypeId" = 1 AND "IsEnabled")
+                    AND NOT EXISTS (SELECT 1 FROM "Accounts" WHERE "Id" <> @AccountId AND "AccountRoleTypeId" = 1 AND "IsEnabled");
+                """;
+            sql.Parameters.Add(new AccountParameters(accountId));
+            return await ctx.ReadSql.ExecuteScalarAsync(sql, ct) is true;
+        }
+
         // Disables once: a second run finds it disabled and bumps nothing. The bump ends the paired devices (their rows carry the old revision).
+        // The last enabled Owner stays enabled, whatever base says about its person.
         public static async Task DisableAccountAsync(this LogicContext ctx, AccountParameters parameters, CancellationToken ct)
         {
             var sql = new SqlStatement();
@@ -119,7 +261,8 @@ namespace Jularr.Backend.Logic.Account
                 """
                 UPDATE "Accounts"
                 SET "IsEnabled" = FALSE, "CredentialRevision" = "CredentialRevision" + 1, "UpdatedAt" = clock_timestamp()
-                WHERE "Id" = @AccountId AND "IsEnabled";
+                WHERE "Id" = @AccountId AND "IsEnabled"
+                    AND ("AccountRoleTypeId" <> 1 OR EXISTS (SELECT 1 FROM "Accounts" AS owner WHERE owner."Id" <> @AccountId AND owner."AccountRoleTypeId" = 1 AND owner."IsEnabled"));
                 """;
             sql.Parameters.Add(parameters);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
@@ -133,6 +276,7 @@ namespace Jularr.Backend.Logic.Account
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
+        // The last enabled Owner keeps its role.
         public static async Task SetAccountRoleAsync(this LogicContext ctx, AccountRoleParameters parameters, CancellationToken ct)
         {
             var sql = new SqlStatement();
@@ -140,7 +284,8 @@ namespace Jularr.Backend.Logic.Account
                 """
                 UPDATE "Accounts"
                 SET "AccountRoleTypeId" = @AccountRoleTypeId, "UpdatedAt" = clock_timestamp()
-                WHERE "Id" = @AccountId AND "AccountRoleTypeId" <> @AccountRoleTypeId;
+                WHERE "Id" = @AccountId AND "AccountRoleTypeId" <> @AccountRoleTypeId
+                    AND ("AccountRoleTypeId" <> 1 OR NOT "IsEnabled" OR EXISTS (SELECT 1 FROM "Accounts" AS owner WHERE owner."Id" <> @AccountId AND owner."AccountRoleTypeId" = 1 AND owner."IsEnabled"));
                 """;
             sql.Parameters.Add(parameters);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);

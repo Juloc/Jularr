@@ -9,6 +9,8 @@ final class ServerStub: URLProtocol, @unchecked Sendable {
     struct Answer: Sendable {
         var status = 200
         var body = "{}"
+        /// Seconds until it comes.
+        var delay = 0.0
     }
 
     struct Sent: Sendable {
@@ -57,8 +59,17 @@ final class ServerStub: URLProtocol, @unchecked Sendable {
         ServerStub.sent.withLock { $0.append(entry) }
         let answer = ServerStub.answers.withLock { $0[url.path(percentEncoded: false)] ?? Answer(status: 404) }
         guard let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: [:]) else { return }
+        // On this thread the delay would hold up the other requests too.
+        guard answer.delay == 0 else {
+            DispatchQueue.global().asyncAfter(deadline: .now() + answer.delay) { self.give(response, answer.body) }
+            return
+        }
+        give(response, answer.body)
+    }
+
+    private func give(_ response: HTTPURLResponse, _ body: String) {
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(answer.body.utf8))
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 }

@@ -2,6 +2,7 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Logic.AniList;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.Logic.Profile;
+using Jularr.Backend.Data.User.AniList.V1;
 using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Infrastructure.Sql;
 
@@ -159,7 +160,8 @@ namespace Jularr.Backend.Logic.AniList
                         item."Score",
                         item."TotalCount",
                         item."TotalVolumes",
-                        item."UpdatedAt"
+                        item."UpdatedAt",
+                        item."Fields"
                     FROM
                         jsonb_to_recordset(@Entries::jsonb) AS item (
                             "MediaId" integer,
@@ -173,14 +175,26 @@ namespace Jularr.Backend.Logic.AniList
                             "Score" smallint,
                             "TotalCount" integer,
                             "TotalVolumes" integer,
-                            "UpdatedAt" timestamptz
+                            "UpdatedAt" timestamptz,
+                            "Fields" jsonb
                         )
+                ),
+                options AS (
+                    UPDATE
+                        "AniListConnections" AS connection
+                    SET
+                        "Options" = @Options::jsonb
+                    WHERE
+                        connection."ProfileId" = @ProfileId
+                        AND @Options::text IS NOT NULL
+                        AND connection."Options" IS DISTINCT FROM @Options::jsonb
                 ),
                 removed AS (
                     DELETE FROM
                         "AniListEntries" AS entry
                     WHERE
                         entry."ProfileId" = @ProfileId
+                        AND @IsWhole
                         AND NOT EXISTS (
                             SELECT
                                 1
@@ -191,7 +205,8 @@ namespace Jularr.Backend.Logic.AniList
                         )
                 )
                 INSERT INTO
-                    "AniListEntries" ("ProfileId", "MediaId", "ListEntryId", "IsManga", "Title", "CoverUrl", "Status", "Progress", "ProgressVolumes", "Score", "TotalCount", "TotalVolumes", "RemoteUpdatedAt")
+                    "AniListEntries" AS kept ("ProfileId", "MediaId", "ListEntryId", "IsManga", "Title", "CoverUrl", "Status", "Progress", "ProgressVolumes", "Score", "TotalCount", "TotalVolumes", "RemoteUpdatedAt",
+                        "Fields", "ImportedUpdatedAt")
                 SELECT
                     @ProfileId,
                     incoming."MediaId",
@@ -205,7 +220,9 @@ namespace Jularr.Backend.Logic.AniList
                     incoming."Score",
                     incoming."TotalCount",
                     incoming."TotalVolumes",
-                    incoming."UpdatedAt"
+                    incoming."UpdatedAt",
+                    incoming."Fields",
+                    CASE WHEN NOT @IsWhole THEN incoming."UpdatedAt" END
                 FROM
                     incoming
                 ON CONFLICT ("ProfileId", "MediaId") DO UPDATE
@@ -220,10 +237,109 @@ namespace Jularr.Backend.Logic.AniList
                     "Score" = EXCLUDED."Score",
                     "TotalCount" = EXCLUDED."TotalCount",
                     "TotalVolumes" = EXCLUDED."TotalVolumes",
-                    "RemoteUpdatedAt" = EXCLUDED."RemoteUpdatedAt";
+                    "RemoteUpdatedAt" = EXCLUDED."RemoteUpdatedAt",
+                    "Fields" = EXCLUDED."Fields",
+                    "ImportedUpdatedAt" = coalesce(EXCLUDED."ImportedUpdatedAt", kept."ImportedUpdatedAt");
                 """;
             sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // The entry left the person's list; progress made here stays.
+        public static async Task DeleteAniListEntryAsync(this LogicContext ctx, AniListProfileData profile, AniListMediaData media, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                DELETE FROM
+                    "AniListEntries" AS entry
+                WHERE
+                    entry."ProfileId" = @ProfileId
+                    AND entry."MediaId" = @MediaId;
+                """;
+            sql.Parameters.Add(profile);
+            sql.Parameters.Add(media);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // Which entry of AniList a title that is not on the list is: the title's own, else that of its first season.
+        public static Task<AniListAddData?> ReadAniListAddAsync(this LogicContext ctx, AniListChoiceData choice, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    known."Value"::integer AS "MediaId",
+                    work."MediaTypeId" = 3 AS "IsManga",
+                    connection."Options"::text AS "Options"
+                FROM
+                    "Works" AS work
+                    JOIN "AniListConnections" AS connection ON connection."ProfileId" = @ProfileId
+                    CROSS JOIN LATERAL (
+                        SELECT
+                            identity."Value",
+                            0 AS "Place"
+                        FROM
+                            "WorkExternalIdentities" AS identity
+                        WHERE
+                            identity."WorkId" = work."Id"
+                            AND identity."Namespace" = 'anilist'
+                        UNION ALL
+                        SELECT
+                            identity."Value",
+                            greatest(unit."Number", 1)::integer
+                        FROM
+                            "WorkUnits" AS unit
+                            JOIN "WorkUnitExternalIdentities" AS identity ON identity."WorkUnitId" = unit."Id" AND identity."Namespace" = 'anilist'
+                        WHERE
+                            unit."WorkId" = work."Id"
+                            AND unit."WorkUnitTypeId" = 1
+                            -- The specials only when they are asked for.
+                            AND (unit."Number" > 0 OR @MediaId::integer IS NOT NULL)
+                    ) AS known
+                WHERE
+                    work."Id" = @WorkId
+                    AND known."Value" ~ '^[1-9][0-9]{0,8}$'
+                    AND (@MediaId::integer IS NULL OR known."Value" = @MediaId::text)
+                ORDER BY
+                    known."Place",
+                    known."Value"::integer
+                LIMIT 1;
+                """;
+            sql.Parameters.Add(choice);
+            return ctx.ReadSql.ReadOptionalAsync<AniListAddData>(sql, ct);
+        }
+
+        // The entries AniList has for the seasons of a title, from the stored mapping: AniList is asked nothing.
+        public static Task<IReadOnlyList<WorkAniListPartV1>> ReadAniListPartsAsync(this LogicContext ctx, AniListWorkPartsData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    identity."Value"::integer AS "MediaId",
+                    unit."Number"::integer AS "SeasonNumber",
+                    identity."EpisodeOffset"::integer AS "EpisodeOffset",
+                    entry."Status",
+                    coalesce(entry."Progress", 0) AS "Progress",
+                    entry."TotalCount" AS "Total"
+                FROM
+                    "WorkUnits" AS unit
+                    JOIN "WorkUnitExternalIdentities" AS identity ON identity."WorkUnitId" = unit."Id" AND identity."Namespace" = 'anilist'
+                    LEFT JOIN "AniListEntries" AS entry ON entry."ProfileId" = @ProfileId AND entry."MediaId"::text = identity."Value"
+                WHERE
+                    unit."WorkId" = @WorkId
+                    AND unit."WorkUnitTypeId" = 1
+                    AND unit."Number" = floor(unit."Number")
+                    AND identity."Value" ~ '^[1-9][0-9]{0,8}$'
+                ORDER BY
+                    unit."Number" = 0,
+                    unit."Number",
+                    identity."EpisodeOffset",
+                    identity."Value"::integer;
+                """;
+            sql.Parameters.Add(data);
+            return ctx.ReadSql.ReadListAsync<WorkAniListPartV1>(sql, ct);
         }
 
         // Entries of a title in the library whose AniList state changed since it was taken over; the others wait as pending matches.

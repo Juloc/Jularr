@@ -79,9 +79,7 @@ internal class TvSubtitles(
     /** Counts up when a downloaded track is shown and the panel may close. */
     var downloaded by mutableIntStateOf(0)
         private set
-    private var sync by mutableStateOf(SubtitleSync())
-    private val timings = mutableMapOf<String, SubtitleTiming>()
-    private val remembered = mutableMapOf<String, Boolean>()
+    private val synced = SyncedTracks()
     private var timingJob: Job? = null
     private var timingSave: (suspend () -> Unit)? = null
     private var choiceJob: Job? = null
@@ -114,6 +112,9 @@ internal class TvSubtitles(
     val first: SubtitleLayer? get() = slots[0].layer
     val second: SubtitleLayer? get() = slots[1].layer
 
+    /** Of two chosen tracks, the place (0 first, 1 second) of the one the synchronise panel does not move; null with one. */
+    val unmoved: Int? get() = if (slots.all { it.key != null }) 1 - synced.slot else null
+
     init {
         SubtitleLoader.sweep(context)
     }
@@ -129,14 +130,16 @@ internal class TvSubtitles(
     private fun take(all: List<TvV1PlaybackTrack>) {
         tracks = all.filter { it.isShowable }
         features = SubtitleServer.of(all)
-        tracks.forEach { timings.getOrPut(it.key) { SubtitleTiming(it.offsetMs, it.tempo) } }
+        tracks.forEach { synced.keep(it.key, SubtitleTiming(it.offsetMs, it.tempo)) }
     }
 
     fun panelData() = SubtitlePanelData(
         tracks = tracks,
         first = slots[0].key,
         second = slots[1].key,
-        sync = sync,
+        sync = synced.state,
+        isSyncSecond = synced.slot == 1,
+        firstTiming = synced.timingOf(slots[0].key),
         appearance = appearance,
         server = features,
         search = search,
@@ -149,15 +152,16 @@ internal class TvSubtitles(
         when (action) {
             is RowAction.Subtitle -> chooseFirst(action.key)
             is RowAction.SecondSubtitle -> chooseSecond(action.key)
-            RowAction.LineStartsNow -> first?.let { layer ->
-                sync.lineStartsNow(layer.timeline, positionMs)?.let { retime(it) } ?: showNoLine()
+            is RowAction.SubtitleSyncTrack -> moveTrack(action.slot)
+            RowAction.LineStartsNow -> slots[synced.slot].layer?.let { layer ->
+                synced.state.lineStartsNow(layer.timeline, positionMs)?.let { retime(it) } ?: showNoLine()
             }
-            is RowAction.SubtitleTempo -> retime(sync.tempo(action.tempo))
-            RowAction.SubtitleMarkPoint -> sync = sync.mark(positionMs)
-            RowAction.SubtitleApplyPoints -> retime(sync.match(positionMs))
-            RowAction.SubtitleRestartPoints -> sync = sync.restartPoints()
-            RowAction.SubtitleReset -> retime(sync.reset())
-            RowAction.SubtitleRemember -> retime(sync.copy(remember = !sync.remember), save = true)
+            is RowAction.SubtitleTempo -> retime(synced.state.tempo(action.tempo))
+            RowAction.SubtitleMarkPoint -> synced.apply(synced.state.mark(positionMs))
+            RowAction.SubtitleApplyPoints -> retime(synced.state.match(positionMs))
+            RowAction.SubtitleRestartPoints -> synced.apply(synced.state.restartPoints())
+            RowAction.SubtitleReset -> retime(synced.state.reset())
+            RowAction.SubtitleRemember -> retime(synced.state.copy(remember = !synced.state.remember), save = true)
             RowAction.KeepOriginalStyle -> {
                 change(appearance.copy(keepOriginalStyle = !appearance.keepOriginalStyle))
                 val track = tracks.firstOrNull { it.key == slots[0].key }
@@ -177,12 +181,23 @@ internal class TvSubtitles(
 
     fun adjust(action: RowAction, direction: Int, repeat: Int): Boolean {
         when (action) {
-            RowAction.SubtitleShift -> retime(sync.shiftBy(direction, repeat))
-            RowAction.SubtitleCustomTempo -> retime(sync.tempoBy(direction))
+            RowAction.SubtitleShift -> retime(synced.state.shiftBy(direction, repeat))
+            RowAction.SubtitleCustomTempo -> retime(synced.state.tempoBy(direction))
             is RowAction.Appearance -> change(appearance.step(action.field, direction))
             else -> return false
         }
         return true
+    }
+
+    /** The synchronise panel opens on the first track again, unless the two-point helper waits for its second point. */
+    fun syncPanelClosed() {
+        if (synced.state.firstPoint == null) moveTrack(0)
+    }
+
+    private fun moveTrack(index: Int) {
+        // A change that still rests belongs to the track before.
+        flushTiming()
+        synced.choose(index)
     }
 
     /** The picture area in pixels and the video's own size, which styled tracks are drawn for. */
@@ -223,10 +238,8 @@ internal class TvSubtitles(
         val before = slot.layer?.let { slot.key }
         val track = key?.let { wanted -> tracks.firstOrNull { it.key == wanted } }
         slot.key = track?.key
-        if (index == 0) {
-            flushTiming()
-            sync = SubtitleSync(timings[track?.key] ?: SubtitleTiming(), remembered[track?.key] ?: true)
-        }
+        flushTiming()
+        synced.put(index, track?.key)
         if (track == null) {
             replace(slot, null)
             if (isChosen) saveChoice()
@@ -240,17 +253,17 @@ internal class TvSubtitles(
                 load = { at ->
                     calls.getOrPut(track.key) { Mutex() }.withLock {
                         val styled = index == 0 && appearance.keepOriginalStyle && track.key !in plain
-                        loader.load(track, styled, timings[track.key] ?: SubtitleTiming(), at)
+                        loader.load(track, styled, synced.timingOf(track.key), at)
                     }
                 },
                 discard = SubtitleLayer::close,
-                position = { (timings[track.key] ?: SubtitleTiming()).trackTime(player.player.currentPosition.coerceAtLeast(0)) },
+                position = { synced.timingOf(track.key).trackTime(player.player.currentPosition.coerceAtLeast(0)) },
                 now = SystemClock::elapsedRealtime,
             )
             try {
                 refresh.run(onSlow = { if (isActive) slot.isLoading = it }) { layer ->
                     // The timing may have been moved while the track was loading.
-                    layer.timing = timings[track.key] ?: SubtitleTiming()
+                    layer.timing = synced.timingOf(track.key)
                     if (isShown) slot.layer?.let(layer::takeOver)
                     layer.show(player.player.currentPosition.coerceAtLeast(0))
                     redraw?.cancel()
@@ -269,12 +282,12 @@ internal class TvSubtitles(
                 if (failure is AppApiException && failure.statusCode == 401) onUnauthorized() else showFailed()
                 if (isShown) return@launch
                 slot.key = before
+                synced.put(index, before)
                 if (isChosen) saveChoice()
                 if (before == null) {
                     replace(slot, null)
-                } else if (index == 0) {
-                    sync = SubtitleSync(timings[before] ?: SubtitleTiming(), remembered[before] ?: true)
-                    slot.layer?.timing = sync.timing
+                } else {
+                    slot.layer?.timing = synced.timingOf(before)
                     clock.refresh()
                 }
             }
@@ -292,7 +305,7 @@ internal class TvSubtitles(
             null
         } ?: return
         if (!currentCoroutineContext().isActive || slot.layer !== shown) return next.close()
-        next.timing = timings[key] ?: SubtitleTiming()
+        next.timing = synced.timingOf(key)
         next.takeOver(shown)
         next.show(player.player.currentPosition.coerceAtLeast(0))
         replace(slot, next)
@@ -327,12 +340,9 @@ internal class TvSubtitles(
         if (plain.add(key) && slots[0].key == key) show(0, key)
     }
 
-    private fun retime(next: SubtitleSync, save: Boolean = next.timing != sync.timing) {
-        sync = next
-        val key = slots[0].key ?: return
-        timings[key] = next.timing
-        remembered[key] = next.remember
-        first?.timing = next.timing
+    private fun retime(next: SubtitleSync, save: Boolean = next.timing != synced.state.timing) {
+        val key = synced.apply(next) ?: return
+        slots[synced.slot].layer?.timing = next.timing
         clock.refresh()
         if (save) saveTiming(key, next)
     }

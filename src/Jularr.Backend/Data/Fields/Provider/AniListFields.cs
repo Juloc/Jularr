@@ -43,6 +43,17 @@ namespace Jularr.Backend.Data.Fields.Provider
         public static readonly EnumField SyncProblemId = new(typeof(AniListSyncProblemType)) { Required = false };
         public static readonly BoolField IsInLibrary = new();
 
+        // What a person changes of an entry by hand; null leaves it.
+        public static readonly IntField OptionalCount = new() { Minimum = 0, Maximum = 100_000, Required = false };
+        public static readonly IntField OptionalPoints = new() { Minimum = 0, Maximum = 100, Required = false };
+        public static readonly BoolField OptionalFlag = new() { Required = false };
+        public static readonly StringField Day = new() { MaximumLength = 10, Required = false };
+        public static readonly StringField Notes = new() { MaximumLength = 8000, Required = false };
+        public static readonly StringArrayField CategoryScores = new() { ItemMaximumLength = 12, AllowBlankItems = true, Required = false };
+        public static readonly StringArrayField ListNames = new() { ItemMaximumLength = 200, Required = false };
+        public static readonly StringField OptionalJson = new() { Required = false };
+        public static readonly BoolField IsWhole = new();
+
         // JSON rows handed to one statement.
         public static readonly StringField Rows = new() { AllowBlank = false };
     }

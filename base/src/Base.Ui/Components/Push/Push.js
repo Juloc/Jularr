@@ -3,26 +3,7 @@
 // gives it; the app's private key never leaves the server) and posts the endpoint and the two keys of the browser to the doors of this origin with the header X-Base: 1 (SEC-04). No word of a person lives here: every message
 // comes from a data- attribute the server wrote (I18N-01), and nothing is made into markup (SEC-05).
 import { word } from './dom.js';
-
-const toBytes = (text) => {
-  const plain = text.replace(/-/g, '+').replace(/_/g, '/');
-  return Uint8Array.from(atob(plain.padEnd(Math.ceil(plain.length / 4) * 4, '=')), (c) => c.charCodeAt(0));
-};
-const toText = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-
-/** A refusal of a door: the code of its error. */
-class Refused extends Error {
-  constructor(status, body) { super(body?.error || 'failed'); this.status = status; this.body = body; }
-}
-
-async function post(url, body) {
-  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Base': '1' }, body: JSON.stringify(body ?? {}), credentials: 'same-origin' });
-  const text = await response.text();
-  let json = null;
-  try { json = text ? JSON.parse(text) : null; } catch { /* not JSON: no body to read */ }
-  if (!response.ok) throw new Refused(response.status, json);
-  return json;
-}
+import { toBytes, toText, Refused, post } from './doors.js';
 
 class Denied extends Error {}
 
@@ -33,9 +14,8 @@ class BPush extends HTMLElement {
   get #box() { return this.querySelector('.push-go'); }
 
   connectedCallback() {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { this.classList.add('unsupported'); return; }     // no push here: the part is not offered, and its room goes
-    for (const el of this.querySelectorAll('[hidden]:not(.push-msg)')) el.hidden = false;
-    this.classList.add('ready');
+    // no push here: the switch stays (nothing on a loaded page goes away), turns itself back and says so when it is pressed
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { this.#box.addEventListener('change', () => { this.#box.checked = false; this.#say(word(this, 'unavailable')); }); return; }
     this.#box.addEventListener('change', this.#onChange);
     this.#sync();
   }
@@ -63,12 +43,12 @@ class BPush extends HTMLElement {
     return registration ? registration.pushManager.getSubscription() : null;
   }
 
-  /** The switch shows what this browser has: a subscription and the permission. A denied permission cannot be asked again from here, so the switch is off and says why. */
+  /** The switch shows what this browser has: a subscription and the permission. A denied permission cannot be asked again from here: the switch is off, and a press says why (no line appears by itself). */
   async #sync() {
     try {
       const sub = await this.#subscription();
       this.#box.checked = !!sub && Notification.permission === 'granted';
-      if (Notification.permission === 'denied') this.#say(word(this, 'denied'));
+      if (this.dataset.offer !== undefined) this.hidden = this.#box.checked;
     } catch { /* the switch stays off */ }
   }
 
@@ -81,6 +61,7 @@ class BPush extends HTMLElement {
     this.#say(word(this, 'busy'));
     try {
       if (wanted) await this.#turnOn(); else await this.#turnOff();
+      if (this.dataset.offer !== undefined) { this.#say(wanted ? word(this, 'on') : ''); return; }      // the desk with its open apps stays as it is
       location.reload();           // the account page lists the devices now
     } catch (error) {
       box.checked = !wanted;

@@ -1,15 +1,15 @@
 namespace Jularr.Frontend.Framework
 {
     // The mockups' card grid: as many cards per row as fit. Pages put FeatureCards in it.
-    public sealed class CardGrid : HtmlElement
+    public sealed class FeatureGrid : HtmlElement
     {
-        public CardGrid(params IUiComponent[] cards) : base("div", cards)
+        public FeatureGrid(params IUiComponent[] cards) : base("div", cards)
         {
             Class("card-grid");
         }
     }
 
-    // One card of a CardGrid (a connection, a provider): an icon tile, a name with one line under it and its state chip in the head; body rows under them;
+    // One card of a FeatureGrid (a connection, a provider): an icon tile, a name with one line under it and its state chip in the head; body rows under them;
     // actions at the foot, the first group at the start, the second at the end. Name and line are one line each and show whole in a tip when clipped.
     // With an id the card is a Region: an action inside it swaps just this card.
     public sealed class FeatureCard : HtmlElement

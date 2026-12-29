@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using Jularr.Integrations.Data.Nas;
+using Jularr.Integrations.Logic.Common;
 
 namespace Jularr.Integrations.Logic.Nas
 {
@@ -18,6 +19,7 @@ namespace Jularr.Integrations.Logic.Nas
                 mac.CopyTo(packet, 6 + index * mac.Length);
             }
 
+            OutsideCalls.ThrowIfClosed();
             try
             {
                 using var client = new UdpClient(AddressFamily.InterNetwork) { EnableBroadcast = true };

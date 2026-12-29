@@ -1,5 +1,6 @@
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Provider;
+using Jularr.Backend.Data.Fields.Media;
 using Jularr.Backend.Data.Fields.Provider;
 
 namespace Jularr.Backend.Data.User.AniList.V1
@@ -70,8 +71,10 @@ namespace Jularr.Backend.Data.User.AniList.V1
     public sealed class WorkAniListV1 : BaseResponse
     {
         public WorkAniListV1(bool isConnected, bool isOnList, string? status, bool isVolume, int progress, int? total, int localProgress, AniListSyncStateType? syncStateId,
-            AniListSyncProblemType? syncProblemId = null, int? mediaId = null)
+            AniListSyncProblemType? syncProblemId = null, int? mediaId = null, int score = 0, DateTime? syncedAt = null)
         {
+            Score = score;
+            SyncedAt = syncedAt;
             MediaId = mediaId;
             SyncProblemId = syncProblemId;
             IsConnected = isConnected;
@@ -117,6 +120,77 @@ namespace Jularr.Backend.Data.User.AniList.V1
         // Set only where the two do not meet by themselves: sending is off, a write failed, or the account needs attention.
         [DataField(typeof(AniListFields), nameof(AniListFields.SyncProblemId))]
         public AniListSyncProblemType? SyncProblemId { get; }
+
+        // Points out of a hundred, 0 while the person gave none.
+        [DataField(typeof(AniListFields), nameof(AniListFields.Count))]
+        public int Score { get; }
+
+        // The scale of the person's own scores; null until a pass has read it.
+        public string? ScoreFormat { get; init; }
+
+        // The dates, the note, the own lists and the scores by category; null when the title is not on the list, and until a pass has read them.
+        public AniListEntryDetailsV1? Details { get; init; }
+
+        // Every entry AniList has for this title: it gives each season, sometimes half a season, one of its own. Empty when Jularr knows the title only as a whole.
+        public IReadOnlyList<WorkAniListPartV1> Parts { get; init; } = [];
+
+        // When the account's list was last read.
+        [DataField(typeof(AniListFields), nameof(AniListFields.Moment))]
+        public DateTime? SyncedAt { get; }
+    }
+
+    // The title, one of its entries on AniList, or the entry of one season; without either the entry that is being followed.
+    public sealed class WorkAniListParametersV1 : BaseParameters
+    {
+        public WorkAniListParametersV1(long workId, int? mediaId = null, int? seasonNumber = null)
+        {
+            WorkId = workId;
+            MediaId = mediaId;
+            SeasonNumber = seasonNumber;
+        }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.OptionalMediaId))]
+        public int? MediaId { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.OptionalCount))]
+        public int? SeasonNumber { get; }
+    }
+
+    // One entry AniList has for a season of a title, and where the profile stands with it there.
+    public sealed class WorkAniListPartV1 : BaseResponse
+    {
+        public WorkAniListPartV1(int mediaId, int seasonNumber, int episodeOffset, string? status, int progress, int? total)
+        {
+            MediaId = mediaId;
+            SeasonNumber = seasonNumber;
+            EpisodeOffset = episodeOffset;
+            Status = status;
+            Progress = progress;
+            Total = total;
+        }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.MediaId))]
+        public int MediaId { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.Count))]
+        public int SeasonNumber { get; }
+
+        // The episodes of the season before the entry's first one (AniList gives the second half of a season an entry of its own).
+        [DataField(typeof(AniListFields), nameof(AniListFields.Count))]
+        public int EpisodeOffset { get; }
+
+        // Null when it is not on the list.
+        [DataField(typeof(AniListFields), nameof(AniListFields.OptionalStatus))]
+        public string? Status { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.Progress))]
+        public int Progress { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.Total))]
+        public int? Total { get; }
     }
 
     // How many entries of the profile's list sit in one status.

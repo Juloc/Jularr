@@ -30,8 +30,11 @@ using Jularr.Integrations.Logic.Libretro;
 using Jularr.Integrations.Logic.MusicBrainz;
 using Jularr.Integrations.Logic.Wikimedia;
 using Jularr.Integrations.Logic.Common;
+using Jularr.Integrations.Logic.Apple;
+using Jularr.Integrations.Logic.Dnb;
 using Jularr.Integrations.Logic.Gutenberg;
 using Jularr.Integrations.Logic.AcoustId;
+using Jularr.Integrations.Logic.Fanart;
 using Jularr.Integrations.Logic.Hardcover;
 using Jularr.Integrations.Logic.Opds;
 using Jularr.Integrations.Logic.OpenLibrary;
@@ -93,6 +96,9 @@ namespace Jularr.Backend.Service.Core
         public const string SessionScheme = "jularr.session";
         public const string DeviceBearerScheme = "jularr.device";
         public const string BaseSessionScheme = "jularr.base";
+
+        // The keyed data source on base's schema of the same database.
+        public const string BaseDataSource = "jularr.base";
         public const string DeviceTokenHeader = "Jularr-Device-Token";
         public const string AdminPolicyName = "jularr.admin";
         public const string StorageReadPolicyName = "storage.read";
@@ -131,8 +137,8 @@ namespace Jularr.Backend.Service.Core
             var webStatementTimeout = configuration.GetValue<TimeSpan?>("Database:WebStatementTimeout") ?? SqlLanes.WebStatementTimeout;
             var workerStatementTimeout = configuration.GetValue<TimeSpan?>("Database:WorkerStatementTimeout") ?? SqlLanes.WorkerStatementTimeout;
             // The sessions of the base host live in its schema of this same database; its own data source, its own pool, and the Search Path is base's schema alone (base refuses any other).
-            services.AddKeyedSingleton("jularr.base", (_, _) => Base.Data.Database.Create(new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = null }.ConnectionString, null, Jularr.Shared.BaseHostIdentity.Schema));
-            services.AddSingleton(provider => new SessionReader(provider.GetRequiredKeyedService<NpgsqlDataSource>("jularr.base")));
+            services.AddKeyedSingleton(BaseDataSource, (_, _) => Base.Data.Database.Create(new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = null }.ConnectionString, null, Jularr.Shared.BaseHostIdentity.Schema));
+            services.AddSingleton(provider => new SessionReader(provider.GetRequiredKeyedService<NpgsqlDataSource>(BaseDataSource)));
             services.AddSingleton(_ => SqlDatabase.Create(connectionString, SqlLane.Web, SqlLanes.WebPoolSize, SqlLanes.WebIdleInTransaction, webStatementTimeout));
             services.AddKeyedSingleton(SqlLane.Worker, (_, _) => SqlDatabase.Create(connectionString, SqlLane.Worker, SqlLanes.WorkerPoolSize, SqlLanes.WorkerIdleInTransaction, workerStatementTimeout));
             services.AddSingleton(provider => new DatabaseBaseline(connectionString, provider.GetRequiredService<IOptions<BackupOptions>>().Value, provider.GetRequiredService<PostgresBackupTools>(),
@@ -192,6 +198,8 @@ namespace Jularr.Backend.Service.Core
                 configuration.GetSection("Backup").Bind(options);
                 options.Path = Folder(options.Path, "backups");
                 options.KeyDirectory = keyDirectory;
+                var baseData = configuration["BASE_DATA"] is { Length: > 0 } own ? own : Path.Combine(DataFolder(configuration), Jularr.Shared.BaseHostIdentity.DataFolder);
+                options.BaseKeyFile = Path.Combine(baseData, Base.Accounts.SecretBox.KeyFileName);
             });
             services.AddSingleton(new PostgresBackupTools
             {
@@ -249,10 +257,10 @@ namespace Jularr.Backend.Service.Core
             services.AddAuthentication()
                 .AddScheme<AuthenticationSchemeOptions, DeviceBearerHandler>(DeviceBearerScheme, null)
                 .AddScheme<AuthenticationSchemeOptions, BaseSessionHandler>(BaseSessionScheme, null)
-                // A device token first, then the base host's session cookie (it wins over the old cookie), else the old cookie.
+                // A device token first; with base as the sign-in then its session cookie (it wins over the old cookie); else the old cookie.
                 .AddPolicyScheme(SessionScheme, null, options => options.ForwardDefaultSelector = http =>
                     http.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? DeviceBearerScheme
-                    : http.RequestServices.GetService<SessionReader>() is not null && BaseSessionHandler.HasCookie(http.Request) ? BaseSessionScheme
+                    : http.RequestServices.GetService<HostSignIn>() is { IsBase: true } && http.RequestServices.GetService<SessionReader>() is not null && BaseSessionHandler.HasCookie(http.Request) ? BaseSessionScheme
                     : CookieAuthenticationDefaults.AuthenticationScheme);
             services.PostConfigure<Microsoft.AspNetCore.Authentication.AuthenticationOptions>(options =>
             {
@@ -420,10 +428,15 @@ namespace Jularr.Backend.Service.Core
             // Codex installed, which is "not connected" everywhere.
             services.TryAddSingleton(_ => new CodexConnection(new CodexCli { ExecutablePath = null, HomePath = Path.Combine(Path.GetTempPath(), "jularr-codex-unconfigured") }));
 
+            // Who signs browsers in: this host itself, unless the program registers base's sign-in after this call.
+            services.TryAddSingleton<HostSignIn>();
+            services.TryAddSingleton(provider => new OldSessionSignOut(provider.GetRequiredService<SqlDatabase>(),
+                provider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>(), provider.GetRequiredService<TimeProvider>()));
+
             // Recent warnings and errors for the Owner's system page.
             services.TryAddSingleton<AcquisitionSearchSignal>();
             // Base's notifications of the same database; a bare container (tests) has no base data source and sends nothing.
-            services.TryAddSingleton(provider => new Jularr.Backend.Service.System.Acquisition.V1.BaseNotices(provider.GetKeyedService<NpgsqlDataSource>("jularr.base")));
+            services.TryAddSingleton(provider => new Jularr.Backend.Service.System.Acquisition.V1.BaseNotices(provider.GetKeyedService<NpgsqlDataSource>(BaseDataSource)));
             services.TryAddSingleton<LiveChanges>();
             services.TryAddSingleton<RemoteSignals>();
             services.TryAddSingleton<ActiveSearches>();
@@ -442,6 +455,8 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton(new RequestPace<OpenLibraryClient>(OpenLibraryClient.DefaultSpacing));
             services.TryAddSingleton(new RequestPace<AniListClient>(AniListClient.DefaultSpacing));
             services.TryAddSingleton(new RequestPace<MusicBrainzClient>(MusicBrainzClient.DefaultSpacing));
+            services.TryAddSingleton(new RequestPace<DnbClient>(DnbClient.DefaultSpacing));
+            services.TryAddSingleton(new RequestPace<AppleBooksClient>(AppleBooksClient.DefaultSpacing));
             services.TryAddSingleton(new RequestPace<IgdbClient>(IgdbClient.DefaultSpacing));
             services.TryAddSingleton(new NarouPace(NarouClient.RequestInterval));
             services.TryAddSingleton<HealthChecks>();
@@ -497,6 +512,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddTransient<AniListAccounts>();
             services.TryAddTransient<MusicMetadata>();
             services.TryAddTransient<GameMetadata>();
+            services.TryAddTransient<GameMatcher>();
             services.TryAddTransient<DirectSources>();
             services.TryAddTransient<NyaaSources>();
             services.TryAddTransient<SubtitleProviders>();
@@ -593,9 +609,13 @@ namespace Jularr.Backend.Service.Core
             AddClient<MyDubListClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true, baseAddress: providers.AnimeDubs,
                 handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
             AddClient<MusicBrainzClient>(services, ExternalCallLimits.Answer(20), 4, agent: true, baseAddress: providers.MusicBrainz, provider: "musicbrainz");
+            AddClient<DnbClient>(services, ExternalCallLimits.Answer(30), 8, agent: true, baseAddress: DnbClient.Address);
+            AddClient<AppleBooksClient>(services, ExternalCallLimits.Answer(30), 8, agent: true, baseAddress: AppleBooksClient.Address);
             // Artist pictures: Wikidata names the image, Wikimedia Commons its address, author and licence. Public addresses only, and on MusicBrainz's route.
             AddClient<WikimediaClient>(services, ExternalCallLimits.Answer(20), 2, agent: true, handler: () => CoverClient.CreateHandler(covers),
                 publicOnly: true, routing: new ClientRouting(["musicbrainz"], PublicOnly: true));
+            // Artist pictures with the Owner's key. It travels in a header; the default handler follows no redirect, so it reaches no other host.
+            AddClient<FanartClient>(services, ExternalCallLimits.Answer(20), 2, agent: true, baseAddress: providers.Fanart, provider: "fanarttv");
             AddClient<IgdbClient>(services, ExternalCallLimits.Answer(20), 8, agent: true, provider: "igdb");
             AddClient<LibretroClient>(services, ExternalCallLimits.Answer(60), 16, agent: true, baseAddress: providers.Libretro);
             AddClient<SynologyClient>(services, ExternalCallLimits.Answer(30), 4, handler: SynologyClient.CreateHandler);
@@ -670,15 +690,8 @@ namespace Jularr.Backend.Service.Core
                     continue;
                 }
 
-                var method = definition.OperationType switch
-                {
-                    ServiceOperationType.Read => "GET",
-                    ServiceOperationType.Create or ServiceOperationType.Execute => "POST",
-                    ServiceOperationType.Update => "PUT",
-                    ServiceOperationType.Delete => "DELETE",
-                    _ => throw new InvalidOperationException("Unknown service operation.")
-                };
-                if (definition.ServiceArea == ServiceArea.System || endpoint.Method != method
+                var method = CheckedMethod(type, endpoint, definition.OperationType);
+                if (definition.ServiceArea == ServiceArea.System
                     || !endpoint.Route.StartsWith("/api/", StringComparison.Ordinal)
                     || !routes.Add((method, endpoint.Route.ToUpperInvariant())))
                 {
@@ -700,7 +713,7 @@ namespace Jularr.Backend.Service.Core
                     throw new InvalidOperationException("API parameters, data and results must use BaseData contracts.");
                 }
 
-                if (definition.OperationType == ServiceOperationType.Read && !noData)
+                if (method == "GET" && !noData)
                 {
                     throw new InvalidOperationException("A read endpoint cannot require a request body.");
                 }
@@ -726,6 +739,11 @@ namespace Jularr.Backend.Service.Core
                     route.WithMetadata(sentByItself);
                 }
 
+                if (type.GetCustomAttribute<CountsItsOwnUseAttribute>() is { } countsItself)
+                {
+                    route.WithMetadata(countsItself);
+                }
+
                 if (definition.ServiceArea == ServiceArea.Public)
                 {
                     route.RequireRateLimiting(endpoint.RateLimit ?? "public").WithMetadata(new RequestSizeLimitAttribute(16 * 1024));
@@ -744,6 +762,24 @@ namespace Jularr.Backend.Service.Core
             }
 
             return endpoints;
+        }
+
+        // The method the operation asks for, which the declaration must name. Only a service marked for it executes on a GET.
+        internal static string CheckedMethod(Type type, ServiceEndpointAttribute endpoint, ServiceOperationType operation)
+        {
+            var isMarked = type.IsDefined(typeof(ExecutesOnGetAttribute), false);
+            var method = operation switch
+            {
+                ServiceOperationType.Read => "GET",
+                ServiceOperationType.Execute when isMarked => "GET",
+                ServiceOperationType.Create or ServiceOperationType.Execute => "POST",
+                ServiceOperationType.Update => "PUT",
+                ServiceOperationType.Delete => "DELETE",
+                _ => throw new InvalidOperationException("Unknown service operation.")
+            };
+            return endpoint.Method == method && (!isMarked || operation == ServiceOperationType.Execute)
+                ? method
+                : throw new InvalidOperationException("Invalid or duplicate service endpoint declaration.");
         }
 
         // A whole file or long list may take this long, as long as data keeps coming.
@@ -768,8 +804,9 @@ namespace Jularr.Backend.Service.Core
         // The one writer of a stored image for every host: entity tag and last change (a matching If-None-Match or If-Modified-Since answers 304), the cache time, and the headers that keep it a picture.
         public static IResult WriteCacheableFile(HttpContext http, ICacheableFileOutput stored)
         {
+            // After its age a kept image is still shown at once and asked for again behind the page.
             http.Response.Headers.CacheControl = stored.IsVersioned ? "private,max-age=31536000,immutable"
-                : stored.MaxAge is { } age ? "private,max-age=" + ((long)age.TotalSeconds).ToString(global::System.Globalization.CultureInfo.InvariantCulture) : "private,no-cache";
+                : stored.MaxAge is { } age ? "private,max-age=" + ((long)age.TotalSeconds).ToString(global::System.Globalization.CultureInfo.InvariantCulture) + ",stale-while-revalidate=2592000" : "private,no-cache";
             http.Response.Headers.XContentTypeOptions = "nosniff";
             http.Response.Headers.Vary = "Accept";
             if (stored.ContentType.StartsWith("image/svg", StringComparison.OrdinalIgnoreCase))
@@ -784,7 +821,8 @@ namespace Jularr.Backend.Service.Core
             async ([AsParameters] TParameters parameters, [FromServices] TService service, HttpContext http,
                 [FromServices] IAntiforgery antiforgery, CancellationToken cancellationToken) =>
             {
-                if (service.OperationType != ServiceOperationType.Read && !IsAppRequest(http))
+                // Only a service marked to execute on a GET goes without a token, like a read.
+                if (service.OperationType != ServiceOperationType.Read && !typeof(TService).IsDefined(typeof(ExecutesOnGetAttribute), false) && !IsAppRequest(http))
                 {
                     await antiforgery.ValidateRequestAsync(http);
                 }
@@ -807,6 +845,13 @@ namespace Jularr.Backend.Service.Core
                 if (result is ICacheableFileOutput stored)
                 {
                     return WriteCacheableFile(http, stored);
+                }
+
+                if (result is ITaggedFileOutput tagged)
+                {
+                    http.Response.Headers.CacheControl = "private,no-cache";
+                    http.Response.Headers.XContentTypeOptions = "nosniff";
+                    return (IResult)Results.Stream(tagged.Content, tagged.ContentType, entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue(tagged.ETag), enableRangeProcessing: true);
                 }
 
                 if (result is IFileOutput file)
@@ -910,6 +955,18 @@ namespace Jularr.Backend.Service.Core
             // Clear only after committed logout.
             if (result is ISessionEndResult { EndsCurrentSession: true })
             {
+                // with base as the sign-in this host's own session from before ends too; base's session ends with the sign-out in any case
+                var isBase = http.RequestServices.GetService<HostSignIn>() is { IsBase: true };
+                if (isBase)
+                {
+                    await http.RequestServices.GetRequiredService<OldSessionSignOut>().EndAsync(http, http.RequestAborted);
+                }
+
+                if (isBase || BaseSessionHandler.HasCookie(http.Request))
+                {
+                    await BaseSessionHandler.SignOutAsync(http, http.RequestAborted);
+                }
+
                 await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                 http.User = new ClaimsPrincipal(new ClaimsIdentity());
                 http.Response.Cookies.Delete(AuthenticationNonceCookieName, new CookieOptions { Path = "/", Secure = http.Request.IsHttps, HttpOnly = true, SameSite = SameSiteMode.Strict });

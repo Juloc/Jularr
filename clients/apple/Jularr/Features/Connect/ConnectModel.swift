@@ -45,11 +45,15 @@ enum PairingState: Equatable {
 final class ConnectModel {
     enum Address: Equatable { case editing, connecting, failed(ConnectProblem) }
 
+    /// What the search in the home network has to show.
+    enum Nearby: Equatable { case searching, found([FoundServer]), nothing, denied }
+
     private static let textsKey = "server-texts"
 
     let store: AccountStore
     let deviceName: String
     private let gateway: any ServerGateway
+    private let search: any ServerSearch
     private let defaults: UserDefaults?
 
     var texts = ConnectTexts() {
@@ -58,6 +62,7 @@ final class ConnectModel {
     var input = ""
     var address = Address.editing
     var pairing = PairingState.starting
+    private(set) var nearby = Nearby.searching
     var server: ServerOrigin?
     var openID: UUID?
     var askSignOut: Account?
@@ -75,10 +80,15 @@ final class ConnectModel {
 
     private(set) var connectTask: Task<Void, Never>?
     private var pairingTask: Task<Void, Never>?
+    private(set) var searchTask: Task<Void, Never>?
+    private var showsAddressPage = false
+    private var isActive = true
 
-    init(store: AccountStore, gateway: any ServerGateway, defaults: UserDefaults?, deviceName: String) {
+    init(store: AccountStore, gateway: any ServerGateway, search: any ServerSearch, defaults: UserDefaults?,
+         deviceName: String) {
         self.store = store
         self.gateway = gateway
+        self.search = search
         self.defaults = defaults
         self.deviceName = deviceName
         texts.server = defaults?.dictionary(forKey: Self.textsKey) as? [String: String] ?? [:]
@@ -100,24 +110,103 @@ final class ConnectModel {
         path.append(.address)
     }
 
+    func addressPageAppeared() {
+        showsAddressPage = true
+        searchAgain()
+    }
+
+    func addressPageLeft() {
+        showsAddressPage = false
+        searchTask?.cancel()
+    }
+
+    /// Coming back searches once more while nothing is found: the person may have answered the system's question
+    /// about the home network, or changed it in the Settings.
+    func sceneChanged(active: Bool) {
+        let returned = active && !isActive
+        isActive = active
+        if case .found = nearby { return }
+        if returned && showsAddressPage { searchAgain() }
+    }
+
+    func searchAgain() {
+        searchTask?.cancel()
+        nearby = .searching
+        let search = search
+        searchTask = Task {
+            // The lookups of the public addresses run beside the search and are cancelled with it.
+            await withDiscardingTaskGroup { lookups in
+                var isDenied = false
+                for await event in search.events() {
+                    if Task.isCancelled { return }
+                    switch event {
+                    case .found(let server):
+                        var servers: [FoundServer] = if case .found(let known) = nearby { known } else { [] }
+                        if servers.contains(where: { $0.origin == server.origin }) { break }
+                        servers.append(server)
+                        nearby = .found(servers)
+                        lookups.addTask { await self.lookUpPublicAddress(of: server.origin) }
+                    case .denied:
+                        isDenied = true
+                        // While not active the system's question may still be open; the return decides.
+                        if isActive { nearby = .denied }
+                    case .allowed:
+                        isDenied = false
+                        nearby = .searching
+                    }
+                }
+                if !Task.isCancelled && nearby == .searching && !isDenied { nearby = .nothing }
+            }
+        }
+    }
+
+    private func lookUpPublicAddress(of home: ServerOrigin) async {
+        let gateway = gateway
+        let address = await PublicAddress.of(home) { try await gateway.publicURL($0) }
+        guard let address, !Task.isCancelled, case .found(var servers) = nearby,
+              let index = servers.firstIndex(where: { $0.origin == home }) else { return }
+        servers[index].publicAddress = address
+        nearby = .found(servers)
+    }
+
     func connect() {
         guard address != .connecting else { return }
-        let candidates: [ServerOrigin]
         do {
-            candidates = try ServerAddress.candidates(input)
+            connect(try ServerAddress.candidates(input))
         } catch {
             address = .failed(error as? AddressError == .insecureRemote ? .insecureRemote : .invalidAddress)
-            return
         }
+    }
+
+    func connect(to found: FoundServer) {
+        guard address != .connecting else { return }
+        connect([found.origin], confirmed: found.publicAddress)
+    }
+
+    /// `confirmed` is a public address the list already looked up: it goes first and is not asked for again.
+    private func connect(_ candidates: [ServerOrigin], confirmed: ServerOrigin? = nil) {
         address = .connecting
+        let gateway = gateway
         connectTask = Task {
+            if let confirmed {
+                let answers = (try? await gateway.checkServer(confirmed)) != nil
+                if Task.isCancelled { return }
+                if answers {
+                    address = .editing
+                    pair(with: confirmed)
+                    return
+                }
+            }
             var problem = ConnectProblem.noServer
             for origin in candidates {
                 do {
                     try await gateway.checkServer(origin)
                     if Task.isCancelled { return }
+                    // A confirmed address that did not answer is not looked up again.
+                    let outside = confirmed == nil ? await PublicAddress.of(origin) { try await gateway.publicURL($0) } : nil
+                    if Task.isCancelled { return }
                     address = .editing
-                    pair(with: origin)
+                    pair(with: outside ?? origin)
                     return
                 } catch let error as APIError {
                     problem = ConnectProblem(error)

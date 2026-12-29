@@ -2,6 +2,7 @@ package de.juloc.jularr.tv.player
 
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackTrack
 import de.juloc.jularr.core.api.playbackextras.TvV1SubtitleOffer
+import de.juloc.jularr.core.player.subtitles.SubtitleTiming
 import de.juloc.jularr.tv.R
 import de.juloc.jularr.tv.subtitles.AppearanceField
 import de.juloc.jularr.tv.subtitles.SearchStatus
@@ -22,7 +23,10 @@ data class SubtitlePanelData(
     val tracks: List<TvV1PlaybackTrack> = emptyList(),
     val first: String? = null,
     val second: String? = null,
+    /** The state of the track the synchronise panel moves: the second when [isSyncSecond]. */
     val sync: SubtitleSync = SubtitleSync(),
+    val isSyncSecond: Boolean = false,
+    val firstTiming: SubtitleTiming = SubtitleTiming(),
     val appearance: SubtitleAppearance = SubtitleAppearance(),
     val server: SubtitleServer = SubtitleServer(),
     val search: SubtitleSearch = SubtitleSearch(),
@@ -60,7 +64,7 @@ internal object SubtitlePanels {
                 )
             }
             if (data.first != null) {
-                add(PanelRow(RowAction.Open(PanelId.SUBTITLE_SYNC), res(R.string.tv_player_subtitle_sync), syncSummary(data.sync, locale)))
+                add(PanelRow(RowAction.Open(PanelId.SUBTITLE_SYNC), res(R.string.tv_player_subtitle_sync), syncSummary(data.firstTiming, locale)))
             }
             add(PanelRow(RowAction.Open(PanelId.APPEARANCE), res(R.string.tv_player_appearance), appearanceSummary(data.appearance)))
             if (data.server.canSearch) add(PanelRow(RowAction.Open(PanelId.SEARCH), res(R.string.tv_player_subtitle_search)))
@@ -95,7 +99,7 @@ internal object SubtitlePanels {
 
     fun sync(data: SubtitlePanelData, locale: Locale): List<PanelRow> {
         val timing = data.sync.timing
-        return listOfNotNull(
+        return trackPills(data, locale) + listOfNotNull(
             shiftRow(data.sync),
             PanelRow(
                 RowAction.LineStartsNow,
@@ -120,6 +124,21 @@ internal object SubtitlePanels {
             },
             PanelRow(RowAction.SubtitleReset, res(R.string.tv_player_sync_reset)),
         )
+    }
+
+    /** With two subtitles on, the choice of the one that is moved. */
+    private fun trackPills(data: SubtitlePanelData, locale: Locale): List<PanelRow> {
+        val chosen = listOf(data.first, data.second).map { key -> data.tracks.firstOrNull { it.key == key } }
+        if (chosen.any { it == null }) return emptyList()
+        return chosen.filterNotNull().mapIndexed { slot, track ->
+            val label = if (slot == 0) R.string.tv_player_subtitle_sync_first else R.string.tv_player_subtitle_sync_second
+            PanelRow(
+                RowAction.SubtitleSyncTrack(slot),
+                res(label, PlayerPanels.languageName(track, locale)),
+                checked = data.isSyncSecond == (slot == 1),
+                isPill = true,
+            )
+        }
     }
 
     fun tempo(data: SubtitlePanelData, locale: Locale): List<PanelRow> {
@@ -205,8 +224,7 @@ internal object SubtitlePanels {
     fun appearanceSummary(look: SubtitleAppearance): PlayerText =
         res(R.string.tv_player_style_value, sizeName(look.size), colorName(look.color))
 
-    private fun syncSummary(sync: SubtitleSync, locale: Locale): PlayerText {
-        val timing = sync.timing
+    private fun syncSummary(timing: SubtitleTiming, locale: Locale): PlayerText {
         return if (timing.tempo == 1.0) {
             plain(AudioSyncMath.offsetText(timing.offsetMs, locale))
         } else {

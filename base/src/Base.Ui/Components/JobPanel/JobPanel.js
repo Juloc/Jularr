@@ -8,7 +8,9 @@
 const STEP_MS = 3000;
 const RETRY_MS = 2000;
 const WAIT_S = 25;
-import { reloadOnce } from './stream-plan.js';
+import { localPath } from './dom.js';
+import { reloadOnce, runsAgain } from './stream-plan.js';
+import { setShare } from './Meter.js';
 
 // the page reads itself again once per job at most (sessionStorage), so a job that stays "done" in what the server writes can never make a reload loop
 const again = (key) => { if (reloadOnce(sessionStorage, key)) location.reload(); };
@@ -28,8 +30,10 @@ class BJob extends HTMLElement {
   connectedCallback() {
     if (this.dataset.poll) { this.#steps(); return; }
     const state = () => this.querySelector('[data-job]')?.dataset.job;
-    if (state() === 'done' && !first.has(this)) { again(location.pathname + ':' + (this.id || this.querySelector('[data-job]')?.id || 'job')); return; }
+    const key = location.pathname + ':' + (this.id || this.querySelector('[data-job]')?.id || 'job');
+    if (state() === 'done' && !first.has(this)) { again(key); return; }
     if (state() !== 'running') return;
+    runsAgain(sessionStorage, key);      // a run seen running is a new one: its end is shown again, however soon after the last
     this.#tick = setInterval(() => {
       const region = this.closest('b-region');
       if (!region || state() !== 'running') { this.#stop(); return; }
@@ -47,7 +51,7 @@ class BJob extends HTMLElement {
   // ---- a job with steps ----
 
   #steps() {
-    const poll = local(this.dataset.poll);
+    const poll = localPath(this.dataset.poll);
     if (!poll) return;
     this.#seq = Number(this.dataset.seq) || 0;
     this.#seen = true;
@@ -138,8 +142,7 @@ class BJob extends HTMLElement {
     const pct = all > 0 ? Math.round((got / all) * 100) : 0;
     const row = this.querySelector('.meter-row');
     if (row) {
-      const fill = row.querySelector('.mfill');
-      if (fill) { fill.className = 'mfill'; fill.classList.add('meter-w-' + (pct > 0 ? Math.max(2, pct) : 0)); }
+      setShare(row, pct > 0 ? Math.max(2, pct) : 0);
       row.setAttribute('aria-valuenow', String(pct));
       row.setAttribute('aria-valuetext', pct + ' %');
       const label = row.querySelector('.meter-text');
@@ -167,11 +170,5 @@ class BJob extends HTMLElement {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-const local = (p) => {
-  if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//') || p.includes('\\')) return null;
-  const u = new URL(p, location.origin);
-  return u.origin === location.origin ? u.pathname + u.search : null;
-};
 
 customElements.define('b-job', BJob);

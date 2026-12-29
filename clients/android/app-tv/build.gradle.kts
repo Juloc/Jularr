@@ -70,6 +70,7 @@ android {
 
 dependencies {
     implementation(project(":core-api"))
+    implementation(project(":core-app"))
     implementation(project(":core-model"))
     implementation(project(":core-player"))
     implementation(project(":core-design"))

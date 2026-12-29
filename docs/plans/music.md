@@ -51,11 +51,13 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | P1 | Phone: music and audiobooks with background play, lock screen, download for on the way | yes |
 | later | Gapless and crossfade, mixes, lyrics, scrobbling, TV | yes |
 
+W1 as built on the title page: `ListenPlayer` hangs in the bar of the frame (`BaseAppOptions.FrameBar`) and keeps playing from page to page; an album plays from `/title/{id}` with Play, Shuffle or a track. Its lists, backdrop and picture inks are stopgaps in `ListenParts` and `listen-player.css` until base has them (base branch `feat/player-parts`).
+
 B1, so far: a file is bound to a song by its recording id, else by disc, number and title (from its tags, else from its name), by count and order only when it says nothing and every song has a file. Category 3030 is no music in the album search, RSS and judging (a release filed there is refused), and `.m4b` is no music in import and in a music library's scan; what was taken before stays.
 
 B2: a length within three seconds only decides between songs of the same name; the edition and the artists are not stored yet (A1, B3).
 
-B3: the job `musicArtists` reads kind, discography and picture (Wikimedia through MusicBrainz's Wikidata link, hosts `upload.wikimedia.org` and `thumb.wikimedia.org`, on MusicBrainz's route) of the library's artists, again after 30 days. API: `GET /api/v1/music/artists`, `/artists/{personId}`, `/artists/{personId}/picture?w=`. Following an artist: see A2.
+B3: the job `musicArtists` reads kind, discography and picture (Wikimedia through MusicBrainz's Wikidata link, hosts `upload.wikimedia.org` and `thumb.wikimedia.org`, on MusicBrainz's route) of the library's artists, again after 30 days. API: `GET /api/v1/music/artists`, `/artists/{personId}`, `/artists/{personId}/picture?w=`. Following an artist: see A2. With the owner's fanart.tv project API key (provider `fanarttv`, stored protected) the picture is fanart.tv's first: `artistthumb` (API v3.2, key in the `api-key` header, pictures only from `assets.fanart.tv`, page address the artist's page there, no author or licence), Wikimedia's when it has none or fails. A source that cannot be read keeps the stored picture; a refused key shows in the health check; saving a key makes every artist due once. No key, no request.
 
 A2, as built (under `/api/v1/music`, per profile; no page yet):
 

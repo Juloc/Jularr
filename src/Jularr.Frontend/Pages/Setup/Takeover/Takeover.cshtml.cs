@@ -52,7 +52,7 @@ namespace Jularr.Frontend.Pages.Setup.Takeover
             var cards = new List<IUiComponent>();
             cards.AddRange(_keyed.Where(provider => !provider.HasSecret).Select(provider => KeyCard(provider.Key)));
             cards.AddRange(Sources.Select(Card));
-            page.Content.Add(new CardGrid([.. cards]).Class("card-grid setup-sources"));
+            page.Content.Add(new FeatureGrid([.. cards]).Class("card-grid setup-sources"));
         }
 
         // A takeover of films needs TMDB's key and one of series TheTVDB's; each missing key is typed here, in its card.

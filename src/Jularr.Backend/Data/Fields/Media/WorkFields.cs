@@ -40,5 +40,6 @@ namespace Jularr.Backend.Data.Fields.Media
         // When the first present file of a title came.
         public static readonly DateTimeField AddedAt = new();
         public static readonly StringArrayField Titles = new() { ItemMaximumLength = 500 };
+        public static readonly IntField AniListId = new() { Minimum = 1, Required = false };
     }
 }

@@ -143,7 +143,7 @@ public sealed class CatalogPage(BaseSessionBridge bridge, ReadExternalWorkSyncsV
 
         var children = new List<IComponent>
         {
-            new FormSelect("mode", "discover.mode", Form, [.. Modes.Select(m => new Choice(m, "discover.mode." + m))], mode).Hint("discover.mode_hint"),
+            new FormSelect("mode", "discover.mode", Form, [.. Modes.Select(m => new Choice(m, "discover.mode." + m))], mode) { Dropdown = true }.Hint("discover.mode_hint"),
         };
         foreach (var sync in _syncs) children.Add(CardOf(sync));
         if (_syncs.Count == 0) children.Add(new Muted("discover.none"));
@@ -153,7 +153,7 @@ public sealed class CatalogPage(BaseSessionBridge bridge, ReadExternalWorkSyncsV
                 new Muted("discover.covers_hint"),
                 new FormControl("cover-days", "discover.covers_days", Form, ControlKind.Number, 0, covers.KeepDays.ToString(CultureInfo.InvariantCulture)).Required().Range("1", "365"),
                 new FormControl("cover-mb", "discover.covers_mb", Form, ControlKind.Number, 0, covers.MaximumMegabytes.ToString(CultureInfo.InvariantCulture)).Required().Range("0", "1000000").Hint("discover.covers_mb_hint"),
-                new FormSelect("cover-format", "discover.covers_format", Form, [new Choice(nameof(CoverFormat.Jxl), "discover.covers_format.jxl"), new Choice(nameof(CoverFormat.WebP), "discover.covers_format.webp")], covers.FormatId.ToString())));
+                new FormSelect("cover-format", "discover.covers_format", Form, [new Choice(nameof(CoverFormat.Jxl), "discover.covers_format.jxl"), new Choice(nameof(CoverFormat.WebP), "discover.covers_format.webp")], covers.FormatId.ToString()) { Dropdown = true }));
         }
 
         children.Add(new ActionBar(null, null, new Button("common.save", ButtonKind.Primary)) { Pill = true, ShowOnChangeOf = FormId });

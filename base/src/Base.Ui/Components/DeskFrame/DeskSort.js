@@ -1,8 +1,9 @@
 // Sorting the keys of the taskbar by dragging (the owner's reference of 22 Dec), on the shared drag helper (Drag.js: a mouse after a few pixels, a finger after a long press). A copy of the key follows the pointer, the others slide aside
 // (FLIP, 135 ms; none with reduced motion), the bar scrolls when the copy is near its ends, and a copy carried more than ~68 px above or below the bar turns pale and is not dropped. What a place is (the index, the limits) is
-// DeskModel.js; this only draws it. The caller says which items there are (items), what each is called (name) and what a drop means (onDrop gets the names in the new order); the order is kept by the caller, never here.
+// DeskModel.js; this only draws it. The caller says which items there are (items), what each is called (name) and what a drop means (onDrop gets the names in the new order; room is the box a copy may be dropped in when it is wider than the bar that scrolls); the order is kept by the caller, never here.
 import { dragGesture } from './Drag.js';
 import { sortValid, edgeScroll, sortIndex, moveTo } from './DeskModel.js';
+import { still } from './glide.js';
 
 const FLIP_MS = 135;
 
@@ -28,7 +29,8 @@ export function sortRow(e, o) {
     const box = bar.getBoundingClientRect();
     const dx = at.x - at.fromX, dy = at.y - at.fromY;
     ghost.style.translate = dx + 'px ' + dy + 'px';
-    valid = sortValid(dy, at.x, box.left, box.right);
+    const room = o.room?.getBoundingClientRect() ?? box;      // the keys are only as wide as they are: the whole taskbar takes the drop
+    valid = sortValid(dy, at.x, room.left, room.right);
     ghost.style.opacity = valid ? '1' : '.45';
     const step = valid ? edgeScroll(at.x, box.left, box.right) : 0;
     const before = bar.scrollLeft;
@@ -38,7 +40,7 @@ export function sortRow(e, o) {
       const lefts = nodes.map((n) => n.getBoundingClientRect().left);
       moveTo(nodes, start, to).forEach((n, i) => { n.style.order = String(i); });
       index = to;
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (!still()) {
         nodes.forEach((n, i) => {
           const shift = lefts[i] - n.getBoundingClientRect().left;
           if (shift && n !== item) n.animate([{ translate: shift + 'px 0' }, { translate: '0px 0' }], { duration: FLIP_MS, easing: 'ease-out' });

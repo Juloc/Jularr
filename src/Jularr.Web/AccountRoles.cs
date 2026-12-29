@@ -12,6 +12,14 @@ public static class AccountRoles
         _ => null,
     };
 
+    /// <summary>The backend's role type to base's role key.</summary>
+    public static string ToBase(Jularr.Backend.Data.Enums.Account.AccountRoleType role) => role switch
+    {
+        Jularr.Backend.Data.Enums.Account.AccountRoleType.Owner => Base.Accounts.Roles.Admin,
+        Jularr.Backend.Data.Enums.Account.AccountRoleType.MediaManager => JularrWebHost.MediaManagerRole,
+        _ => "member",
+    };
+
     /// <summary>Base's role key to Jularr's, the reverse of <see cref="ToBase"/>; null for a role Jularr does not know.</summary>
     public static string? FromBase(string? baseRole) => baseRole switch
     {

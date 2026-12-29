@@ -23,9 +23,16 @@ namespace Jularr.Backend.Service.Public.Localization.V1
 
         protected override async Task<IServiceOutput> OnRead()
         {
-            return await _cache.GetOrLoadAsync(Parameters.UiLocaleId,
+            var pack = await _cache.GetOrLoadAsync(Parameters.UiLocaleId,
                 () => Context.ReadRequiredAsync<ReadUiTextsResultV1>(Statement(Parameters.UiLocaleId), CancellationToken), CancellationToken);
+            return WithPrefix(pack, Parameters.Prefix);
         }
+
+        /// <summary>The whole pack, or only the keys that start with the prefix.</summary>
+        internal static ReadUiTextsResultV1 WithPrefix(ReadUiTextsResultV1 pack, string? prefix) => prefix is null
+            ? pack
+            : new ReadUiTextsResultV1(pack.UiLocaleId, pack.Locale, pack.IsRightToLeft, pack.Version,
+                pack.Texts.Where(text => text.Key.StartsWith(prefix, StringComparison.Ordinal)).ToDictionary(StringComparer.Ordinal));
 
         /// <summary>One snapshot and one SELECT return the entire resolved language pack of a locale, with its fallbacks.</summary>
         internal static SqlStatement Statement(long uiLocaleId)

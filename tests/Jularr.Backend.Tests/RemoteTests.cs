@@ -256,6 +256,32 @@ namespace Jularr.Backend.Tests
             CollectionAssert.DoesNotContain(marked, "/api/v1/remote/tvs/{tvId:guid}/commands");
         }
 
+        [TestMethod]
+        public async Task APausedPlayersReports_AreNoUse_PlayingAndSeekingAre()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var clock = new MovingTime();
+            var activity = new UserActivity(clock);
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, services: services => services.AddSingleton(activity));
+            var (assetId, _) = await PlaybackTests.CreatePlayableAsync(host, storage.Path, wakeOnDemand: false);
+            var plan = await PlaybackTests.StartAsync(host, assetId);
+            async Task<bool> ReportedAsUseAsync(long positionMs, bool isStarted = false)
+            {
+                clock.Now += TimeSpan.FromHours(1);
+                using var response = await host.SendAsync(HttpMethod.Put, "/api/v1/playback/sessions/" + plan.PlaybackSessionId,
+                    new UpdatePlaybackDataV1(positionMs, 60_000, false, false, isStarted));
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+                return activity.IsUsedWithin(TimeSpan.FromMinutes(5));
+            }
+
+            Assert.IsTrue(await ReportedAsUseAsync(5_000), "Playing");
+            Assert.IsFalse(await ReportedAsUseAsync(5_000), "Paused");
+            Assert.IsFalse(await ReportedAsUseAsync(5_000), "Still paused");
+            Assert.IsTrue(await ReportedAsUseAsync(6_000), "Resumed");
+            Assert.IsTrue(await ReportedAsUseAsync(2_000), "Moved back");
+            Assert.IsTrue(await ReportedAsUseAsync(2_000, isStarted: true), "Starting to play");
+        }
+
         private sealed class MovingTime : TimeProvider
         {
             public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;

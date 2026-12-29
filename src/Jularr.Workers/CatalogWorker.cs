@@ -15,8 +15,7 @@ namespace Jularr.Workers
             await Runner.RunAsync("discoverFeeds", (services, token) =>
                 services.GetRequiredService<RefreshDiscoverFeedsV1>().ExecuteAsync<UpdateResult>(new RefreshDiscoverFeedsParametersV1(), default, token), ct);
             // "For you" of the few profiles that are due, computed here and only read by Discover.
-            await Runner.RunAsync("discoverTaste", (services, token) =>
-                services.GetRequiredService<RefreshDiscoverTasteV1>().ExecuteAsync<UpdateResult>(new RefreshDiscoverTasteParametersV1(), default, token), ct);
+            await TasteWorker.RunAsync(Runner, ct);
             // The catalog figures first: they need no module, while a switched-off full catalog ends the pass.
             await Runner.RunAsync("catalog", async (services, token) =>
             {

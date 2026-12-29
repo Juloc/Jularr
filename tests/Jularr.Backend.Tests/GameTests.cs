@@ -33,7 +33,7 @@ using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 namespace Jularr.Backend.Tests
 {
     [TestClass]
-    public sealed class GameTests
+    public sealed partial class GameTests
     {
         private const string ClientId = "twitch-client-id";
         private const string ClientSecret = "twitch-client-secret";
@@ -302,10 +302,10 @@ namespace Jularr.Backend.Tests
         }
 
         // A requested PC game that its download client has finished; the folder returned holds what the test puts in it.
-        private static async Task<string> GrabPcGameAsync(Host host, FakeIgdb igdb, LibraryTests.TemporaryDirectory downloads)
+        private static async Task<string> GrabPcGameAsync(Host host, FakeIgdb igdb, LibraryTests.TemporaryDirectory downloads, string clientId = ClientId, string clientSecret = ClientSecret)
         {
             var provider = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"Providers\" WHERE \"Key\" = 'igdb'"))!;
-            using var saved = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/providers/" + provider + "/secret", new SaveProviderSecretDataV1(ClientSecret, ClientId));
+            using var saved = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/providers/" + provider + "/secret", new SaveProviderSecretDataV1(clientSecret, clientId));
             using var imported = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/metadata", new ImportMetadataWorkDataV1(MediaType.Game, "1022"));
             var work = (await imported.Content.ReadFromJsonAsync<Jularr.Backend.Data.Admin.Media.V1.WorkDetailsV1>())!;
             using var listed = await host.SendAsync(HttpMethod.Get, "/api/v1/works/" + work.Id + "/platforms");

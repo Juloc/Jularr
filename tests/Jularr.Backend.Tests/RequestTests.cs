@@ -349,6 +349,15 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(2, await OpenCountAsync(""));
             Assert.AreEqual(1, await OpenCountAsync("?mediaTypeIds=Book"));
 
+            // Several tabs are a union and narrow with the types; the search narrows the list and the counts by the title.
+            CollectionAssert.AreEqual(new long[] { 301, 302, 303 }, await ReadAsync("?requestTabTypeIds=Open&requestTabTypeIds=Approved"));
+            CollectionAssert.AreEqual(new long[] { 303 }, await ReadAsync("?requestTabTypeIds=Approved&requestTabTypeIds=Done"));
+            CollectionAssert.AreEqual(new long[] { 302 }, await ReadAsync("?requestTabTypeIds=Open&mediaTypeIds=Book"));
+            var title = Uri.EscapeDataString((string)(await host.ScalarAsync("SELECT \"CanonicalTitle\" FROM \"Works\" WHERE \"Id\" = 10"))!);
+            CollectionAssert.AreEqual(new long[] { 301 }, await ReadAsync("?search=" + title));
+            Assert.AreEqual(1, await OpenCountAsync("?search=" + title));
+            Assert.AreEqual(0, await OpenCountAsync("?search=nothing-like-it"));
+
             // The page has the media-type bar and keeps the chosen types of the address.
             using var page = await host.SendAsync(HttpMethod.Get, "/Admin/Requests?type=books");
             var html = await page.Content.ReadAsStringAsync();

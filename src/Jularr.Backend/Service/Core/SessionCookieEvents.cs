@@ -10,9 +10,11 @@ namespace Jularr.Backend.Service.Core
         private readonly SessionAuthentication _authentication;
         private readonly AuthenticationOptions _options;
         private readonly TimeProvider _time;
+        private readonly HostSignIn _signIn;
 
-        public SessionCookieEvents(SessionAuthentication authentication, IOptions<AuthenticationOptions> options, TimeProvider time)
+        public SessionCookieEvents(SessionAuthentication authentication, IOptions<AuthenticationOptions> options, TimeProvider time, HostSignIn signIn)
         {
+            _signIn = signIn;
             _authentication = authentication;
             _options = options.Value;
             _time = time;
@@ -39,7 +41,23 @@ namespace Jularr.Backend.Service.Core
                 var lifetime = TimeSpan.FromHours(_options.SessionLifetimeHours);
                 var renew = context.Properties.AllowRefresh != false && context.Properties.ExpiresUtc is { } expiry && expiry - now < lifetime / 2;
                 var renewedExpiry = now.Add(lifetime);
-                await _authentication.VerifyAsync(context.HttpContext, context.Principal, context.HttpContext.RequestAborted, renew ? renewedExpiry.UtcDateTime : null);
+                var session = await _authentication.VerifyAsync(context.HttpContext, context.Principal, context.HttpContext.RequestAborted, renew && !_signIn.IsBase ? renewedExpiry.UtcDateTime : null);
+
+                // With base as the one sign-in this cookie signs in a paired device only. A password session from before opens nothing, and is left as it
+                // is: it is not renewed, and it stays the browser's proof of which account it had.
+                if (_signIn.IsBase)
+                {
+                    if (!session.IsDevice)
+                    {
+                        context.RejectPrincipal();
+                        return;
+                    }
+
+                    if (renew)
+                    {
+                        await _authentication.VerifyAsync(context.HttpContext, context.Principal, context.HttpContext.RequestAborted, renewedExpiry.UtcDateTime);
+                    }
+                }
 
                 // Publish after database commit.
                 if (renew)

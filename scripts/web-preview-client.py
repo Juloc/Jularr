@@ -44,7 +44,7 @@ class Browser:
         return response.status, {name.lower(): value for name, value in response.getheaders()}, data
 
     def form(self, path, **fields):
-        """A post of one of the new host's forms; a signed-in script names itself with X-Base instead of the form's token."""
+        """A post of one of the new pages' forms; a signed-in script names itself with X-Base instead of the form's token."""
         status, headers, data = self.send("POST", path, urllib.parse.urlencode(fields),
                                           {"Content-Type": "application/x-www-form-urlencoded", "Origin": ADDRESS, "X-Base": "1"})
         return status, headers, data.decode("utf-8", "replace")
@@ -134,7 +134,7 @@ def setup():
             print("Three audiobooks recognised.")
             return
         time.sleep(2)
-    print(f"Only {len(recordings(owner))} of 3 audiobooks are there; see the old host's log and run the check.")
+    print(f"Only {len(recordings(owner))} of 3 audiobooks are there; see host.log and run the check.")
 
 
 def recordings(browser):
@@ -161,7 +161,7 @@ def check():
     point("one sign-in for both people", owner.sign_in(SECRETS["OWNER_USER"], SECRETS["OWNER_PASSWORD"])
           and second.sign_in(SECRETS["SECOND_USER"], SECRETS["SECOND_PASSWORD"]))
     status, _, _ = owner.send("GET", "/calendar")
-    point("the same cookie opens a page of the new host and the API of the old one",
+    point("the same cookie opens a new page and the API",
           status == 200 and owner.api("GET", "/api/v1/auth").get("accountId") is not None, f"page {status}")
 
     scan(owner)

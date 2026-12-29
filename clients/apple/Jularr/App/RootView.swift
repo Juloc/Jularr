@@ -15,6 +15,9 @@ struct RootView: View {
         content
             .modifier(Look(forced: launch.appearance))
             .defaultAppStorage(launch.screen == nil ? .standard : Self.demoDefaults)
+            .background {
+                if let width = launch.width { NarrowWindow(width: width) }
+            }
     }
 
     @ViewBuilder private var content: some View {
@@ -28,6 +31,48 @@ struct RootView: View {
     }
 }
 
+/// XCUITest cannot resize an iPad window, so for the picture tests the app narrows its own: the window gets the
+/// width and the compact size class of split screen, and the rest of the screen stays empty.
+private struct NarrowWindow: UIViewRepresentable {
+    let width: CGFloat
+
+    func makeUIView(context: Context) -> Probe { Probe(width: width) }
+
+    func updateUIView(_ view: Probe, context: Context) {}
+
+    final class Probe: UIView {
+        private let width: CGFloat
+
+        init(width: CGFloat) {
+            self.width = width
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            narrow()
+        }
+
+        /// Also after a turn of the device, which gives the window the screen's size again.
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            narrow()
+        }
+
+        private func narrow() {
+            guard let window, let scene = window.windowScene else { return }
+            window.traitOverrides.horizontalSizeClass = .compact
+            let height = scene.effectiveGeometry.coordinateSpace.bounds.height
+            let frame = CGRect(x: 0, y: 0, width: width, height: height)
+            if window.frame != frame { window.frame = frame }
+        }
+    }
+}
+
 private struct DemoRootView: View {
     let screen: DemoScreen
     @State var model: AppModel
@@ -37,13 +82,13 @@ private struct DemoRootView: View {
     init(screen: DemoScreen, model: AppModel) {
         self.screen = screen
         let detail: String? = switch screen {
-        case .series: "devil"
-        case .film: "hailmary"
-        case .filmMissing: "spiderman"
-        case .filmSearching: "doomsday"
-        case .filmLoading: "godzilla"
-        case .filmNotGerman: "odyssee"
-        case .filmNowhere: "frisco"
+        case .series: "nudelladen"
+        case .film: "umlaufbahn"
+        case .filmMissing: "tarnbucht"
+        case .filmSearching: "letztefaehre"
+        case .filmLoading: "kupferwald"
+        case .filmNotGerman: "morgenwind"
+        case .filmNowhere: "wachturm"
         default: nil
         }
         if let detail { model.path = [.details(detail)] }
@@ -73,8 +118,8 @@ private struct DemoRootView: View {
         case .libraryNothing: model.setLibraryFilter(LibraryFilter(kind: .movie, genre: "Fantasy"))
         case .libraryEmpty: model.library.seed(none)
         case .watchlistEmpty: model.watchlist.seed(none)
-        case .search: model.search.seed(recents: ["Frieren", "Dune"])
-        case .searchHits: model.search.seed(query: "di", results: DemoSource().searchResults("di", kind: nil))
+        case .search: model.search.seed(recents: ["Varnholm", "Nudelladen"])
+        case .searchHits: model.search.seed(query: "ar", results: DemoSource().searchResults("ar", kind: nil))
         case .searchNothing: model.search.seed(query: "qqq", results: SearchResults())
         default: break
         }
@@ -90,21 +135,24 @@ private struct DemoRootView: View {
 
     @ViewBuilder private var content: some View {
         switch screen {
-        case .downloadParts: DownloadPartsDemo()
-        case .player: player(.film)
-        case .playerScrub: player(.film, scrubbing: true)
+        case .player: player(.episode)
+        case .playerScrub: player(.episode, scrubbing: true)
+        case .playerPreparing: player(.preparing)
+        case .playerReloading: player(.episode, rebuffering: true)
         case .playerNext: player(.nextEpisode)
         case .playerFailed: player(.failed)
         case .playerDisk: player(.waitingForDisk)
         case .playerSubtitles: player(.subtitles)
         case .playerTwoSubtitles: player(.twoSubtitles)
+        case .playerHiding: player(.hiding)
         default: MainTabs()
         }
     }
 
-    @ViewBuilder private func player(_ scene: DemoPlayback.Scene, scrubbing: Bool = false) -> some View {
-        if let title = model.title("devil") {
-            PlayerView(title: title, playback: DemoPlayback(scene: scene), scrubbing: scrubbing)
+    @ViewBuilder private func player(_ scene: DemoPlayback.Scene, scrubbing: Bool = false,
+                                     rebuffering: Bool = false) -> some View {
+        if let title = model.title("nudelladen") {
+            PlayerView(title: title, playback: DemoPlayback(scene: scene), scrubbing: scrubbing, rebuffering: rebuffering)
         }
     }
 }

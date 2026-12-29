@@ -185,7 +185,7 @@ public sealed class StorageEditPage(BaseSessionBridge bridge, ReadStorageMountV1
             var paths = _localPaths.ToList();
             if (item is not null && !paths.Contains(item.SharePath)) paths.Insert(0, item.SharePath);
             if (paths.Count == 0) page.Add(Notice.Warn(new Muted("storageedit.no_local")));
-            children.Add(new FormSelect("share_path", "storageedit.f.local_path", Form, [.. paths.Select(x => new Choice(x, "storageedit.f.local_path", Text: x))], item?.SharePath ?? paths.FirstOrDefault() ?? "").Hint("storageedit.f.local_hint"));
+            children.Add(new FormSelect("share_path", "storageedit.f.local_path", Form, [.. paths.Select(x => new Choice(x, "storageedit.f.local_path", Text: x))], item?.SharePath ?? paths.FirstOrDefault() ?? "") { Dropdown = true }.Hint("storageedit.f.local_hint"));
         }
         else
         {
@@ -193,7 +193,7 @@ public sealed class StorageEditPage(BaseSessionBridge bridge, ReadStorageMountV1
             children.Add(new FormControl("share_path", "storageedit.f.share_path", Form, ControlKind.Text, 1024, item?.SharePath ?? "").Required().Raw().Hints("off"));
             var versions = _versions.Where(x => x.StorageProtocolTypeId == _protocol).Select(x => x.ProtocolVersion).ToList();
             if (item?.ProtocolVersion is { } current && !versions.Contains(current)) versions.Insert(0, current);
-            if (versions.Count > 0) children.Add(new FormSelect("version", "storageedit.f.version", Form, [.. versions.Select(x => new Choice(x, "storageedit.f.version", Text: x))], item?.ProtocolVersion ?? versions[0]));
+            if (versions.Count > 0) children.Add(new FormSelect("version", "storageedit.f.version", Form, [.. versions.Select(x => new Choice(x, "storageedit.f.version", Text: x))], item?.ProtocolVersion ?? versions[0]) { Dropdown = true });
         }
 
         if (_protocol == StorageProtocolType.Smb)
@@ -203,15 +203,15 @@ public sealed class StorageEditPage(BaseSessionBridge bridge, ReadStorageMountV1
             // never the stored or a typed password: empty means "keep the stored one"
             var password = new FormControl("password", "storageedit.f.password", Form, ControlKind.Password, 1024).NoEcho().Hints("new-password");
             children.Add(item is { HasPassword: true } ? password.Hint("storageedit.f.password_stored") : password);
-            children.Add(new FormSelect("reach", "storageedit.f.reach", Form, [new Choice("0", "storageedit.reach.direct"), new Choice("1", "storageedit.reach.volume")], item is { IsVolume: true } ? "1" : "0").Hint("storageedit.f.reach_hint"));
+            children.Add(new FormSelect("reach", "storageedit.f.reach", Form, [new Choice("0", "storageedit.reach.direct"), new Choice("1", "storageedit.reach.volume")], item is { IsVolume: true } ? "1" : "0") { Dropdown = true }.Hint("storageedit.f.reach_hint"));
         }
 
-        children.Add(new FormSelect("access", "storageedit.f.access", Form, [new Choice("1", "storageedit.access.read"), new Choice("0", "storageedit.access.write")], item is { IsReadOnly: false } ? "0" : "1"));
+        children.Add(new FormSelect("access", "storageedit.f.access", Form, [new Choice("1", "storageedit.access.read"), new Choice("0", "storageedit.access.write")], item is { IsReadOnly: false } ? "0" : "1") { Dropdown = true });
         if (!local)
         {
             children.Add(new FormControl("wake_mac", "storageedit.f.wake_mac", Form, ControlKind.Text, 17, item?.WakeMacAddress ?? "").Raw().Hints("off"));
             children.Add(new FormControl("wake_broadcast", "storageedit.f.wake_broadcast", Form, ControlKind.Text, 15, item?.WakeBroadcastAddress ?? "").Raw().Hints("off", "decimal"));
-            children.Add(new FormSelect("wake_policy", "storageedit.f.wake_policy", Form, [new Choice("0", "storageedit.wake.owner"), new Choice("1", "storageedit.wake.demand")], item is { WakeOnDemand: true } ? "1" : "0"));
+            children.Add(new FormSelect("wake_policy", "storageedit.f.wake_policy", Form, [new Choice("0", "storageedit.wake.owner"), new Choice("1", "storageedit.wake.demand")], item is { WakeOnDemand: true } ? "1" : "0") { Dropdown = true });
         }
 
         var bar = new List<IComponent> { new LinkButton(StoragePage.Path, "common.cancel", ButtonKind.Quiet), new Button("common.save", ButtonKind.Primary) };

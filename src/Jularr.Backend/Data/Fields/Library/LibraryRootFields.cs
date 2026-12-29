@@ -7,6 +7,7 @@ namespace Jularr.Backend.Data.Fields.Library
     public static class LibraryRootFields
     {
         public static readonly LongField Id = new() { Minimum = 1 };
+        public static readonly LongArrayField Ids = new() { Minimum = 1, MaximumLength = 200, IsSet = true };
         public static readonly StringField Name = new(NpgsqlDbType.Varchar) { MaximumLength = 128, AllowBlank = false, Trim = true };
         public static readonly EnumField MediaTypeId = new(typeof(MediaType));
         public static readonly EnumField MediaSubtypeId = new(typeof(MediaSubtype)) { Required = false };

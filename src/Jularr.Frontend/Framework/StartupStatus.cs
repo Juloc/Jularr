@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Http.Features;
 
 namespace Jularr.Frontend.Framework
 {
-    public enum StartupPhase { Checking, BackingUp, Migrating, Starting, Failed }
+    public enum StartupPhase { Checking, BackingUp, Migrating, PreparingPages, Starting, Failed }
 
     // What the start is doing right now, for the status page: the phase, how far the migrations are, how long it has taken, or why it failed.
     public sealed record StartupSnapshot(StartupPhase Phase, bool Updating, int Done, int Total, TimeSpan Elapsed, DatabaseUpgradeFailure? Failure);
@@ -37,9 +37,11 @@ namespace Jularr.Frontend.Framework
                 {
                     DatabaseUpgradePhase.BackingUp => StartupPhase.BackingUp,
                     DatabaseUpgradePhase.Migrating => StartupPhase.Migrating,
+                    DatabaseUpgradePhase.PreparingPages => StartupPhase.PreparingPages,
                     _ => StartupPhase.Checking
                 };
-                _updating |= progress.Phase != DatabaseUpgradePhase.Checking;
+                // preparing the new pages alone is no update; after a backup or a migration it is a step of one
+                _updating |= progress.Phase is DatabaseUpgradePhase.BackingUp or DatabaseUpgradePhase.Migrating;
                 _done = progress.Done;
                 _total = progress.Total;
             }
@@ -196,6 +198,7 @@ namespace Jularr.Frontend.Framework
                 StartupPhase.BackingUp => DatabaseMaintenance.Text("maintenance.startup.text.backup"),
                 StartupPhase.Migrating => string.Format(CultureInfo.InvariantCulture, DatabaseMaintenance.Text("maintenance.startup.text.migrating"), snapshot.Done, snapshot.Total),
                 StartupPhase.Starting => DatabaseMaintenance.Text("maintenance.startup.text.starting"),
+                StartupPhase.PreparingPages => DatabaseMaintenance.Text("maintenance.startup.text.newPages"),
                 _ => DatabaseMaintenance.Text("maintenance.startup.text.checking")
             };
             var steps = snapshot.Updating ? Steps(snapshot) : "";
@@ -233,7 +236,7 @@ namespace Jularr.Frontend.Framework
             var current = snapshot.Phase switch
             {
                 StartupPhase.BackingUp => 0,
-                StartupPhase.Migrating => 1,
+                StartupPhase.Migrating or StartupPhase.PreparingPages => 1,
                 StartupPhase.Starting => 2,
                 _ => -1
             };

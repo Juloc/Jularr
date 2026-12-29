@@ -52,7 +52,7 @@ namespace Jularr.Backend.Service.User.Library.V1
         // Where the profile stands with the title: finished when its own progress or every unit is completed,
         // in progress when anything was started, else not started. Needs only the Work as "work" and the profile.
         // Only Works with progress of the profile are counted: without any, the state is "not started" either way, and catalog units are never read.
-        private const string ProgressCounts =
+        public const string ProgressCounts =
             """
                 SELECT
                     leaf."WorkId",
@@ -132,14 +132,14 @@ namespace Jularr.Backend.Service.User.Library.V1
 
         // One ordered page. The unit progress counts of every started Work are read only when the candidates sort or filter by progress
         // (PageProgressJoin); the cards count their own Work alone, like the availability, which runs for the selected Works alone.
-        public static string Page(string candidates, string isWatchlisted, bool includeDetails = false) =>
+        public static string Page(string candidates, string isWatchlisted, bool includeDetails = false, string? extraColumns = null) =>
             $$"""
             WITH "UnitProgressCounts" AS MATERIALIZED (
                 {{ProgressCounts}}
             )
             SELECT
                 {{Columns}},
-                {{isWatchlisted}} AS "IsWatchlisted"{{(includeDetails ? ",\n" + WorkCardDetails.Columns : "")}}
+                {{isWatchlisted}} AS "IsWatchlisted"{{(includeDetails ? ",\n" + WorkCardDetails.Columns : "")}}{{(extraColumns is null ? "" : ",\n" + extraColumns)}}
             FROM
                 unnest(ARRAY({{candidates}})) WITH ORDINALITY AS picked ("Id", "Place")
                 JOIN "Works" AS work ON work."Id" = picked."Id"

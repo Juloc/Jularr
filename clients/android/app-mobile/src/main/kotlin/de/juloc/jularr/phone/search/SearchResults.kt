@@ -38,10 +38,17 @@ internal fun PopularGrid(
     grid: GridState,
     scroll: LazyGridState,
     onlyOwn: Boolean,
+    filtered: Boolean,
     actions: CardActions,
     onMore: () -> Unit,
 ) {
-    val heading = phoneString(if (onlyOwn) R.string.mobile_search_own else R.string.mobile_search_popular)
+    val heading = phoneString(
+        when {
+            onlyOwn -> R.string.mobile_search_own
+            filtered -> R.string.mobile_search_hits
+            else -> R.string.mobile_search_popular
+        },
+    )
     TitleGridView(grid.cards, scroll, grid.loading, grid.loadingMore, onMore, actions, header = {
         item(span = { GridItemSpan(maxLineSpan) }, key = "heading") {
             Text(heading, fontSize = 17.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))

@@ -1,3 +1,4 @@
+using System.Security;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Worker;
 using Jularr.Backend.Data.System.Acquisition.V1;
@@ -27,6 +28,10 @@ namespace Jularr.Workers
             await Runner.RunAsync("animeDubs", (services, token) =>
                 services.GetRequiredService<SyncAnimeDubsV1>().ExecuteAsync<UpdateResult>(new MediaMatchParametersV1(), default, token), ct);
 
+            // The broadcast times of anime for the calendar, after the mappings that place them.
+            await Runner.RunAsync("releaseTimes", (services, token) =>
+                services.GetRequiredService<SyncReleaseTimesV1>().ExecuteAsync<UpdateResult>(new MediaMatchParametersV1(), default, token), ct);
+
             await Runner.RunAsync("aniListMatching", (services, token) =>
                 services.GetRequiredService<MatchAniListV1>().ExecuteAsync<UpdateResult>(new MediaMatchParametersV1(), default, token), ct);
 
@@ -34,9 +39,13 @@ namespace Jularr.Workers
             await Runner.RunAsync("aniListRelations", (services, token) =>
                 services.GetRequiredService<SyncAniListRelationsV1>().ExecuteAsync<UpdateResult>(new MediaMatchParametersV1(), default, token), ct);
 
-            // Titles without description and cover, three at a time with a pause for the provider.
+            // Games named by their file find their IGDB entry, then titles without description and cover are filled, three at a time with a pause for the provider.
             await Runner.RunWhileBusyAsync("metadataFill", async (services, token) =>
-                (await services.GetRequiredService<FillWorkMetadataV1>().ExecuteAsync<UpdateResult>(new CoverParametersV1(), default, token)).Success, TimeSpan.FromSeconds(5), ct);
+            {
+                var games = (await services.GetRequiredService<MatchGamesV1>().ExecuteAsync<UpdateResult>(new MediaMatchParametersV1(), default, token)).Success;
+                var details = (await services.GetRequiredService<FillWorkMetadataV1>().ExecuteAsync<UpdateResult>(new CoverParametersV1(), default, token)).Success;
+                return games || details;
+            }, TimeSpan.FromSeconds(5), ct);
 
             // Kind, discography and picture of a few artists of the library.
             await Runner.RunAsync("musicArtists", (services, token) =>
@@ -54,13 +63,16 @@ namespace Jularr.Workers
             await Runner.RunAsync("catalogCleanup", (services, token) =>
                 services.GetRequiredService<CleanCatalogTitlesV1>().ExecuteAsync<UpdateResult>(new CoverParametersV1(), default, token), ct);
 
-            // Covers still named by a provider, a pass of twenty at a time with a short pause; then, a few at a time, the books and albums no provider names a cover for take the one in their own file.
+            // Covers still named by a provider, a pass of twenty at a time with a short pause, and the images Discover shows first; then, a few at a time, the books and albums no provider names a cover for take the one in their own file.
             await Runner.RunWhileBusyAsync("covers", async (services, token) =>
             {
                 var providers = (await services.GetRequiredService<StoreCoversV1>().ExecuteAsync<UpdateResult>(new CoverParametersV1(), default, token)).Success;
                 var files = (await services.GetRequiredService<StoreBookFileCoversV1>().ExecuteAsync<UpdateResult>(new CoverParametersV1(), default, token)).Success;
                 var albums = (await services.GetRequiredService<StoreAlbumFileCoversV1>().ExecuteAsync<UpdateResult>(new CoverParametersV1(), default, token)).Success;
-                return providers || files || albums;
+                var discover = false;
+                try { discover = (await services.GetRequiredService<PrepareDiscoverCoversV1>().ExecuteAsync<UpdateResult>(new CoverParametersV1(), default, token)).Success; }
+                catch (SecurityException) { /* no lists are kept: the covers above do not wait for that module */ }
+                return providers || files || albums || discover;
             }, TimeSpan.FromSeconds(2), ct);
 
             // Stored covers in another format than the Owner's, a few images per pass and a pause between passes.

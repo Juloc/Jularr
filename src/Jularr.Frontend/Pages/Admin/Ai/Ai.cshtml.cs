@@ -41,7 +41,7 @@ namespace Jularr.Frontend.Pages.Admin.Ai
                 cards.Add(SettingsCard(_catalog, _settings, csrf));
             }
 
-            page.Content.Add(new CardGrid([.. cards]));
+            page.Content.Add(new FeatureGrid([.. cards]));
             page.Content.Add(Modal.Confirm(assets, DisconnectDialog, "admin.ai.disconnectTitle", "admin.ai.disconnect", Address + "?handler=Logout", csrf, new CodexConnectionParametersV1()));
         }
 

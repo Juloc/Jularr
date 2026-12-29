@@ -8,7 +8,7 @@ using Jularr.Integrations.Logic.MusicBrainz;
 
 namespace Jularr.Backend.Service.System.Media.V1
 {
-    // Followed audio play series: each is read again after a day, a few per run and only while somebody follows it, then its new episodes are proposed and told.
+    // Followed audio play series: each is read again after a day, a few per run and only while somebody follows it, then its new episodes are proposed, told and, where the switch is on, requested.
     internal sealed class AudioSeriesPass(MusicBrainzClient musicBrainz, FollowedReleaseDelivery delivery)
     {
         private const int PassSize = 3;
@@ -73,6 +73,7 @@ namespace Jularr.Backend.Service.System.Media.V1
                 return true;
             }, ct);
             await delivery.NotifyEpisodesAsync(context, ct);
+            await delivery.LoadEpisodesAsync(context, ct);
             return !isAway && due.Count > PassSize;
         }
     }

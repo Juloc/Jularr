@@ -86,7 +86,7 @@ namespace Jularr.Backend.Service.Admin.Library.V1
                             count(*) AS "FileCount",
                             sum(file."SizeBytes")::bigint AS "TotalBytes",
                             count(*) FILTER (WHERE file."MissingSince" IS NOT NULL) AS "MissingCount",
-                            count(*) FILTER (WHERE file."MediaAssetId" IS NULL) AS "UnmatchedCount"
+                            count(*) FILTER (WHERE file."MediaAssetId" IS NULL AND NOT (root."MediaTypeId" = 7 AND coalesce(file."PartNumber", 1) > 1)) AS "UnmatchedCount"
                         FROM
                             "StoredFiles" AS file
                             LEFT JOIN "MediaAssets" AS asset ON asset."Id" = file."MediaAssetId"

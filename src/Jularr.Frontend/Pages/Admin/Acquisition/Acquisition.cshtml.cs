@@ -277,7 +277,7 @@ namespace Jularr.Frontend.Pages.Admin.Acquisition
                 ? new A(Glyph("swap", 14), new Text("acquisition.connection.importProwlarr")).Class("button button--compact").Attribute("href", SetupWizard.Paths[SetupStepType.Takeover])
                 : new A(Glyph("drive", 14), new Text("downloadStorage.configure")).Class("button button--compact").Attribute("href", SetupWizard.Paths[SetupStepType.DownloadStorage]));
             cards.Add(new Div(new IconTile(Glyph("plus", 18), UiTone.Accent), new Div([.. adds]).Class("feature-card__group feature-card__group--wrap")).Class("feature-card feature-card--add"));
-            page.Content.Add(new CardGrid([.. cards]).Class("card-grid setup-connections"));
+            page.Content.Add(new FeatureGrid([.. cards]).Class("card-grid setup-connections"));
             AddDialogs(page, csrf);
         }
 

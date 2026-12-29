@@ -8,6 +8,7 @@
 // Text is made with createElement and textContent (SEC-05); the words are what the server wrote into the element.
 import { isTextTarget } from './DeskKeys.js';
 import { backStep, recentsOrder } from './PhoneBack.js';
+import { still } from './glide.js';
 
 const PHONE = '(max-width: 599px)';
 const MODES = ['sw-over', 'sw-cards', 'sw-app'];
@@ -31,6 +32,7 @@ class BSwitch extends HTMLElement {
   #open = false;                // the strip shows (Alt is held)
   #press = null;                // a swipe on a card
   #quiet = false;               // the click that follows a swipe is not a tap
+  #hidden = null;               // the window that lay behind the home screen when the phone was turned
 
   connectedCallback() {
     this.#desk = this.closest('b-desk');
@@ -54,6 +56,8 @@ class BSwitch extends HTMLElement {
     addEventListener('popstate', this.#pop);
     document.addEventListener('pointerdown', this.#edgeDown);
     document.addEventListener('pointerdown', this.#navDown, true);
+    const nav = this.#desk?.querySelector('.p-nav');
+    if (nav) nav.style.touchAction = 'none';
     document.addEventListener('pointerup', this.#edgeUp);
     document.addEventListener('pointercancel', this.#edgeCancel);
     this.#guard();
@@ -120,7 +124,7 @@ class BSwitch extends HTMLElement {
     const all = this.#phone ? this.#desk.windows() : this.#windows();
     for (const win of all) this.#closeCard(win, false);
     const home = () => { if (this.#mode === 'sw-cards') this.#leave(); };
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) home(); else setTimeout(home, CLOSE_MS + 40);
+    if (still()) home(); else setTimeout(home, CLOSE_MS + 40);
   }
 
   // a press on the navigation outside an open panel closes the panel by itself (light dismiss) before the click comes: the panels that were open at the press are kept, so that press is one step, not two
@@ -130,11 +134,11 @@ class BSwitch extends HTMLElement {
     this.#panelsAtPress = e.target instanceof Element && e.target.closest('.p-nav') ? [...document.querySelectorAll(':popover-open')] : null;
   };
 
-  // on the home screen a swipe up from the bottom edge opens the cards (the strip is `.l-edge` of the launcher)
+  // on the home screen a swipe up from the bottom edge opens the cards. The strip is `.l-edge` of the launcher; the phone's navigation (decision 851) lies over it, so a swipe that starts on it counts too
   #edge = null;
 
   #edgeDown = (e) => {
-    if (!this.#phone || !(e.target instanceof Element) || !e.target.closest('.l-edge')) return;
+    if (!this.#phone || !(e.target instanceof Element) || !(e.target.closest('.l-edge') || (!this.#mode && e.target.closest('.p-nav')))) return;
     this.#edge = { id: e.pointerId, y: e.clientY };
   };
 
@@ -315,14 +319,22 @@ class BSwitch extends HTMLElement {
 
   #closeCard(win, quick) {
     const done = () => { if (win.isConnected) this.#desk.closeWindow(win); };
-    if (quick || matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
+    if (quick || still()) { done(); return; }
     win.classList.add('sw-out');
     setTimeout(done, CLOSE_MS);
   }
 
   // ---- the events ----
 
-  #resized = () => { if (this.#mode) this.#leave(); this.#close(); };
+  // the width crosses the phone's limit, for example a phone is turned: on the wide side the app is a window of the desk; back on the phone the app in front fills the screen again (it had no size there before), unless the person was on the home screen
+  #resized = () => {
+    const app = this.#mode === 'sw-app';
+    if (this.#mode) this.#leave();
+    this.#close();
+    const front = this.#front();
+    if (!this.#phone) this.#hidden = app ? null : front;
+    else if (front && !front.classList.contains('st-min') && front !== this.#hidden) this.#enter('sw-app');
+  };
 
   #keydown = (e) => {
     if (e.key === 'Escape') {

@@ -7,15 +7,16 @@ namespace Jularr.Backend.Service.User.Library.V1
     {
         public const string Columns =
             $$"""
-            (
+            coalesce((
                 SELECT fact."Value" FROM "WorkMetadataFacts" AS fact
                 WHERE fact."WorkId" = work."Id" AND fact."FactKey" = 'Overview'
                 ORDER BY fact."IsManual" DESC LIMIT 1
-            ) AS "Overview",
+            ), work."Overview") AS "Overview",
             nullif(ARRAY({{WorkCardFilters.Genres}}), '{}') AS "Genres",
             CASE WHEN work."MediaTypeId" IN (1, 2) THEN coalesce(
                 play."UnitRuntimeMinutes",
                 work."RuntimeMinutes",
+                work."DurationMinutes",
                 (
                     SELECT episode."RuntimeMinutes" FROM "WorkUnits" AS episode
                     WHERE episode."WorkId" = work."Id" AND episode."WorkUnitTypeId" = 2 AND episode."RuntimeMinutes" IS NOT NULL
@@ -24,7 +25,8 @@ namespace Jularr.Backend.Service.User.Library.V1
                 CASE WHEN play."FileDurationMs" >= 60000 THEN least(1440, round(play."FileDurationMs" / 60000.0)) END
             )::integer END AS "RuntimeMinutes",
             unitTotals."SeasonCount",
-            unitTotals."UnitCount",
+            -- a title whose units Jularr does not hold has the count its catalog knows
+            coalesce(unitTotals."UnitCount", CASE work."MediaTypeId" WHEN 2 THEN work."Episodes" WHEN 3 THEN work."Volumes" END) AS "UnitCount",
             (
                 SELECT min(added."CreatedAt")
                 FROM "MediaAssets" AS asset
@@ -44,10 +46,11 @@ namespace Jularr.Backend.Service.User.Library.V1
         public static readonly string Joins =
             $$"""
             CROSS JOIN LATERAL (
-                -- Specials (season 0) count neither as a season nor as episodes.
+                -- Specials (season 0) count neither as a season nor as episodes. A song kept behind its album's edition (above MusicEditionLogic.LeftOverNumber) counts only with a file.
                 SELECT
                     nullif(count(*) FILTER (WHERE unit."WorkUnitTypeId" = 1 AND unit."Number" > 0), 0)::integer AS "SeasonCount",
-                    nullif(count(*) FILTER (WHERE unit."WorkUnitTypeId" IN (2, 3, 5) AND coalesce(parent."Number", 1) > 0), 0)::integer AS "UnitCount"
+                    nullif(count(*) FILTER (WHERE unit."WorkUnitTypeId" IN (2, 3, 5) AND coalesce(parent."Number", 1) > 0 AND (unit."WorkUnitTypeId" <> 5 OR unit."Number" <= 1000
+                        OR EXISTS (SELECT 1 FROM "MediaAssetUnitCoverage" AS held WHERE held."WorkUnitId" = unit."Id"))), 0)::integer AS "UnitCount"
                 FROM
                     "WorkUnits" AS unit
                     LEFT JOIN "WorkUnits" AS parent ON parent."Id" = unit."ParentWorkUnitId"

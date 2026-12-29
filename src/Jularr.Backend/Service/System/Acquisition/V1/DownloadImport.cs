@@ -142,7 +142,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 }
 
                 var candidates = new List<StorageFile>();
-                foreach (var file in files)
+                foreach (var file in files.Where(file => !verdict.OtherSeries.Contains(file.RelativePath, StringComparer.Ordinal)))
                 {
                     if (download.MediaTypeId == MediaType.Book && LibraryFileTypes.GetAssetType(file.RelativePath) is MediaAssetType.Ebook or MediaAssetType.Comic)
                     {
@@ -157,8 +157,9 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                     candidates.Add(file);
                 }
 
+                var gameSheets = mediaType == MediaType.Game ? await GameSetTexts.ReadAsync(source, sourceDirectory, candidates, ct) : null;
                 placements = ImportPlacementLogic.Plan(mediaType, download.MediaSubtypeId, download.CanonicalTitle, download.ReleaseYear, download.QualityKey,
-                    candidates, patterns, facts, download.Author, download.TrackCount, download.PlatformName, mediaType == MediaType.Music ? songs : known, tags, ImportPlacementLogic.KnownValues(target), unplaced, chapters);
+                    candidates, patterns, facts, download.Author, download.TrackCount, download.PlatformName, mediaType == MediaType.Music ? songs : known, tags, ImportPlacementLogic.KnownValues(target), unplaced, chapters, gameSheets);
             }
             catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
             {
@@ -229,8 +230,12 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
 
             var commit = await CommitAsync(context, new ImportCommitRequest(root, download.WorkId, download.GamePlatformId, placements, source, sourceDirectory, files,
                 path => download.MediaTypeId == MediaType.Game ? new ReleaseFact(TextLimit.Cut(Path.GetFileName(path), 500)!, facts.ReleaseGroup, facts.QualityKey, facts.Edition, facts.Revision)
-                    : tags?.GetValueOrDefault(path) is { } heard ? facts with { QualityKey = MusicFileQuality.Of(heard, facts.QualityKey) } : facts,
-                download.OperationId, null, mediaType, acquisitionProfile, FinishesDownload: !unmatched), ct);
+                    : tags?.GetValueOrDefault(path) is { } heard ? facts with { QualityKey = MusicFileQuality.Of(heard, facts.QualityKey) }
+                    : mediaType is MediaType.Movie or MediaType.Series && ReleaseFacts.StatedQuality(path, mediaType == MediaType.Movie) is { } stated ? facts with { QualityKey = stated } : facts,
+                download.OperationId, null, mediaType, acquisitionProfile, FinishesDownload: !unmatched,
+                // A pack a person chose keeps its files: only what an automatic choice brought goes again beside a present version.
+                IsFromCollection: mediaType == MediaType.Series && !download.IsChosenByHand && (AcquisitionSelectionLogic.NamesSeveralEpisodes(download.Title)
+                    || placements.Where(placement => placement.IsMedia).Sum(placement => 1 + placement.FurtherEpisodes.Count) > 1)), ct);
             // A storage that comes back heals by itself on the next pass; a name conflict or a refused assignment waits for a person, who can import the files by hand from the queue.
             if (commit.FailureKey is { } failure)
             {
@@ -345,7 +350,13 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
 
             var imported = new List<ImportedFile>();
             var targets = new Dictionary<string, string>(StringComparer.Ordinal);
+            var relativePaths = new Dictionary<string, string>(StringComparer.Ordinal);
             var media = new List<(string RelativePath, ImportPlacementData Placement)>();
+
+            // Videos the library already holds byte for byte, what their subtitles add, and subtitles of theirs that stay with the download.
+            var held = new List<SameSizeFileData>();
+            var addedSubtitles = new List<SubtitleFileData>();
+            var leftInSource = new HashSet<string>(StringComparer.Ordinal);
             try
             {
                 var canLink = false;
@@ -366,7 +377,16 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 }
 
                 var lengths = files.ToDictionary(file => file.RelativePath, file => file.SizeBytes, StringComparer.Ordinal);
-                var copyBytes = canLink ? 0 : placements.Sum(placement => lengths[placement.SourcePath]);
+                var sameFiles = new Dictionary<int, SameSizeFileData>();
+                if (request.MediaTypeId is MediaType.Movie or MediaType.Series)
+                {
+                    foreach (var video in placements.Where(placement => placement.IsMedia))
+                    {
+                        if (await FindSameVideoAsync(context, request, video, lengths[video.SourcePath], library, ct) is { } same) sameFiles[video.Group] = same;
+                    }
+                }
+
+                var copyBytes = canLink ? 0 : placements.Where(placement => !sameFiles.ContainsKey(placement.Group)).Sum(placement => lengths[placement.SourcePath]);
                 if (freeBytes is null || copyBytes > freeBytes.Value)
                 {
                     return new ImportCommit("import_storage_full", []);
@@ -374,11 +394,36 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
 
                 foreach (var group in placements.GroupBy(placement => placement.Group))
                 {
+                    if (sameFiles.TryGetValue(group.Key, out var same))
+                    {
+                        // The video is not placed again; a subtitle the library lacks beside it is added to it.
+                        held.Add(same);
+                        var existingStem = same.RelativePath[..^Path.GetExtension(same.RelativePath).Length];
+                        foreach (var placement in group)
+                        {
+                            var relativePath = placement.IsMedia ? same.RelativePath : existingStem + placement.Extension;
+                            targets[placement.SourcePath] = libraryName + " /" + StoragePath.Combine(directory, relativePath);
+                            if (placement.IsMedia) continue;
+
+                            if (assigned.Contains(relativePath) || await library.ExistsAsync(StoragePath.Combine(directory, relativePath), ct))
+                            {
+                                leftInSource.Add(placement.SourcePath);
+                                targets.Remove(placement.SourcePath);
+                                continue;
+                            }
+
+                            var subtitle = await StorageFileTransfer.PlaceAsync(source, StoragePath.Combine(sourceDirectory, placement.SourcePath), library, StoragePath.Combine(directory, relativePath), ct);
+                            addedSubtitles.Add(new SubtitleFileData(root.Id, relativePath, subtitle.Length, StoredFileLogic.StoredTime(subtitle.ModifiedAt), same.MediaAssetId));
+                        }
+
+                        continue;
+                    }
+
                     var stem = await FreeStemAsync(library, directory, group.First().TargetStem, group.Select(placement => placement.Extension).ToArray(), assigned, ct);
                     if (stem is null)
                     {
                         // No numbered name is free: nothing is written over an existing library file, and what this call placed so far goes.
-                        await RollbackAsync(library, directory, imported);
+                        await RollbackAsync(library, directory, Placed());
                         return new ImportCommit("import_target_conflict", []);
                     }
 
@@ -387,6 +432,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                         var relativePath = stem + placement.Extension;
                         var placed = await StorageFileTransfer.PlaceAsync(source, StoragePath.Combine(sourceDirectory, placement.SourcePath), library, StoragePath.Combine(directory, relativePath), ct);
                         imported.Add(new ImportedFile(relativePath, placed.Length, StoredFileLogic.StoredTime(placed.ModifiedAt), request.FactsFor(placement.SourcePath), request.Languages?.GetValueOrDefault(placement.SourcePath)));
+                        relativePaths[placement.SourcePath] = relativePath;
                         targets[placement.SourcePath] = libraryName + " /" + StoragePath.Combine(directory, relativePath);
                         if (placement.IsMedia)
                         {
@@ -398,19 +444,19 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
             {
                 // What this call already placed goes again, so a retry does not find its own leftovers and name the files anew.
-                await RollbackAsync(library, directory, imported);
+                await RollbackAsync(library, directory, Placed());
                 return new ImportCommit("import_storage_unavailable", []);
             }
             catch
             {
                 // A cancelled import leaves no half of its files for the scan to find.
-                await RollbackAsync(library, directory, imported);
+                await RollbackAsync(library, directory, Placed());
                 throw;
             }
 
-            if (media.Count == 0)
+            if (media.Count == 0 && held.Count == 0)
             {
-                await RollbackAsync(library, directory, imported);
+                await RollbackAsync(library, directory, Placed());
                 return new ImportCommit("import_assignment_failed", []);
             }
 
@@ -421,8 +467,13 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 {
                     await ctx.UpsertStoredFilesAsync(new StoredFileBatchData(root.Id, StoredFileLogic.StoredTime(DateTime.UtcNow), JsonSerializer.Serialize(imported)), token);
                     var assigned = new List<long>();
+                    foreach (var subtitle in addedSubtitles)
+                    {
+                        await ctx.SaveSubtitleFileAsync(subtitle, token);
+                    }
+
                     var partFiles = new Dictionary<long, long>();
-                    var fileIds = new List<long>();
+                    var fileIds = held.Select(file => file.Id).ToList();
                     foreach (var (relativePath, placement) in media)
                     {
                         var file = await ctx.ReadStoredFileIdAsync(new LibraryFilePathData(root.Id, relativePath), token);
@@ -447,6 +498,14 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                         assigned.Add((placement.FurtherEpisodes.Count > 0
                             ? await ctx.AssignStoredFileRangeAsync(assignment, placement.FurtherEpisodes, token)
                             : await ctx.AssignStoredFileAsync(assignment, token)).Id);
+                    }
+
+                    // The other files of a game's set join the asset of its start.
+                    var setFiles = placements.Where(placement => placement.IsSetFile)
+                        .Select(placement => new GameSetFile(relativePaths[placement.SourcePath], placement.PartNumber)).ToArray();
+                    if (setFiles.Length > 0)
+                    {
+                        await ctx.ApplyGameFileSetsAsync(root.Id, [new GameSet(setFiles)], token);
                     }
 
                     // As the library scan saves it, so the next scan finds the same audiobook. A new release is another version beside an earlier one, as with e-books.
@@ -481,12 +540,12 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             catch (ImportAssignmentException)
             {
                 // The database transaction rolls back; the files this call placed go, the download stays for manual-safe recovery.
-                await RollbackAsync(library, directory, imported);
+                await RollbackAsync(library, directory, Placed());
                 return new ImportCommit("import_assignment_failed", []);
             }
             catch
             {
-                await RollbackAsync(library, directory, imported);
+                await RollbackAsync(library, directory, Placed());
                 throw;
             }
 
@@ -496,16 +555,79 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             }
 
             // The move ends: the sources go, but only once the library holds the files.
-            var kept = await RemoveSourcesAsync(request, ct);
+            var kept = await RemoveSourcesAsync(request, placements.Where(placement => !leftInSource.Contains(placement.SourcePath)).ToArray(), ct);
 
-            await replacements.ReplaceAsync(context, assets, request.Profile, ct);
+            // Only what is new replaces earlier files; a file the library already held changes nothing.
+            await replacements.ReplaceAsync(context, assets, request.Profile, request.IsFromCollection, ct);
 
             // The scan that analyses the new streams starts at once.
             signals.Scans.Notify();
 
             // A connected Plex shows the title right away.
             await plex.RefreshAsync(context, request.MediaTypeId, ct);
-            return new ImportCommit(null, assets, targets, kept);
+            return new ImportCommit(null, [.. assets, .. held.Select(file => file.MediaAssetId)], targets, kept);
+
+            IReadOnlyList<ImportedFile> Placed() => [.. imported, .. addedSubtitles.Select(file => new ImportedFile(file.RelativePath, file.SizeBytes, file.ModifiedAt, null, null))];
+        }
+
+        // The present file of the same film or episode that holds exactly these bytes, or null. Only files of equal size are read.
+        private static async Task<SameSizeFileData?> FindSameVideoAsync(LogicContext context, ImportCommitRequest request, ImportPlacementData video, long sizeBytes,
+            StorageFiles library, CancellationToken ct)
+        {
+            var (root, source) = (request.Root, request.Source);
+            var unit = video.WorkUnitTypeId is null ? null : video.UnitNumber;
+            var found = await context.ExecuteBatchAsync(async (ctx, token) =>
+            {
+                var files = await ctx.ReadSameSizeFilesAsync(new SameSizeFileSearchData(root.Id, request.WorkId, sizeBytes, video.WorkUnitTypeId, unit, video.ParentUnitNumber), token);
+
+                // A file of several episodes is the same only when the library's one covers each of them.
+                foreach (var further in video.FurtherEpisodes)
+                {
+                    var covering = await ctx.ReadSameSizeFilesAsync(new SameSizeFileSearchData(root.Id, request.WorkId, sizeBytes, video.WorkUnitTypeId, further, video.ParentUnitNumber), token);
+                    files = [.. files.Where(file => covering.Any(other => other.Id == file.Id))];
+                }
+
+                return files;
+            }, ct);
+
+            var sourcePath = StoragePath.Combine(request.SourceDirectory, video.SourcePath);
+            foreach (var file in found)
+            {
+                var path = StoragePath.Combine(root.RelativePath, file.RelativePath);
+
+                // The source goes after the import, so it must never be the library's file itself: one of the same name is taken for it, on this host only when it was
+                // also changed at the same moment (a second connection can lead to the same folder under another path).
+                var isSameName = string.Equals(StoragePath.Name(sourcePath), StoragePath.Name(path), StringComparison.OrdinalIgnoreCase);
+                if (await library.GetAsync(path, ct) is not { IsDirectory: false } present
+                    || isSameName && (source is not LocalStorageFiles || library is not LocalStorageFiles || (await source.GetAsync(sourcePath, ct))?.ModifiedAt == present.ModifiedAt))
+                {
+                    continue;
+                }
+
+                if (await HasSameContentAsync(source, sourcePath, library, path, ct))
+                {
+                    return file;
+                }
+            }
+
+            return null;
+        }
+
+        private static async Task<bool> HasSameContentAsync(StorageFiles first, string firstPath, StorageFiles second, string secondPath, CancellationToken ct)
+        {
+            await using var one = await first.OpenReadAsync(firstPath, ct);
+            await using var other = await second.OpenReadAsync(secondPath, ct);
+            var (left, right) = (new byte[1 << 20], new byte[1 << 20]);
+            while (true)
+            {
+                var count = await one.ReadAtLeastAsync(left, left.Length, throwOnEndOfStream: false, ct);
+                if (count != await other.ReadAtLeastAsync(right, right.Length, throwOnEndOfStream: false, ct) || !left.AsSpan(0, count).SequenceEqual(right.AsSpan(0, count)))
+                {
+                    return false;
+                }
+
+                if (count < left.Length) return true;
+            }
         }
 
         // The picture goes into the audiobook's folder, above its disc folders; one that is there already stays, and a picture that cannot be copied costs the import nothing.
@@ -546,10 +668,10 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
         }
 
         // What the move took from its folder goes, and so do the folders it emptied; the sources that could not be deleted (a read-only connection) stay and are named.
-        private static async Task<IReadOnlyList<string>> RemoveSourcesAsync(ImportCommitRequest request, CancellationToken ct)
+        private static async Task<IReadOnlyList<string>> RemoveSourcesAsync(ImportCommitRequest request, IReadOnlyList<ImportPlacementData> placements, CancellationToken ct)
         {
             var kept = new List<string>();
-            foreach (var placement in request.Placements)
+            foreach (var placement in placements)
             {
                 try
                 {
@@ -563,7 +685,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
 
             try
             {
-                foreach (var folder in request.Placements.Select(placement => StoragePath.Parent(placement.SourcePath)).Distinct(StringComparer.Ordinal))
+                foreach (var folder in placements.Select(placement => StoragePath.Parent(placement.SourcePath)).Distinct(StringComparer.Ordinal))
                 {
                     await request.Source.DeleteEmptyFoldersAsync(StoragePath.Combine(request.SourceDirectory, folder), request.SourceDirectory, ct);
                 }
@@ -867,7 +989,8 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
     // An import by hand of a download leaves it waiting (FinishesDownload false) until its last group of files is placed or the person finishes it.
     internal sealed record ImportCommitRequest(LibraryRootLocationData Root, long WorkId, long? GamePlatformId, IReadOnlyList<ImportPlacementData> Placements, StorageFiles Source,
         string SourceDirectory, IReadOnlyList<StorageFile> Files, Func<string, ReleaseFact?> FactsFor, long? OperationId, long? AccountId, MediaType MediaTypeId,
-        QualityProfile? Profile, IReadOnlyDictionary<string, ChosenLanguages>? Languages = null, bool FinishesDownload = true, AudiobookImportPlan? Audiobook = null);
+        QualityProfile? Profile, IReadOnlyDictionary<string, ChosenLanguages>? Languages = null, bool FinishesDownload = true, AudiobookImportPlan? Audiobook = null,
+        bool IsFromCollection = false);
 
     // The reason a person must settle, or null once the library holds the files; then where each source went (by its path, the path inside the library's storage) and the sources
     // that could not be deleted after the library took them.

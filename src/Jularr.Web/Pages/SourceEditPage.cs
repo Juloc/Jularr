@@ -237,7 +237,7 @@ public sealed class SourceEditPage(BaseSessionBridge bridge, ReadAcquisitionConn
             var current = item?.SearchIntervalHours ?? 168;
             var choices = Intervals.Select(x => new Choice(x.ToString(CultureInfo.InvariantCulture), "sources.interval." + x.ToString(CultureInfo.InvariantCulture))).ToList();
             if (!Intervals.Contains(current)) choices.Add(new Choice(current.ToString(CultureInfo.InvariantCulture), "sources.interval.other", Text: current.ToString(CultureInfo.InvariantCulture) + " h"));
-            children.Add(new FormSelect("interval", "sources.f.interval", Form, [.. choices], current.ToString(CultureInfo.InvariantCulture)).Hint("sources.f.interval_hint"));
+            children.Add(new FormSelect("interval", "sources.f.interval", Form, [.. choices], current.ToString(CultureInfo.InvariantCulture)) { Dropdown = true }.Hint("sources.f.interval_hint"));
         }
 
         if (_type == AcquisitionConnectionType.Newznab)

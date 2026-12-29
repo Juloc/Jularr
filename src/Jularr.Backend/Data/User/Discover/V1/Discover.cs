@@ -74,9 +74,8 @@ namespace Jularr.Backend.Data.User.Discover.V1
     // The shelves of one scope, or of every listed scope without one; only the named lists, or all of them without any.
     public sealed class ReadDiscoverShelvesDataV1 : BaseData
     {
-        public ReadDiscoverShelvesDataV1(string? scopeSlug = null, DiscoverFeedType[]? discoverFeedTypeIds = null, bool includeKept = false)
+        public ReadDiscoverShelvesDataV1(string? scopeSlug = null, DiscoverFeedType[]? discoverFeedTypeIds = null)
         {
-            IncludeKept = includeKept;
             ScopeSlug = scopeSlug;
             DiscoverFeedTypeIds = discoverFeedTypeIds;
         }
@@ -86,13 +85,9 @@ namespace Jularr.Backend.Data.User.Discover.V1
 
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.DiscoverFeedTypeIds), false)]
         public DiscoverFeedType[]? DiscoverFeedTypeIds { get; }
-
-        // Also the lists Discover keeps, for the scopes and feeds no whole catalog answers.
-        [DataField(typeof(DiscoverFields), nameof(DiscoverFields.IncludeKept), false)]
-        public bool IncludeKept { get; }
     }
 
-    // A shelf answered from a whole catalog, or on request from a kept list: films and series as Items, the other catalogs' titles as CatalogItems.
+    // A shelf answered from a whole catalog: films and series as Items, the other catalogs' titles as CatalogItems.
     public sealed class DiscoverShelfV1 : BaseResponse
     {
         public DiscoverShelfV1(string scopeSlug, DiscoverFeedType discoverFeedTypeId, IReadOnlyList<DiscoverItemV1> items, IReadOnlyList<DiscoverCatalogItemV1> catalogItems)
@@ -117,10 +112,14 @@ namespace Jularr.Backend.Data.User.Discover.V1
     // The profile's own rows of these types: titles that fit its taste, then a row per genre it likes.
     public sealed class ReadDiscoverTasteDataV1 : BaseData
     {
-        public ReadDiscoverTasteDataV1(string[] scopeSlugs)
+        public ReadDiscoverTasteDataV1(string[] scopeSlugs, bool ofEachType = false)
         {
             ScopeSlugs = scopeSlugs;
+            OfEachType = ofEachType;
         }
+
+        // The genres each type has for itself, more of them, instead of the ones the profile likes over all types.
+        public bool OfEachType { get; }
 
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.ScopeSlugs))]
         public string[] ScopeSlugs { get; }
@@ -146,6 +145,22 @@ namespace Jularr.Backend.Data.User.Discover.V1
         public IReadOnlyList<DiscoverItemV1> Items { get; }
 
         public IReadOnlyList<DiscoverCatalogItemV1> CatalogItems { get; }
+    }
+
+    // A title the profile finished and the titles that go with it, in their order.
+    public sealed class DiscoverSeedV1 : BaseResponse
+    {
+        public DiscoverSeedV1(long workId, long[] workIds)
+        {
+            WorkId = workId;
+            WorkIds = workIds;
+        }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.WorkIds))]
+        public long[] WorkIds { get; }
     }
 
     public sealed class SuggestDiscoverDataV1 : BaseData
@@ -214,12 +229,16 @@ namespace Jularr.Backend.Data.User.Discover.V1
 
     public sealed class SearchDiscoverDataV1 : BaseData
     {
-        public SearchDiscoverDataV1(string query, MediaType? mediaTypeId = null, int page = 1)
+        public SearchDiscoverDataV1(string query, MediaType? mediaTypeId = null, int page = 1, bool needsProvider = false)
         {
             Query = query;
             MediaTypeId = mediaTypeId;
             Page = page;
+            NeedsProvider = needsProvider;
         }
+
+        // The answer is an error when the provider does not answer, never the local titles alone.
+        public bool NeedsProvider { get; }
 
         [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.Query))]
         public string Query { get; }
@@ -397,6 +416,18 @@ namespace Jularr.Backend.Data.User.Discover.V1
 
     public sealed class ReadContinueParametersV1 : BaseParameters
     {
+        public ReadContinueParametersV1(MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null)
+        {
+            MediaTypeIds = mediaTypeIds ?? [];
+            MediaSubtypeIds = mediaSubtypeIds ?? [];
+        }
+
+        // As in the library: a type lists its Works without subtype, a subtype lists that subtype across types; none lists everything.
+        [DataField(typeof(WorkFields), nameof(WorkFields.MediaTypeIds))]
+        public MediaType[] MediaTypeIds { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.MediaSubtypeIds))]
+        public MediaSubtype[] MediaSubtypeIds { get; }
     }
 
     public sealed class ContinueItemV1 : BaseResponse

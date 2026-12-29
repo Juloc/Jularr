@@ -2,12 +2,7 @@
 // of the page (PAGE-01). The server's markup works around it; this module talks to the doors with the own origin and the header X-Base: 1 (SEC-04), turns the base64url members of the options into bytes and the browser's answer back
 // into JSON, and goes on. No word of a person lives here: every message comes from a data- attribute the server wrote (I18N-01), and nothing is made into markup (SEC-05).
 import { word } from './dom.js';
-
-const toBytes = (text) => {
-  const plain = text.replace(/-/g, '+').replace(/_/g, '/');
-  return Uint8Array.from(atob(plain.padEnd(Math.ceil(plain.length / 4) * 4, '=')), (c) => c.charCodeAt(0));
-};
-const toText = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+import { toBytes, toText, Refused, post } from './doors.js';
 
 const withBytes = (list) => (list || []).map((d) => ({ ...d, id: toBytes(d.id) }));
 
@@ -32,20 +27,6 @@ const assertion = (c) => ({
   },
 });
 
-/** A refusal of a door: the code of its error and the purpose a proof is wanted for. */
-class Refused extends Error {
-  constructor(status, body) { super(body?.error || 'failed'); this.status = status; this.body = body; }
-}
-
-async function post(url, body) {
-  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Base': '1' }, body: JSON.stringify(body ?? {}), credentials: 'same-origin' });
-  const text = await response.text();
-  let json = null;
-  try { json = text ? JSON.parse(text) : null; } catch { /* not JSON: no body to read */ }
-  if (!response.ok) throw new Refused(response.status, json);
-  return json;
-}
-
 class BPasskey extends HTMLElement {
   #busy = false;
   #conditional = null;
@@ -56,9 +37,8 @@ class BPasskey extends HTMLElement {
 
   connectedCallback() {
     if (this.#mode === 'setup') { this.#setupWay(); return; }
-    if (!window.PublicKeyCredential || !navigator.credentials) { this.classList.add('unsupported'); return; }     // no WebAuthn here: the part is not offered, and its room goes
-    for (const el of this.querySelectorAll('[hidden]:not(.passkey-msg)')) el.hidden = false;
-    this.classList.add('ready');
+    // no WebAuthn here: the button stays (nothing on a loaded page goes away) and says so when it is pressed
+    if (!window.PublicKeyCredential || !navigator.credentials) { this.#button.addEventListener('click', () => this.#say(word(this, 'unavailable'))); return; }
     this.#button.addEventListener('click', this.#onClick);
     if (this.#mode === 'signin') this.#autofill();
   }

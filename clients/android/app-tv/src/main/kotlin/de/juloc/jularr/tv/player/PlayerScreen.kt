@@ -362,6 +362,9 @@ internal fun PlayerScreen(
     ) {
         // Beside a subtitle panel the controls give way, so that the lines show where they will be.
         val subtitlePanel = ui.panel?.id?.takeIf { it.isAboutSubtitles }
+        // Also over its sub-lists, the track that is not moved steps back.
+        val isSyncing = ui.panels.any { it.id == PanelId.SUBTITLE_SYNC }
+        LaunchedEffect(subtitles, isSyncing) { if (!isSyncing) subtitles.syncPanelClosed() }
         PlayerVideo(
             player = player,
             subtitles = subtitles,
@@ -369,6 +372,7 @@ internal fun PlayerScreen(
             subtitleFloor = if (ui.controls && subtitlePanel == null) PlayerDimens.SubtitleBottomWithControls else 0.dp,
             subtitleEnd = subtitlePanel?.let(::panelWidth) ?: 0.dp,
             onHeight = { videoHeight = it },
+            dimmed = subtitles.unmoved.takeIf { isSyncing },
         )
 
         if (buffering || restarting) TvLoadingCircle(PlayerColors.Spinner, Modifier.align(Alignment.Center))

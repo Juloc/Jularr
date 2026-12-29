@@ -4,6 +4,8 @@ using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Fields.Media;
 using Jularr.Backend.Data.Fields.Profile;
 using Jularr.Backend.Data.Fields.Provider;
+using Jularr.Backend.Data.User.Discover.V1;
+using Jularr.Backend.Logic.Media;
 
 namespace Jularr.Backend.Data.Logic.Media
 {
@@ -316,6 +318,9 @@ namespace Jularr.Backend.Data.Logic.Media
         public short[]? AnyGenres { get; init; }
         public bool Unseen { get; init; }
 
+        // Of the kept lists only the titles that share one of the genres; without it the others follow.
+        public bool Sharing { get; init; }
+
         // Read the titles of Jularr's own Discover lists instead of the whole catalog: for a catalog that is not kept whole.
         public bool FromFeeds { get; init; }
 
@@ -411,6 +416,40 @@ namespace Jularr.Backend.Data.Logic.Media
         public Genre Genre { get; }
     }
 
+    // Discover's types, by the names of their lists and of their catalog.
+    internal sealed class ExternalWorkScopesData : BaseData
+    {
+        public ExternalWorkScopesData(IReadOnlyList<DiscoverScopeV1> scopes)
+        {
+            Scopes = JsonSerializer.Serialize(scopes.Select(scope => (scope, Feed: DiscoverScopes.Namespace(scope))).Select(row => new
+            {
+                row.scope.Slug,
+                row.Feed,
+                Catalog = ExternalFeedLogic.CatalogOf(row.Feed),
+                Type = (int)row.scope.MediaTypeId,
+                Subtype = (int)(row.scope.MediaSubtypeId ?? 0)
+            }));
+        }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.TasteJson))]
+        public string Scopes { get; }
+    }
+
+    internal sealed class ExternalWorkScopeGenreData : BaseData
+    {
+        public ExternalWorkScopeGenreData(string scopeSlug, Genre genre)
+        {
+            ScopeSlug = scopeSlug;
+            Genre = genre;
+        }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.TasteScope))]
+        public string ScopeSlug { get; }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.Genre))]
+        public Genre Genre { get; }
+    }
+
     // Shelves read in one statement; a browse page goes on at its offset.
     internal sealed class ExternalWorkShelfQueryData : BaseData
     {
@@ -484,7 +523,7 @@ namespace Jularr.Backend.Data.Logic.Media
     }
 
     // A catalog title on a shelf or among the suggestions, with the profile's Work when it already is one.
-    internal class ExternalWorkShelfItemData : BaseData
+    internal sealed class ExternalWorkShelfItemData : BaseData
     {
         public ExternalWorkShelfItemData(int shelf, string @namespace, string value, string title, int? releaseYear, string? overview, string? creator, string? imageUrl,
             string? backdropUrl, decimal? rating, long workId, MediaStateType? mediaStateTypeId, string? plexUrl, CatalogFormat? catalogFormatId)
@@ -558,20 +597,6 @@ namespace Jularr.Backend.Data.Logic.Media
 
         [DataField(typeof(PlexFields), nameof(PlexFields.Url))]
         public string? PlexUrl { get; }
-    }
-
-    // An entry of a kept list, which also names the season it stands for.
-    internal sealed class ExternalKeptShelfItemData : ExternalWorkShelfItemData
-    {
-        public ExternalKeptShelfItemData(int shelf, string @namespace, string value, string title, int? releaseYear, string? overview, string? creator, string? imageUrl,
-            string? backdropUrl, decimal? rating, long workId, MediaStateType? mediaStateTypeId, string? plexUrl, CatalogFormat? catalogFormatId, int? seasonNumber)
-            : base(shelf, @namespace, value, title, releaseYear, overview, creator, imageUrl, backdropUrl, rating, workId, mediaStateTypeId, plexUrl, catalogFormatId)
-        {
-            SeasonNumber = seasonNumber;
-        }
-
-        [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.SeasonNumber), false)]
-        public int? SeasonNumber { get; }
     }
 
     // A typed search over the scopes of kept catalogs: Shelf numbers each scope.

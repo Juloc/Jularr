@@ -13,6 +13,7 @@ Not in it: reading, music, games, admin pages, offline downloads. The old web sh
   packages today; it can move onto `core-app` later, so names here do not say "phone".
 - `app-mobile`, package `de.juloc.jularr.phone`: only screens, view models and Android glue, one package per page (`connect`, `account`,
   `home`, `details`, `person`, `library`, `search`, `watchlist`, `request`, `player`, `settings`) plus `ui` (theme, shared parts),
+  `filter` (page head, filter sheet and the line of filters of Search and Library),
   `nav` (own small back stack per tab) and `session` (what is alive for the current account).
 - One file does one thing; aim under 300 lines. A screen gets a state and callbacks; it never calls an API. A view model owns the state;
   a repository talks to `core-api`.
@@ -66,6 +67,20 @@ Not in it: reading, music, games, admin pages, offline downloads. The old web sh
 - A playback start answered with `playback_file_missing` says on the error page that the file is no longer on the server.
 - Settings > Playback keeps a default quality for Wi-Fi and one for mobile (metered) data on the phone. Until one is chosen the server
   decides. A choice in the player holds for that file only.
+
+## Search and Library filters
+
+- The head names the page, under it the medium (Everything, Films, Series, Anime); a tap opens the four as tiles.
+- One filter button (in the Library at the right of the head, in Search at the end of the field) opens one sheet: genres (tap once
+  with, twice without), years (this year, last year, decades back to the 1990s, older, and a slider from 1950 to next year), rating,
+  watched (Library only) and order. A change works at once behind the sheet, the slider when the finger lets go. Only a sideways
+  drag moves the slider, so scrolling the sheet over it changes nothing.
+- The button carries the number of filters that are on, an order other than the first one counting as one. Under the head stands a
+  line of them; each removes itself, "Clear all" all of them, and an empty list offers the same.
+- While a text is typed in Search only years and rating are offered: a text search knows no genres and has no order.
+- The Library names genres in the server's words (TMDB's in the metadata language, TheTVDB's in English). Words the app knows
+  (`core-app`, `GenreWords.kt`) get the genre's translated name and icon, and two words for one genre are one entry.
+- Sorting by rating needs a server with `librarySortTypeId` 5.
 
 ## Home and card menu
 

@@ -12,13 +12,14 @@ namespace Jularr.Backend.Logic.Library
             var sql = new SqlStatement();
             sql.Statement =
                 """
-                SELECT
+                SELECT DISTINCT ON (file."Id")
                     file."Id" AS "StoredFileId",
                     mount."Id" AS "StorageMountId",
                     root."RelativePath" AS "RootPath",
                     file."RelativePath",
                     file."MissingSince" IS NOT NULL AS "IsMissing",
-                    NOT file."IsSubtitle" AS "IsMedia"
+                    NOT file."IsSubtitle" AS "IsMedia",
+                    CASE WHEN root."MediaTypeId" = 7 THEN file."MediaAssetId" END AS "SetAssetId"
                 FROM
                     "StoredFiles" AS chosen
                     JOIN "StoredFiles" AS file ON file."Id" = chosen."Id"
@@ -30,6 +31,10 @@ namespace Jularr.Backend.Logic.Library
                             AND file."MediaAssetId" = chosen."MediaAssetId"
                             AND starts_with(file."RelativePath", regexp_replace(chosen."RelativePath", '\.[^./]*$', '') || '.')
                         )
+                        -- The files of a game are one set.
+                        OR (NOT chosen."IsSubtitle"
+                            AND file."MediaAssetId" = chosen."MediaAssetId"
+                            AND EXISTS (SELECT 1 FROM "LibraryRoots" AS games WHERE games."Id" = chosen."LibraryRootId" AND games."MediaTypeId" = 7))
                     JOIN "LibraryRoots" AS root ON root."Id" = file."LibraryRootId"
                     JOIN "StorageMounts" AS mount ON mount."Id" = root."StorageMountId"
                 WHERE

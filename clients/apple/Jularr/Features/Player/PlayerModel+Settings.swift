@@ -69,9 +69,44 @@ extension PlayerModel {
         await open(at: position > 0 ? position : nil)
     }
 
+    func markSync() {
+        firstSyncPoint = SyncPoint(videoMs: positionMs, sync: shownSync)
+        syncProblem = nil
+    }
+
+    func matchSync() {
+        guard let first = firstSyncPoint else { return }
+        let result = TwoPointSync.of(first, SyncPoint(videoMs: positionMs, sync: shownSync))
+        if case .matched(let sync) = result {
+            restartSyncPoints()
+            chooseSync(sync)
+        } else {
+            syncProblem = result
+        }
+    }
+
+    func restartSyncPoints() {
+        firstSyncPoint = nil
+        syncProblem = nil
+    }
+
+    func rememberSync(_ on: Bool) {
+        guard on != remembersSync, let asset = assetID else { return }
+        remembersSync = on
+        if !on {
+            let source = source
+            save { try await source.resetAudioSync(asset) }
+        } else if syncChoice?.isNeutral == false {
+            // A new session with the choice makes the server keep it.
+            restart?.cancel()
+            Task { await open(at: position > 0 ? position : nil) }
+        }
+    }
+
     func resetSync() {
         guard let asset = assetID else { return }
         restart?.cancel()
+        restartSyncPoints()
         syncChoice = nil
         appliedSync = AudioSync()
         Task {

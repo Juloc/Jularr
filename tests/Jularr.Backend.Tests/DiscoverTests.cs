@@ -36,7 +36,7 @@ using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 namespace Jularr.Backend.Tests
 {
     [TestClass]
-    public sealed class DiscoverTests
+    public sealed partial class DiscoverTests
     {
         private const string Token = "eyJ-discover-token";
         public TestContext TestContext { get; set; } = null!;
@@ -660,41 +660,6 @@ namespace Jularr.Backend.Tests
             using var shelves = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/shelves", new ReadDiscoverShelvesDataV1("anime"));
             var kept = (await shelves.Content.ReadFromJsonAsync<BaseDataList<DiscoverShelfV1>>())!;
             CollectionAssert.AreEquivalent(new[] { DiscoverFeedType.NextSeason, DiscoverFeedType.Popular, DiscoverFeedType.Top100 }, kept.Select(shelf => shelf.DiscoverFeedTypeId).ToArray());
-        }
-
-        [TestMethod]
-        public async Task Shelves_WithKeptLists_AnswerThemInTheirOrder_WithoutHiddenOrDisabledTitles()
-        {
-            var aniList = new FakeAniList();
-            await using var host = await CreateHostAsync(anime: aniList);
-            // AniList's trending list as the refresh keeps it, however old: the second title first, and an anime the list of another type would not hold.
-            await host.Fixture.RunSqlAsync("""
-                INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle", "CatalogNamespace") VALUES
-                    (961, 2, 1, 'Kept second', 'anilist'), (962, 2, 1, 'Kept first', 'anilist'), (963, 3, 3, 'Kept novel', 'openlibrary'), (964, 3, NULL, 'Kept book', 'openlibrary');
-                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (961, 'anilist', '961'), (962, 'anilist', '962'), (963, 'openlibrary', 'OL963W'), (964, 'openlibrary', 'OL964W');
-                INSERT INTO "ExternalWorkFeeds" ("Key", "Namespace", "MediaTypeId", "MediaSubtypeId", "DiscoverFeedTypeId", "Page", "RefreshedAt") VALUES
-                    ('kept:anime', 'anilist', 2, 1, 1, 1, now() - interval '30 days'), ('kept:books', 'openlibrary', 3, NULL, 1, 1, now());
-                INSERT INTO "ExternalWorkFeedItems" ("FeedId", "Position", "WorkId")
-                SELECT feed."Id", item."Position", item."WorkId" FROM "ExternalWorkFeeds" AS feed
-                    JOIN (VALUES ('kept:anime', 1, 962), ('kept:anime', 2, 961), ('kept:books', 1, 963), ('kept:books', 2, 964)) AS item ("Key", "Position", "WorkId") ON item."Key" = feed."Key";
-                """);
-            async Task<DiscoverShelfV1[]> ShelvesAsync(string scope, bool includeKept)
-            {
-                using var response = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/shelves", new ReadDiscoverShelvesDataV1(scope, [DiscoverFeedType.Trending], includeKept));
-                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
-                return (await response.Content.ReadFromJsonAsync<BaseDataList<DiscoverShelfV1>>())!.ToArray();
-            }
-
-            Assert.IsEmpty(await ShelvesAsync("anime", false));
-            CollectionAssert.AreEqual(new long[] { 962, 961 }, (await ShelvesAsync("anime", true)).Single().CatalogItems.Select(item => item.WorkId).ToArray());
-            CollectionAssert.AreEqual(new long[] { 963, 964 }, (await ShelvesAsync("books", true)).Single().CatalogItems.Select(item => item.WorkId).ToArray());
-
-            // A title of a category the profile hides leaves the list; a disabled medium gives nothing.
-            await host.Fixture.RunSqlAsync("INSERT INTO \"ProfileMediaRules\" (\"ProfileId\", \"MediaSubtypeId\", \"IsHidden\") VALUES (101, 3, TRUE)");
-            CollectionAssert.AreEqual(new long[] { 964 }, (await ShelvesAsync("books", true)).Single().CatalogItems.Select(item => item.WorkId).ToArray());
-            await host.Fixture.RunSqlAsync("INSERT INTO \"ProfileMediaRules\" (\"ProfileId\", \"MediaSubtypeId\", \"IsBlocked\") VALUES (101, 1, TRUE)");
-            Assert.IsEmpty(await ShelvesAsync("anime", true));
-            Assert.AreEqual(0, aniList.Variables.Count, "A shelf never asks a provider.");
         }
 
         [TestMethod]
@@ -1727,6 +1692,63 @@ namespace Jularr.Backend.Tests
                 DELETE FROM "ExternalWorkFeedItems";
                 """);
             CollectionAssert.AreEqual(new[] { 9503L, 9505L }, (await ReadTasteAsync(host, "movies")).Single(shelf => shelf.GenreId is null).Items.Select(item => item.WorkId).ToArray());
+        }
+
+        [TestMethod]
+        public async Task Seeds_FinishedTitles_BringWhatTheProviderRecommends_ElseWhatSharesTheirGenres()
+        {
+            var tmdb = new FakeTmdb();
+            await using var host = await CreateHostAsync(fake: tmdb);
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "InstanceModules" SET "IsEnabled" = FALSE WHERE "Key" = 'LocalDiscovery';
+                INSERT INTO "Works" ("Id", "CatalogNamespace", "MediaTypeId", "CanonicalTitle", "ReleaseYear", "ImageUrl", "Popularity", "IsAdult", "GenreIds")
+                    SELECT id, 'tmdb_movie', 1, 'Film ' || id, 2021, 'https://img.test/' || id || '.jpg', 1, id = 9616, CASE WHEN id = 9619 THEN '{4}'::smallint[] ELSE '{1}' END FROM generate_series(9601, 9619) AS id;
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") SELECT "Id", 'tmdb_movie', "Id"::text FROM "Works" WHERE "Id" BETWEEN 9601 AND 9619;
+                -- The list both draw from, and the recommendations of 9601: 9601 itself, one watched, one kept and one for adults are in it.
+                INSERT INTO "ExternalWorkFeeds" ("Key", "Namespace", "MediaTypeId", "DiscoverFeedTypeId", "Page", "SourceValue", "RefreshedAt") VALUES
+                    ('seed-list', 'tmdb_movie', 1, 1, 1, NULL, now()), ('seed-recommended', 'tmdb_movie', 1, NULL, 1, '9601', now());
+                INSERT INTO "ExternalWorkFeedItems" ("FeedId", "Position", "WorkId")
+                    SELECT feed."Id", item."Position", item."WorkId" FROM "ExternalWorkFeeds" AS feed JOIN (
+                        SELECT 'seed-list' AS "Key", id - 9600 AS "Position", id AS "WorkId" FROM generate_series(9601, 9619) AS id WHERE id NOT IN (9612, 9613)
+                        UNION ALL SELECT 'seed-recommended', place, id FROM unnest(ARRAY[9601, 9603, 9614, 9616, 9612, 9606, 9605, 9613]) WITH ORDINALITY AS wanted (id, place)
+                    ) AS item ON item."Key" = feed."Key";
+                INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "ProgressPositionTypeId", "PositionMs", "IsCompleted", "CompletedAt")
+                    SELECT "Id", seen.id, 1, 1000, seen.done, CASE WHEN seen.done THEN now() - seen.ago * interval '1 day' END
+                    FROM "Profiles" CROSS JOIN (VALUES (9601, TRUE, 1), (9602, TRUE, 2), (9603, TRUE, 3), (9604, FALSE, 0)) AS seen (id, done, ago);
+                INSERT INTO "WatchlistEntries" ("ProfileId", "WorkId") SELECT "Id", 9614 FROM "Profiles";
+                """);
+            var asked = tmdb.Requests.Count;
+            async Task<BaseDataList<DiscoverSeedV1>> SeedsAsync(params string[] scopes)
+            {
+                using var response = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/seeds", new ReadDiscoverTasteDataV1(scopes));
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+                return (await response.Content.ReadFromJsonAsync<BaseDataList<DiscoverSeedV1>>())!;
+            }
+
+            Assert.IsEmpty(await SeedsAsync("movies"));
+            await ComputeTasteAsync(host);
+            var seeds = await SeedsAsync("movies");
+
+            // The two finished last, never one that is only begun: the provider's order for the first; the second has no recommendations and takes the titles of its genre,
+            // none of the row above and none of another genre.
+            CollectionAssert.AreEqual(new[] { 9601L, 9602L }, seeds.Select(seed => seed.WorkId).ToArray());
+            CollectionAssert.AreEqual(new[] { 9612L, 9606L, 9605L, 9613L }, seeds[0].WorkIds);
+            CollectionAssert.AreEqual(new[] { 9607L, 9608L, 9609L, 9610L, 9611L, 9615L, 9617L, 9618L }, seeds[1].WorkIds);
+            Assert.IsEmpty(await SeedsAsync("series"));
+            Assert.AreEqual(asked, tmdb.Requests.Count, "No provider is asked.");
+
+            // The type's own page: the genre liked in it, then the most common one of its lists; the rows over all types keep to the liked one.
+            using var response = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/taste", new ReadDiscoverTasteDataV1(["movies"], ofEachType: true));
+            var own = (await response.Content.ReadFromJsonAsync<BaseDataList<DiscoverTasteShelfV1>>())!;
+            CollectionAssert.AreEqual(new Genre?[] { null, Genre.Action, Genre.Drama }, own.Select(shelf => shelf.GenreId).ToArray());
+            CollectionAssert.AreEqual(new[] { 9619L }, own[2].Items.Select(item => item.WorkId).ToArray());
+            CollectionAssert.AreEqual(new Genre?[] { null, Genre.Action }, (await ReadTasteAsync(host, "movies")).Select(shelf => shelf.GenreId).ToArray());
+
+            // What is watched since the job ran is left out at once.
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "ProgressPositionTypeId", "PositionMs", "IsCompleted") SELECT "Id", 9612, 1, 1000, FALSE FROM "Profiles";
+                """);
+            CollectionAssert.AreEqual(new[] { 9606L, 9605L, 9613L }, (await SeedsAsync("movies"))[0].WorkIds);
         }
 
         [TestMethod]

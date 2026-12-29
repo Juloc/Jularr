@@ -850,6 +850,7 @@ namespace Jularr.Integrations.Logic.Browser
         // A virtual display has no graphics card; SwiftShader renders WebGL in software as an ordinary browser offers it.
         internal static ProcessStartInfo LaunchInfo(string executable, string arguments, string? display, bool headless)
         {
+            OutsideCalls.ThrowIfClosed();
             var start = new ProcessStartInfo(executable) { UseShellExecute = false, Arguments = headless ? arguments + " --headless=new --disable-gpu" : arguments };
             if (display is not null)
             {

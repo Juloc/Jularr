@@ -193,7 +193,7 @@ public sealed class BackupRestorePage(BaseSessionBridge bridge, ReadBackupsV1 re
         catch (DataValidationException exception) { return PageResult.Again(Problem(exception.Code)); }
         catch (ServiceUnavailableException exception) { return PageResult.Again(Problem(exception.Code)); }
         catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("backup_not_found", "No such backup.")); }
-        return PageResult.Redirect("/", "backup.hint.restored");
+        return PageResult.Onward("/", "backup.hint.restored");
     }
 
     // a code with a text of its own, else the general one
