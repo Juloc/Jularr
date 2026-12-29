@@ -120,10 +120,9 @@ public sealed class TitleSearch(BaseSessionBridge bridge, ReadMetadataSearchProv
 
     private void Standing(ref Html h, MetadataSearchState state, int shown)
     {
-        static string Number(int n) => n.ToString(CultureInfo.CurrentCulture);
         var asked = state.Providers.Count(provider => provider.Status is not (MetadataAnswerStatus.NotSetUp or MetadataAnswerStatus.Off));
-        if (state.IsRunning) h.T("works.add.asking", ("done", Number(asked - state.Providers.Count(provider => provider.Status == MetadataAnswerStatus.Asked))), ("catalogs", Number(asked)));
-        else h.T("works.add.found", ("count", Number(shown)));
+        if (state.IsRunning) h.T("works.add.asking", ("done", Fmt.Number(ref h, asked - state.Providers.Count(provider => provider.Status == MetadataAnswerStatus.Asked), 0)), ("catalogs", Fmt.Number(ref h, asked, 0)));
+        else h.T("works.add.found", ("count", Fmt.Number(ref h, shown, 0)));
     }
 
     /// <summary>Opens the stream the window follows and lets the running searches speak on it.</summary>

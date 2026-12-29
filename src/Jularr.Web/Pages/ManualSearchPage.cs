@@ -93,10 +93,10 @@ public sealed class ManualSearch(BaseSessionBridge bridge, ReadWantedItemV1 read
 
     private static void Standing(ref Html h, WantedSearchState state, int shown)
     {
-        static string Number(int n) => n.ToString(CultureInfo.CurrentCulture);
-        if (state.IsRunning) h.T("manual.searching", ("done", Number(state.Sources.Count(source => !source.IsAsked))), ("sources", Number(state.Sources.Count)));
-        else if (shown < state.Releases.Count) h.T("manual.shown", ("shown", Number(shown)), ("count", Number(state.Releases.Count)));
-        else h.T("manual.found", ("count", Number(shown)), ("sources", Number(state.Sources.Count(source => !source.HasFailed))));
+        var sources = Fmt.Number(ref h, state.Sources.Count, 0);
+        if (state.IsRunning) h.T("manual.searching", ("done", Fmt.Number(ref h, state.Sources.Count(source => !source.IsAsked), 0)), ("sources", sources));
+        else if (shown < state.Releases.Count) h.T("manual.shown", ("shown", Fmt.Number(ref h, shown, 0)), ("count", Fmt.Number(ref h, state.Releases.Count, 0)));
+        else h.T("manual.found", ("count", Fmt.Number(ref h, shown, 0)), ("sources", Fmt.Number(ref h, state.Sources.Count(source => !source.HasFailed), 0)));
         h.Gap();
         h.Text("·");
         h.Gap();

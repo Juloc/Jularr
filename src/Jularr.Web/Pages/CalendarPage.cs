@@ -196,7 +196,7 @@ public sealed class CalendarBoard
     }
 
     // the releases of one time of a day stand by their titles; the parts put those without a time first, then by the time
-    public ReleaseDate Date(DateOnly day) => new(day, [.. _releases[day].OrderBy(r => r.First.Title, StringComparer.CurrentCulture).Select(Card)])
+    public ReleaseDate Date(DateOnly day) => new(day, [.. _releases[day].OrderBy(r => r.First.Title, PersonOrder.Of(Texts)).Select(Card)])
     {
         Href = (At(day) with { View = CalendarView.Day }).Href, PickHref = At(day).Href,
     };

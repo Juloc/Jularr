@@ -273,7 +273,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, FavoriteReads 
         page.Add(new FilterSheet(SheetId, "mediafilter.title", _query.Path)
         {
             Keep = _query.SheetKeep, ResetHref = _query.FilterHref(_query.Filter.Cleared),
-            Sections = _query.Filter.Sections(GenreWords.Order(_texts, choices.Genres), choices.AudioLanguages, choices.SubtitleLanguages, [_titles.FirstLanguage, _titles.SecondLanguage], _year, _query.FilterHref),
+            Sections = _query.Filter.Sections(_texts, GenreWords.Order(_texts, choices.Genres), choices.AudioLanguages, choices.SubtitleLanguages, [_titles.FirstLanguage, _titles.SecondLanguage], _year, _query.FilterHref),
         });
         var chips = _query.Filter.Chips(_texts, _query.FilterHref);
         if (chips.Length > 0) page.Add(new Chips("mediafilter.set", chips));

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Microsoft.AspNetCore.Builder;
 
@@ -85,6 +86,28 @@ public sealed class CatalogPageTests
         Assert.Contains("dieselbe Zeit", body);
         Assert.Equal("30", await OneAsync(db, """SELECT "RequestsPerMinute"::text FROM "ExternalWorkSyncs" WHERE "Namespace" = 'musicbrainz'"""));
         Assert.Equal("false", await OneAsync(db, """SELECT "IsEnabled"::text FROM "InstanceModules" WHERE "Key" = 'LocalDiscovery'"""));
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task ADateIsWrittenForAGermanPersonOnAnEnglishServer()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await db.ExecAsync("""UPDATE "ExternalWorkSyncs" SET "ListedOn" = '2020-03-05' WHERE "Namespace" = 'musicbrainz'""");
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+
+        var server = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+            var (_, body) = await DownloadsPageTests.GetAsync(app, Path, admin);       // asked in German
+            Assert.Contains("März 2020", body);
+            Assert.DoesNotContain("3/5/2020", body);
+        }
+        finally { CultureInfo.CurrentCulture = server; }
         await app.StopAsync();
     }
 }

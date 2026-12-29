@@ -59,7 +59,7 @@ public static partial class GenreWords
     public static IEnumerable<string> Shown(TextSet texts, IEnumerable<string> words) => words.Where(word => !IsAdult(word)).Select(word => Shown(texts, word)).Distinct(StringComparer.CurrentCultureIgnoreCase);
 
     /// <summary>The words in the order of what the person reads, each genre once, for a list of choices.</summary>
-    public static string[] Order(TextSet texts, IEnumerable<string> words) => [.. words.Select(Canonical).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(word => Shown(texts, word), StringComparer.CurrentCulture)];
+    public static string[] Order(TextSet texts, IEnumerable<string> words) => [.. words.Select(Canonical).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(word => Shown(texts, word), PersonOrder.Of(texts))];
 
     // every capital but the first starts a new word: "ScienceFiction" is "Science Fiction"
     [GeneratedRegex("(?<!^)[A-Z]")]
