@@ -3424,6 +3424,7 @@ artist.albums_of = {0} von {1} Alben
 artist.singles = Singles und EPs
 artist.live = Live
 artist.compilations = Sammlungen
+artist.live_compilations = Live und Sammlungen
 artist.others = Außerdem dabei
 artist.most_played = Meistgehört
 artist.follow = Folgen

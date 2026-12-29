@@ -61,13 +61,16 @@ internal static class TitleArtist
         var own = a.Music.Albums.Select(x => Own(a, x));
         var missing = a.Music.Missing.OrderByDescending(x => x.FirstReleaseDate, StringComparer.Ordinal).Select((x, at) => Lacking(a, x, at + 1));
         var releases = own.Concat(missing).ToArray();
+        // two short rows are one: a single album does not take a row of the page
+        int live = releases.Count(x => x.Group == Group.Live), compilations = releases.Count(x => x.Group == Group.Compilations);
+        var together = live > 0 && compilations > 0 && live + compilations <= 6;
         IComponent[] sections = [.. new IComponent?[]
         {
             a.Read is ArtistReadStatus.Reading ? new Chips("artist.catalog", new Chip(a.Here, null, false, MediaCards.Plain(a.Texts, "artist.loading")) { Waiting = true }) : null,
             a.Read is ArtistReadStatus.Failed ? new EmptyState(Ic.Music, "artist.no_answer", "artist.no_answer_text", a.Here + "&retry=1", "artist.try_again", Ic.Refresh) { Compact = true } : null,
             MostPlayed(a),
-            Releases(a, releases, Group.Albums, "artist.albums"), Releases(a, releases, Group.Singles, "artist.singles"),
-            Releases(a, releases, Group.Live, "artist.live"), Releases(a, releases, Group.Compilations, "artist.compilations"),
+            Releases(a, releases, "artist.albums", Group.Albums), Releases(a, releases, "artist.singles", Group.Singles),
+            Releases(a, releases, together ? "artist.live_compilations" : "artist.live", together ? [Group.Live, Group.Compilations] : [Group.Live]), together ? null : Releases(a, releases, "artist.compilations", Group.Compilations),
             a.Others.Count == 0 ? null : new PanelPart("artist.others", new MediaRow([.. a.Others.Select(x => TitleShelf.Card(x, a.Texts, a.Profile, a.Here))]) { Size = a.Size }),
         }.OfType<IComponent>()];
         return new El(Tag.Div, [Head(a), .. sections.Length == 0 ? [] : new IComponent[] { new TabPanel(null, sections) }]).Class("stack");
@@ -107,7 +110,7 @@ internal static class TitleArtist
         return new MediaHero(artist.Name, "")
         {
             Look = MediaHeroLook.Wide, Poster = artist.PictureUrl is { } picture ? picture + "?w=500" : null,
-            PosterSources = artist.PictureUrl is { } own ? [new(250, own + "?w=250"), new(500, own + "?w=500")] : [], SquarePoster = true, Back = a.Back, Byline = MediaCards.Plain(a.Texts, word),
+            PosterSources = artist.PictureUrl is { } own ? [new(250, own + "?w=250"), new(500, own + "?w=500")] : [], SquarePoster = true, Byline = MediaCards.Plain(a.Texts, word),
             Tags = [.. tags], PrimaryPost = here ? Play("title.play", ButtonKind.Primary, "play", false) : null, Actions = [.. keys],
         };
     }
@@ -133,10 +136,10 @@ internal static class TitleArtist
     private static int? YearOf(string? date) => date is { Length: >= 4 } && int.TryParse(date.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year) ? year : null;
 
     // newest first; ours and the missing stand in one row
-    private static PanelPart? Releases(ArtistView a, Release[] releases, Group group, string titleKey)
+    private static PanelPart? Releases(ArtistView a, Release[] releases, string titleKey, params Group[] groups)
     {
-        var cards = releases.Where(x => x.Group == group).OrderByDescending(x => x.Year).Select(x => x.Card).ToArray();
-        return cards.Length == 0 ? null : new PanelPart(titleKey, new MediaRow(cards) { Size = a.Size, EagerFirst = group == Group.Albums ? 6 : 0 });
+        var cards = releases.Where(x => groups.Contains(x.Group)).OrderByDescending(x => x.Year).Select(x => x.Card).ToArray();
+        return cards.Length == 0 ? null : new PanelPart(titleKey, new MediaRow(cards) { Size = a.Size, EagerFirst = groups.Contains(Group.Albums) ? 6 : 0 });
     }
 
     private static Release Own(ArtistView a, MusicArtistAlbumV1 x) => new(GroupOf(x.AlbumKindId, x.SecondaryKindIds), x.Year,
