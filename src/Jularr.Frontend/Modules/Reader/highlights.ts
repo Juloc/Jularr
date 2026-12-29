@@ -22,7 +22,18 @@ interface Point {
     offset: number;
 }
 
-export function highlights(reader: HTMLElement, content: HTMLElement, section: number): void {
+/** What the right click does with marked words and with marks. */
+export interface Markings {
+    /** Takes the marked words as what a colour or a note is for; false where they cannot be marked. */
+    words(range: Range): boolean;
+    /** Takes the mark at this place of the text; false where there is none. */
+    at(node: Node | undefined): boolean;
+    colour(color: number): void;
+    note(): void;
+    remove(): void;
+}
+
+export function highlights(reader: HTMLElement, content: HTMLElement, section: number): Markings {
     const signal = readerLifetime();
     const url = reader.dataset.annotationsUrl!;
     const antiforgery = reader.dataset.antiforgery!;
@@ -32,6 +43,8 @@ export function highlights(reader: HTMLElement, content: HTMLElement, section: n
     const annotations = new Map<number, Annotation>();
     let pending: { start: Point; end: Point; quote: string } | undefined;
     let open: Annotation | undefined;
+    // where the words or the mark the right click was on lie: the window for a note opens there
+    let anchor = new DOMRect();
 
     for (const annotation of JSON.parse(reader.dataset.annotations ?? "[]") as Annotation[]) {
         annotations.set(annotation.id, annotation);
@@ -83,16 +96,23 @@ export function highlights(reader: HTMLElement, content: HTMLElement, section: n
         }
 
         const range = selection.getRangeAt(0);
-        const start = point(range.startContainer, range.startOffset);
-        const end = point(range.endContainer, range.endOffset);
-        const quote = selection.toString().replace(/\s+/g, " ").trim();
-        if (!start || !end || quote.length === 0 || (start.block === end.block && start.offset >= end.offset)) {
+        if (!take(range, selection.toString())) {
             toolbar.hidden = true;
             return;
         }
 
-        pending = { start, end, quote: quote.length > 1000 ? quote.slice(0, 999) + "…" : quote };
         show(toolbar, range.getBoundingClientRect());
+    }
+
+    // The words a colour or a note would be for.
+    function take(range: Range, text: string): boolean {
+        const start = point(range.startContainer, range.startOffset);
+        const end = point(range.endContainer, range.endOffset);
+        const quote = text.replace(/\s+/g, " ").trim();
+        if (!start || !end || quote.length === 0 || (start.block === end.block && start.offset >= end.offset)) return false;
+        pending = { start, end, quote: quote.length > 1000 ? quote.slice(0, 999) + "…" : quote };
+        anchor = range.getBoundingClientRect();
+        return true;
     }
 
     async function create(color: number, note: string | null) {
@@ -223,12 +243,41 @@ export function highlights(reader: HTMLElement, content: HTMLElement, section: n
         panel.style.left = `${Math.min(Math.max(8, anchor.left), window.innerWidth - panel.offsetWidth - 8)}px`;
     }
 
+    const api: Markings = {
+        words(range) {
+            open = undefined;
+            const taken = !reader.dataset.translated && take(range, range.toString());
+            if (taken) toolbar.hidden = true;
+            return taken;
+        },
+        at(node) {
+            const mark = (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>("mark[data-annotation]");
+            open = mark ? annotations.get(Number(mark.dataset.annotation)) : undefined;
+            if (mark && open) { pending = undefined; anchor = mark.getBoundingClientRect(); }
+            return open !== undefined;
+        },
+        colour(color) {
+            if (open) void update(open, open.note ?? "", color);
+            else void create(color, null);
+        },
+        note() {
+            toolbar.hidden = true;
+            noteField.value = open?.note ?? "";
+            popover.querySelector<HTMLElement>("[data-role=delete-note]")!.hidden = !open;
+            show(popover, anchor);
+            noteField.focus();
+        },
+        remove() { if (open) void remove(open); }
+    };
+
     function hide() {
         toolbar.hidden = true;
         popover.hidden = true;
         open = undefined;
         pending = undefined;
     }
+
+    return api;
 }
 
 // Marks every occurrence of the searched words in the section; the first one is where the reader opens.

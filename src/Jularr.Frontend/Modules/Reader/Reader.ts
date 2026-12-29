@@ -1,5 +1,6 @@
 import { progressReporter } from '../Tracking/Progress';
 import { findings, highlights } from './highlights';
+import { initializeReaderMenu } from './ReaderMenu';
 import { modelName, translator } from './Translation/translation';
 import { initializeRetranslation } from './Translation/Retranslate';
 import { createTranslationWorker } from './Translation/worker';
@@ -49,7 +50,10 @@ function start(reader: HTMLElement, address = new URL(location.href)): void {
         if (side) reader.querySelector<HTMLButtonElement>(`[data-role=turn-tools] [data-turn="${side.dataset.sideTurn}"]`)?.click();
     });
     if (reader.dataset.format === 'pages') initializeOriginalPages(reader);
-    else if (reader.dataset.format === 'comic') initializeComicPages(reader);
+    else if (reader.dataset.format === 'comic') {
+        initializeComicPages(reader);
+        initializeReaderMenu(reader);
+    }
     else if (reader.querySelector('[data-role=content]')) initializeText(reader, address);
 }
 
@@ -230,7 +234,7 @@ function initializeText(reader: HTMLElement, address: URL): void {
         const feedback = reader.querySelector<HTMLElement>('[data-role=save-error]');
         if (feedback) feedback.hidden = !failed;
     });
-    highlights(reader, content, section);
+    const markings = highlights(reader, content, section);
     const found = reader.dataset.query ? findings(content, reader.dataset.query) : undefined;
     initializeFigures(reader, content);
     let translation: ReturnType<typeof translator> | undefined;
@@ -252,6 +256,7 @@ function initializeText(reader: HTMLElement, address: URL): void {
                 : words.length > 90 ? words.slice(0, 90).replace(/\s\S*$/, '') + ' …' : words) || null };
     });
     initializeReadAloud(reader, content, range => paging!.reveal(range), () => paging!.current());
+    initializeReaderMenu(reader, { content, marks: markings, first: () => paging!.current() });
 
     initializeViewChoice(reader, () => pdfPageOf(paging!.current(), reader));
     const query = address.searchParams;

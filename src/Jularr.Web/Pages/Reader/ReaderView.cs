@@ -58,6 +58,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         Panels(ref h);
         Marking(ref h);
         if (Text is not null) { Speaking(ref h); Picture1(ref h); }
+        RightClick(ref h);
         // what the reader has to say stands where the kit's messages stand
         h.Open(Tag.Div); h.Class("toasts"u8);
         Undo(ref h);
@@ -522,6 +523,25 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
             foreach (var colour in Enum.GetValues<HighlightColorType>()) new OverKey("reader.highlight." + N((byte)colour), Ic.Edit) { Data = [("color", N((byte)colour))] }.Write(ref h);
         }
         static void Word(ref Html h, string role, string text, string icon) => new OverTool(text, icon) { Data = [("role", role)] }.Write(ref h);
+    }
+
+    // What the right click offers; the program shows the lines that belong to where it was.
+    private void RightClick(ref Html h)
+    {
+        var prose = Text is not null;
+        List<MenuItem> items = [];
+        if (prose)
+        {
+            items.AddRange(Enum.GetValues<HighlightColorType>().Select(colour => Line("reader.highlight." + N((byte)colour), "colour" + N((byte)colour), Ic.Edit)));
+            items.AddRange([Line("reader.note", "note", Ic.Edit), Line("reader.menu.read", "read", Ic.Headphones), Line("reader.search", "search", Ic.Search), Line("reader.menu.copy", "copy", Ic.Copy), Line("reader.remove", "remove", Ic.Trash)]);
+        }
+
+        items.AddRange([Line("reader.bookmark", "bookmark", Ic.BookmarkLine), Line("reader.contents", "contents", Ic.List), Line("reader.look_of", "look", Ic.Palette), Line("reader.fullscreen", "fullscreen", Ic.Fullscreen)]);
+        h.Open(Tag.Div); h.Set(Role, "menu");
+        new Menu("reader.more", [.. items]).Write(ref h);
+        h.Close(Tag.Div);
+
+        static MenuItem Line(string text, string value, string icon) => MenuItem.Submit(text, "reader-menu", value, icon);
     }
 
     // ---- reading aloud ----
