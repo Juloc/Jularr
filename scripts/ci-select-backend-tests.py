@@ -38,6 +38,7 @@ REAL_TOOLS = ("CoverTests.Cover_WithFfmpegAndCjxl_KeepsOnlyJxlWidths_AndAnswersO
               "HlsFragmentTests.HlsFragmented_RealFfmpeg_PlayedThroughAndAfterASeek_GiveTheSameSegments",
               "PlaybackTests.Fonts_OfAMatroskaFile_AreTakenOutOnceAndServedOneByOne",
               "PlaybackTests.Hls_RealFfmpeg_TranscodesSeeksAndStaysWithinBudget",
+              "PlaybackTests.Waveform_OfAnAudioStream_HasTheLoudAndTheQuietPart_WithinItsLimitsAndOnlyForWhoMayPlay",
               "SubtitleDeliveryTests.Pictures_OfAPgsTrack_ArriveAsMatroskaWithTheirTiming",
               "SubtitleDeliveryTests.Windows_AnswerAtOnceWithTheFilmsOwnTimes_AndSayWhereTheyEnd",
               "SmbStorageTests.Inputs_DirectShare_RealFfmpegTranscodesAndSeeksHls",
