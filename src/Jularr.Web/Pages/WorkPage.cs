@@ -83,6 +83,7 @@ public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read
             MenuItem.Link("work.view", TitlePage.AddressOf(work.Id), Ic.Right),
             MenuItem.Post("work.refresh", Path + id + "/refresh", Ic.Refresh),
             MenuItem.Link("work.edit", OldTab(id, "Metadata"), Ic.Edit),
+            MenuItem.Link("work.rematch", Rematch.AddressOf(work.Id), Ic.Search, dialog: true),
             MenuItem.Link("work.remove", WorkRemovePage.AddressOf(work.Id), Ic.Trash, danger: true, dialog: true),
         ];
         // a game is monitored by its platforms
