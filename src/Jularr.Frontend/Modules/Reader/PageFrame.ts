@@ -10,6 +10,8 @@ import { initializeVoice } from './Voice';
 // The bars and panels of the new page (src/Jularr.Web/Pages/Reader). The panels open and close by themselves (popover); what is left is when the bars show (Bars.ts), what a tap on the page does, the chapter keys, and what one chooses in the panels.
 const phone = matchMedia('(max-width: 699.9px), (max-height: 520px)');
 const hinted = 'jularr.reader.hinted';
+/** How far a press may move, in pixels, and still be a click. */
+const Drag = 8;
 const panels = '[popover]:popover-open';
 let token = '';
 // whether the pointer is over a bar: it stays so when another chapter takes the place of this one
@@ -73,8 +75,19 @@ function initializeBars(reader: HTMLElement): void {
     };
     signal.addEventListener('abort', () => window.clearTimeout(clock));
 
+    // A press that moved is a drag, which has turned the page or done nothing: the click the browser sends after it is none, not for the page and not for what lies on it.
+    let press: { x: number; y: number } | undefined;
+    reader.addEventListener('click', event => {
+        if (!press || event.detail === 0 || Math.hypot(event.clientX - press.x, event.clientY - press.y) <= Drag) return;
+        if (event.target !== reader && !canvas.contains(event.target as Node)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }, true);
+    // a picture dragged with the mouse would be carried off instead of turning the page
+    canvas.addEventListener('dragstart', event => event.preventDefault());
     // The press that closes a panel closes it and does nothing else.
     reader.addEventListener('pointerdown', event => {
+        press = { x: event.clientX, y: event.clientY };
         fromBars = inBars(event.target);
         covered = !fromBars && reader.querySelector(panels) !== null && canvas.contains(event.target as Node);
         if (covered) event.stopPropagation();
