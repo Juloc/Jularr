@@ -113,6 +113,54 @@ namespace Jularr.E2E.Tests
                 await page.Locator("[data-speech-stop]").ClickAsync();
                 await Assertions.Expect(page.Locator("[data-speech-transport]")).ToBeHiddenAsync();
 
+                // A paragraph over many pages: the words one reads stay in sight when the contents make the book smaller, and the page is the same one when they go.
+                foreach (var paging in new[] { "book", "flat" })
+                {
+                    await reader.OpenAsync(reader.Book, "?s=1&f=0", paging, "ltr");
+                    await page.EvaluateAsync("""
+                        () => { const all = [...document.querySelectorAll('.reader__content [data-b]')], long = all.find(one => one.matches('p'));
+                            all.filter(one => one !== long).forEach(one => one.remove());
+                            long.textContent = Array.from({ length: 4000 }, (_, at) => 'word' + at).join(' '); }
+                        """);
+                    await page.WaitForFunctionAsync("() => Number(document.querySelector('.reader').dataset.pageCount) > 12");
+                    for (var turn = 1; turn <= 4; turn++)
+                    {
+                        await page.Keyboard.PressAsync("ArrowRight");
+                        await Assertions.Expect(book).ToHaveAttributeAsync("data-page", N(turn * 2 + 1));
+                    }
+
+                    await page.WaitForTimeoutAsync(500);
+                    var read = await FirstWordAsync(page);
+                    Assert.IsTrue(read > 300, "Several pages into the one paragraph, not word " + read);
+                    async Task ContentsAsync(bool open)
+                    {
+                        await page.Mouse.MoveAsync(700, 20);
+                        await page.Locator(open ? ".reader__tools [popovertarget=reader-contents]" : "#reader-contents .over-head button").ClickAsync();
+                        await Assertions.Expect(page.Locator("#reader-contents")).ToBeVisibleAsync(new() { Visible = open });
+                        await page.WaitForTimeoutAsync(700);
+                    }
+
+                    await ContentsAsync(true);
+                    var smaller = await FirstWordAsync(page);
+                    await ContentsAsync(false);
+                    Assert.AreEqual(read, await FirstWordAsync(page), paging + ": opening and closing the contents turns nothing.");
+                    await ContentsAsync(true);
+                    Assert.AreEqual(smaller, await FirstWordAsync(page), paging + ": opened again it is the same page.");
+                    var at = await page.EvaluateAsync<int>("() => Number(document.querySelector('.reader').dataset.page)");
+                    await page.Keyboard.PressAsync("ArrowRight");
+                    await Assertions.Expect(book).ToHaveAttributeAsync("data-page", N(at + 2));
+                    await page.WaitForTimeoutAsync(500);
+                    var next = await FirstWordAsync(page);
+                    Assert.IsTrue(smaller <= read && read < next, $"{paging}: word {read} stays in sight, the page runs from {smaller} to {next}.");
+
+                    // Turned while the contents are open, that page is the place to keep.
+                    await ContentsAsync(false);
+                    var back = await FirstWordAsync(page);
+                    Assert.IsTrue(back <= next && back >= read, $"{paging}: word {next} stays in sight, the page begins with {back}.");
+                }
+
+                await reader.OpenAsync(reader.Book, "?s=1&f=0", "book", "ltr");
+
                 // The contents stay beside the book while it is turned, and after a reload, until their X.
                 var contents = page.Locator("#reader-contents");
                 await page.Locator(".reader__tools [popovertarget=reader-contents]").ClickAsync();
@@ -187,6 +235,18 @@ namespace Jularr.E2E.Tests
             "section => { const all = document.querySelectorAll('.reader'); return all.length === 1 && all[0].dataset.section === section && all[0].dataset.placed === 'true'; }", section, new() { Timeout = 20_000 });
 
         // The page arrived, stayed (the click after a drag would take it back) and the bars did not come.
+        private static string N(int number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        // The first of the numbered words that begins on the page or spread one sees.
+        private static Task<int> FirstWordAsync(IPage page) => page.EvaluateAsync<int>("""
+            () => { const content = document.querySelector('.reader__content'), text = content.querySelector('[data-b]').firstChild, bounds = content.getBoundingClientRect(), range = document.createRange();
+                for (const word of text.data.matchAll(/word(\d+)/g)) {
+                    range.setStart(text, word.index); range.setEnd(text, word.index + 1);
+                    if (range.getBoundingClientRect().left >= bounds.left - 1) return Number(word[1]);
+                }
+                return -1; }
+            """);
+
         private static async Task ExpectPageAsync(IPage page, string number, string label)
         {
             var reader = page.Locator(".reader");
