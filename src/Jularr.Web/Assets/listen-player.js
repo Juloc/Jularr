@@ -210,6 +210,7 @@ function start(root) {
     // page: the address of the link that asked. A link to a film or an episode looks the same as one to a recording; what is none opens its page
     async function load(assetId, play, at, page) {
         const turn = ++state.turn;
+        if (play) asked();
         if (!page) show();       // from a link the bar waits for the answer: for a film it would only flash
         let detail;
         try { detail = await api(`/api/v1/audiobooks/${assetId}`); }
@@ -251,6 +252,8 @@ function start(root) {
 
     // a small film beside the body (Modules/Player/MiniDock.ts): no song is brought back under it, and pages change softly for it too
     const film = () => document.querySelector(':root > .player-main');
+    // one sound at a time: music that is asked for ends the small film, so the two never lie on each other
+    const asked = () => window.dispatchEvent(new Event('jularr:music'));
     function show() {
         bar.hidden = false;
         bar.toggleAttribute('data-keep-on', !!item() || !!film());
@@ -369,6 +372,7 @@ function start(root) {
     /** A new queue from a page: an album, a playlist or the liked songs (all of it, from one song or shuffled). */
     async function startMusic(body) {
         const turn = ++state.turn;
+        asked();
         report(true);
         state.starting = true;
         // the press is answered at once: the bar is there and its key turns until the sound does
@@ -994,7 +998,6 @@ function start(root) {
         else { render(); if (isMusic()) refreshQueue(); }
     });
 
-    audio.addEventListener('play', () => window.dispatchEvent(new Event('jularr:music')));
     // where this page stood, for the small film that leads back to it
     addEventListener('pagehide', () => sessionStorage.setItem('jularr.place', JSON.stringify([location.pathname + location.search, scrollY])));
 
