@@ -178,11 +178,12 @@ internal sealed class VideoView(string program) : IComponent
         if (Chapters.Count > 0) new OverTool("video.chapters", "chapters") { Pressed = false, Data = [("action", "chapters")] }.Write(ref h);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("player__middle"u8);
-        Key(ref h, "previous", "video.previous", Ic.SkipBack, href: Neighbour(Item.PreviousMediaAssetId), whenNone: true, size: OverKeySize.Large);
-        Key(ref h, "back", "video.back", "rewind-10", size: OverKeySize.Large);
+        // the sizes of the keys in the bar; where they stand in the middle of the picture (a finger) the program makes them larger
+        Key(ref h, "previous", "video.previous", Ic.SkipBack, href: Neighbour(Item.PreviousMediaAssetId), whenNone: true);
+        Key(ref h, "back", "video.back", "rewind-10");
         Toggle(ref h);
-        Key(ref h, "forward", "video.forward", "forward-30", size: OverKeySize.Large);
-        Key(ref h, "next", "video.next", Ic.SkipNext, href: Neighbour(Item.NextMediaAssetId), whenNone: true, size: OverKeySize.Large);
+        Key(ref h, "forward", "video.forward", "forward-30");
+        Key(ref h, "next", "video.next", Ic.SkipNext, href: Neighbour(Item.NextMediaAssetId), whenNone: true);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("player__options"u8);
         Choice(ref h, "audio", "video.sound", Ic.Volume, "player-audio");
@@ -513,7 +514,7 @@ internal sealed class VideoView(string program) : IComponent
     }
 
     private static void Toggle(ref Html h) =>
-        new OverKey("video.play", "play") { OtherIcon = Ic.Pause, Size = OverKeySize.Main, Data = [("action", "toggle"), ("label-play", h.Plain("video.play")), ("label-pause", h.Plain("video.pause"))] }.Write(ref h);
+        new OverKey("video.play", "play") { OtherIcon = Ic.Pause, Size = OverKeySize.MainInBar, Data = [("action", "toggle"), ("label-play", h.Plain("video.play")), ("label-pause", h.Plain("video.pause"))] }.Write(ref h);
 
     // A key with its word where the picture is wide enough, else the sign alone with the word as its hint.
     private static void Choice(ref Html h, string action, string text, string icon, string opens, string? shows = null)
