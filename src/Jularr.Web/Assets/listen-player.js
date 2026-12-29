@@ -779,9 +779,11 @@ function start(root) {
         const here = document.querySelector('.episode-row .episode-here')?.textContent || document.documentElement.dataset.here;
         if (here) document.documentElement.dataset.here = here;
         // nothing of this page is in play or paused: the server's marks stand (and are hidden while something plays)
+        // the song one came to see (?song=) stays marked whatever plays
+        const asked = `u${new URLSearchParams(location.search).get('song')}`;
         for (const row of rows) {
             row.dataset.was ??= row.classList.contains('current') ? '1' : '0';
-            const on = row === mine, current = on || (!mine && !playing && row.dataset.was === '1');
+            const on = row === mine, current = on || row.id === asked || (!mine && !playing && row.dataset.was === '1');
             row.classList.toggle('current', current);
             row.classList.toggle('playing', on && playing);
             if (on) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current');

@@ -37,14 +37,27 @@ namespace Jularr.E2E.Tests
         [Timeout(600_000)]
         public async Task Cards_BigPlayer_AndTheArtistPage_DoWhatTheirKeysSay()
         {
-            await using var jularr = await JularrInstance.StartAsync(new Dictionary<string, string>
-            {
-                ["JULARR_NEW_PAGES"] = "all", ["Providers:AniList"] = "http://127.0.0.1:9/", ["Providers:OpenLibrary"] = "http://127.0.0.1:9/", ["Providers:MusicBrainz"] = "http://127.0.0.1:9/"
-            });
+            var settings = new Dictionary<string, string> { ["Providers:AniList"] = "http://127.0.0.1:9/", ["Providers:OpenLibrary"] = "http://127.0.0.1:9/", ["Providers:MusicBrainz"] = "http://127.0.0.1:9/" };
+            using var folders = new Folders("Music");
+            // the new pages take a backup before they make their tables
+            var dump = Path.Combine(folders.Fixtures, "pg-dump.sh");
+            await File.WriteAllTextAsync(dump, "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in --file=*) printf 'PGDMP' > \"${a#--file=}\";; esac; done\n");
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(dump, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            settings["Backup:PgDumpPath"] = dump;
+            await using var jularr = await JularrInstance.StartAsync(settings);
             await using var session = await BrowserSession.StartAsync(jularr);
             var page = session.Page;
             await Owner.SetUpAndSignInAsync(page);
             await jularr.RunSqlAsync(Seed);
+            // set up with the pages that have that form, then started again with the new ones, as an installation switches them on
+            settings["JULARR_NEW_PAGES"] = "all";
+            await jularr.RestartAsync();
+            await session.Context.ClearCookiesAsync();
+            await page.GotoAsync("/sign-in");
+            await page.FillAsync("[name=user]", Owner.Username);
+            await page.FillAsync("[name=password]", Owner.Password);
+            await page.Locator("form button[type=submit]").First.ClickAsync();
+            await page.WaitForURLAsync(url => !url.Contains("/sign-in", StringComparison.Ordinal));
             // no sound is needed: the player only has to take the queue over
             await page.RouteAsync("**/api/v1/playback/**", route => route.FulfillAsync(new() { ContentType = "application/json", Body = "{}" }));
 
