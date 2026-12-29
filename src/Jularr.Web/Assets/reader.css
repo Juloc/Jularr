@@ -70,15 +70,18 @@
 @media (min-width: 700px) {
   .reader [data-narrow] { display: none; }
   .reader__top { grid-area: 1 / 1 / 2 / 2; }
-  .reader__tools { grid-area: 1 / 2 / 2 / 3; --tool-grow: none; --tool-pad: var(--s1); align-self: center; padding: 0 var(--s2) 0 0; }
+  .reader__tools { grid-area: 1 / 2 / 2 / 3; --tool-grow: none; --tool-pad: var(--s1); align-self: center; padding: var(--s1) var(--s2) var(--s1) 0; }
 }
 @media (min-width: 1100px) {
   .reader[data-contents="held"] { padding-left: 360px; }
   .reader[data-contents="held"] > [data-panel="contents"] { position: absolute; inset: 8px auto 8px 8px; width: 344px; height: auto; max-height: none; }
 }
 /* the words beside the signs only where eight keys, the title and the open contents all have room */
+@media (min-width: 1360px) {
+  .reader__tools { --tool-pad: 10px; }
+}
 @media (min-width: 1800px) {
-  .reader__tools { --tool-way: row; --tool-gap: 8px; --tool-text: var(--text-m); --tool-pad: 12px; }
+  .reader__tools { --tool-way: row; --tool-gap: 8px; --tool-text: var(--text-m); }
 }
 
 @media (max-width: 699.9px), (max-height: 520px) {
