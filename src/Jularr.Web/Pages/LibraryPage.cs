@@ -12,6 +12,7 @@ using Jularr.Backend.Data.User.Profile.V1;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.Public.Authentication.V1;
 using Jularr.Backend.Service.User.Library.V1;
+using Jularr.Backend.Service.User.Music.V1;
 using Jularr.Backend.Service.User.Profile.V1;
 
 namespace Jularr.Web.Pages;
@@ -93,20 +94,31 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
     private int _year;
 
 
-    protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
+    private MusicHome? _music;
+
+    /// <summary>With <paramref name="music"/> (the music page) its rows stand over the albums while nothing is searched or filtered, in place of the started titles.</summary>
+    protected async ValueTask LoadKind(PageContext c, LibraryKind? kind, MusicHomeReads? music = null)
     {
         _query = MediaListQuery.Read(c, MyLibraryPage.Path, kind, MediaFilterParts.All, await MediaSizes.OfAsync(c), hereIsDefault: true);
         if (_query.Filter.HasSliderEnds) { c.Redirect(_query.Href); return; }
         _year = DateTime.UtcNow.Year;
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         var withStarted = _query.Search.Length == 0 && _query.Filter.Count == 0 && _query.Number == 1;
-        _titles = await LibraryTitles.ReadAsync(c, _query, bridge, authentication, readProfile, read, withStarted ? continueReader : null, options);
+        _titles = await LibraryTitles.ReadAsync(c, _query, bridge, authentication, readProfile, read, withStarted && music is null ? continueReader : null, options);
+        if (_titles is not null && withStarted && music is not null)
+        {
+            await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+            if (scope is not null) _music = await music.ReadAsync(c, continueReader);
+        }
     }
 
     public override void Define(PageBody page)
     {
         var titles = _titles!;
         MediaPages.Head(page, "mylibrary.title", MyLibraryPage.Path, _query.Kind, _texts);
+
+        // the music page starts with its own rows; the albums and what finds among them follow
+        _music?.Add(page, _query, _texts);
 
         page.Add(new MediaListBar(_query.Path, "mylibrary.lists")
         {
@@ -142,8 +154,8 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         }
 
         // the titles have a name only under another row
-        var name = started ? "mylibrary.all" : null;
-        var first = started ? 0 : MediaListQuery.FirstSeen;
+        var name = started || _music is not null ? "mylibrary.all" : null;
+        var first = started || _music is not null ? 0 : MediaListQuery.FirstSeen;
         page.Add(_query.List
             ? new MediaItemList(titles.Rows(_texts, _query)) { ListId = LibraryRows.ListId, TitleKey = name, Size = _query.Size, EagerFirst = first }
             : new MediaRow(titles.Cards(_texts, _query)) { Wrap = true, ListId = LibraryRows.ListId, TitleKey = name, Size = _query.Size, EagerFirst = first });
@@ -163,14 +175,16 @@ public sealed class MyLibraryPage(BaseSessionBridge bridge, ReadAuthenticationV1
     public override ValueTask Load(PageContext c) => LoadKind(c, null);
 }
 
-[Budget(Calls = 5, Trips = 15, Kb = 250)]
+// the music page also reads its rows: queue, begun, last heard, new records, followed artists, playlists, liked songs
+[Budget(Calls = 12, Trips = 40, Kb = 300)]
 [Page(MyLibraryPage.Path + "/{kind}", Base.Service.Permissions.Session)]
-public sealed class MyLibraryKindPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, ReadContinueV1 continueReader, ReadLibraryFilterOptionsV1 options, TextCatalog catalog)
+public sealed class MyLibraryKindPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, ReadContinueV1 continueReader, ReadLibraryFilterOptionsV1 options, TextCatalog catalog,
+    ReadPlayQueueV1 queue, ReadRecentMusicV1 recent, ReadMusicNewReleasesV1 releases, ReadMusicFollowingV1 following, ReadPlaylistsV1 playlists, ReadLikedSongsV1 liked)
     : LibraryBase(bridge, authentication, readProfile, read, continueReader, options, catalog)
 {
     public override ValueTask Load(PageContext c)
     {
-        if (LibraryKind.TryRead(c.Route("kind"), out var kind)) return LoadKind(c, kind);
+        if (LibraryKind.TryRead(c.Route("kind"), out var kind)) return LoadKind(c, kind, kind?.Key == "musik" ? new MusicHomeReads(queue, recent, releases, following, playlists, liked) : null);
         c.Fail(Error.NotFound());
         return ValueTask.CompletedTask;
     }
