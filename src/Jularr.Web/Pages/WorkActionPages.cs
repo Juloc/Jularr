@@ -22,6 +22,8 @@ internal static class WorkActions
     public static string SearchStart(long work) => "/works/" + Id(work) + "/search/";
     public static string DeleteStart(long work) => "/works/" + Id(work) + "/delete/";
 
+    public static string FindStart(long work) => "/works/" + Id(work) + "/find/";
+
     /// <summary>The work page with the fold of one season open (0: the page as it comes).</summary>
     public static string Back(long work, long open) => WorkPage.Path + Id(work) + (open > 0 ? "?open=" + Id(open) : "");
 
@@ -48,6 +50,30 @@ internal static class WorkActions
         var ids = unit.WorkUnitTypeId == WorkUnitType.Season ? work.Units.Where(u => u.ParentWorkUnitId == unit.Id).Select(u => u.Id).ToHashSet() : [unit.Id];
         return [.. work.Files.Where(file => !file.IsMissing && file.WorkUnitIds.Any(ids.Contains))];
     }
+}
+
+/// <summary>The way from a unit (0: the title) to its manual search (<see cref="ManualSearchPage"/>), which is asked by the numbers of the season and the episode.</summary>
+[Budget(Calls = 2, Trips = 8)]
+[Page("/works/{id}/find/{unit}", WorkPage.Permission)]
+public sealed class WorkFindPage(BaseSessionBridge bridge, ReadWorkManagementV1 read) : Page
+{
+    public override async ValueTask Load(PageContext c)
+    {
+        if (!WorkActions.TryIds(c, out var id, out var unit)) { c.Fail(Error.NotFound("work_not_found", "No such title.")); return; }
+        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
+        WorkManagementV1 work;
+        try { work = await read.ExecuteAsync<WorkManagementV1>(new WorkParametersV1(id), c.Ct); }
+        catch (KeyNotFoundException) { c.Fail(Error.NotFound("work_not_found", "No such title.")); return; }
+        if (work.WantedItemId is not { } wanted) { c.Fail(Error.NotFound("wanted_not_found", "The title is not wanted.")); return; }
+        var found = work.Units.FirstOrDefault(x => x.Id == unit);
+        if (unit != 0 && found is null) { c.Fail(Error.NotFound("work_not_found", "No such part.")); return; }
+        var parent = work.Units.FirstOrDefault(x => x.Id == found?.ParentWorkUnitId);
+        var (season, episode) = found is null ? (null, null) : found.WorkUnitTypeId == WorkUnitType.Season ? (WorkActions.Whole(found.Number), (int?)null) : (parent is null ? null : WorkActions.Whole(parent.Number), WorkActions.Whole(found.Number));
+        c.Redirect(WorkActions.OldSearch(wanted, season, episode));
+    }
+
+    public override void Define(PageBody page) => page.Title("manual.title");
 }
 
 /// <summary>The monitored switch of the work page: the title (unit 0) or one unit (an episode, a season, a volume), then back to the page with the same fold open. Posts <c>active</c> = 1 or 0.</summary>
@@ -181,5 +207,71 @@ public sealed class WorkDeleteFilesPage(BaseSessionBridge bridge, ReadWorkManage
         var question = new Compose((ref Html h) => h.T("work.delete.text", ("name", name), ("count", _count.ToString(CultureInfo.InvariantCulture)), ("size", Fmt.Bytes(ref h, _bytes))));
         page.Title("work.delete").AddDialog(new ConfirmDialog("work.delete", [new Muted(question)], "work.delete",
             WorkActions.DeleteStart(_id) + WorkActions.Id(_unit), WorkActions.Back(_id, _open), icon: Ic.Trash) { Fields = [new HiddenField("open", WorkActions.Id(_open))] });
+    }
+}
+
+/// <summary>Reads the metadata of the title again from its providers, then back to the work page.</summary>
+[Budget(Calls = 4, Trips = 40)]
+[Page("/works/{id}/refresh", WorkPage.Permission, MaxBody = 1024, PostOnly = true)]
+public sealed class WorkRefreshPage(BaseSessionBridge bridge, RefreshWorkMetadataV1 refresh) : Page
+{
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        if (!WorkRemovePage.TryId(c, out var id)) return PageResult.Fail(Error.NotFound("work_not_found", "No such title."));
+        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
+        try { await refresh.ExecuteAsync<WorkDetailsV1>(new WorkParametersV1(id), default, c.Ct); }
+        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("work_not_found", "No such title.")); }
+        return PageResult.Redirect(WorkActions.Back(id, 0), "work.hint.refreshed");
+    }
+
+    public override void Define(PageBody page) { }
+}
+
+/// <summary>The question before a title leaves the library: what it holds, whether its files go too and whether it is remembered so that a request does not bring it back. Then the list of the titles.</summary>
+[Budget(Calls = 2, Trips = 30)]
+[Page("/works/{id}/remove", WorkPage.Permission, MaxBody = 1024)]
+public sealed class WorkRemovePage(BaseSessionBridge bridge, ReadWorkManagementV1 read, DeleteWorkV1 delete) : Page
+{
+    private const string Files = "files", Exclude = "exclude";
+    private WorkManagementV1? _work;
+
+    public static string AddressOf(long work) => WorkPage.Path + WorkActions.Id(work) + "/remove";
+
+    internal static bool TryId(PageContext c, out long id) => long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out id) && id > 0;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        if (c.Request.Method == "POST") return;
+        if (!TryId(c, out var id)) { c.Fail(Error.NotFound("work_not_found", "No such title.")); return; }
+        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
+        try { _work = await read.ExecuteAsync<WorkManagementV1>(new WorkParametersV1(id), c.Ct); }
+        catch (KeyNotFoundException) { c.Fail(Error.NotFound("work_not_found", "No such title.")); }
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        if (!TryId(c, out var id)) return PageResult.Fail(Error.NotFound("work_not_found", "No such title."));
+        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
+        try { await delete.ExecuteAsync<UpdateResult>(new WorkParametersV1(id), new DeleteWorkDataV1(form.Get(Files) == "1", form.Get(Exclude) == "1"), c.Ct); }
+        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("work_not_found", "No such title.")); }
+        catch (DataValidationException problem) when (problem.Code == "download_active") { return PageResult.Redirect(WorkActions.Back(id, 0), "work.hint.remove_busy"); }
+        catch (DataValidationException) { return PageResult.Redirect(WorkActions.Back(id, 0), "work.hint.remove_stays"); }
+        return PageResult.Redirect("/works", "work.hint.removed");
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("work.remove.title");
+        if (_work is not { } work) return;
+        var question = new Compose((ref Html h) => h.T("work.remove.text", ("name", work.CanonicalTitle), ("count", work.Files.Count(file => !file.IsMissing).ToString(CultureInfo.InvariantCulture)), ("size", Fmt.Bytes(ref h, work.OnDiskBytes))));
+        page.AddDialog(new ConfirmDialog("work.remove.title", [new Muted(question)], "work.remove", AddressOf(work.Id), WorkActions.Back(work.Id, 0))
+        {
+            Fields = [new FormSwitch(Files, "work.remove.files", FormState.Empty), new FormSwitch(Exclude, "work.remove.exclude", FormState.Empty)],
+        });
     }
 }
