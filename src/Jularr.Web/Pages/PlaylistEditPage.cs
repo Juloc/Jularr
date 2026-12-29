@@ -26,6 +26,7 @@ public sealed class PlaylistEditPage(BaseSessionBridge bridge, ReadPlaylistV1 re
     private string _do = "";
     private string _search = "";
     private readonly List<CheckRow> _rows = [];
+    private bool _cut;
 
     public static string AddressOf(long id) => Start + id.ToString(CultureInfo.InvariantCulture);
 
@@ -41,13 +42,15 @@ public sealed class PlaylistEditPage(BaseSessionBridge bridge, ReadPlaylistV1 re
         if (_list is not null && _do == "add" && c.Request.HttpContext.Request.Method == "GET") await SearchAsync(c, [], []);
     }
 
-    // the songs found, those of the playlist left out, under the ticked ones the search no longer shows
+    // the songs found, those of the playlist saying so (ticked again they stay once), under the ticked ones the search no longer shows
     private async ValueTask SearchAsync(PageContext c, IReadOnlyList<string> ticked, IReadOnlyList<(string Value, string Name, string Sub)> kept)
     {
+        var already = MediaCards.Plain(catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage), "playlist.already");
         var held = _list!.Songs.Select(x => x.Song.WorkUnitId).ToHashSet();
         var found = (await songs.ExecuteAsync<Jularr.Backend.Data.PageResult<SongV1>>(new ReadMusicSongsParametersV1(search: _search.Length > 0 ? _search : null), c.Ct)).Items;
-        var rows = found.Where(x => !held.Contains(x.WorkUnitId) && x.IsPlayable).Select(x => (Value: x.WorkUnitId.ToString(CultureInfo.InvariantCulture), Name: x.Title ?? x.AlbumTitle,
-            Sub: x.Artists.Count > 0 ? string.Join(", ", x.Artists) + " \u00b7 " + x.AlbumTitle : x.AlbumTitle)).ToList();
+        _cut = found.Count == Jularr.Backend.Data.PageRequest.MaximumPageSize;
+        var rows = found.Where(x => x.IsPlayable).Select(x => (Value: x.WorkUnitId.ToString(CultureInfo.InvariantCulture), Name: x.Title ?? x.AlbumTitle,
+            Sub: (held.Contains(x.WorkUnitId) ? already + " \u00b7 " : "") + (x.Artists.Count > 0 ? string.Join(", ", x.Artists) + " \u00b7 " + x.AlbumTitle : x.AlbumTitle))).ToList();
         var listed = rows.Select(x => x.Value).ToHashSet();
         _rows.AddRange(kept.Where(x => !listed.Contains(x.Value)).Concat(rows).Select(x => new CheckRow(x.Value, null, ticked.Contains(x.Value), x.Name, x.Sub)));
     }
@@ -130,6 +133,7 @@ public sealed class PlaylistEditPage(BaseSessionBridge bridge, ReadPlaylistV1 re
             // a ticked song keeps its words through the next search
             foreach (var row in _rows) { parts.Add(new HiddenField("name-" + row.Value, row.Text!)); parts.Add(new HiddenField("sub-" + row.Value, row.Sub ?? "")); }
         }
+        if (_cut) parts.Add(new Muted("playlist.search_more"));
         page.AddDialog(new DialogCard(title, close, [new Form(here, [.. parts]) { Id = "playlist-add-songs", Layout = "stack" }], [],
             [new Button("playlist.add_ticked", ButtonKind.Primary) { FormId = "playlist-add-songs", IconName = Ic.Plus, Name = "act", Value = "add" }]));
     }
