@@ -253,18 +253,13 @@ public sealed class ArtistPageData(BaseSessionBridge bridge, ReadPersonV1 read, 
         Back = RequestChecks.LocalOrNull(from) ?? MyLibraryPage.Path;
         Texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         Size = await MediaSizes.OfAsync(c);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await bridge.LoadingAsync(c, async () =>
         {
             Person = await read.ExecuteAsync<PersonV1>(new PersonParametersV1(id), c.Ct);
             Works = [.. (await readWorks.ExecuteAsync<PageResult<LibraryItemV1>>(new ReadPersonWorksParametersV1(id, 1, 100), c.Ct)).Items.OrderByDescending(x => x.ReleaseYear)];
             Profile = await TitleShelf.ProfileAsync(authentication, readProfile, c.Ct);
             Artist = await ReadArtistAsync(c, id, again) is { } artist ? artist with { Show = c.Query("show") } : null;
-        }
-        catch (KeyNotFoundException) { c.Fail(Error.NotFound("person_not_found", "No such person.")); }
-        catch (SecurityException) { c.Fail(Error.NotFound("person_not_found", "No such person.")); }
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        }, new() { Missing = Error.NotFound("person_not_found", "No such person."), Off = Error.NotFound("person_not_found", "No such person."), SignedOut = true });
     }
 
     // null when the profile knows the person as no music artist: the page stays the person's
@@ -300,69 +295,56 @@ public sealed class PersonArtistPart(ArtistPageData data) : Part
 
 /// <summary>The post door that plays an artist: all their songs here become the person's queue (<c>shuffle=1</c> mixed, <c>start</c> from one song). With script the bar's player takes the post and the person stays; without it the player opens.</summary>
 [Page(PersonPage.Start + "{id}/play", Base.Service.Permissions.Session, MaxBody = 1024, PostOnly = true), Budget(Calls = 2, Trips = 16)]
-public sealed class PersonPlayPage(BaseSessionBridge bridge, StartPlayQueueV1 start, ReadPlayQueueV1 read) : Page
+public sealed class PersonPlayPage(BaseSessionBridge bridge, StartPlayQueueV1 start, ReadPlayQueueV1 read) : JularrPostPage(bridge)
 {
     public static string Door(long person) => PersonPage.Start + person.ToString(CultureInfo.InvariantCulture) + "/play";
-
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
     public override async ValueTask<Base.Ui.PageResult> Post(PageContext c, FormData form)
     {
         if (!TitlePage.TryId(c.Route("id"), out var id)) return Base.Ui.PageResult.Fail(Error.NotFound("person_not_found", "No such person."));
         var back = RequestChecks.LocalOrNull(form.Get("back")) ?? PersonPage.AddressOf(id);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return Base.Ui.PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
             long? from = TitlePage.TryId(form.Get("start"), out var song) ? song : null;
             await start.ExecuteAsync<PlayQueueVersionV1>(new MusicParametersV1(), new StartPlayQueueDataV1(artistId: id, startWorkUnitId: from, shuffle: form.Get("shuffle") == "1"), c.Ct);
             var queue = await read.ExecuteAsync<PlayQueueV1>(new MusicParametersV1(), c.Ct);
             return Base.Ui.PageResult.Redirect(queue.Items.FirstOrDefault(x => x.ItemId == queue.CurrentItemId)?.Song.MediaAssetId is { } asset ? "/Player/" + asset.ToString(CultureInfo.InvariantCulture) : back);
-        }
-        catch (KeyNotFoundException) { return Base.Ui.PageResult.Fail(Error.NotFound("person_not_found", "No such person.")); }
-        catch (DataValidationException) { return Base.Ui.PageResult.Redirect(back, "title.hint.play_none"); }
-        catch (SecurityException) { return Base.Ui.PageResult.Fail(Error.Forbidden("module_off", "Playback is off.")); }
-        catch (UnauthorizedAccessException) { return Base.Ui.PageResult.Fail(Error.Forbidden("no_account")); }
+        }, new() { Missing = Error.NotFound("person_not_found", "No such person."), Off = Error.Forbidden("module_off", "Playback is off."), SignedOut = true, Invalid = _ => Base.Ui.PageResult.Redirect(back, "title.hint.play_none") });
     }
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>Follow, the switch "load new albums at once" and unfollow (<c>do</c>), by the artist follow services; the other switches of a follow stay as they are.</summary>
 [Page(PersonPage.Start + "{id}/follow", Base.Service.Permissions.Session, MaxBody = 1024, PostOnly = true), Budget(Calls = 2, Trips = 12)]
-public sealed class PersonFollowPage(BaseSessionBridge bridge, ReadMusicFollowV1 read, SaveMusicFollowV1 save, DeleteMusicFollowV1 delete) : Page
+public sealed class PersonFollowPage(BaseSessionBridge bridge, ReadMusicFollowV1 read, SaveMusicFollowV1 save, DeleteMusicFollowV1 delete) : JularrPostPage(bridge)
 {
     public const string Follow = "follow", AtOnce = "load", Propose = "propose", Unfollow = "unfollow";
 
     public static string Door(long person) => PersonPage.Start + person.ToString(CultureInfo.InvariantCulture) + "/follow";
-
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
     public override async ValueTask<Base.Ui.PageResult> Post(PageContext c, FormData form)
     {
         var wanted = form.Get("do");
         if (!TitlePage.TryId(c.Route("id"), out var id) || wanted is not (Follow or AtOnce or Propose or Unfollow)) return Base.Ui.PageResult.Fail(Error.NotFound("person_not_found", "No such person."));
         var back = RequestChecks.LocalOrNull(form.Get("back")) ?? PersonPage.AddressOf(id);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return Base.Ui.PageResult.Fail(Error.Forbidden("no_account"));
-        var artist = new MusicArtistParametersV1(id);
-        try
+        return await Posting(c, async () =>
         {
-            if (wanted == Unfollow) await delete.ExecuteAsync<UpdateResult>(artist, default(NoData), c.Ct);
-            else
+            var artist = new MusicArtistParametersV1(id);
+            try
             {
-                var now = await read.ExecuteAsync<MusicFollowV1>(artist, c.Ct);
-                var atOnce = wanted == AtOnce || wanted == Follow && now.LoadsAtOnce;
-                await save.ExecuteAsync<UpdateResult>(artist, new SaveMusicFollowDataV1(atOnce, now.IncludesAlbums, now.IncludesEps, now.IncludesSingles, now.IncludesLive, now.IncludesCompilations), c.Ct);
+                if (wanted == Unfollow) await delete.ExecuteAsync<UpdateResult>(artist, default(NoData), c.Ct);
+                else
+                {
+                    var now = await read.ExecuteAsync<MusicFollowV1>(artist, c.Ct);
+                    var atOnce = wanted == AtOnce || wanted == Follow && now.LoadsAtOnce;
+                    await save.ExecuteAsync<UpdateResult>(artist, new SaveMusicFollowDataV1(atOnce, now.IncludesAlbums, now.IncludesEps, now.IncludesSingles, now.IncludesLive, now.IncludesCompilations), c.Ct);
+                }
             }
-        }
-        catch (KeyNotFoundException) { return Base.Ui.PageResult.Fail(Error.NotFound("person_not_found", "No such person.")); }
-        catch (SecurityException) { return Base.Ui.PageResult.Fail(Error.Forbidden("not_allowed", "Not allowed.")); }
-        catch (UnauthorizedAccessException) { return Base.Ui.PageResult.Fail(Error.Forbidden("no_account")); }
-        return Base.Ui.PageResult.Redirect(back, "artist.hint." + wanted);
+            catch (KeyNotFoundException) { return Base.Ui.PageResult.Fail(Error.NotFound("person_not_found", "No such person.")); }
+            catch (SecurityException) { return Base.Ui.PageResult.Fail(Error.Forbidden("not_allowed", "Not allowed.")); }
+            catch (UnauthorizedAccessException) { return Base.Ui.PageResult.Fail(Error.Forbidden("no_account")); }
+            return Base.Ui.PageResult.Redirect(back, "artist.hint." + wanted);
+        });
     }
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>A missing record becomes a title (the same one however often asked) and its page opens; with <see cref="Ask"/> it is asked for at once ("Request" on the record's page and in a card's menu).</summary>

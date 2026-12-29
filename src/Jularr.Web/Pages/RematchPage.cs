@@ -65,7 +65,7 @@ public sealed class Rematch(BaseSessionBridge bridge, Jularr.Backend.Service.Adm
 /// <summary>"Change the match" (<c>/works/{id}/match</c>): the hits, one of them in full (<c>hit</c>) and the question before one is taken (<c>take</c>); the post there runs <see cref="RematchWorkV1"/> with the version the question saw.</summary>
 [Budget(Calls = 6, Trips = 60)]
 [Page("/works/{id}/match", WorkPage.Permission, MaxBody = 1024)]
-public sealed class RematchPage(BaseSessionBridge bridge, Rematch match, MetadataSearchRuns runs, RematchWorkV1 rematch, IConfiguration configuration, ILogger<RematchPage> logger) : Page
+public sealed class RematchPage(BaseSessionBridge bridge, Rematch match, MetadataSearchRuns runs, RematchWorkV1 rematch, IConfiguration configuration, ILogger<RematchPage> logger) : JularrPage(bridge)
 {
     private const string VersionField = "version";
 
@@ -97,25 +97,26 @@ public sealed class RematchPage(BaseSessionBridge bridge, Rematch match, Metadat
         if (match.Search.State is not { } state || runs.FindHit(state.Id, key) is not { WorkId: null } hit) return PageResult.Problem(back, "work.match.gone");
         // a preview changes nothing and asks no catalog
         if (PreviewMode.IsOn(configuration)) return PageResult.Redirect(back, "work.match.preview");
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var result = hit.Result;
-        try
+        return await Posting(c, async () =>
         {
-            await rematch.ExecuteAsync<WorkDetailsV1>(new WorkParametersV1(work.Id), new RematchWorkDataV1(result.Namespace, result.ExternalId, result.Title, result.ReleaseYear, version), c.Ct);
-            return PageResult.Redirect(back, "work.match.done");
-        }
-        catch (DataValidationException problem) when (problem.Code == "unknown_catalog_value") { return PageResult.Problem(back, "work.match.other_kind"); }
-        catch (DataValidationException problem) when (problem.Code == "in_use") { return PageResult.Problem(back, "work.match.in_use"); }
-        catch (DataValidationException problem) when (problem.Code == "outdated_version") { return PageResult.Problem(back, "work.match.outdated"); }
-        // whatever goes wrong, the title stays as it was: the entry is read first and everything is written at once
-        catch (ServiceUnavailableException) { return PageResult.Problem(back, "work.match.unreachable"); }
-        catch (KeyNotFoundException) { return PageResult.Problem(back, "work.match.unknown"); }
-        catch (Exception problem) when (problem is not OperationCanceledException)
-        {
-            logger.LogWarning(problem, "A title could not be matched anew.");
-            return PageResult.Problem(back, "work.match.failed");
-        }
+            var result = hit.Result;
+            try
+            {
+                await rematch.ExecuteAsync<WorkDetailsV1>(new WorkParametersV1(work.Id), new RematchWorkDataV1(result.Namespace, result.ExternalId, result.Title, result.ReleaseYear, version), c.Ct);
+                return PageResult.Redirect(back, "work.match.done");
+            }
+            catch (DataValidationException problem) when (problem.Code == "unknown_catalog_value") { return PageResult.Problem(back, "work.match.other_kind"); }
+            catch (DataValidationException problem) when (problem.Code == "in_use") { return PageResult.Problem(back, "work.match.in_use"); }
+            catch (DataValidationException problem) when (problem.Code == "outdated_version") { return PageResult.Problem(back, "work.match.outdated"); }
+            // whatever goes wrong, the title stays as it was: the entry is read first and everything is written at once
+            catch (ServiceUnavailableException) { return PageResult.Problem(back, "work.match.unreachable"); }
+            catch (KeyNotFoundException) { return PageResult.Problem(back, "work.match.unknown"); }
+            catch (Exception problem) when (problem is not OperationCanceledException)
+            {
+                logger.LogWarning(problem, "A title could not be matched anew.");
+                return PageResult.Problem(back, "work.match.failed");
+            }
+        });
     }
 
     public override void Define(PageBody page)

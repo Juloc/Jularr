@@ -71,22 +71,18 @@ internal static class TitleAlbum
 
 /// <summary>The one post door that plays an album: from its start, shuffled (<c>shuffle=1</c>) or from one song on (<c>start</c>) it becomes the person's queue and the player opens; <c>next</c> and <c>later</c> put one song into the queue and the person stays.</summary>
 [Page(Start + "{id}" + End, Base.Service.Permissions.Session, MaxBody = 1024, PostOnly = true), Budget(Calls = 3, Trips = 16)]
-public sealed class TitlePlayPage(BaseSessionBridge bridge, StartPlayQueueV1 start, AddPlayQueueItemsV1 add, ReadPlayQueueV1 read) : Page
+public sealed class TitlePlayPage(BaseSessionBridge bridge, StartPlayQueueV1 start, AddPlayQueueItemsV1 add, ReadPlayQueueV1 read) : JularrPostPage(bridge)
 {
     private const string Start = TitlePage.Path, End = "/play";
 
     public static string Door(long work) => Start + work.ToString(CultureInfo.InvariantCulture) + End;
-
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
     public override async ValueTask<Base.Ui.PageResult> Post(PageContext c, FormData form)
     {
         if (!TitlePage.TryId(c.Route("id"), out var id)) return Base.Ui.PageResult.Fail(Error.NotFound("title_not_found", "No such title."));
         var back = RequestChecks.LocalOrNull(form.Get("back")) ?? TitlePage.AddressOf(id);
         long? Song(string name) => TitlePage.TryId(form.Get(name), out var song) ? song : null;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return Base.Ui.PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
             var next = Song("next");
             if ((next ?? Song("later")) is { } song)
@@ -97,41 +93,26 @@ public sealed class TitlePlayPage(BaseSessionBridge bridge, StartPlayQueueV1 sta
             await start.ExecuteAsync<PlayQueueVersionV1>(new MusicParametersV1(), new StartPlayQueueDataV1(albumWorkId: id, startWorkUnitId: Song("start"), shuffle: form.Get("shuffle") == "1"), c.Ct);
             var queue = await read.ExecuteAsync<PlayQueueV1>(new MusicParametersV1(), c.Ct);
             return Base.Ui.PageResult.Redirect(queue.Items.FirstOrDefault(x => x.ItemId == queue.CurrentItemId)?.Song.MediaAssetId is { } asset ? "/Player/" + asset.ToString(CultureInfo.InvariantCulture) : back);
-        }
-        catch (KeyNotFoundException) { return Base.Ui.PageResult.Fail(Error.NotFound("title_not_found", "No such title.")); }
-        catch (DataValidationException) { return Base.Ui.PageResult.Redirect(back, "title.hint.play_none"); }
-        catch (SecurityException) { return Base.Ui.PageResult.Fail(Error.Forbidden("module_off", "Playback is off.")); }
-        catch (UnauthorizedAccessException) { return Base.Ui.PageResult.Fail(Error.Forbidden("no_account")); }
+        }, new() { Missing = Error.NotFound("title_not_found", "No such title."), Off = Error.Forbidden("module_off", "Playback is off."), SignedOut = true, Invalid = _ => Base.Ui.PageResult.Redirect(back, "title.hint.play_none") });
     }
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>The heart of a song: <c>liked=true</c> likes it, <c>false</c> takes that back (base's <see cref="MediaHeart"/>, so <c>heart.js</c> changes it in place).</summary>
 [Page(Start + "{id}", Base.Service.Permissions.Session, MaxBody = 1024, PostOnly = true), Budget(Calls = 1, Trips = 6)]
-public sealed class SongHeartPage(BaseSessionBridge bridge, LikeSongV1 like, UnlikeSongV1 unlike) : Page
+public sealed class SongHeartPage(BaseSessionBridge bridge, LikeSongV1 like, UnlikeSongV1 unlike) : JularrPostPage(bridge)
 {
     private const string Start = "/song-heart/";
 
     public static string Door(long unit) => Start + unit.ToString(CultureInfo.InvariantCulture);
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<Base.Ui.PageResult> Post(PageContext c, FormData form)
     {
         if (!TitlePage.TryId(c.Route("id"), out var id)) return Base.Ui.PageResult.Fail(Error.NotFound("song_not_found", "No such song."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return Base.Ui.PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
             if (MediaHeart.Wanted(form)) await like.ExecuteAsync<UpdateResult>(new MusicSongParametersV1(id), default(NoData), c.Ct);
             else await unlike.ExecuteAsync<UpdateResult>(new MusicSongParametersV1(id), default(NoData), c.Ct);
-        }
-        catch (KeyNotFoundException) { return Base.Ui.PageResult.Fail(Error.NotFound("song_not_found", "No such song.")); }
-        catch (SecurityException) { return Base.Ui.PageResult.Fail(Error.Forbidden("module_off", "The library is off.")); }
-        catch (UnauthorizedAccessException) { return Base.Ui.PageResult.Fail(Error.Forbidden("no_account")); }
-        return Base.Ui.PageResult.Redirect(FavoriteHeartPage.Back(form.Get("back")));
+            return Base.Ui.PageResult.Redirect(FavoriteHeartPage.Back(form.Get("back")));
+        }, new() { Missing = Error.NotFound("song_not_found", "No such song."), Off = Error.Forbidden("module_off", "The library is off."), SignedOut = true });
     }
-
-    public override void Define(PageBody page) { }
 }

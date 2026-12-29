@@ -22,7 +22,7 @@ namespace Jularr.Web.Pages;
 /// Every mark comes back with an undo that takes back exactly what it finished and returns the place the person was at.
 /// </summary>
 [Page(Start + "{id}" + End, Base.Service.Permissions.Session, MaxBody = 2048, PostOnly = true), Budget(Calls = 3, Trips = 12)]
-public sealed class TitleMarkPage(BaseSessionBridge bridge, MarkWorkV1 mark, UndoWorkMarkV1 undo, UpdateWorkProgressV1 update) : Page
+public sealed class TitleMarkPage(BaseSessionBridge bridge, MarkWorkV1 mark, UndoWorkMarkV1 undo, UpdateWorkProgressV1 update) : JularrPostPage(bridge)
 {
     private const string Start = TitlePage.Path, End = "/mark";
 
@@ -38,8 +38,6 @@ public sealed class TitleMarkPage(BaseSessionBridge bridge, MarkWorkV1 mark, Und
         if (word != EpisodeWord.Seen) yield return ("word", word == EpisodeWord.Read ? "read" : "heard");
     }
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (!TitlePage.TryId(c.Route("id"), out var id)) return PageResult.Fail(Error.NotFound("title_not_found", "No such title."));
@@ -50,9 +48,7 @@ public sealed class TitleMarkPage(BaseSessionBridge bridge, MarkWorkV1 mark, Und
         var unit = Whole("unit");
         var word = Sent("word") is "read" or "heard" ? Sent("word")! : "seen";
         var title = new WorkParametersV1(id);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
             if (Whole("undo") is { } ticks)
             {
@@ -82,22 +78,16 @@ public sealed class TitleMarkPage(BaseSessionBridge bridge, MarkWorkV1 mark, Und
             var takeBack = Door(id) + "?undo=" + made.MarkedAt.Ticks.ToString(number) + (made.HadStarted ? "&had=1" : "") + (made.StartedUnitId is { } was ? "&unit=" + was.ToString(number) : "")
                 + (made.StartedPositionMs is > 0 and { } at ? "&at=" + at.ToString(number) : "") + (made.StartedProgression is { } read ? "&read=" + read.ToString("0.####", number) : "") + "&back=" + Uri.EscapeDataString(back);
             return PageResult.Redirect(back, "title.hint." + word + (upTo ? "_upto" : ""), null, new HintAction(takeBack, "title.hint.undo", Post: true));
-        }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("title_not_found", "No such title.")); }
-        catch (DataValidationException) { return PageResult.Fail(Error.Invalid("invalid", "The mark could not be read.")); }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off", "The library is off.")); }
-        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
+        }, new() { Missing = Error.NotFound("title_not_found", "No such title."), Off = Error.Forbidden("module_off", "The library is off."), SignedOut = true, Invalid = _ => PageResult.Fail(Error.Invalid("invalid", "The mark could not be read.")) });
     }
 
     private static bool IsPlayer(string address) => (address.StartsWith("/watch/", StringComparison.Ordinal) || address.StartsWith("/Player/", StringComparison.Ordinal) || address.StartsWith("/reader/", StringComparison.Ordinal))
         && address[(address.LastIndexOf('/') + 1)..] is { Length: > 0 and < 20 } id && id.All(char.IsAsciiDigit);
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>One episode, volume, chapter or track: what it is about, play or read, and its marks. A sheet over the title's page on a phone (its tiles lead here), a page of its own without script.</summary>
 [Page(Start + "{id}/unit/{unit}", Base.Service.Permissions.Session), Budget(Calls = 2, Trips = 6)]
-public sealed class TitleUnitPage(BaseSessionBridge bridge, ReadWorkEpisodesV1 readEpisodes, ReadWorkUnitsV1 readUnits, TextCatalog catalog) : Page
+public sealed class TitleUnitPage(BaseSessionBridge bridge, ReadWorkEpisodesV1 readEpisodes, ReadWorkUnitsV1 readUnits, TextCatalog catalog) : JularrPage(bridge)
 {
     private const string Start = TitlePage.Path;
 
@@ -117,29 +107,30 @@ public sealed class TitleUnitPage(BaseSessionBridge bridge, ReadWorkEpisodesV1 r
         if (!TitlePage.TryId(c.Route("id"), out _id) || !TitlePage.TryId(c.Route("unit"), out _unit)) { c.Fail(Error.NotFound("title_not_found", "No such title.")); return; }
         _back = RequestChecks.LocalOrNull(c.Query("back")) ?? TitlePage.AddressOf(_id);
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        var on = new TitleUnitContext(_id, _back, null, null, false);
-        try
+        await Loading(c, async () =>
         {
-            if (c.QueryInt("season") is { } season and >= 0)
+            var on = new TitleUnitContext(_id, _back, null, null, false);
+            try
             {
-                if ((await readEpisodes.ExecuteAsync<BaseDataList<WorkEpisodeV1>>(new ReadWorkEpisodesParametersV1(_id, season), c.Ct)).FirstOrDefault(x => x.Id == _unit) is { } episode)
+                if (c.QueryInt("season") is { } season and >= 0)
                 {
-                    (_card, _summary, _done, _word) = (TitleUnits.Episode(episode, on, _texts, Day, false), TitleHead.Synopsis(episode.Overview), episode.IsCompleted, EpisodeWord.Seen);
-                    _askable = _card is { PlayHref: null } && c.QueryInt("ask") == 1 && !episode.IsAsked;
+                    if ((await readEpisodes.ExecuteAsync<BaseDataList<WorkEpisodeV1>>(new ReadWorkEpisodesParametersV1(_id, season), c.Ct)).FirstOrDefault(x => x.Id == _unit) is { } episode)
+                    {
+                        (_card, _summary, _done, _word) = (TitleUnits.Episode(episode, on, _texts, Day, false), TitleHead.Synopsis(episode.Overview), episode.IsCompleted, EpisodeWord.Seen);
+                        _askable = _card is { PlayHref: null } && c.QueryInt("ask") == 1 && !episode.IsAsked;
+                    }
                 }
+                else if ((await readUnits.ExecuteAsync<BaseDataList<WorkUnitItemV1>>(new WorkParametersV1(_id), c.Ct)).FirstOrDefault(x => x.Id == _unit) is { } unit)
+                    (_card, _summary, _done, _word) = (TitleUnits.Unit(unit, on, _texts, Day, false), TitleHead.Synopsis(unit.Overview), unit.IsCompleted, TitleUnits.Word(unit.WorkUnitTypeId));
             }
-            else if ((await readUnits.ExecuteAsync<BaseDataList<WorkUnitItemV1>>(new WorkParametersV1(_id), c.Ct)).FirstOrDefault(x => x.Id == _unit) is { } unit)
-                (_card, _summary, _done, _word) = (TitleUnits.Unit(unit, on, _texts, Day, false), TitleHead.Synopsis(unit.Overview), unit.IsCompleted, TitleUnits.Word(unit.WorkUnitTypeId));
-        }
-        catch (KeyNotFoundException) { /* the same answer as an unknown unit */ }
-        catch (SecurityException) { /* the Library module is off or the right is missing: the title is not there for this person */ }
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); return; }
-        if (_card is null) { c.Fail(Error.NotFound("title_not_found", "No such title.")); return; }
-        _facts = string.Join(" \u00b7 ", new[] { _card.Facts, _card.Aired }.OfType<string>());
-        _markable = _card.SeenPost is not null;
-        _reads = _card.PlayHref?.StartsWith("/reader/", StringComparison.Ordinal) == true;
+            catch (KeyNotFoundException) { /* the same answer as an unknown unit */ }
+            catch (SecurityException) { /* the Library module is off or the right is missing: the title is not there for this person */ }
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); return; }
+            if (_card is null) { c.Fail(Error.NotFound("title_not_found", "No such title.")); return; }
+            _facts = string.Join(" \u00b7 ", new[] { _card.Facts, _card.Aired }.OfType<string>());
+            _markable = _card.SeenPost is not null;
+            _reads = _card.PlayHref?.StartsWith("/reader/", StringComparison.Ordinal) == true;
+        });
     }
 
     private string Day(DateOnly day) => TitlePage.Day(_texts, day);
@@ -169,7 +160,7 @@ public sealed class TitleUnitPage(BaseSessionBridge bridge, ReadWorkEpisodesV1 r
 
 /// <summary>The request of a game: for which of its platforms (base's dialog over the title's page). Every other title is requested by its button at once (<see cref="TitleRequest"/>).</summary>
 [Page(Start + "{id}" + End, Base.Service.Permissions.Session, MaxBody = 2048), Budget(Calls = 3, Trips = 40)]
-public sealed class TitleGameRequestPage(BaseSessionBridge bridge, ReadWorkPlatformsV1 readPlatforms, ReadAuthenticationV1 authentication, CreateRequestV1 create) : Page
+public sealed class TitleGameRequestPage(BaseSessionBridge bridge, ReadWorkPlatformsV1 readPlatforms, ReadAuthenticationV1 authentication, CreateRequestV1 create) : JularrPage(bridge)
 {
     private const string Start = TitlePage.Path, End = "/platform";
     private const string PlatformField = "platform";
@@ -182,33 +173,35 @@ public sealed class TitleGameRequestPage(BaseSessionBridge bridge, ReadWorkPlatf
     public override async ValueTask Load(PageContext c)
     {
         if (!TitlePage.TryId(c.Route("id"), out _id)) { c.Fail(Error.NotFound("title_not_found", "No such title.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _platforms = await readPlatforms.ExecuteAsync<BaseDataList<GamePlatformV1>>(new WorkParametersV1(_id), c.Ct); }
-        catch (Exception e) when (e is KeyNotFoundException or SecurityException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); return; }
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        await Loading(c, async () =>
+        {
+            try { _platforms = await readPlatforms.ExecuteAsync<BaseDataList<GamePlatformV1>>(new WorkParametersV1(_id), c.Ct); }
+            catch (Exception e) when (e is KeyNotFoundException or SecurityException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); return; }
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (!TitlePage.TryId(c.Route("id"), out var id)) return PageResult.Fail(Error.NotFound("title_not_found", "No such title."));
         if (!TitlePage.TryId(form.Get(PlatformField), out var platform))
-            return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", new Dictionary<string, string> { [PlatformField] = "required" }));
+            return WrongFields(new Dictionary<string, string> { [PlatformField] = "required" });
         var back = TitlePage.AddressOf(id);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
-            var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
-            if (who.UiLocaleId is not { } locale) return PageResult.Fail(Error.Forbidden("no_account"));
-            var made = await create.ExecuteAsync<CreateRequestResultV1>(new CreateRequestParametersV1(id), new CreateRequestDataV1(locale, platform), c.Ct);
-            return PageResult.Redirect(back, "request.sent", null, new HintAction(TitleRequest.UndoAddress(id, made.Id, back), "request.undo", Post: true));
-        }
-        catch (DataValidationException e) when (e.Code is "request_limit" or "request_media_blocked") { return PageResult.Redirect(back, "request.refused." + e.Code); }
-        catch (DataValidationException) { return PageResult.Fail(Error.Invalid("invalid", "The request could not be read.")); }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("title_not_found", "No such title.")); }
-        catch (SecurityException) { return PageResult.Redirect(back, "request.refused.off"); }
-        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
+            try
+            {
+                var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
+                if (who.UiLocaleId is not { } locale) return PageResult.Fail(Error.Forbidden("no_account"));
+                var made = await create.ExecuteAsync<CreateRequestResultV1>(new CreateRequestParametersV1(id), new CreateRequestDataV1(locale, platform), c.Ct);
+                return PageResult.Redirect(back, "request.sent", null, new HintAction(TitleRequest.UndoAddress(id, made.Id, back), "request.undo", Post: true));
+            }
+            catch (DataValidationException e) when (e.Code is "request_limit" or "request_media_blocked") { return PageResult.Redirect(back, "request.refused." + e.Code); }
+            catch (DataValidationException) { return PageResult.Fail(Error.Invalid("invalid", "The request could not be read.")); }
+            catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("title_not_found", "No such title.")); }
+            catch (SecurityException) { return PageResult.Redirect(back, "request.refused.off"); }
+            catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
     public override void Define(PageBody page)

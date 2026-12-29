@@ -35,22 +35,23 @@ public sealed class ReleaseData(BaseSessionBridge bridge, ReadMusicArtistV1 read
         Texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         if (!TitlePage.TryId(c.Route("id"), out var id) || c.Route("release") is not { } release || !ReleaseSongRuns.IsName(release)) { Missing(c); return; }
         Back = RequestChecks.LocalOrNull(c.Query("from")) ?? PersonPage.AddressOf(id);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await bridge.LoadingAsync(c, async () =>
         {
-            var music = await readArtist.ExecuteAsync<MusicArtistV1>(new MusicArtistParametersV1(id), c.Ct);
-            Release = music.Missing.FirstOrDefault(x => x.ReleaseGroupId == release);
-            if (Release is null) { Missing(c); return; }
-            Artist = music.Artist;
-            MayRequest = (await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct)).Permissions.Contains("profile.requests.update", StringComparer.Ordinal);
-            // it has a title already: the title's page is the record's page
-            if (Release.WorkId is { } work) return;
-            (Failed, Songs) = runs.Start(release, again);
-        }
-        catch (KeyNotFoundException) { Missing(c); }
-        catch (SecurityException) { Missing(c); }
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+            try
+            {
+                var music = await readArtist.ExecuteAsync<MusicArtistV1>(new MusicArtistParametersV1(id), c.Ct);
+                Release = music.Missing.FirstOrDefault(x => x.ReleaseGroupId == release);
+                if (Release is null) { Missing(c); return; }
+                Artist = music.Artist;
+                MayRequest = (await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct)).Permissions.Contains("profile.requests.update", StringComparer.Ordinal);
+                // it has a title already: the title's page is the record's page
+                if (Release.WorkId is { } work) return;
+                (Failed, Songs) = runs.Start(release, again);
+            }
+            catch (KeyNotFoundException) { Missing(c); }
+            catch (SecurityException) { Missing(c); }
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
     private static void Missing(PageContext c) => c.Fail(Error.NotFound("album_not_found", "No such album."));

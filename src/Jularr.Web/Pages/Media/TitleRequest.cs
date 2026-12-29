@@ -17,7 +17,7 @@ namespace Jularr.Web.Pages;
 /// request rules when they refuse it. A game is requested for one of its platforms, so its click leads to <see cref="TitleGameRequestPage"/>, where the platform is chosen.
 /// </summary>
 [Page(Start + "{id}" + End, Base.Service.Permissions.Session, MaxBody = 1024, PostOnly = true), Budget(Calls = 3, Trips = 40)]
-public sealed class TitleRequest(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, CreateRequestV1 create, WithdrawRequestV1 withdraw) : Page
+public sealed class TitleRequest(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, CreateRequestV1 create, WithdrawRequestV1 withdraw) : JularrPostPage(bridge)
 {
     private const string Start = "/title/", End = "/request", Unit = "unit";
 
@@ -35,37 +35,37 @@ public sealed class TitleRequest(BaseSessionBridge bridge, ReadAuthenticationV1 
     /// <summary>The same for one season or one episode of a series.</summary>
     public static (string Name, string Value)[] Fields(string back, long unit) => [("back", back), (Unit, unit.ToString(CultureInfo.InvariantCulture))];
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("work_not_found", "No such title."));
+        if (Id(c) is not { } id) return PageResult.Fail(Error.NotFound("work_not_found", "No such title."));
         // the undo of the hint posts no fields: then the address has them
         var sent = form.Get("back") is { Length: > 0 } field ? field : c.Query("back");
         var back = RequestChecks.LocalOrNull(sent) is { Length: <= MaxBack } local ? local : MediaCards.DetailsHref(id);
         if (!long.TryParse(c.Query("undo"), NumberStyles.None, CultureInfo.InvariantCulture, out var request) || request <= 0)
             return await AskAsync(c, id, back, TitlePage.TryId(form.Get(Unit), out var unit) ? [unit] : []);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        return await AnswerAsync(id, back, async () =>
+        return await Posting(c, async () =>
         {
-            await withdraw.ExecuteAsync<UpdateResult>(new RequestParametersV1(request), default, c.Ct);
-            return PageResult.Redirect(back, "request.undone");
+            return await AnswerAsync(id, back, async () =>
+            {
+                await withdraw.ExecuteAsync<UpdateResult>(new RequestParametersV1(request), default, c.Ct);
+                return PageResult.Redirect(back, "request.undone");
+            });
         });
     }
 
     /// <summary>Asks for the title (some of its parts, or with none for all of it) and leads to <paramref name="back"/> with what came of it.</summary>
     public async ValueTask<PageResult> AskAsync(PageContext c, long id, string back, long[] units)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        return await AnswerAsync(id, back, async () =>
+        return await Posting(c, async () =>
         {
-            var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
-            if (who.UiLocaleId is not { } locale) return PageResult.Fail(Error.Forbidden("no_account"));
-            var made = await create.ExecuteAsync<CreateRequestResultV1>(new CreateRequestParametersV1(id), new CreateRequestDataV1(locale, workUnitIds: units.Length > 0 ? units : null), c.Ct);
-            return PageResult.Redirect(back, "request.sent", null,
-                new HintAction(UndoAddress(id, made.Id, back), "request.undo", Post: true));
+            return await AnswerAsync(id, back, async () =>
+            {
+                var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
+                if (who.UiLocaleId is not { } locale) return PageResult.Fail(Error.Forbidden("no_account"));
+                var made = await create.ExecuteAsync<CreateRequestResultV1>(new CreateRequestParametersV1(id), new CreateRequestDataV1(locale, workUnitIds: units.Length > 0 ? units : null), c.Ct);
+                return PageResult.Redirect(back, "request.sent", null,
+                    new HintAction(UndoAddress(id, made.Id, back), "request.undo", Post: true));
+            });
         });
     }
 
@@ -80,6 +80,4 @@ public sealed class TitleRequest(BaseSessionBridge bridge, ReadAuthenticationV1 
         catch (SecurityException) { return PageResult.Redirect(back, "request.refused.off"); }
         catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
     }
-
-    public override void Define(PageBody page) { }
 }

@@ -115,25 +115,19 @@ public sealed class MusicHome
 
 /// <summary>"Do not show again" on a new record of a followed artist.</summary>
 [Page(Start + "{id}", Base.Service.Permissions.Session, MaxBody = 1024, PostOnly = true), Budget(Calls = 1, Trips = 8)]
-public sealed class MusicReleaseHidePage(BaseSessionBridge bridge, DismissMusicNewReleaseV1 dismiss) : Page
+public sealed class MusicReleaseHidePage(BaseSessionBridge bridge, DismissMusicNewReleaseV1 dismiss) : JularrPostPage(bridge)
 {
     private const string Start = "/music-release/";
 
     public static string Door(long release) => Start + release.ToString(CultureInfo.InvariantCulture);
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<Base.Ui.PageResult> Post(PageContext c, FormData form)
     {
         if (!TitlePage.TryId(c.Route("id"), out var id)) return Base.Ui.PageResult.Fail(Error.NotFound("release_not_found", "No such release."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return Base.Ui.PageResult.Fail(Error.Forbidden("no_account"));
-        try { await dismiss.ExecuteAsync<UpdateResult>(new MusicNewReleaseParametersV1(id), default(NoData), c.Ct); }
-        catch (KeyNotFoundException) { return Base.Ui.PageResult.Fail(Error.NotFound("release_not_found", "No such release.")); }
-        catch (SecurityException) { return Base.Ui.PageResult.Fail(Error.Forbidden("module_off", "The library is off.")); }
-        catch (UnauthorizedAccessException) { return Base.Ui.PageResult.Fail(Error.Forbidden("no_account")); }
-        return Base.Ui.PageResult.Redirect(FavoriteHeartPage.Back(form.Get("back")), "music.hint.hidden");
+        return await Posting(c, async () =>
+        {
+            await dismiss.ExecuteAsync<UpdateResult>(new MusicNewReleaseParametersV1(id), default(NoData), c.Ct);
+            return Base.Ui.PageResult.Redirect(FavoriteHeartPage.Back(form.Get("back")), "music.hint.hidden");
+        }, new() { Missing = Error.NotFound("release_not_found", "No such release."), Off = Error.Forbidden("module_off", "The library is off."), SignedOut = true });
     }
-
-    public override void Define(PageBody page) { }
 }
