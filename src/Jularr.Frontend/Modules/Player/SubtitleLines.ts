@@ -30,7 +30,8 @@ export function subtitleLines(video: HTMLVideoElement, box: HTMLElement | null, 
                 continue;
             }
             const track = video.querySelector<HTMLTrackElement>(place.selector)?.track;
-            const cues = !away && track && track.mode !== "disabled" ? Array.from(track.activeCues ?? []) as VTTCue[] : [];
+            // of two lines at once the one that starts later stands above the other, as the browser draws it itself: the list comes in the order of the starts, so it is drawn from its end
+            const cues = !away && track && track.mode !== "disabled" ? (Array.from(track.activeCues ?? []) as VTTCue[]).reverse() : [];
             const drawn = cues.map(cue => `${cue.startTime} ${cue.text}`).join("\n");
             if (drawn === place.drawn) continue;
             place.drawn = drawn;

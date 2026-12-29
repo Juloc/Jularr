@@ -38,11 +38,6 @@ export function stepLook(look: Look, field: Field, by: number): Look {
     return { ...look, [field]: all[Math.min(all.length - 1, Math.max(0, all.indexOf(look[field]) + by))] };
 }
 
-/** "Reset": the second subtitle's look stays. */
-export function resetLook(look: Look): Look {
-    return { ...Usual, secondPlace: look.secondPlace, secondSize: look.secondSize, secondColor: look.secondColor };
-}
-
 // A round contour is the same letter drawn many times around itself: hard shadows on a circle, and a second ring inside so that nothing shines through.
 function ring(radius: number, steps: number): string[] {
     return Array.from({ length: steps }, (_, step) => {
@@ -121,7 +116,8 @@ export function lookPanel(player: HTMLElement, lines: SubtitleLines): void {
     panel?.addEventListener("click", event => {
         const key = (event.target as Element).closest<HTMLElement>("[data-look-field], [data-look-reset]");
         if (!key) return;
-        change(key.dataset.lookField ? stepLook(look, key.dataset.lookField as Field, Number(key.dataset.by)) : resetLook(look));
+        // "Reset" is the usual look, the second language's included
+        change(key.dataset.lookField ? stepLook(look, key.dataset.lookField as Field, Number(key.dataset.by)) : { ...Usual });
     });
     panel?.addEventListener("toggle", () => lines.sample(panel.matches(":popover-open") ? [panel.dataset.example ?? "", panel.dataset.exampleSecond ?? ""] : null));
     show();
