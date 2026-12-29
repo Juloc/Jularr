@@ -80,7 +80,7 @@
   .listen-head { margin: 0; }
   .listen-head h2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .listen-now > .listen-keys { padding: 0; }
-  .listen-tools > .over-tool { --tool-way: row; --tool-gap: 8px; }
+  .listen-tools { --tool-way: row; --tool-gap: 8px; }
 }
 
 /* ---- in the panels ---- */
