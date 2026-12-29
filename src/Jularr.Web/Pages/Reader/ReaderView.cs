@@ -563,7 +563,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         h.Open(Tag.Div); h.Class("reader__speech"u8); h.Set(Attr.Data("speech-transport"), ""); h.Set(Attr.Role, "toolbar"); h.AttrT(Attr.AriaLabel, "reader.speech"); h.Flag(Attr.Hidden);
         h.Open(Tag.Div); h.Class("pill inline"u8);
         new OverKey("reader.speech.back", Ic.SkipBack) { Data = [("speech-back", "")] }.Write(ref h);
-        new OverKey("reader.speech.start", Ic.Play) { OtherIcon = "pause", Size = OverKeySize.MainInBar, Data = [("speech-pause", ""), ("speech-play", "")] }.Write(ref h);
+        new OverKey("reader.speech.start", "play") { OtherIcon = "pause", Size = OverKeySize.MainInBar, Data = [("speech-pause", ""), ("speech-play", "")] }.Write(ref h);
         new OverKey("reader.speech.forward", Ic.SkipNext) { Data = [("speech-forward", "")] }.Write(ref h);
         new OverTool("reader.speech.rate", Ic.Gauge) { Opens = "reader-speed", Text = Times(h.Texts, speech.Rate), TextData = [("speech-rate", "")] }.Write(ref h);
         new OverKey("reader.speech.voice", Ic.Sliders) { Opens = "reader-voices" }.Write(ref h);
