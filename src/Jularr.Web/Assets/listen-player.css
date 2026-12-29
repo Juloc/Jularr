@@ -46,7 +46,7 @@
 /* a phone: cover, names, line, keys under each other, all as wide as the picture, which a low window makes narrower */
 .listen-stage { --cover: min(430px, 100vw - 2 * var(--s6), 44dvh); display: grid; grid-template-columns: var(--cover); justify-content: center; align-content: start; }
 .listen-now :is(h2, p) { margin: 0; }
-.listen-picture > svg { scale: 5; }
+.listen-picture > svg { zoom: 5; }     /* not a scale, which would lay the sign over the picture */
 .listen-picture { width: 100%; aspect-ratio: 1; border-radius: var(--r-xl); box-shadow: var(--shadow-float); }
 .listen-dock .listen-keys { flex-wrap: wrap; column-gap: var(--s1); margin-block: var(--s3); }
 @media (max-width: 899.9px), (max-height: 520px) {

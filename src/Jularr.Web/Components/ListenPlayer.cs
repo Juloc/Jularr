@@ -112,7 +112,7 @@ public sealed class ListenPlayer : IComponent
 
             // the line and all keys: on a wide window one bar over the whole width, as the small bar is
             h.Open(Tag.Div); h.Class("listen-dock"u8);
-            Seek(ref h);
+            Seek(ref h, "rng thick");
             h.Open(Tag.P); h.Class("cluster between muted"u8); Field(ref h, Tag.Span, "elapsed"); Field(ref h, Tag.Span, "to-go"); Field(ref h, Tag.Span, "remaining"); h.Close(Tag.P);
             // three groups: what one does with the song, the way through the songs in the very middle, what comes next and how loud
             h.Open(Tag.Div); h.Class("listen-keys"u8);
@@ -193,9 +193,9 @@ public sealed class ListenPlayer : IComponent
 
     private static void Picture(ref Html h) { h.Open(Tag.Img); h.Set(Attr.Alt, ""); h.Set(Attr.Data("f"), "cover"); h.Flag(Attr.Hidden); h.Close(Tag.Img); }
 
-    private static void Seek(ref Html h)
+    private static void Seek(ref Html h, string look = "rng")
     {
-        h.Open(Tag.Input); h.Class("rng"u8); h.Set(Attr.Type, "range"); h.Set(Attr.Min, "0"); h.Set(Attr.Max, "1000"); h.Set(Attr.Value, "0"); h.Set(Attr.Data("act"), "seek"); h.AttrT(Attr.AriaLabel, "listen.seek"); h.Close(Tag.Input);
+        h.Open(Tag.Input); h.Class(look); h.Set(Attr.Type, "range"); h.Set(Attr.Min, "0"); h.Set(Attr.Max, "1000"); h.Set(Attr.Value, "0"); h.Set(Attr.Data("act"), "seek"); h.AttrT(Attr.AriaLabel, "listen.seek"); h.Close(Tag.Input);
     }
 
     private static void Failed(ref Html h)
