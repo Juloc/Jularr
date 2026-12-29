@@ -124,11 +124,14 @@ export function previousIndex(items, index, repeat, placeMs) {
     return repeat === REPEAT.all ? items.length - 1 : index;
 }
 
-/** A picture only through this host (the page's images are 'self' only): a provider's address goes through the cover proxy. */
+/** A picture only through this host (the page's images are 'self' only): a provider's address goes through the cover proxy. A width the address already names gives way to this one. */
 export function pictureOf(url, width) {
     if (!url) return '';
     const own = /^https?:/i.test(url) ? `/api/v1/covers/external?u=${encodeURIComponent(url)}` : url;
-    return `${own}${own.includes('?') ? '&' : '?'}w=${width}`;
+    const [path, query] = own.split('?');
+    const values = new URLSearchParams(query);
+    values.set('w', width);
+    return `${path}?${values}`;
 }
 
 /** A queue entry of the server ({ itemId, song }) as an item of the player. */

@@ -1,3 +1,4 @@
+import { frame } from "./Frame";
 import { readerLifetime } from "./Lifetime";
 
 // Highlights and notes: drawn from the saved offsets, created from a selection, edited in place.
@@ -107,6 +108,7 @@ export function highlights(reader: HTMLElement, content: HTMLElement, section: n
         window.getSelection()?.removeAllRanges();
         draw(annotation);
         hide();
+        frame().noted(reader);
     }
 
     async function update(annotation: Annotation, note: string, color: number) {
@@ -119,14 +121,26 @@ export function highlights(reader: HTMLElement, content: HTMLElement, section: n
             mark.classList.toggle("has-note", annotation.note !== null);
         });
         hide();
+        frame().noted(reader);
     }
 
     async function remove(annotation: Annotation) {
         if (!await send(`${url}/${annotation.id}`, "DELETE")) return;
+        forget(annotation);
+        hide();
+        frame().noted(reader);
+    }
+
+    // Taken out in the list of the notes: the passage loses its colour as well.
+    reader.addEventListener("reader-note-removed", event => {
+        const annotation = annotations.get((event as CustomEvent<number>).detail);
+        if (annotation) forget(annotation);
+    });
+
+    function forget(annotation: Annotation) {
         annotations.delete(annotation.id);
         content.querySelectorAll<HTMLElement>(`mark[data-annotation="${annotation.id}"]`).forEach(mark => mark.replaceWith(...Array.from(mark.childNodes)));
         content.normalize();
-        hide();
     }
 
     async function send(target: string, method: string, body?: object): Promise<Response | undefined> {
@@ -217,10 +231,10 @@ export function highlights(reader: HTMLElement, content: HTMLElement, section: n
     }
 }
 
-// Marks every occurrence of the searched words in the section and shows the first.
-export function findings(content: HTMLElement, query: string): void {
+// Marks every occurrence of the searched words in the section; the first one is where the reader opens.
+export function findings(content: HTMLElement, query: string): HTMLElement | undefined {
     const needle = query.trim().toLocaleLowerCase();
-    if (needle.length < 2) return;
+    if (needle.length < 2) return undefined;
     const texts: Text[] = [];
     const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
     for (let text = walker.nextNode(); text; text = walker.nextNode()) texts.push(text as Text);
@@ -241,5 +255,5 @@ export function findings(content: HTMLElement, query: string): void {
         }
     }
 
-    first?.scrollIntoView({ block: "center" });
+    return first;
 }

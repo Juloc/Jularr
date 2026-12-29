@@ -54,23 +54,6 @@ for (const filename of files) {
   }
 }
 
-// A page never restyles a part of base: what a part lacks is built in base (AGENTS.md, "Build it right the first time").
-// The counts are what is left from before the rule. They only go down, and every file not named has none.
-const appCss = files.filter(f => f.startsWith("src/Jularr.Web/Assets/") && f.endsWith(".css"));
-if (appCss.length) {
-  const rules = f => [...readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{};]+)\{/g)].map(m => m[1].trim()).filter(x => !x.startsWith("@"));
-  const classes = selector => [...selector.matchAll(/\.([a-zA-Z][\w-]*)/g)].map(m => m[1]);
-  const ofBase = new Set(files.filter(f => f.startsWith("base/src/") && f.endsWith(".css")).flatMap(rules).flatMap(classes));
-  const known = files.includes("scripts/base-overrides.json") ? JSON.parse(readFileSync("scripts/base-overrides.json", "utf8")) : {};
-  for (const file of new Set([...appCss, ...Object.keys(known)])) {
-    const css = appCss.includes(file) ? readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "") : "";
-    const now = css ? rules(file).filter(r => classes(r).some(c => ofBase.has(c))).length + css.split("!important").length - 1 : 0;
-    const before = known[file] ?? 0;
-    if (now > before) problems.push(file + ": " + now + " rules restyle parts of base or use !important, " + before + " are allowed; build it in base instead");
-    if (now < before) problems.push(file + ": only " + now + " rules restyle parts of base; lower " + before + " in scripts/base-overrides.json");
-  }
-}
-
 if (problems.length) {
   console.error("Repository hygiene check failed (secret values are deliberately not printed):");
   for (const problem of problems.slice(0, 60)) console.error(" - " + problem);

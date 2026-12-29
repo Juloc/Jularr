@@ -29,7 +29,7 @@ internal static class TitleBook
     {
         public bool Listens => Edition.EditionFormatId is EditionFormat.Audiobook or EditionFormat.AudioPlay || File?.MediaAssetTypeId == MediaAssetType.Audio;
         public bool Here => File is not null;
-        public string? Href => File is null ? null : (Listens ? "/Player/" : "/Read/") + File.Id.ToString(Plain);
+        public string? Href => File is null ? null : Listens ? "/Player/" + File.Id.ToString(Plain) : ReaderPage.AddressOf(File.Id);
     }
 
     private static Copy[] Copies(TitleBody t) => [.. t.BookEditions.Select(e =>
@@ -103,7 +103,7 @@ internal static class TitleBook
         {
             var named = !string.IsNullOrWhiteSpace(x.Title);
             var percent = x.IsCompleted ? null : x.Progression is > 0 and { } share ? (int?)Math.Clamp((int)Math.Round(share * 100), 1, 100) : null;
-            var href = x.MediaAssetId is { } own ? "/Read/" + own.ToString(Plain) : copy is { Listens: false, Href: { } book } ? book + "?s=" + at.ToString(Plain) : copy?.Href;
+            var href = x.MediaAssetId is { } own ? ReaderPage.AddressOf(own) : copy is { Listens: false, Href: { } book } ? book + "?s=" + at.ToString(Plain) : copy?.Href;
             var lines = new List<MenuItem>(4);
             if (href is not null) lines.Add(MenuItem.Link(copy is { Listens: true } ? "title.listen" : "title.read", href, copy is { Listens: true } ? Ic.Headphones : Ic.Book));
             lines.Add(MenuItem.Submit(EpisodeSeen.TextKey(EpisodeWord.Read, undo: x.IsCompleted), EpisodeSeen.Field, x.IsCompleted ? "false" : "true", x.IsCompleted ? Ic.X : Ic.Check));

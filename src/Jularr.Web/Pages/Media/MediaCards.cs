@@ -198,7 +198,13 @@ public static class MediaCards
 
     private static bool IsReading(MediaAssetType type) => type is MediaAssetType.Ebook or MediaAssetType.Comic;
 
-    private static string PlayHref(MediaAssetType type, long asset) => (type == MediaAssetType.Game ? "/play/" : IsReading(type) ? "/Read/" : "/Player/") + asset.ToString(CultureInfo.InvariantCulture);
+    /// <summary>Where a file opens: a film or an episode in the player, music and audiobooks in the bar of the frame, a book in the reader, a game on its screen.</summary>
+    internal static string PlayHref(MediaAssetType type, long asset) => type == MediaAssetType.Video ? VideoPage.AddressOf(asset)
+        : IsReading(type) ? ReaderPage.AddressOf(asset)
+        : (type == MediaAssetType.Game ? "/play/" : "/Player/") + asset.ToString(CultureInfo.InvariantCulture);
+
+    // An album has a square cover; among other kinds every card keeps the same shape.
+    private static MediaShape Shape(MediaType type, bool mixed) => type == MediaType.Music && !mixed ? MediaShape.Square : MediaShape.Poster;
 
     /// <summary>A card of a title of the library, the watchlist or a collection. <paramref name="mixed"/> (several kinds on one page) shows the kind as an icon.
     /// <paramref name="selected"/> not null is the select mode: the card has a check box <c>id</c> with the work's id (ticked when true) in place of the availability tag.
@@ -211,6 +217,7 @@ public static class MediaCards
         var asks = back is not null && selected is null && availability == MediaAvailability.Requestable;
         return new MediaCard(x.Title, detailsHref)
         {
+            Shape = Shape(x.MediaTypeId, mixed),
             Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Availability = availability, HaveUnsaid = library, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = x.ProgressStateId == ProgressStateType.InProgress ? Math.Clamp(x.ProgressPercent, 0, 100) : null, Heart = heart,
@@ -220,16 +227,17 @@ public static class MediaCards
         };
     }
 
-    /// <summary>A started title: its cover with the key that goes on (<c>/Player/</c> or <c>/Read/</c> of the asset), the heart and a thin bar; how far the person is stands with the title.</summary>
+    /// <summary>A started title: its cover with the key that goes on (<see cref="PlayHref"/>), the heart and a thin bar; how far the person is stands with the title.</summary>
     public static MediaCard Started(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart)
     {
         var reading = x.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
         return new MediaCard(x.Title, detailsHref)
         {
+            Shape = Shape(x.MediaTypeId, mixed),
             Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = true,
             Started = true, ProgressText = ContinueText(x, texts, brief: true),
             Progress = ContinuePercent(x), OverlayIcon = reading ? Ic.Book : "play", Heart = heart,
-            CoverHref = (reading ? "/Read/" : "/Player/") + x.MediaAssetId.ToString(CultureInfo.InvariantCulture),
+            CoverHref = PlayHref(x.MediaAssetTypeId, x.MediaAssetId),
         };
     }
 

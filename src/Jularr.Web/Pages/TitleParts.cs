@@ -89,7 +89,7 @@ public sealed class TitleMarkPage(BaseSessionBridge bridge, MarkWorkV1 mark, Und
         catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
     }
 
-    private static bool IsPlayer(string address) => (address.StartsWith("/Player/", StringComparison.Ordinal) || address.StartsWith("/Read/", StringComparison.Ordinal))
+    private static bool IsPlayer(string address) => (address.StartsWith("/watch/", StringComparison.Ordinal) || address.StartsWith("/Player/", StringComparison.Ordinal) || address.StartsWith("/reader/", StringComparison.Ordinal))
         && address[(address.LastIndexOf('/') + 1)..] is { Length: > 0 and < 20 } id && id.All(char.IsAsciiDigit);
 
     public override void Define(PageBody page) { }
@@ -139,7 +139,7 @@ public sealed class TitleUnitPage(BaseSessionBridge bridge, ReadWorkEpisodesV1 r
         if (_card is null) { c.Fail(Error.NotFound("title_not_found", "No such title.")); return; }
         _facts = string.Join(" \u00b7 ", new[] { _card.Facts, _card.Aired }.OfType<string>());
         _markable = _card.SeenPost is not null;
-        _reads = _card.PlayHref?.StartsWith("/Read/", StringComparison.Ordinal) == true;
+        _reads = _card.PlayHref?.StartsWith("/reader/", StringComparison.Ordinal) == true;
     }
 
     private string Day(DateOnly day) => TitlePage.Day(_texts, day);

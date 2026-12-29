@@ -55,7 +55,7 @@ test('Reader typography keeps existing defaults and validates new local preferen
 });
 
 test('player planning network failure displays the localized status', async () => {
-    const source = readFileSync(new URL('../Modules/Player/player.entry.ts', import.meta.url), 'utf8').replace('import "./player.scss";', '');
+    const source = readFileSync(new URL('../Modules/Player/Player.ts', import.meta.url), 'utf8');
     const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
     const skip = {};
     runInNewContext(ts.transpileModule(readFileSync(new URL('../Modules/Player/Skip.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: skip });
@@ -69,11 +69,14 @@ test('player planning network failure displays the localized status', async () =
         removeAttribute() {},
         querySelectorAll: () => [],
         querySelector: selector => selector === '[data-role=status]' ? status : selector === '[data-status=failed]' ? { textContent: 'Localized failure' }
-            : selector === '#player-sidebar' ? null : { dataset: {}, addEventListener() {}, setAttribute() {} }
+            : selector.startsWith('#player-') || selector === '.player__episodes' ? null : { dataset: {}, addEventListener() {}, setAttribute() {} }
     };
+    const choices = {};
+    runInNewContext(ts.transpileModule(readFileSync(new URL('../Modules/Player/Choices.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: choices });
+    const program = {};
     runInNewContext(code, {
-        exports: {}, require: name => name === './Skip' ? skip : name.endsWith('/Range') ? { updateRangeValue() {} }
-            : name.endsWith('/PageSwap') ? { inserted() {}, keepAddress() {}, pushAddress() {}, releaseAddress() {}, shownPath() {}, visit() {} }
+        exports: program, require: name => name === './Skip' ? skip : name.endsWith('/Range') ? { updateRangeValue() {} }
+            : name === './Choices' ? choices
             : name === './MiniDrag' ? { enableMiniDrag() {}, savedCorner: () => 'br' } : {},
         location: { pathname: '/Player/1', search: '' },
         document: {
@@ -88,6 +91,7 @@ test('player planning network failure displays the localized status', async () =
         AbortController,
         fetch: () => { requests++; return Promise.reject(new Error('Offline')); }
     });
+    program.run({ ownPage: () => true, inserted() {}, keepAddress() {}, pushAddress() {}, releaseAddress() {}, shownPath: () => '', visit() {} });
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(requests, 1, 'the actual planning request must fail, not an incomplete UI fixture');
     assert.equal(status.hidden, false);

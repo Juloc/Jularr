@@ -43,10 +43,10 @@ public sealed class TitleHeadTests
     }
 
     [Theory]
-    [InlineData(MediaAssetType.Video, "/Player/7")]
+    [InlineData(MediaAssetType.Video, "/watch/7")]
     [InlineData(MediaAssetType.Audio, "/Player/7")]
-    [InlineData(MediaAssetType.Ebook, "/Read/7")]
-    [InlineData(MediaAssetType.Comic, "/Read/7")]
+    [InlineData(MediaAssetType.Ebook, "/reader/7")]
+    [InlineData(MediaAssetType.Comic, "/reader/7")]
     [InlineData(MediaAssetType.Game, "/play/7")]
     public void EveryKindOfFileOpensWhereItIsPlayed(MediaAssetType asset, string address)
         => Assert.Equal(address, new TitleNext(7, asset, null, null, null, null, null, null, false, false).Href);

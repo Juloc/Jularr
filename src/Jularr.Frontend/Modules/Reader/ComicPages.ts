@@ -1,7 +1,7 @@
 import { progressReporter } from '../Tracking/Progress';
 import { initializeReaderSettings } from './Settings';
 import type { BookGroup, initializeBookRenderer } from './BookRenderer';
-import { updateRangeValue } from '../../Framework/Components/Range';
+import { frame } from './Frame';
 import { initializeBookmarks } from './bookmarks';
 
 export function comicSpread(page: number, count: number, two: boolean, wide: ReadonlySet<number>): number[] {
@@ -12,8 +12,9 @@ export function comicSpread(page: number, count: number, two: boolean, wide: Rea
 export function initializeComicPages(reader: HTMLElement): void {
     const stage = reader.querySelector<HTMLElement>('[data-role=stage]')!;
     const canvas = reader.querySelector<HTMLElement>('.reader__canvas')!;
-    const previous = reader.querySelector<HTMLAnchorElement>('[data-role=previous]')!;
-    const next = reader.querySelector<HTMLAnchorElement>('[data-role=next]')!;
+    // the old page has links beside the arrows, the new one only the arrows
+    const previous = reader.querySelector<HTMLAnchorElement>('[data-role=previous]');
+    const next = reader.querySelector<HTMLAnchorElement>('[data-role=next]');
     const position = reader.querySelector<HTMLElement>('[data-role=position]')!;
     const pagePosition = reader.querySelector<HTMLElement>('[data-role=pages]')!;
     const count = Number(reader.dataset.count);
@@ -95,11 +96,12 @@ export function initializeComicPages(reader: HTMLElement): void {
         pagePosition.textContent = position.textContent;
         seek.value = String(page + 1);
         seek.disabled = count <= 1;
-        updateRangeValue(seek);
+        frame().slid(seek);
         marks.refresh();
-        previous.hidden = page === 0;
-        next.hidden = current.at(-1)! + 1 >= count;
-        reader.querySelectorAll<HTMLButtonElement>('[data-turn]').forEach(button => button.disabled = Number(button.dataset.turn) < 0 ? previous.hidden === true : next.hidden === true);
+        const atStart = page === 0, atEnd = current.at(-1)! + 1 >= count;
+        if (previous) previous.hidden = atStart;
+        if (next) next.hidden = atEnd;
+        reader.querySelectorAll<HTMLButtonElement>('[data-turn]').forEach(button => button.disabled = Number(button.dataset.turn) < 0 ? atStart : atEnd);
         const address = new URL(location.href);
         address.searchParams.set('p', String(page));
         history.replaceState(null, '', address.pathname + address.search);
@@ -116,12 +118,12 @@ export function initializeComicPages(reader: HTMLElement): void {
         moved = true;
         render(); report(false);
     });
-    previous.addEventListener('click', event => { event.preventDefault(); turn(-1); });
-    next.addEventListener('click', event => { event.preventDefault(); turn(1); });
+    previous?.addEventListener('click', event => { event.preventDefault(); turn(-1); });
+    next?.addEventListener('click', event => { event.preventDefault(); turn(1); });
     reader.querySelectorAll<HTMLElement>('[data-turn]').forEach(button => button.addEventListener('click', () => turn(Number(button.dataset.turn))));
     reader.addEventListener('keydown', event => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || (event.target as Element)?.closest('a,button,input,select,textarea')
-            || reader.querySelector('[data-panel]:not([data-panel=contents]):not([hidden])')) return;
+            || frame().covered(reader)) return;
         const delta = event.key === 'PageDown' || event.key === ' ' ? 1 : event.key === 'PageUp' ? -1
             : event.key === 'ArrowLeft' ? settings.direction === 'rtl' ? 1 : -1 : event.key === 'ArrowRight' ? settings.direction === 'rtl' ? -1 : 1 : 0;
         if (delta) { event.preventDefault(); turn(delta); }

@@ -273,7 +273,7 @@ namespace Jularr.E2E.Tests
             await Assertions.Expect(page.Locator("[data-role=preview]")).ToBeHiddenAsync();
             await page.WaitForFunctionAsync("() => document.querySelector('video').currentTime > 6.5");
             await video.EvaluateAsync("video => video.pause()");
-            Assert.IsTrue(await timeline.EvaluateAsync<bool>("input => input.style.getPropertyValue('--played').length > 0"));
+            Assert.IsTrue(await timeline.EvaluateAsync<bool>("input => input.parentElement.style.getPropertyValue('--played').length > 0"));
 
             // A finger on the picture: double tap left/right seeks, swipes change volume and brightness, holding plays at double speed; a double click stays the mouse's fullscreen.
             var touched = await video.EvaluateAsync<string>("""

@@ -17,7 +17,7 @@ The owner's fixed rule. Clean comes before quick; there is no "repair it later".
 - Never lay a repair over something: no CSS that restyles a part of base, no `!important`, no rule that takes back another one, no script that corrects
   what the server or the CSS should do, no copy of a part under another name. Change the cause where it stands and delete what it replaces.
 - One thing is one element with one goal. Text is text, not a second link.
-- `scripts/verify-repository-hygiene.mjs` counts the rules that still restyle base (`scripts/base-overrides.json`). The numbers only go down; never raise one.
+- `python3 base/tools/kit-override.py` is red for every rule that restyles base and is not on `scripts/kit-overrides.txt`. The list only shrinks; never add a line.
 - Look for faults yourself before the owner does: every state, hover, open and closed, long texts, all widths. What the owner has to report is your miss.
 
 ## Safety
@@ -51,6 +51,6 @@ The owner's fixed rule. Clean comes before quick; there is no "repair it later".
 
 ## Checks
 
-- Before a push: the build and the tests of what you changed, plus `node scripts/verify-repository-hygiene.mjs`.
+- Before a push: the build and the tests of what you changed, plus `node scripts/verify-repository-hygiene.mjs` and `python3 base/tools/kit-override.py`.
 - The full run is on GitHub, not on the machine: a PR to `dev` with the label `ci/full`. It has to be green before the merge for data, database, sign-in, rights, downloads, deletion and a new version of `base/`; for the rest it may finish after the merge, and what it finds is fixed first.
   `scripts/check.sh` stays for a check without GitHub.

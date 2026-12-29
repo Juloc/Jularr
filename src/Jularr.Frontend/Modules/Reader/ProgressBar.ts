@@ -1,4 +1,4 @@
-import { updateRangeValue } from '../../Framework/Components/Range';
+import { frame } from './Frame';
 import { bookFraction, chapterAt, fractionInSection, Resolution, sectionAt, type Chapter } from './ProgressMath';
 import { openChapter } from './ChapterNavigation';
 
@@ -36,7 +36,7 @@ export function initializeProgressBar(reader: HTMLElement, paging: Paging) {
     const show = (fraction: number): void => {
         const value = Math.round(fraction * Resolution);
         input.valueAsNumber = value;
-        updateRangeValue(input);
+        frame().slid(input);
         const label = `${Math.round(fraction * 100)} %`;
         input.setAttribute('aria-valuetext', label);
         if (percent) percent.textContent = label;

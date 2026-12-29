@@ -2,6 +2,7 @@ import type { BookGroup, initializeBookRenderer } from './BookRenderer';
 import type { ReaderSettings } from './Settings';
 import { paperPageCount } from './PaperMeasure';
 import { initializeBookPages } from './BookPages';
+import { frame as around } from './Frame';
 import { readerLifetime } from './Lifetime';
 import { pageAt, pageFraction } from './ProgressMath';
 import { windowOf } from './Translation/translation';
@@ -51,8 +52,9 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
         const counted = Number(reader.dataset.bookPageCount), before = Number(reader.dataset.bookPageBefore);
         const whole = reader.dataset.bookPageState === 'ready' && Number.isInteger(counted) && counted > 0 && Number.isInteger(before);
         const offset = whole ? before : 0;
-        const template = whole ? reader.dataset.pageLabel! : reader.dataset.chapterPageLabel!;
-        label.textContent = template.replace('{0}', String(offset + spread * columns + 1)).replace('{1}', String(offset + Math.min(pages, (spread + 1) * columns)))
+        const from = offset + spread * columns + 1, to = offset + Math.min(pages, (spread + 1) * columns);
+        const template = from === to && reader.dataset.onePageLabel ? reader.dataset.onePageLabel : whole ? reader.dataset.pageLabel! : reader.dataset.chapterPageLabel!;
+        label.textContent = template.replace('{0}', String(from)).replace('{1}', String(to))
             .replace('{2}', String(whole ? counted : pages));
     };
     new MutationObserver(labelPages).observe(reader, { attributes: true, attributeFilter: ['data-book-page-count', 'data-book-page-before'] });
@@ -181,7 +183,7 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
     reader.querySelectorAll<HTMLElement>('[data-turn]').forEach(button => button.addEventListener('click', () => turn(Number(button.dataset.turn))));
     reader.addEventListener('keydown', event => {
         if (settings.mode !== 'paged' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || getSelection()?.toString()
-            || (event.target as Element).closest('a,button,input,select,textarea,[contenteditable=true]') || reader.querySelector('[data-panel]:not([data-panel=contents]):not([hidden])')) return;
+            || (event.target as Element).closest('a,button,input,select,textarea,[contenteditable=true]') || around().covered(reader)) return;
         const delta = event.key === 'PageDown' ? 1 : event.key === 'PageUp' ? -1
             : event.key === 'ArrowRight' ? settings.direction === 'rtl' ? -1 : 1 : event.key === 'ArrowLeft' ? settings.direction === 'rtl' ? 1 : -1 : 0;
         if (delta) { event.preventDefault(); turn(delta); }

@@ -31,7 +31,7 @@ public sealed partial class TitlePage
         {
             main = new LinkButton(TitleAudiobook.Href(listening.MediaAssetId), "title.listen_on_plain", true) { IconName = Ic.Headphones };
             if (_body.Files.FirstOrDefault(x => x.IsAvailable && x.MediaAssetTypeId == MediaAssetType.Ebook) is { } text)
-                second = [new LinkButton("/Read/" + text.Id.ToString(CultureInfo.InvariantCulture), "title.read", ButtonKind.Neutral) { IconName = Ic.Book }];
+                second = [new LinkButton(ReaderPage.AddressOf(text.Id), "title.read", ButtonKind.Neutral) { IconName = Ic.Book }];
         }
         else if (_body.OnlyListens) main = new LinkButton(TitleAudiobook.Href(_body.Audiobooks[0].MediaAssetId), "title.listen", true) { IconName = Ic.Headphones };
 

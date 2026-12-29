@@ -46,6 +46,7 @@ public static class JularrHost
         builder.Services.AddScoped<AdminMenuCounters>();
         builder.Services.AddSingleton<ShellNavigation>();
         builder.Services.AddSingleton<FrontendAssets>();
+        builder.Services.AddSingleton<Jularr.Web.IClientFiles, ClientFiles>();
         builder.Services.AddJularrCompression();
 
         // A stop (an update, docker stop) ends within this budget: open requests finish, workers begin nothing new and cut a running step after a

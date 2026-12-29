@@ -1,3 +1,4 @@
+using System.Text;
 using System.Globalization;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
@@ -26,7 +27,22 @@ namespace Jularr.Backend.Logic.Reading
         private static readonly string[] Blocks = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "pre", "figure", "table", "dt", "dd", "hr"];
         private static readonly HtmlParser Parser = new();
 
-        public static string Text(string html) => string.Join(' ', (Parser.ParseDocument(html).Body?.TextContent ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        // The words of a chapter as one reads them: a heading and the paragraph after it are two texts, not one word.
+        public static string Text(string html)
+        {
+            var words = new StringBuilder();
+            if (Parser.ParseDocument(html).Body is { } body) Collect(body);
+            return string.Join(' ', words.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+            void Collect(INode node)
+            {
+                if (node.NodeType == NodeType.Text) words.Append(node.TextContent);
+                var apart = node is IElement element && (element.LocalName is "br" or "td" or "th" or "div" || Blocks.Contains(element.LocalName));
+                if (apart) words.Append(' ');
+                foreach (var child in node.ChildNodes) Collect(child);
+                if (apart) words.Append(' ');
+            }
+        }
 
         // Ruby annotations (<rt>/<rp>) belong to the display, not to the text sent to machine translation.
         // Keep the prepared HTML intact for reading and only extract the base text here.
@@ -133,8 +149,10 @@ namespace Jularr.Backend.Logic.Reading
         public static PreparedSection Prepare(string xhtml, string sectionPath, long documentId, IReadOnlyDictionary<string, int> sections, IReadOnlyDictionary<string, string> manifest,
             Func<string, (int Width, int Height)?>? imageSize = null)
         {
-            // SVG covers become plain images before sanitizing.
             var source = Parser.ParseDocument(xhtml);
+            // The sanitizer keeps the words of an element it takes out; the code of a script or a style sheet is no text of the book.
+            foreach (var code in source.QuerySelectorAll("script, style, template").ToArray()) code.Remove();
+            // SVG covers become plain images before sanitizing.
             foreach (var image in source.QuerySelectorAll("svg image").ToArray())
             {
                 var href = image.GetAttribute("xlink:href") ?? image.GetAttribute("href");

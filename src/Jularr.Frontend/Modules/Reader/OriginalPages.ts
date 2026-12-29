@@ -1,5 +1,5 @@
 import { progressReporter } from '../Tracking/Progress';
-import { updateRangeValue } from '../../Framework/Components/Range';
+import { frame } from './Frame';
 import { initializeReaderSettings } from './Settings';
 import { clampPage, clampZoom, pageAnchor, pageLocator, pageSize, pinchZoom, progression, renderScale, stepZoom, swipeDelta, turnTarget, wheelZoom } from './PageView';
 import { choiceOf, nextLook, offersSmartBook, viewAddress, type ReadingView } from './ViewSwitch';
@@ -117,7 +117,7 @@ export function initializeOriginalPages(reader: HTMLElement): void {
         seek.max = String(count);
         seek.value = String(page);
         seek.disabled = count <= 1;
-        updateRangeValue(seek);
+        frame().slid(seek);
         if (noteFields.page) noteFields.page.value = String(page);
         reader.dataset.page = String(page);
         reader.querySelectorAll<HTMLButtonElement>('[data-turn]').forEach(button => button.disabled = Number(button.dataset.turn) < 0 ? page <= 1 : page >= count);
@@ -168,7 +168,7 @@ export function initializeOriginalPages(reader: HTMLElement): void {
         // A focused button keeps Enter and Space; links and fields keep every key.
         const target = event.target as Element | null;
         if (event.altKey || event.ctrlKey || event.metaKey || target?.closest('a,input,select,textarea') || target?.closest('button') && (event.key === ' ' || event.key === 'Enter')
-            || reader.querySelector('[data-panel]:not([data-panel=contents]):not([hidden])')) return;
+            || frame().covered(reader)) return;
         const key = event.key;
         if (key === 'ArrowRight' || key === 'PageDown' || key === ' ' && !event.shiftKey) turn(1);
         else if (key === 'ArrowLeft' || key === 'PageUp' || key === ' ' && event.shiftKey) turn(-1);

@@ -29,3 +29,5 @@ jobs:
         run: node scripts/verify-repository-hygiene.mjs
       - name: Verify hygiene test cases
         run: node --test scripts/verify-repository-hygiene.test.mjs
+      - name: No page restyles a part of base
+        run: python3 base/tools/kit-override.py --root .
