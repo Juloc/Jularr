@@ -247,7 +247,9 @@ function initializeText(reader: HTMLElement, address: URL): void {
         while (block?.matches('h1, h2, h3, h4, h5, h6') && block.nextElementSibling) block = block.nextElementSibling;
         const words = block?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
         return { section, block: Number(paging!.current()?.dataset.b ?? 0), progression: progress, shows: paging!.shows,
-            title: (words.length > 90 ? words.slice(0, 90).replace(/\s\S*$/, '') + ' …' : words) || null };
+            // the old page's list names the chapter alone
+            title: (!reader.querySelector('template[data-role=bookmark-row]') ? reader.querySelector('.reader__chapter .truncated__text')?.textContent?.trim()
+                : words.length > 90 ? words.slice(0, 90).replace(/\s\S*$/, '') + ' …' : words) || null };
     });
     initializeReadAloud(reader, content, range => paging!.reveal(range), () => paging!.current());
 
