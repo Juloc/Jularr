@@ -14,7 +14,7 @@ namespace Jularr.Web.Pages;
 /// Works, slice 1: every title of the library as one list that scrolls on. base's <see cref="FilterBar"/> with the search and one dropdown of media types, several at once, each with its count (only types that hold titles or are chosen; the counts follow the search), and per title its cover (this host's own
 /// address only) or a letter, its name (a link to <see cref="WorkPage"/>), kind and year, a state chip and "View" (the user's details page). No paging: the list extends itself through <see cref="WorksMorePart"/> when its end comes near
 /// (the <see cref="Pager"/> of base, with the real link "Load more" for a page without script). Data: <see cref="ReadWorksV1"/> and <see cref="ReadWorksSummaryV1"/> as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
-/// Later: bulk actions in the dock, the sort menu.
+/// A new title is found at the catalogs and added in a window over the list (<see cref="AddTitlePage"/>). Later: bulk actions in the dock, the sort menu.
 /// </summary>
 // the mapped account, one count per type (Anime, Manga and Light novels count apart from their parent types), the first rows
 [Page(Path, WorkPage.Permission), Budget(Calls = 12, Trips = 12)]
@@ -45,6 +45,7 @@ public sealed class WorksPage(BaseSessionBridge bridge, ReadWorksV1 read, ReadWo
     public override void Define(PageBody page)
     {
         page.Title("works.title");
+        page.Action(new LinkButton(AddTitlePage.Path, "works.add", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true });
         // the types that hold titles, and a chosen one even when the search leaves it empty
         var offered = _counts.Where(x => x.Count > 0 || _types.Contains(x.Key)).ToArray();
         page.Add(new Compose((ref Html h) =>
@@ -56,7 +57,7 @@ public sealed class WorksPage(BaseSessionBridge bridge, ReadWorksV1 read, ReadWo
         }));
         if (_items.Count == 0)
         {
-            page.Add(_types.Length > 0 || _q.Length > 0 ? ListFilters.NoMatches(Path) : new EmptyState(Ic.Book, "works.empty", "works.empty_text"));
+            page.Add(_types.Length > 0 || _q.Length > 0 ? ListFilters.NoMatches(Path) : new EmptyState(Ic.Book, "works.empty", "works.empty_text", AddTitlePage.Path, "works.add") { Dialog = true });
             return;
         }
 
