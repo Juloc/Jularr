@@ -11,7 +11,7 @@ import { deviceKind, libassWanted } from "./Device";
 import { Automatic, nextQuality, recordStall, StallSeconds, troubled } from "./AutoQuality";
 import { subtitleLines } from "./SubtitleLines";
 import { lookPanel } from "./SubtitleLook";
-import { AudioLimit, lineStartsNow, Neutral, splitLanguages, SubtitleLimit, videoTime, type Timing } from "./SyncMath";
+import { AudioLimit, Neutral, splitLanguages, startsNow, SubtitleLimit, videoTime, type Timing } from "./SyncMath";
 import { syncStrip } from "./SyncStrip";
 import { pickSecondSubtitle, pickTranslationSource, SecondSubtitleLine, type SubtitleOption } from "./Subtitles";
 import { healed, AttemptsBeforeNotice, LostProbeSeconds, replanDelay, restartPoint, sessionLost, stallStep } from "./Recovery";
@@ -1593,7 +1593,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         strip?.open({
             name: player.dataset.syncSound ?? "", limit: AudioLimit,
             get: () => audio, set: setAudio, reset: () => void resetAudio(),
-            state: () => (audio.offsetMs === delivered.offsetMs && audio.tempo === delivered.tempo && !switching ? player.dataset.syncKept : player.dataset.syncLoading) ?? ""
+            note: () => audio.offsetMs === delivered.offsetMs && audio.tempo === delivered.tempo && !switching ? "" : player.dataset.syncLoading ?? ""
         });
     }
 
@@ -1607,7 +1607,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
             return { start: base.start * 1000, end: base.end * 1000, text: (cue as VTTCue).text.replace(/<[^>]*>/g, "") };
         });
         strip.open({
-            name: `${player.dataset.syncSubtitles ?? ""}: ${name ?? ""}`, limit: SubtitleLimit,
+            name: `${(second ? player.dataset.syncSecond : player.dataset.syncSubtitles) ?? ""}: ${name ?? ""}`, limit: SubtitleLimit,
             get: () => timingOf(key), set: (timing, settled) => setTiming(key, timing, settled),
             reset: () => {
                 clearTimeout(syncSaves.get(key));
@@ -1615,12 +1615,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
                 if (remembered(key)) void forget(`${player.dataset.subtitleUrl}${key}/sync`);
             },
             lines: own,
-            lineNow: () => {
-                const timing = lineStartsNow(own().map(line => line.start), video.currentTime * 1000, timingOf(key));
-                if (timing) setTiming(key, timing, true);
-                return !!timing;
-            },
-            state: () => (remembered(key) ? player.dataset.syncKept : "") ?? ""
+            startLine: start => setTiming(key, startsNow(start, video.currentTime * 1000, timingOf(key)), true)
         });
         // the ruler needs the lines themselves, which the file's own drawing does not give
         if (!track()) showSubtitle(key, choices.selected("subtitle")?.language);

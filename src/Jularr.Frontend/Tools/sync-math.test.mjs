@@ -32,7 +32,7 @@ test('The look of the subtitles: the ends stay, Reset leaves the second one, a s
 });
 
 test('Sound and subtitles against the picture, with the numbers of the TV app\'s tests', () => {
-    const { twoPoint, lineStartsNow, stepTempo, moved, offsetText, typedOffset, videoTime, trackTime, Tempos } = exports;
+    const { twoPoint, startsNow, stepTempo, moved, offsetText, typedOffset, videoTime, trackTime, Tempos } = exports;
     const offsetAt = (v, truth, tempo = 1) => ({ videoMs: v, timing: { offsetMs: Math.round(v - (v - truth.offsetMs) * truth.tempo / tempo), tempo } });
     for (const [truth, from, to, used] of [[{ offsetMs: 500, tempo: 0.95904 }, 60_000, 180_000, 1], [{ offsetMs: -800, tempo: 1.04 }, 100_000, 400_000, 1.04271]]) {
         const found = twoPoint(offsetAt(from, truth, used), offsetAt(to, truth, used), 10_000);
@@ -46,8 +46,8 @@ test('Sound and subtitles against the picture, with the numbers of the TV app\'s
     assert.equal(videoTime(105_000, { offsetMs: 500, tempo: 1 }), 105_500);
     assert.equal(videoTime(96_000, { offsetMs: 0, tempo: 0.96 }), 100_000);
     assert.equal(trackTime(100_000, { offsetMs: -2_000, tempo: 1 }), 102_000);
-    assert.equal(lineStartsNow([100_000, 105_000], 106_200, { offsetMs: 0, tempo: 1 }).offsetMs, 1_200);
-    assert.equal(lineStartsNow([100_000], 106_000, { offsetMs: 0, tempo: 1 }), null);
+    assert.equal(startsNow(105_000, 106_200, { offsetMs: 0, tempo: 1 }).offsetMs, 1_200);
+    assert.deepEqual(plain(startsNow(96_000, 101_680, { offsetMs: 4_000, tempo: 0.96 })), { offsetMs: 1_680, tempo: 0.96 });
     assert.deepEqual([offsetText(120), offsetText(-30), offsetText(999), offsetText(-7_360, 'de-DE')], ['+120 ms', '\u221230 ms', '+999 ms', '\u22127,36 s']);
     assert.deepEqual([typedOffset('0,5'), typedOffset('-2 s'), typedOffset('+250 ms'), typedOffset('x')], [500, -2_000, 250, null]);
 });

@@ -57,7 +57,7 @@ internal sealed class VideoView(string program) : IComponent
         h.Set(Attr.Data("skip-intro"), Preferences.IntroSkipModeTypeId.ToString()); h.Set(Attr.Data("skip-outro"), Preferences.OutroSkipModeTypeId.ToString());
         h.Set(Attr.Data("markers"), JsonSerializer.Serialize(Markers.Select(marker => new { kind = marker.MediaMarkerKindTypeId.ToString(), start = marker.StartMs / 1000d, end = marker.EndMs / 1000d })));
         h.Set(Attr.Data("sync-sound"), h.Plain("video.sync.sound")); h.Set(Attr.Data("sync-subtitles"), h.Plain("video.subtitles"));
-        h.Set(Attr.Data("sync-kept"), h.Plain("video.sync.kept")); h.Set(Attr.Data("sync-loading"), h.Plain("video.sync.loading"));
+        h.Set(Attr.Data("sync-second"), h.Plain("video.second")); h.Set(Attr.Data("sync-loading"), h.Plain("video.sync.loading"));
         h.Set(Attr.Data("second-language"), Preferences.SecondSubtitleLanguage ?? "");
         h.Set(Attr.Data("languages"), string.Join(',', new[] { Preferences.SubtitleLanguage, Preferences.ProfileLanguage, Preferences.SecondSubtitleLanguage, Preferences.AudioLanguage }.Where(code => !string.IsNullOrEmpty(code)).Distinct()));
         if (TranslateInto() is { } into)
@@ -268,39 +268,48 @@ internal sealed class VideoView(string program) : IComponent
         h.Open(Tag.Div); h.Class("player__sync"u8); h.Set(Role, "sync"); h.Flag(Attr.Hidden);
         h.Open(Tag.Div); h.Class("player__sync-row"u8);
         h.Open(Tag.H2); h.Set(Role, "sync-title"); h.Close(Tag.H2);
-        h.Open(Tag.Input); h.Class("input player__figure"u8); h.Set(Attr.Type, "text"); h.Set(Role, "sync-figure"); h.AttrT(Attr.AriaLabel, "video.sync.figure"); h.Close(Tag.Input);
-        new OverTool("video.sync.tempo", Ic.Gauge) { Opens = "player-tempo", Text = "", TextData = [("shows", "sync-tempo")] }.Write(ref h);
-        SyncKey(ref h, "fits", "video.sync.fits"); SyncKey(ref h, "reset", "video.look.reset");
-        new OverKey("common.close", Ic.X) { Data = [("sync", "close")] }.Write(ref h);
+        SyncKey(ref h, "reset", "video.look.reset"); SyncKey(ref h, "close", "video.sync.done", kind: ButtonKind.Primary);
         h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("player__sync-row player__sync-keys"u8);
+        SyncKey(ref h, "by", "video.sync.less_large", "-1000"); SyncKey(ref h, "by", "video.sync.less", "-50");
+        h.Open(Tag.Input); h.Class("input player__figure"u8); h.Set(Attr.Type, "text"); h.Set(Role, "sync-figure"); h.AttrT(Attr.AriaLabel, "video.sync.figure"); h.Close(Tag.Input);
+        SyncKey(ref h, "by", "video.sync.more", "50"); SyncKey(ref h, "by", "video.sync.more_large", "1000");
+        h.Close(Tag.Div);
+        h.Open(Tag.P); h.Class("player__sync-words"u8); h.Set(Role, "sync-words"); h.Set(Attr.AriaLive, "polite"); h.Close(Tag.P);
         h.Open(Tag.Div); h.Class("player__ruler"u8); h.Set(Role, "sync-ruler"); h.Set(Attr.Role, "slider"); h.Set(Attr.Tabindex, "0"); h.AttrT(Attr.AriaLabel, "video.sync.ruler");
         h.Open(Tag.Div); h.Set(Role, "sync-blocks"); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Div);
         h.Open(Tag.Span); h.Class("player__now"u8); h.Set(Role, "sync-now"); h.Set(Attr.AriaHidden, "true"); h.Flag(Attr.Hidden); h.Close(Tag.Span);
         h.Close(Tag.Div);
-        h.Open(Tag.Div); h.Class("player__sync-row player__sync-keys"u8);
-        SyncKey(ref h, "by", "video.sync.less_large", "-1000"); SyncKey(ref h, "by", "video.sync.less", "-50");
-        SyncKey(ref h, "line", "video.sync.line");
-        SyncKey(ref h, "by", "video.sync.more", "50"); SyncKey(ref h, "by", "video.sync.more_large", "1000");
-        h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("player__sync-row"u8);
         h.Open(Tag.P); h.Class("player__hint"u8); h.Set(Role, "sync-note"); h.Set(Attr.AriaLive, "polite"); h.Close(Tag.P);
-        foreach (var word in (ReadOnlySpan<string>)["off", "first", "fitted", "tooClose", "doesNotFit", "noLine"])
+        new OverTool("video.sync.drift", Ic.Gauge) { Opens = "player-tempo" }.Write(ref h);
+        h.Close(Tag.Div);
+        foreach (var word in (ReadOnlySpan<string>)["off", "tempo", "same", "later", "earlier", "hint.subtitles", "hint.sound", "fitted", "tooClose", "doesNotFit"])
         {
             h.Open(Tag.Span); h.Set(Attr.Data("sync-word"), word); h.Flag(Attr.Hidden); h.T("video.sync." + word.ToLowerInvariant()); h.Close(Tag.Span);
         }
         h.Close(Tag.Div);
 
-        new OverPanel("player-tempo", "video.sync.tempo",
+        new OverPanel("player-tempo", "video.sync.drift",
+            new OverGroup("video.sync.tempo"),
             new OverPicks("player-sync-tempo", "video.sync.tempo", [.. TempoValues.Select((value, index) => new OverPick(value, "video.sync.tempo." + TempoNames[index]))]),
             new OverStep("video.sync.tempo.own", "", "video.sync.slower", "video.sync.faster")
             {
                 ValueData = [("shows", "sync-tempo")], LessData = [("sync", "tempo-by"), ("by", "-1")], MoreData = [("sync", "tempo-by"), ("by", "1")],
-            }).Write(ref h);
+            },
+            new OverGroup("video.sync.two"),
+            new OverAct("video.sync.step_first") { Note = "", Data = [("sync", "first")] },
+            new OverAct("video.sync.step_second") { Data = [("sync", "second")] },
+            new Compose(FitState)).Write(ref h);
     }
 
-    private static void SyncKey(ref Html h, string what, string text, string? by = null)
+    private static void FitState(ref Html h) { h.Open(Tag.P); h.Class("player__hint"u8); h.Set(Role, "sync-fit"); h.Set(Attr.AriaLive, "polite"); h.Flag(Attr.Hidden); h.Close(Tag.P); }
+
+    private static void SyncKey(ref Html h, string what, string text, string? by = null, ButtonKind kind = ButtonKind.Neutral)
     {
+        // the four steps are small, so that they stand beside the figure on a phone
         h.Open(Tag.Span); h.Set(Attr.Data("sync"), what); if (by is not null) h.Set(Attr.Data("by"), by);
-        new Button(text, ButtonKind.Neutral).Write(ref h);
+        new Button(text, kind) { Size = by is null ? ButtonSize.Normal : ButtonSize.Small }.Write(ref h);
         h.Close(Tag.Span);
     }
 
