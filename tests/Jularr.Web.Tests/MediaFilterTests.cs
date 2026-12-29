@@ -40,12 +40,12 @@ public sealed class MediaFilterTests
         await db.ExecAsync("""INSERT INTO "WorkMetadataFacts" ("WorkId", "FactKey", "Value", "IsManual") VALUES (801, 'Genres', 'Drama', TRUE), (802, 'Genres', 'Comedy', TRUE)""");
 
         // what is not known is ignored: no chip, nothing narrowed
-        var (status, body) = await DownloadsPageTests.GetAsync(app, "/library?genre=Drama&have=nonsense&yfrom=abc&rmin=99&progress=half&view=liste", member);
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/library?genre=Drama&have=nonsense&yfrom=year-xyz&rmin=99&progress=half&view=liste", member);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("A Made-Up Film", body);
         Assert.DoesNotContain("A Made-Up Series", body);
         Assert.DoesNotContain("nonsense", body);
-        Assert.DoesNotContain("abc", body);
+        Assert.DoesNotContain("year-xyz", body);
         // the chip takes the genre off and keeps the view; the views, the sorts and the sheet's form keep the genre
         Assert.Contains("href=\"/library?view=liste\"", body);
         Assert.Contains("view=liste&amp;genre=Drama", body);

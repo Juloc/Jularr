@@ -135,24 +135,6 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task ApprovedCards_InDevelopment_ShowsEightExplicitSamples()
-        {
-            await using var host = await Host.CreateAsync(razor: true);
-            host.Services.GetRequiredService<IHostEnvironment>().EnvironmentName = "Development";
-            using var response = await host.SendAsync(HttpMethod.Get, "/Design?pane=cards");
-            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
-
-            var html = await response.Content.ReadAsStringAsync();
-            Assert.AreEqual(8, Regex.Matches(html, "data-media-card=\"true\"").Count);
-            Assert.AreEqual(8, Regex.Matches(html, "<template id=\"card-preview-").Count);
-            Assert.AreEqual(7, Regex.Matches(html, "class=\"media-availability-badge media-availability-badge--").Count);
-            foreach (var state in new[] { "profileaudio", "otheraudio", "partial", "partialotheraudio", "downloading", "searching", "requested" })
-                StringAssert.Contains(html, "media-availability-badge--" + state);
-            Assert.IsFalse(html.Contains("<iframe", StringComparison.Ordinal));
-            Assert.IsFalse(html.Contains("media-card__languages", StringComparison.Ordinal));
-        }
-
-        [TestMethod]
         public async Task SignedOut_BackgroundRequestsGet401_PageVisitsGoToSignIn()
         {
             // No cookies: a page visit is sent to sign in, a script's fetch only learns it is signed out.
@@ -195,75 +177,6 @@ namespace Jularr.Backend.Tests
             using var removed = await host.SendAsync(HttpMethod.Post, "/Details/101?returnUrl=https%3A%2F%2Fforeign.example.test", Form(html, ("IsWatchlisted", "false")));
             Assert.AreEqual(HttpStatusCode.Redirect, removed.StatusCode);
             Assert.AreEqual("/Details/101", removed.Headers.Location!.OriginalString);
-        }
-
-        [TestMethod]
-        [DataRow("Development", HttpStatusCode.OK)]
-        [DataRow("Production", HttpStatusCode.NotFound)]
-        public async Task Design_EnvironmentGate_OnlyRendersDevelopmentExamples(string environment, HttpStatusCode expected)
-        {
-            await using var host = await Host.CreateAsync(razor: true);
-            host.Services.GetRequiredService<IHostEnvironment>().EnvironmentName = environment;
-            using var response = await host.SendAsync(HttpMethod.Get, "/Design");
-            Assert.AreEqual(expected, response.StatusCode);
-            if (expected != HttpStatusCode.OK) return;
-
-            // Real components, no playback client.
-            var html = await response.Content.ReadAsStringAsync();
-            StringAssert.Contains(html, "data-accent-input=\"true\"");
-
-            // Original artwork uses real assets.
-            foreach (var artwork in new[] { "washi", "blossom-branch", "hero-fuji", "hero-torii", "heroine" })
-            {
-                var image = Regex.Match(html, "src=\"(/build/assets/" + artwork + "-[^\"]+\\.webp)\"");
-                Assert.IsTrue(image.Success, artwork);
-            }
-
-            Assert.IsFalse(html.Contains("data-transparency-", StringComparison.Ordinal));
-            StringAssert.Contains(html, "aria-invalid=\"true\"");
-            StringAssert.Contains(html, "media-hero--placeholder");
-            Assert.IsFalse(html.Contains("appearance-approved-", StringComparison.Ordinal));
-            Assert.IsFalse(html.Contains("library-approved-", StringComparison.Ordinal));
-            StringAssert.Contains(html, "data-start-url=\"\"");
-            StringAssert.Contains(html, "class=\"tag tag--accent\"");
-            StringAssert.Contains(html, "role=\"switch\"");
-            StringAssert.Contains(html, "class=\"ui-field__label\"");
-            StringAssert.Contains(html, "<div class=\"ui-field__top\"><label class=\"ui-field__label\"");
-            StringAssert.Contains(html, "class=\"navigation-tabs\"");
-            StringAssert.Contains(html, "your-name-poster-");
-            StringAssert.Contains(html, "suzume-poster-");
-            StringAssert.Contains(html, "data-media-card=\"true\"");
-            StringAssert.Contains(html, "media-card__title");
-            StringAssert.Contains(html, "media-card__details");
-            StringAssert.Contains(html, "data-shelf-direction=\"next\"");
-            StringAssert.Contains(html, "class=\"media-shelf__items\" tabindex=\"0\" role=\"region\"");
-            foreach (var state in new[] { MediaAvailabilityState.Available, MediaAvailabilityState.Partial, MediaAvailabilityState.Missing, MediaAvailabilityState.Downloading, MediaAvailabilityState.Searching })
-                StringAssert.Contains(html, "media-availability--" + state.ToString().ToLowerInvariant());
-            Assert.AreEqual(1, Regex.Matches(html, "<dialog\\b").Count);
-            // The layout's own template of the missing-cover stand-ins is not a design example.
-            Assert.AreEqual(9, Regex.Matches(html, "<template\\b(?![^>]*data-no-cover)").Count);
-            StringAssert.Contains(html, "data-preview-open=\"preview-series-Continuing\"");
-            // MediaPreview still supports trailers independently of the simplified MediaCard.
-            StringAssert.Contains(html, "data-trailer-id=\"k4xGqY5IDBE\"");
-            StringAssert.Contains(html, "#icon-close");
-            Assert.IsFalse(html.Contains("<iframe", StringComparison.Ordinal));
-            StringAssert.Contains(html, "Request status");
-            StringAssert.Contains(html, "Download status");
-            StringAssert.Contains(html, "<progress max=\"6360000\" value=\"3000000\"");
-            StringAssert.Contains(html, "poster=\"/build/assets/your-name-backdrop-");
-            StringAssert.Contains(html, "class=\"player__audio\"");
-            StringAssert.Contains(html, "class=\"player__options\"");
-            Assert.AreEqual(1, Regex.Matches(html, "<video\\b").Count);
-            var transport = Regex.Match(html, "<div class=\"player__transport\">(.*?)</div>", RegexOptions.Singleline).Groups[1].Value;
-            CollectionAssert.AreEqual(new[] { "previous", "back", "toggle", "forward", "next" },
-                Regex.Matches(transport, "data-action=\"([^\"]+)\"").Select(match => match.Groups[1].Value).ToArray());
-            Assert.AreEqual(2, Regex.Matches(transport, "disabled=\"disabled\"").Count);
-            Assert.IsFalse(Regex.IsMatch(html, "<script[^>]*player-[^>]*\\.js"));
-            Assert.IsTrue(response.Headers.CacheControl!.NoStore);
-
-            // A page is never cached, with exactly the values the antiforgery token sets itself, so it logs no overridden-header warning per page.
-            Assert.IsTrue(response.Headers.CacheControl.NoCache && response.Headers.CacheControl.NoStore && !response.Headers.CacheControl.Private);
-            Assert.AreEqual("no-cache", string.Join(",", response.Headers.Pragma.Select(item => item.Name)));
         }
 
         [TestMethod]

@@ -84,6 +84,13 @@ namespace Jularr.E2E.Tests
                 await Assertions.Expect(page.Locator("dialog[open]")).ToContainTextAsync("Example Mix");
                 await page.Keyboard.PressAsync("Escape");
 
+                // A cover lies over the sign that stands there without one.
+                Assert.AreEqual("IMG", await page.EvaluateAsync<string>("""
+                    () => { const box = document.querySelector('.listen-picture'), picture = box.querySelector('img'), at = box.getBoundingClientRect();
+                        picture.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='; picture.hidden = false;
+                        return document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2).tagName; }
+                    """));
+
                 // the heart in the bar and the heart in the album's row are one: a tap on either shows on both
                 await page.GotoAsync("/title/9201");
                 var barHeart = page.Locator(".listen-bar [data-act=like]").First;
