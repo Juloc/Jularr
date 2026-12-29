@@ -186,8 +186,10 @@ function start(root) {
         if (key === 'waking' && !state.retried) { state.retried = true; const generation = state.generation; setTimeout(() => { if (generation === state.generation) goTo(state.place, true); }, 10000); }
     }
 
-    function say(text) {
+    // "try again" plays the recording anew, so it stands only where that is what failed
+    function say(text, retry = true) {
         set('error', text);
+        for (const key of all('.listen-error [data-act="retry"]')) key.hidden = !retry;
         for (const line of all('.listen-error')) line.hidden = false;
         show();
     }
@@ -195,7 +197,7 @@ function start(root) {
     // a choice the server did not take is said, not silently undone
     function unsaved(error) {
         if (error.key === 'signed_out') { fail(error.key); return; }
-        say(word('not-saved'));
+        say(word('not-saved'), false);
         setTimeout(hideError, 6000);
     }
 
@@ -628,7 +630,7 @@ function start(root) {
             if (!answer.ok || !toast) throw new Failure('failed');
             showToast(document.importNode(toast, true), undo => sendPlaylist(undo));
         }
-        catch { say(word('not-added')); }
+        catch { say(word('not-added'), false); }
     }
 
     document.addEventListener('submit', event => {
