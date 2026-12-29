@@ -66,6 +66,7 @@ internal sealed class VideoView(string program) : IComponent
         }
 
         Stage(ref h);
+        Mini(ref h);
         Side(ref h);
         SyncStrip(ref h);
         h.Close(Tag.Div);
@@ -110,10 +111,29 @@ internal sealed class VideoView(string program) : IComponent
         h.Close(Tag.Div);
     }
 
-    // The top row: what plays, with the way to it, and at the right the keys about the playback as a whole. The place before the title is for the key that makes the player small.
+    // The small player (the card at a corner, on a phone the bar): the keys lie on the picture, what plays and how far it is stand under it (beside it on a phone).
+    private void Mini(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("player__mini"u8);
+        h.Open(Tag.Div); h.Class("player__mini-keys"u8);
+        new OverKey("video.back", "rewind-10") { Data = [("action", "back")] }.Write(ref h);
+        new OverKey("video.play", "play") { OtherIcon = Ic.Pause, Data = [("action", "mini-toggle")] }.Write(ref h);
+        new OverKey("video.big", Ic.Expand) { Data = [("action", "expand")] }.Write(ref h);
+        Key(ref h, "close", "common.close", Ic.X);
+        h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("player__mini-names"u8); h.Set(Act, "expand");
+        h.Open(Tag.B); h.Text(Item.CanonicalTitle); h.Close(Tag.B);
+        if (Context(h.Texts) is { } context) { h.Open(Tag.Span); h.Text(context); h.Close(Tag.Span); }
+        h.Close(Tag.Div);
+        h.Open(Tag.Span); h.Class("player__mini-line"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
+        h.Close(Tag.Div);
+    }
+
+    // The top row: the key that makes the player small, what plays with the way to it, and at the right the keys about the playback as a whole.
     private void Head(ref Html h)
     {
         h.Open(Tag.Div); h.Class("player__top"u8);
+        new OverTool("video.small", Ic.Collapse) { Data = [("action", "minimize")] }.Write(ref h);
         h.Open(Tag.Div); h.Class("player__heading"u8);
         h.Open(Tag.P); h.Class("player__title"u8); TitleLink(ref h); h.Close(Tag.P);
         if (Context(h.Texts) is { } context) { h.Open(Tag.P); h.Class("player__context"u8); ContextLink(ref h, context); h.Close(Tag.P); }

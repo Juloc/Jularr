@@ -249,9 +249,11 @@ function start(root) {
     /** The big player with nothing to play says so; only once the server has answered, so it never flashes. */
     function markEmpty() { stage()?.toggleAttribute('data-empty', state.looked && !item()); }
 
+    // a small film beside the body (Modules/Player/MiniDock.ts): no song is brought back under it, and pages change softly for it too
+    const film = () => document.querySelector(':root > .player-main');
     function show() {
         bar.hidden = false;
-        bar.toggleAttribute('data-keep-on', !!item());
+        bar.toggleAttribute('data-keep-on', !!item() || !!film());
     }
 
     async function preferences() {
@@ -988,10 +990,14 @@ function start(root) {
         // under the big player nothing of the frame is in reach of the keyboard
         if (stage()) for (const part of document.querySelectorAll('.side, .shell-head, .shell-tabs, .skip')) part.inert = true;
         show();
-        if (!item()) { bar.hidden = true; markEmpty(); if (sessionStorage.getItem('jularr.listen') === 'music') loadQueue({}); }
+        if (!item()) { bar.hidden = true; markEmpty(); if (!film() && sessionStorage.getItem('jularr.listen') === 'music') loadQueue({}); }
         else { render(); if (isMusic()) refreshQueue(); }
     });
 
+    audio.addEventListener('play', () => window.dispatchEvent(new Event('jularr:music')));
+    // where this page stood, for the small film that leads back to it
+    addEventListener('pagehide', () => sessionStorage.setItem('jularr.place', JSON.stringify([location.pathname + location.search, scrollY])));
+
     const last = sessionStorage.getItem('jularr.listen');
-    (last && /^\d+$/.test(last) ? load(last, false) : loadQueue({})).finally(() => { state.looked = true; markEmpty(); });
+    (film() ? Promise.resolve() : last && /^\d+$/.test(last) ? load(last, false) : loadQueue({})).finally(() => { state.looked = true; markEmpty(); });
 }

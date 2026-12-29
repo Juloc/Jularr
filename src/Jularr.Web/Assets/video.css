@@ -23,7 +23,7 @@
 .player--idle .player__stage { cursor: none; }
 .player:not(.player--idle) .player__chrome > * > * { pointer-events: auto; }
 .player__top { display: flex; align-items: center; gap: var(--s1); padding: var(--s2) var(--s3); }
-.player__heading { flex: 1; min-width: 0; margin-inline: calc(44px + var(--s1)) var(--s1); }     /* the place before the title is for the key that makes the player small */
+.player__heading { flex: 1; min-width: 0; margin-inline: var(--s1); }
 .player__title, .player__context { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player__title { font-size: var(--text-l); font-weight: 600; }
 .player__context { color: var(--text-2); font-size: var(--text-m); }
@@ -205,3 +205,32 @@
 }
 .player--touch .player__volume { display: none; }
 @media (prefers-reduced-motion: reduce) { .player__chrome { transition: none; } .player__feedback--animate { animation: none; } }
+
+/* ---- the small player: a card at a corner over the pages one looks through, on a phone a bar over the lower menu. It stands beside the body (MiniDock.ts). ---- */
+.player__mini { display: none; }
+:root > .player-main { position: fixed; z-index: 35; inset: 0; color-scheme: dark; font: 400 var(--text-m)/1.45 var(--font); }
+.player-main[data-mini] { position: fixed; z-index: 35; inset: auto var(--s4) var(--s4) auto; width: 360px; height: auto; color-scheme: inherit; border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow-float); }
+.player-main[data-mini][data-corner$="l"] { inset-inline: var(--s4) auto; }
+.player-main[data-mini][data-corner^="t"] { inset-block: var(--s4) auto; }
+[data-mini] > .player { display: block; }
+[data-mini] .player__stage { aspect-ratio: 16 / 9; border-radius: var(--r-l) var(--r-l) 0 0; }
+[data-mini] :is(.player__chrome, .player__side, .player__gesture) { display: none; }
+[data-mini] .player__mini { display: grid; }
+.player__mini-keys { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: var(--s2); aspect-ratio: 16 / 9; color: #fff; opacity: 0; pointer-events: none; }
+[data-mini] > .player:is(:hover, :focus-within, .player--touch) .player__mini-keys { opacity: 1; }
+.player__mini-keys > * { pointer-events: auto; }
+.player__mini-names { display: grid; min-width: 0; padding: var(--s2) var(--s3); cursor: pointer; }
+.player__mini-names > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player__mini-line { height: 3px; margin-inline: var(--s3); background: linear-gradient(to right, var(--accent) var(--at, 0%), var(--track) 0); }
+[data-mini] .player__offers { right: var(--s2); bottom: var(--s2); left: var(--s2); font-size: var(--text-s); }
+[data-mini] .player__loading { width: 40px; height: 40px; }
+@media (max-width: 899.9px) {
+  .player-main[data-mini], .player-main[data-mini][data-corner] { inset: auto var(--s3) calc(var(--pill-h) + var(--s5) + env(safe-area-inset-bottom)); width: auto; }
+  [data-mini] > .player { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: center; }
+  [data-mini] .player__mini { display: contents; }
+  [data-mini] .player__stage { border-radius: var(--r-l) 0 0 var(--r-l); }
+  [data-mini] > .player .player__mini-keys { position: static; grid-area: 1 / 3; aspect-ratio: auto; color: var(--text); opacity: 1; }
+  .player__mini-keys > [data-action="back"], .player__mini-keys > [data-action="expand"] { display: none; }
+  .player__mini-line { grid-area: 2 / 1 / 3 / 4; }
+  :root:has(> .player-main[data-mini]) body { padding-bottom: 88px; }
+}

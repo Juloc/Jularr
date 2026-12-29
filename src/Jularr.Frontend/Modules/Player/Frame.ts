@@ -9,4 +9,8 @@ export interface Frame {
     keepAddress(address: string, back: () => void, leave: () => void): void;
     pushAddress(address: string): void;
     releaseAddress(): void;
+    /** The small player stays small: the next episode plays in it, with the countdown in it. */
+    staysSmall?: boolean;
+    /** Where making the player small leads, when that is not the title. */
+    returnAddress?(fallback: string): string;
 }
