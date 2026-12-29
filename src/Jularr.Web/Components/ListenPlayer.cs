@@ -154,7 +154,7 @@ public sealed class ListenPlayer : IComponent
         Key("listen.shuffle", Ic.Shuffle, "shuffle", Music, pressed: false).Write(ref h);
         Key("listen.chapter_back", Ic.SkipBack, "prev", size: size).Write(ref h);
         Key("listen.back15", "rewind-15", "back", Audiobook, size: size).Write(ref h);
-        new OverKey("listen.js.play", "play") { OtherIcon = Ic.Pause, Size = OverKeySize.Main, Data = [("act", "toggle")] }.Write(ref h);
+        new OverKey("listen.js.play", "play") { OtherIcon = Ic.Pause, Size = size == OverKeySize.Usual ? OverKeySize.MainInBar : OverKeySize.Main, Data = [("act", "toggle")] }.Write(ref h);
         Key("listen.forward30", "forward-30", "forward", Audiobook, size: size).Write(ref h);
         Key("listen.chapter_next", "skip-forward", "next", size: size).Write(ref h);
         new OverKey("listen.js.repeat_off", Ic.Repeat) { OtherIcon = "repeat-one", Pressed = false, Data = [("act", "repeat"), ("only", Music)] }.Write(ref h);

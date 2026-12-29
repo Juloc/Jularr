@@ -110,7 +110,7 @@ internal static class TitleArtist
         return new MediaHero(artist.Name, "")
         {
             Look = MediaHeroLook.Wide, Poster = artist.PictureUrl is { } picture ? picture + "?w=500" : null,
-            PosterSources = artist.PictureUrl is { } own ? [new(250, own + "?w=250"), new(500, own + "?w=500")] : [], SquarePoster = true, Byline = MediaCards.Plain(a.Texts, word),
+            PosterSources = artist.PictureUrl is { } own ? [new(250, own + "?w=250"), new(500, own + "?w=500")] : [], SquarePoster = true, PosterSign = Ic.Music, Byline = MediaCards.Plain(a.Texts, word),
             Tags = [.. tags], PrimaryPost = here ? Play("title.play", ButtonKind.Primary, "play", false) : null, Actions = [.. keys],
         };
     }

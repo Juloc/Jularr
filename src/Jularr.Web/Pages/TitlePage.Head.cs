@@ -65,7 +65,7 @@ public sealed partial class TitlePage
         {
             Look = MediaHeroLook.Wide,
             Image = MediaCards.Image(work.BackdropUrl ?? _body!.ArtistPicture), Sources = MediaCards.Sources(work.BackdropUrl, MediaCards.BannerWidth), Poster = MediaCards.Image(work.PosterUrl, MediaCards.PosterWidth), PosterSources = MediaCards.Sources(work.PosterUrl, MediaCards.PosterWidth),
-            Byline = artists.Length > 0 ? null : TitleHead.Byline(work, _credits, _texts), SquarePoster = work.MediaTypeId == MediaType.Music || _body!.OnlyListens, Heart = FavoriteHearts.Of(work.Id, work.IsWatchlisted, here),
+            Byline = artists.Length > 0 ? null : TitleHead.Byline(work, _credits, _texts), SquarePoster = work.MediaTypeId == MediaType.Music || _body!.OnlyListens, PosterSign = MediaCards.KindIcon(work.MediaTypeId, work.MediaSubtypeId), Heart = FavoriteHearts.Of(work.Id, work.IsWatchlisted, here),
             Tags = [.. artists, .. TitleHead.Tags(work, Count, _texts)], Availability = ask is { Done: true } && state is MediaAvailability.Requested or MediaAvailability.Searching ? MediaAvailability.None : state, AvailabilityPercent = percent, AvailabilityCount = count, Sync = Sync(),
             Progress = TitleHead.Progress(work, _seasons, _next, _texts, _next is not null || Count > 0),
             Primary = album is null ? main : null, PrimaryPost = album?.Play, PrimaryWays = ways, Ask = ask is null ? null : ask with { Ways = [.. asks] }, Actions = second, MenuItems = [.. direct], MenuUnfolds = true, SwapParts = [TitleUnits.HeadPart, TitleUnits.ListPart],

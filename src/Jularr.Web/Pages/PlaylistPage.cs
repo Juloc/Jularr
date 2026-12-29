@@ -167,7 +167,7 @@ public sealed class PlaylistPage(BaseSessionBridge bridge, ReadPlaylistV1 read, 
         var edit = list.Id is { } own ? PlaylistEditPage.AddressOf(own) : null;
         page.Add(new MediaHero(list.Name, "")
         {
-            Look = MediaHeroLook.Wide, Poster = cover, SquarePoster = true, Tags = [.. tags],
+            Look = MediaHeroLook.Wide, Poster = cover, SquarePoster = true, PosterSign = Ic.Music, Tags = [.. tags],
             PrimaryPost = playable ? Key("title.play", ButtonKind.Primary, "play", "play") : null,
             Actions =
             [
