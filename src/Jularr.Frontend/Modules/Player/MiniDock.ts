@@ -7,11 +7,11 @@ function leftPlace(): [string?, number?] {
     try { return JSON.parse(sessionStorage.getItem("jularr.place") ?? "[]") as [string?, number?]; } catch { return []; }
 }
 
-/** The page one came from, when it is one of this server's that is no player and no sign-in; else the title's. */
+/** The page one came from, when it is one of this server's that has the frame (no player, no open book, no sign-in); else the title's. */
 export function cameFrom(previous: string | null | undefined, here: string, fallback: string): string {
     if (!previous) return fallback;
     const from = new URL(previous, here);
-    return from.origin === new URL(here).origin && !/^\/(watch|sign-in)(\/|$)/.test(from.pathname) ? from.pathname + from.search : fallback;
+    return from.origin === new URL(here).origin && !/^\/(watch|listen|reader|sign-in)(\/|$)/.test(from.pathname) ? from.pathname + from.search : fallback;
 }
 
 const addressOf = (element: Element) => element.getAttribute("href") ?? element.getAttribute("src") ?? "";

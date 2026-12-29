@@ -16,6 +16,8 @@ test('The small player leads back to the page one came from, else to the title',
     assert.equal(back(undefined), '/title/1');
     assert.equal(back(''), '/title/1');
     assert.equal(back('https://example.com/watch/4'), '/title/1');
+    assert.equal(back('https://example.com/listen'), '/title/1');
+    assert.equal(back('https://example.com/reader/7?s=2'), '/title/1');
     assert.equal(back('https://example.com/sign-in?next=%2F'), '/title/1');
     assert.equal(back('https://elsewhere.example.com/library'), '/title/1');
 });
