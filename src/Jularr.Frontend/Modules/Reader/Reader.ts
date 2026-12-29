@@ -191,7 +191,7 @@ function openChaptersInPlace(book: string): void {
         // A place in this very chapter is not another chapter.
         if (url.search === location.search && url.hash) return;
         event.preventDefault();
-        link.closest<HTMLElement>('.over-panel')?.hidePopover();
+        link.closest<HTMLElement>('.over-panel[popover]')?.hidePopover();
         void open(link.href, true);
     });
     // Back and Forward between chapters are the reader's own; the app navigation must not restore an old copy of the page.

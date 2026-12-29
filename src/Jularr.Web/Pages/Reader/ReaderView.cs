@@ -257,7 +257,6 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
     {
         var texts = h.Texts;
         List<IComponent> body = [];
-        if (Text is not null) body.Add(new Compose(Search));
         var tabs = new List<(string Pane, string Key, Compose Body)>();
         if (Text is not null || Chapters.Count > 0) tabs.Add(("chapters", "reader.chapters", new Compose(ChapterList)));
         else if (Volumes.Count > 1) tabs.Add(("chapters", "reader.volumes", new Compose(ChapterList)));
@@ -270,7 +269,14 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
             tab.Body.Write(ref w);
             w.Close(Tag.Div);
         })));
-        new OverPanel(ContentsId, "reader.contents", [.. body]).Write(ref h);
+        // the search, the tabs and the list have the kit's room between them
+        new OverPanel(ContentsId, "reader.contents", new Compose((ref Html w) =>
+        {
+            w.Open(Tag.Div); w.Class("stack"u8);
+            if (Text is not null) Search(ref w);
+            foreach (var part in body) part.Write(ref w);
+            w.Close(Tag.Div);
+        })) { Data = [("panel", "contents")] }.Write(ref h);
     }
 
     private void ChapterList(ref Html h)
@@ -501,11 +507,11 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
     // What comes up beside a passage one marks: four colours and a note.
     private static void Marking(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("card reader__toolbar"u8); h.Set(Role, "toolbar"); h.Flag(Attr.Hidden);
+        h.Open(Tag.Div); h.Class("card cluster reader__toolbar"u8); h.Set(Role, "toolbar"); h.Flag(Attr.Hidden);
         Colours(ref h);
         Word(ref h, "add-note", "reader.note", Ic.Edit);
         h.Close(Tag.Div);
-        h.Open(Tag.Div); h.Class("card reader__popover"u8); h.Set(Role, "popover"); h.Flag(Attr.Hidden);
+        h.Open(Tag.Div); h.Class("card stack reader__popover"u8); h.Set(Role, "popover"); h.Flag(Attr.Hidden);
         h.Open(Tag.Textarea); h.Class("input"u8); h.Set(Attr.Rows, "4"); h.Set(Attr.Maxlength, "4000"); h.AttrT(Attr.AriaLabel, "reader.note"); h.AttrT(Attr.Placeholder, "reader.note"); h.Close(Tag.Textarea);
         h.Open(Tag.Div); Colours(ref h); h.Close(Tag.Div);
         h.Open(Tag.Div); Word(ref h, "save-note", "common.save", Ic.Check); Word(ref h, "delete-note", "reader.remove", Ic.Trash); h.Close(Tag.Div);
