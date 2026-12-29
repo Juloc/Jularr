@@ -78,7 +78,8 @@ test('player planning network failure displays the localized status', async () =
         exports: program, require: name => name === './Skip' ? skip : name.endsWith('/Range') ? { updateRangeValue() {} }
             : name === './Choices' ? choices
             : name === './MiniDrag' ? { enableMiniDrag() {}, savedCorner: () => 'br' }
-            : name === './SubtitleLines' ? { subtitleLines: () => ({}) } : {},
+            : name === './SubtitleLines' ? { subtitleLines: () => ({}) }
+            : name === './SubtitleLook' ? { lookPanel() {} } : {},
         location: { pathname: '/Player/1', search: '' },
         document: {
             querySelector: () => player, getElementById: () => null, createElement: () => ({ canPlayType: () => '' }), addEventListener() {},

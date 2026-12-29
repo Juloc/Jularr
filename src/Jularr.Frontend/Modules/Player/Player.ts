@@ -10,6 +10,7 @@ import type { StyledSubtitles } from "./StyledSubtitles";
 import { deviceKind, libassWanted } from "./Device";
 import { Automatic, nextQuality, recordStall, StallSeconds, troubled } from "./AutoQuality";
 import { subtitleLines } from "./SubtitleLines";
+import { lookPanel } from "./SubtitleLook";
 import { splitLanguages } from "./SyncMath";
 import { pickSecondSubtitle, pickTranslationSource, SecondSubtitleLine, type SubtitleOption } from "./Subtitles";
 import { healed, AttemptsBeforeNotice, LostProbeSeconds, replanDelay, restartPoint, sessionLost, stallStep } from "./Recovery";
@@ -127,6 +128,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     const { signal } = lifetime;
     const linesBox = player.querySelector<HTMLElement>("[data-role=lines]");
     const lines = subtitleLines(video, linesBox, signal);
+    lookPanel(player, lines);
     let loadingTimer = 0;
     let feedbackTimer = 0;
     let lastPointerType = "mouse";

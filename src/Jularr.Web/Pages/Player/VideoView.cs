@@ -275,10 +275,10 @@ internal sealed class VideoView(string program) : IComponent
             lines.Add(MoreLanguages(texts));
             if (Subtitles.Any(track => track.IsSupported))
             {
-                if (Subtitles.Any(track => track.IsStyled)) lines.Add(new OverSwitch("player-libass", "video.styled", true) { Data = Set("libass") });
                 lines.Add(Offset("subtitle", "video.subtitles_later"));
             }
             new OverPanel("player-subtitles", "video.subtitles", [.. lines]) { Data = [("sorted", "subtitle")] }.Write(ref h);
+            new OverPanel("player-look", "video.look", Look()) { Data = [("example", h.Plain("video.look.example")), ("example-second", h.Plain("video.look.example_second"))] }.Write(ref h);
             new OverPanel("player-second", "video.second", Picks("subtitle2", "video.second", [Pick(true, "", "video.subtitles_off"), .. Subtitles.Select((track, index) => Of(texts, track, index, track.Key, false)),
                 .. TranslateInto() is { } into ? new[] { new OverPick("translate") { Text = MediaCards.Fill(texts, "video.translate", TitleHead.Language(texts, into)), Data = Set("subtitle2") } } : []]), new Compose(Translating)).Write(ref h);
         }
@@ -300,8 +300,50 @@ internal sealed class VideoView(string program) : IComponent
     private static void SubtitleTools(ref Html h)
     {
         h.Open(Tag.Div); h.Class("player__tools"u8);
+        new OverTool("video.look_short", Ic.Palette) { Opens = "player-look", Data = [("action", "look")] }.Write(ref h);
         new OverTool("video.second_short", Ic.Layers) { Opens = "player-second", Data = [("action", "second")] }.Write(ref h);
         h.Close(Tag.Div);
+    }
+
+    private static readonly (string Field, string Text, string[] Values, string Words)[] LookSteps =
+    [
+        ("font", "video.look.font", ["plain", "serif", "typewriter"], "font"), ("color", "video.look.color", ["white", "yellow", "grey", "green", "blue"], "color"),
+        ("background", "video.look.background", ["none", "light", "dark", "black"], "background"), ("edge", "video.look.edge", ["none", "shadow", "outline"], "edge"),
+    ];
+
+    // How the lines look; the program keeps it in the browser and shows an example line while the panel is open.
+    private IComponent[] Look()
+    {
+        List<IComponent> parts = [Range("size", "video.look.size", 50, 200, 100, 10, " %")];
+        parts.AddRange(LookSteps.Select(step => Step(step.Field, step.Text)));
+        parts.Add(Range("height", "video.look.height", 0, 80, 3, 1, " %"));
+        parts.Add(new OverSwitch("player-look-bold", "video.look.bold", false) { Data = [("look", "bold")] });
+        parts.Add(new OverGroup("video.second"));
+        parts.Add(Step("secondPlace", "video.look.place"));
+        parts.Add(Range("secondSize", "video.look.size", 50, 200, 80, 10, " %"));
+        parts.Add(Step("secondColor", "video.look.color"));
+        if (Subtitles.Any(track => track.IsStyled)) parts.Add(new OverSwitch("player-libass", "video.styled", true) { Data = Set("libass") });
+        parts.Add(new OverAct("video.look.reset") { IconName = Ic.Refresh, Data = [("look-reset", "true")] });
+        parts.Add(new Compose(LookWords));
+        return [.. parts];
+
+        static OverRange Range(string field, string text, int min, int max, int value, int step, string unit) =>
+            new("player-look-" + field, text, min, max, value) { Step = step, Unit = unit, Data = [("look", field)] };
+
+        static OverStep Step(string field, string text) => new(text, "", "video.look.less", "video.look.more")
+        {
+            ValueData = [("shows", "look-" + field)], LessData = [("look-field", field), ("by", "-1")], MoreData = [("look-field", field), ("by", "1")],
+        };
+    }
+
+    private static void LookWords(ref Html h)
+    {
+        h.Open(Tag.Div); h.Flag(Attr.Hidden);
+        foreach (var (field, _, values, words) in LookSteps) foreach (var value in values) Line(ref h, words + "." + value, "video.look." + field + "." + value);
+        foreach (var value in (ReadOnlySpan<string>)["above", "top"]) Line(ref h, "secondPlace." + value, "video.look.place." + value);
+        h.Close(Tag.Div);
+
+        static void Line(ref Html h, string name, string text) { h.Open(Tag.Span); h.Set(Attr.Data("look-word"), name); h.T(text); h.Close(Tag.Span); }
     }
 
     // Languages beyond the person's own are folded away; the program sorts them there when the panel opens, with a field to find one among many.

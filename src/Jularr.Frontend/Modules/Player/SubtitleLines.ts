@@ -6,10 +6,13 @@ export interface SubtitleLines {
     /** How a track that shows has to be set: hidden while its cues are drawn here. */
     mode(): TextTrackMode;
     paint(): void;
+    /** An example line of the first and the second subtitle instead of the track's own, while the look is set; null ends that. */
+    sample(words: [string, string] | null): void;
 }
 
 export function subtitleLines(video: HTMLVideoElement, box: HTMLElement | null, signal: AbortSignal): SubtitleLines {
     let away = false;
+    let example: [string, string] | null = null;
     const places = box && [
         { box: box.querySelector<HTMLElement>("[data-role=lines-first]")!, selector: "track:not([data-second])", drawn: "" },
         { box: box.querySelector<HTMLElement>("[data-role=lines-second]")!, selector: "track[data-second]", drawn: "" }
@@ -17,7 +20,15 @@ export function subtitleLines(video: HTMLVideoElement, box: HTMLElement | null, 
     const mode = (): TextTrackMode => !box || away ? "showing" : "hidden";
 
     function paint(): void {
-        for (const place of places || []) {
+        for (const [index, place] of (places || []).entries()) {
+            if (example) {
+                const paragraph = document.createElement("p");
+                paragraph.append(document.createElement("span"));
+                paragraph.firstElementChild!.textContent = example[index];
+                place.drawn = "example";
+                place.box.replaceChildren(paragraph);
+                continue;
+            }
             const track = video.querySelector<HTMLTrackElement>(place.selector)?.track;
             const cues = !away && track && track.mode !== "disabled" ? Array.from(track.activeCues ?? []) as VTTCue[] : [];
             const drawn = cues.map(cue => `${cue.startTime} ${cue.text}`).join("\n");
@@ -54,6 +65,10 @@ export function subtitleLines(video: HTMLVideoElement, box: HTMLElement | null, 
     return {
         mode,
         paint,
+        sample(words) {
+            example = words;
+            paint();
+        },
         add(element) {
             element.track.addEventListener("cuechange", paint);
             element.addEventListener("load", paint);
