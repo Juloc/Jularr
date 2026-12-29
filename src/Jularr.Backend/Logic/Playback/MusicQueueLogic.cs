@@ -353,7 +353,8 @@ namespace Jularr.Backend.Logic.Playback
                 unit."WorkId",
                 visible."Title" AS "AlbumTitle",
                 unit."Title",
-                {{Artists("unit.\"WorkId\"")}} AS "Artists",
+                {{SongArtists("person.\"Name\"")}} AS "Artists",
+                {{SongArtists("person.\"Id\"")}} AS "ArtistIds",
                 unit."DiscNumber"::integer AS "DiscNumber",
                 unit."Number",
                 coalesce(best."DurationMs", unit."DurationMs") AS "DurationMs",
@@ -377,7 +378,8 @@ namespace Jularr.Backend.Logic.Playback
             """;
 
         public static SongV1 Song(SongRowData row) =>
-            new(row.WorkUnitId, row.WorkId, row.AlbumTitle, row.Title, row.Artists, row.DiscNumber, row.Number, row.DurationMs, CoverAddress(row.CoverUrl), row.MediaAssetId, row.IsLiked);
+            new(row.WorkUnitId, row.WorkId, row.AlbumTitle, row.Title, row.Artists, row.DiscNumber, row.Number, row.DurationMs, CoverAddress(row.CoverUrl), row.MediaAssetId, row.IsLiked,
+                [.. row.ArtistIds.Zip(row.Artists, (id, name) => new MusicArtistRefV1(id, name))]);
 
         // A cover a provider still holds is served through Jularr; the browser never asks a foreign host. Every music answer with a cover goes through here.
         public static string? CoverAddress(string? url) => url is not null && CoverClient.IsProviderAddress(url) ? CoverPaths.External(url, CoverPaths.ExternalWidths[0]) : url;
@@ -386,6 +388,15 @@ namespace Jularr.Backend.Logic.Playback
             $"""
             ARRAY(SELECT person."Name" FROM "WorkPeople" AS credit JOIN "People" AS person ON person."Id" = credit."PersonId"
                 WHERE credit."WorkId" = {workId} AND credit."PersonRoleId" = 9 AND credit."WorkUnitId" IS NULL AND credit."WorkEditionId" IS NULL ORDER BY credit."Position")
+            """;
+
+        // The artists of a song: the track's own where it has them ("feat."), else the album's. Needs "unit".
+        private static string SongArtists(string column) =>
+            $"""
+            ARRAY(SELECT {column} FROM "WorkPeople" AS credit JOIN "People" AS person ON person."Id" = credit."PersonId"
+                WHERE credit."WorkId" = unit."WorkId" AND credit."PersonRoleId" = 9 AND credit."WorkEditionId" IS NULL
+                    AND credit."WorkUnitId" IS NOT DISTINCT FROM (SELECT own."WorkUnitId" FROM "WorkPeople" AS own WHERE own."WorkId" = unit."WorkId" AND own."PersonRoleId" = 9 AND own."WorkUnitId" = unit."Id" LIMIT 1)
+                ORDER BY credit."Position", person."Id")
             """;
 
         public static string Cover(string workId) =>
