@@ -96,10 +96,11 @@ internal static class TitleOverview
             new(Ic.Users, work.MediaTypeId is MediaType.Book ? "title.people" : "title.group.team", [.. who.Take(5)]), new(Ic.Star, "title.group.details", [.. how])];
     }
 
-    /// <summary>Languages as their flags and their names; null when nothing says one. Files name a language with three letters ("ger"), catalogs with two: both are one language here.</summary>
-    internal static El? Spoken(TextSet texts, params string[] codes)
+    /// <summary>Every language with its flag and its name, the reader's own first; null when nothing says one. Files name a language with three letters ("ger"), catalogs with two: both are one language here.</summary>
+    internal static IComponent? Spoken(TextSet texts, params string[] codes)
     {
-        var known = codes.Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => LanguageLabel.TwoLetter(code) ?? code).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        return known.Length == 0 ? null : new El(Tag.Span, new LanguageFlags([.. known.Take(6).Select(code => new LanguageFlag(code))]), new Text(string.Join(", ", known.Select(code => TitleHead.Language(texts, code)).Distinct())));
+        var known = codes.Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => LanguageLabel.TwoLetter(code) ?? code).Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(code => code == texts.Language ? 0 : 1).ToArray();
+        return known.Length == 0 ? null : new LanguageFlags([.. known.Select(code => new LanguageFlag(code))]) { Names = true };
     }
 }
