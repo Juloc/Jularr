@@ -121,7 +121,7 @@ public sealed class ManualSearch(BaseSessionBridge bridge, ReadWantedItemV1 read
 /// </summary>
 [Budget(Calls = 4, Trips = 16)]
 [Page(PathPattern, DownloadsPage.Permission, MaxBody = 16384)]
-public sealed class ManualSearchPage(BaseSessionBridge bridge, ManualSearch search, GrabWantedReleaseV1 grab, IConfiguration configuration) : Page
+public sealed class ManualSearchPage(BaseSessionBridge bridge, ManualSearch search, GrabWantedReleaseV1 grab, IConfiguration configuration) : JularrPage(bridge)
 {
     public const string PathPattern = "/admin/wanted/{id}/search/{unit}";
     private const string AgainAction = "again";
@@ -148,16 +148,12 @@ public sealed class ManualSearchPage(BaseSessionBridge bridge, ManualSearch sear
         var next = RequestChecks.LocalOrNull(form.Get("next")) ?? AddressOf(wanted);
         // a preview reaches no download client
         if (PreviewMode.IsOn(configuration)) return PageResult.Redirect(next, "manual.hint.preview");
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
             await grab.ExecuteAsync<GrabWantedReleaseResultV1>(new WantedItemParametersV1(wanted),
                 new GrabWantedReleaseDataV1(release, overridesRejection: action == ReleaseResults.TakeAction, startsNow: action == ReleaseResults.StartAction), c.Ct);
-        }
-        catch (DataValidationException) { return PageResult.Redirect(next, "manual.hint.refused"); }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("wanted_not_found", "No such title.")); }
-        return PageResult.Redirect(next, action == ReleaseResults.StartAction ? "manual.hint.started" : "manual.hint.queued");
+            return PageResult.Redirect(next, action == ReleaseResults.StartAction ? "manual.hint.started" : "manual.hint.queued");
+        }, new() { Missing = Error.NotFound("wanted_not_found", "No such title."), Invalid = _ => PageResult.Redirect(next, "manual.hint.refused") });
     }
 
     public override void Define(PageBody page)

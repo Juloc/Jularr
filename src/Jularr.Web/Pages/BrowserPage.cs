@@ -20,7 +20,7 @@ namespace Jularr.Web.Pages;
 /// The data comes from <see cref="ReadBrowserStatusV1"/> and the acquisition services as the mapped account. Not here: the requests table and the free action form of the old page, installing the browser, the manual view.
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 2048), Budget(Trips = 5)]
-public sealed class BrowserPage(BaseSessionBridge bridge, ReadBrowserStatusV1 status, ReadAcquisitionConnectionsV1 read, UpdateAcquisitionConnectionV1 update, TestAcquisitionConnectionV1 test) : Page
+public sealed class BrowserPage(BaseSessionBridge bridge, ReadBrowserStatusV1 status, ReadAcquisitionConnectionsV1 read, UpdateAcquisitionConnectionV1 update, TestAcquisitionConnectionV1 test) : JularrPage(bridge)
 {
     public const string Path = SourceViews.Browser;
     private const string FormId = "browser-sources";
@@ -36,44 +36,46 @@ public sealed class BrowserPage(BaseSessionBridge bridge, ReadBrowserStatusV1 st
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await Loading(c, async () =>
         {
-            _status = await status.ExecuteAsync<BrowserStatusV1>(new BrowserParametersV1(), c.Ct);
-            _sources = await ReadSourcesAsync(c.Ct);
-        }
-        catch (SecurityException) { /* the Acquisition module or the right is off: the page says so */ }
+            try
+            {
+                _status = await status.ExecuteAsync<BrowserStatusV1>(new BrowserParametersV1(), c.Ct);
+                _sources = await ReadSourcesAsync(c.Ct);
+            }
+            catch (SecurityException) { /* the Acquisition module or the right is off: the page says so */ }
+        });
     }
 
     // One save for the switches; a Test (the button's own name and value) checks one source and shows the form again, nothing saved.
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        IReadOnlyList<AcquisitionConnectionDetailsV1> sources;
-        try { sources = await ReadSourcesAsync(c.Ct); }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden()); }
-
-        if (form.Get("test") is { Length: > 0 } testId)
+        return await Posting(c, async () =>
         {
-            if (!long.TryParse(testId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || sources.All(x => x.Id != id)) return PageResult.Fail(Error.NotFound("source_not_found", "No such source."));
-            var result = await test.ExecuteAsync<AcquisitionConnectionTestV1>(new AcquisitionConnectionParametersV1(id), default(NoData), c.Ct);
-            _tested = (id, result.IsAvailable, result.ErrorKey);
-            return PageResult.Again(new Error(ErrorKind.Invalid, "tested", "The source was tested."));
-        }
+            IReadOnlyList<AcquisitionConnectionDetailsV1> sources;
+            try { sources = await ReadSourcesAsync(c.Ct); }
+            catch (SecurityException) { return PageResult.Fail(Error.Forbidden()); }
 
-        foreach (var item in sources)
-        {
-            var on = form.Get("use-" + item.Id.ToString(CultureInfo.InvariantCulture)) == "1";
-            if (on == item.IsEnabled) continue;
-            await update.ExecuteAsync<UpdateResult>(new AcquisitionConnectionParametersV1(item.Id), new SaveAcquisitionConnectionDataV1(item.Name, item.AcquisitionConnectionTypeId, item.BaseUrl, null,
-                on, item.Priority, item.Categories, item.DownloadCategory, item.RemotePath, item.LocalPath, item.Username, item.MaxConnections, null,
-                item.MediaTypeIds, item.SearchesAutomatically, item.QueryLimit, item.GrabLimit, item.Host, item.Port, item.UseSsl, item.DownloadStorageMountId,
-                item.RemovesCompleted, item.IncompleteRemotePath, item.IncompleteLocalPath, item.RemovesFailed, item.ReadsFeed, item.SearchesInteractively, item.SearchIntervalHours), c.Ct);
-        }
+            if (form.Get("test") is { Length: > 0 } testId)
+            {
+                if (!long.TryParse(testId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || sources.All(x => x.Id != id)) return PageResult.Fail(Error.NotFound("source_not_found", "No such source."));
+                var result = await test.ExecuteAsync<AcquisitionConnectionTestV1>(new AcquisitionConnectionParametersV1(id), default(NoData), c.Ct);
+                _tested = (id, result.IsAvailable, result.ErrorKey);
+                return PageResult.Again(new Error(ErrorKind.Invalid, "tested", "The source was tested."));
+            }
 
-        return PageResult.Redirect(Path, "browser.hint.saved");
+            foreach (var item in sources)
+            {
+                var on = form.Get("use-" + item.Id.ToString(CultureInfo.InvariantCulture)) == "1";
+                if (on == item.IsEnabled) continue;
+                await update.ExecuteAsync<UpdateResult>(new AcquisitionConnectionParametersV1(item.Id), new SaveAcquisitionConnectionDataV1(item.Name, item.AcquisitionConnectionTypeId, item.BaseUrl, null,
+                    on, item.Priority, item.Categories, item.DownloadCategory, item.RemotePath, item.LocalPath, item.Username, item.MaxConnections, null,
+                    item.MediaTypeIds, item.SearchesAutomatically, item.QueryLimit, item.GrabLimit, item.Host, item.Port, item.UseSsl, item.DownloadStorageMountId,
+                    item.RemovesCompleted, item.IncompleteRemotePath, item.IncompleteLocalPath, item.RemovesFailed, item.ReadsFeed, item.SearchesInteractively, item.SearchIntervalHours), c.Ct);
+            }
+
+            return PageResult.Redirect(Path, "browser.hint.saved");
+        });
     }
 
     // a browser that Jularr installed itself (no remote address, not a Chrome of the host): the only one Repair and Update may touch
@@ -140,7 +142,7 @@ public sealed class BrowserPage(BaseSessionBridge bridge, ReadBrowserStatusV1 st
 /// Repair and Update only work for a browser Jularr installed itself: the service refuses the others and the hint says so.
 /// </summary>
 [Page(Start + "{action}", DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
-public sealed class BrowserActionPage(BaseSessionBridge bridge, RunBrowserActionV1 run) : Page
+public sealed class BrowserActionPage(BaseSessionBridge bridge, RunBrowserActionV1 run) : JularrPostPage(bridge)
 {
     public const string Start = BrowserPage.Path + "/";
 
@@ -148,19 +150,14 @@ public sealed class BrowserActionPage(BaseSessionBridge bridge, RunBrowserAction
 
     private static readonly string[] Actions = ["start", "stop", "repair", "update"];
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var action = c.Route("action");
         if (action is null || Array.IndexOf(Actions, action) < 0) return PageResult.Fail(Error.NotFound("action_not_found", "No such action."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await run.ExecuteAsync<BrowserStatusV1>(new BrowserParametersV1(), new RunBrowserActionDataV1(action), c.Ct); }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden()); }
-        catch (DataValidationException) { return PageResult.Redirect(BrowserPage.Path, "browser.hint.not_allowed"); }
-        return PageResult.Redirect(BrowserPage.Path, "browser.hint." + action);
+        return await Posting(c, async () =>
+        {
+            await run.ExecuteAsync<BrowserStatusV1>(new BrowserParametersV1(), new RunBrowserActionDataV1(action), c.Ct);
+            return PageResult.Redirect(BrowserPage.Path, "browser.hint." + action);
+        }, new() { Off = Error.Forbidden(), Invalid = _ => PageResult.Redirect(BrowserPage.Path, "browser.hint.not_allowed") });
     }
-
-    public override void Define(PageBody page) { }
 }

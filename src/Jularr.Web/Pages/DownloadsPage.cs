@@ -22,7 +22,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 [Page("/downloads", Permission, MaxBody = 4096)]
 public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV1 readClients, ReadActivityV1 readActivity, ReadDownloadStatisticsV1 readStatistics,
-    PauseActivityQueueV1 pauseQueue) : Page
+    PauseActivityQueueV1 pauseQueue) : JularrPage(bridge)
 {
     /// <summary>Only the base administrator (no other role names it): the backend then checks its own right for the mapped account.</summary>
     public const string Permission = "downloads.read";
@@ -40,16 +40,16 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
     public override async ValueTask Load(PageContext c)
     {
         _here = c.Here;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-
-        _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
-        var chosen = _clients.FirstOrDefault(client => string.Equals(ClientKey(client), c.Query("client"), StringComparison.OrdinalIgnoreCase));
-        _client = chosen is null ? null : ClientKey(chosen);
-        var after = long.TryParse(c.Query("after"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var cursor) ? cursor : 0;
-        _queue = await ReadAsync(readActivity, ActivityFilterType.All, chosen, null, "", null, after, next => Address(Overview, _client, null, null, null, next), c.Ct, QueueRows);
-        _history = await ReadAsync(readActivity, ActivityFilterType.History, null, null, "", null, 0, _ => Overview, c.Ct, HistoryRows);
-        _statistics = await readStatistics.ExecuteAsync<DownloadStatisticsV1>(new ReadDownloadStatisticsParametersV1(), c.Ct);
+        await Loading(c, async () =>
+        {
+            _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
+            var chosen = _clients.FirstOrDefault(client => string.Equals(ClientKey(client), c.Query("client"), StringComparison.OrdinalIgnoreCase));
+            _client = chosen is null ? null : ClientKey(chosen);
+            var after = long.TryParse(c.Query("after"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var cursor) ? cursor : 0;
+            _queue = await ReadAsync(readActivity, ActivityFilterType.All, chosen, null, "", null, after, next => Address(Overview, _client, null, null, null, next), c.Ct, QueueRows);
+            _history = await ReadAsync(readActivity, ActivityFilterType.History, null, null, "", null, 0, _ => Overview, c.Ct, HistoryRows);
+            _statistics = await readStatistics.ExecuteAsync<DownloadStatisticsV1>(new ReadDownloadStatisticsParametersV1(), c.Ct);
+        });
     }
 
     // The "all" buttons post here (PRG back to the overview with the same filter).
@@ -57,11 +57,12 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
     {
         var action = form.Get("do");
         if (action is not ("queue_pause" or "queue_resume")) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var client = form.Get("client");
-        await PauseAllAsync(readClients, pauseQueue, client, action == "queue_pause", c.Ct);
-        return PageResult.Redirect(Address(Overview, client.Length == 0 ? null : client), "downloads.hint.done");
+        return await Posting(c, async () =>
+        {
+            var client = form.Get("client");
+            await PauseAllAsync(readClients, pauseQueue, client, action == "queue_pause", c.Ct);
+            return PageResult.Redirect(Address(Overview, client.Length == 0 ? null : client), "downloads.hint.done");
+        });
     }
 
     public override void Define(PageBody page)

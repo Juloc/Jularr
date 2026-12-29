@@ -19,7 +19,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 [Page(DownloadViews.Queue, DownloadsPage.Permission, MaxBody = 8192)]
 public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClientsV1 readClients, ReadActivityV1 readActivity, ApplyActivityDownloadsV1 apply,
-    PauseActivityQueueV1 pauseQueue, PauseActivityDownloadV1 pause) : Page
+    PauseActivityQueueV1 pauseQueue, PauseActivityDownloadV1 pause) : JularrPage(bridge)
 {
     /// <summary>The manual import of a folder (a long dialog flow of the old queue: read the folder, fix each file, import) stays on the old page for now.</summary>
     private const string ImportFolderPage = "/Admin/Queue?import=true";
@@ -36,12 +36,13 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
         if (_q.Length > 100) _q = _q[..100];
         _category = CategoryOf(c.Query("category"));
         _here = c.Here;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
-        var chosen = _clients.FirstOrDefault(x => string.Equals(ClientKey(x), c.Query("client"), StringComparison.OrdinalIgnoreCase));
-        _client = chosen is null ? null : ClientKey(chosen);
-        _list = await ReadAsync(readActivity, ActivityFilterType.All, chosen, _category, _q, null, long.TryParse(c.Query("after"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var after) ? after : 0, after => Address(DownloadViews.Queue, _client, _category, _q, null, after), c.Ct);
+        await Loading(c, async () =>
+        {
+            _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
+            var chosen = _clients.FirstOrDefault(x => string.Equals(ClientKey(x), c.Query("client"), StringComparison.OrdinalIgnoreCase));
+            _client = chosen is null ? null : ClientKey(chosen);
+            _list = await ReadAsync(readActivity, ActivityFilterType.All, chosen, _category, _q, null, long.TryParse(c.Query("after"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var after) ? after : 0, after => Address(DownloadViews.Queue, _client, _category, _q, null, after), c.Ct);
+        });
     }
 
     // The row buttons, the selection and the two "all" buttons post here: the field "do" says which (PRG back to the list the person was on).
@@ -53,24 +54,24 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
         var ids = Ids(c, form);
         if (action is "pause" or "resume" or "top" or "remove" or "retry_import" && ids.Length == 0) return PageResult.Fail(Error.Invalid("invalid", "No download chosen."));
         if (action == "remove") return PageResult.Redirect(DownloadRemovePage.Address(ids, back));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-
-        switch (action)
+        return await Posting(c, async () =>
         {
-            case "pause" or "resume" or "top" or "retry_import":
-                // retry_import is the bulk "Retry" of the service: it reads a waiting import again, as the old queue's button did
-                var type = action switch { "pause" => DownloadBulkActionType.Pause, "resume" => DownloadBulkActionType.Resume, "retry_import" => DownloadBulkActionType.Retry, _ => DownloadBulkActionType.MoveToTop };
-                if (ids.Length == 1 && type is DownloadBulkActionType.Pause or DownloadBulkActionType.Resume)
-                    await pause.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(ids[0]), new PauseActivityDownloadDataV1(action == "pause"), c.Ct);
-                else
-                    await apply.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new ApplyActivityDownloadsDataV1(ids, type), c.Ct);
-                break;
-            default:
-                await PauseAllAsync(readClients, pauseQueue, form.Get("client"), action == "queue_pause", c.Ct);
-                break;
-        }
-        return PageResult.Redirect(back, "downloads.hint.done");
+            switch (action)
+            {
+                case "pause" or "resume" or "top" or "retry_import":
+                    // retry_import is the bulk "Retry" of the service: it reads a waiting import again, as the old queue's button did
+                    var type = action switch { "pause" => DownloadBulkActionType.Pause, "resume" => DownloadBulkActionType.Resume, "retry_import" => DownloadBulkActionType.Retry, _ => DownloadBulkActionType.MoveToTop };
+                    if (ids.Length == 1 && type is DownloadBulkActionType.Pause or DownloadBulkActionType.Resume)
+                        await pause.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(ids[0]), new PauseActivityDownloadDataV1(action == "pause"), c.Ct);
+                    else
+                        await apply.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new ApplyActivityDownloadsDataV1(ids, type), c.Ct);
+                    break;
+                default:
+                    await PauseAllAsync(readClients, pauseQueue, form.Get("client"), action == "queue_pause", c.Ct);
+                    break;
+            }
+            return PageResult.Redirect(back, "downloads.hint.done");
+        });
     }
 
     public override void Define(PageBody page)
