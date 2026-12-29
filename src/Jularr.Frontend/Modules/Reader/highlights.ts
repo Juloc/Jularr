@@ -240,6 +240,11 @@ export function highlights(reader: HTMLElement, content: HTMLElement, section: n
         }
     }
 
+    // the field grows with the words: the window moves up so its keys stay in sight
+    new ResizeObserver(() => {
+        if (!popover.hidden) popover.style.top = `${Math.max(8, Math.min(parseFloat(popover.style.top), window.innerHeight - popover.offsetHeight - 8))}px`;
+    }).observe(popover);
+
     function show(panel: HTMLElement, anchor: DOMRect) {
         panel.hidden = false;
         panel.style.top = `${Math.min(anchor.bottom + 8, window.innerHeight - panel.offsetHeight - 8)}px`;
