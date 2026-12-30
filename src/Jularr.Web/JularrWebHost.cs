@@ -140,6 +140,7 @@ public static class JularrWebHost
         var doors = app.MapGroup("").WithMetadata(Base.Ui.BaseEndpoint.Mark);
         doors.MapGameFrame(app, emulatorFiles: !hostServesFiles);       // the emulator of the play screen: its files and, on its own answer only, its wider content policy
         doors.MapGamePlay();                                            // what the play page reads and writes
+        doors.MapPlayerDoors();                                         // what the video player and the reader read while they run
     }
 
     /// <summary>Step 3 of 3, before the host starts to answer: brings base's tables up to date (in the schema "base"), stores the registration mode once and, when switched on, imports the people.</summary>

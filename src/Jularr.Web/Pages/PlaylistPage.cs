@@ -104,7 +104,7 @@ public sealed class PlaylistPage(BaseSessionBridge bridge, ReadPlaylistV1 read, 
                 await start.ExecuteAsync<PlayQueueVersionV1>(new MusicParametersV1(),
                     list.Id is { } id ? new StartPlayQueueDataV1(playlistId: id, startWorkUnitId: from, shuffle: shuffle) : new StartPlayQueueDataV1(liked: true, startWorkUnitId: from, shuffle: shuffle), c.Ct);
                 var now = await queue.ExecuteAsync<PlayQueueV1>(new MusicParametersV1(), c.Ct);
-                return Base.Ui.PageResult.Redirect(now.Items.FirstOrDefault(x => x.ItemId == now.CurrentItemId)?.Song.MediaAssetId is { } asset ? "/Player/" + asset.ToString(CultureInfo.InvariantCulture) : here);
+                return Base.Ui.PageResult.Redirect(now.Items.Any(x => x.ItemId == now.CurrentItemId && x.Song.MediaAssetId is not null) ? ListenPage.Path : here);
             }
             // the liked songs have no order of their own and are taken out by their heart
             if (list.Id is not { } playlist) return Base.Ui.PageResult.Fail(Error.Invalid("invalid", "Nothing was chosen."));

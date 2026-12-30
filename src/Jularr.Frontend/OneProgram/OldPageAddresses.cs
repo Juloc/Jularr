@@ -1,10 +1,7 @@
 using System.Globalization;
 using System.Security;
-using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
-using Jularr.Backend.Data.User.Music.V1;
 using Jularr.Backend.Data.User.Playback.V1;
-using Jularr.Backend.Service.User.Music.V1;
 using Jularr.Backend.Service.User.Playback.V1;
 using Jularr.Web.Pages;
 
@@ -122,16 +119,7 @@ public static class OldPageAddresses
                 case MediaAssetType.Ebook or MediaAssetType.Comic: return "/reader/" + Number(id);
             }
 
-            // a song plays in the queue of its album, an audiobook by its file
-            if (item.WorkUnitTypeId == WorkUnitType.Track)
-            {
-                var songs = await services.GetRequiredService<ReadAlbumSongsV1>().ExecuteAsync<BaseDataList<SongV1>>(new MusicAlbumParametersV1(item.WorkId), ct);
-                if (songs.FirstOrDefault(song => song.MediaAssetId == id) is { } song)
-                {
-                    return With("/listen", ("album", Number(item.WorkId)), ("song", Number(song.WorkUnitId)));
-                }
-            }
-
+            // the big player starts it: a song in the queue of its album, an audiobook by its file
             return With("/listen", ("file", Number(id)), ("t", First(context.Request.Query, "t")));
         }
         // a file that is not there or not this person's: the old page says so

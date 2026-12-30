@@ -44,7 +44,7 @@ public sealed class TitleHeadTests
 
     [Theory]
     [InlineData(MediaAssetType.Video, "/watch/7")]
-    [InlineData(MediaAssetType.Audio, "/Player/7")]
+    [InlineData(MediaAssetType.Audio, "/listen?file=7")]
     [InlineData(MediaAssetType.Ebook, "/reader/7")]
     [InlineData(MediaAssetType.Comic, "/reader/7")]
     [InlineData(MediaAssetType.Game, "/play/7")]

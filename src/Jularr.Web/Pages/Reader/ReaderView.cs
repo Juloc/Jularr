@@ -107,7 +107,7 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
     }
 
     // A page of a DjVu file is drawn when it is first shown, by the old reader's address; every other one lies ready.
-    private string PictureAddress => Book.RendersPages ? "/Read/" + N(asset) + "?handler=Page&document=" + N(Book.DocumentId) + "&path=" : Document + "/resource?path=";
+    private string PictureAddress => Book.RendersPages ? ReaderPage.AddressOf(asset) + "/page?document=" + N(Book.DocumentId) + "&path=" : Document + "/resource?path=";
 
     private void Comic(ref Html h)
     {

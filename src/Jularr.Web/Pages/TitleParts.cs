@@ -81,8 +81,8 @@ public sealed class TitleMarkPage(BaseSessionBridge bridge, MarkWorkV1 mark, Und
         }, new() { Missing = Error.NotFound("title_not_found", "No such title."), Off = Error.Forbidden("module_off", "The library is off."), SignedOut = true, Invalid = _ => PageResult.Fail(Error.Invalid("invalid", "The mark could not be read.")) });
     }
 
-    private static bool IsPlayer(string address) => (address.StartsWith("/watch/", StringComparison.Ordinal) || address.StartsWith("/Player/", StringComparison.Ordinal) || address.StartsWith("/reader/", StringComparison.Ordinal))
-        && address[(address.LastIndexOf('/') + 1)..] is { Length: > 0 and < 20 } id && id.All(char.IsAsciiDigit);
+    private static bool IsPlayer(string address) => (address.StartsWith("/watch/", StringComparison.Ordinal) || address.StartsWith("/listen?file=", StringComparison.Ordinal) || address.StartsWith("/reader/", StringComparison.Ordinal))
+        && address[(address.LastIndexOfAny(['/', '=']) + 1)..] is { Length: > 0 and < 20 } id && id.All(char.IsAsciiDigit);
 }
 
 /// <summary>One episode, volume, chapter or track: what it is about, play or read, and its marks. A sheet over the title's page on a phone (its tiles lead here), a page of its own without script.</summary>

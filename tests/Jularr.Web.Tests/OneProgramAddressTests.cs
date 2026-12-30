@@ -170,6 +170,12 @@ public sealed class OneProgramAddressTests
         Assert.Equal("/watch/501", (await browser.GetAsync("/Player/501")).Location);
         // a handler of an old page is not led away: what casting reads
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/Player/501?handler=Queue&count=1")).Status);
+        // what the new player reads while casting, and a file of the big player: an audiobook or a film stays on its address
+        var (queued, _, queue) = await browser.GetAsync("/watch/501/queue?count=1");
+        Assert.Equal(HttpStatusCode.OK, queued);
+        Assert.Contains("\"assetId\":501", queue);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/listen?file=501")).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await visitor.GetAsync("/watch/501/queue")).Status);
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/Devices/Link")).Status);
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/Account/Sessions")).Status);
         // no redirect goes round in circles: every new address of the table answers itself

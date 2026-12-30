@@ -201,7 +201,8 @@ public static class MediaCards
     /// <summary>Where a file opens: a film or an episode in the player, music and audiobooks in the bar of the frame, a book in the reader, a game on its screen.</summary>
     internal static string PlayHref(MediaAssetType type, long asset) => type == MediaAssetType.Video ? VideoPage.AddressOf(asset)
         : IsReading(type) ? ReaderPage.AddressOf(asset)
-        : (type == MediaAssetType.Game ? "/play/" : "/Player/") + asset.ToString(CultureInfo.InvariantCulture);
+        : type == MediaAssetType.Game ? "/play/" + asset.ToString(CultureInfo.InvariantCulture)
+        : ListenPage.AddressOf(asset);
 
     // An album has a square cover; among other kinds every card keeps the same shape.
     private static MediaShape Shape(MediaType type, bool mixed) => type == MediaType.Music && !mixed ? MediaShape.Square : MediaShape.Poster;

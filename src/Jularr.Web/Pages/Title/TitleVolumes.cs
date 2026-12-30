@@ -40,7 +40,7 @@ internal static class TitleVolumes
     }
 
     private static string? ReadHref(WorkUnitItemV1 unit) => unit.MediaAssetId is not { } asset ? null : unit.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic
-        ? ReaderPage.AddressOf(asset) : "/Player/" + asset.ToString(Plain);
+        ? ReaderPage.AddressOf(asset) : ListenPage.AddressOf(asset);
 
     private static string State(TitleBody t, WorkUnitItemV1 x) => MediaCards.Plain(t.Texts, x.IsUpcoming ? "title.unit.upcoming" : x.MediaStateTypeId == MediaStateType.Requested ? "title.unit.searching" : "title.unit.missing");
 

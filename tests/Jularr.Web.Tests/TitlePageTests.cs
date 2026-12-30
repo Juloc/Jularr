@@ -331,7 +331,7 @@ public sealed class TitlePageTests
         static string Head(string page) => page[..page.IndexOf("<section class=\"take", StringComparison.Ordinal)];
 
         var play = await Page("/title/603");
-        Assert.Contains("href=\"/Player/84\"", Head(play));
+        Assert.Contains("href=\"/listen?file=84\"", Head(play));
         Assert.DoesNotContain("The Only One", play);           // in one piece: nothing to choose
         var book = await Page("/title/604");
         Assert.Contains("href=\"/reader/86\"", Head(book));      // nothing begun: the text first, as before
@@ -341,7 +341,7 @@ public sealed class TitlePageTests
         foreach (var tab in new[] { "/title/604", "/title/604?tab=like" })
         {
             var begun = await Page(tab);
-            Assert.True(begun.IndexOf("href=\"/Player/85\"", StringComparison.Ordinal) is >= 0 and var listen && listen < begun.IndexOf("href=\"/reader/86\"", StringComparison.Ordinal), tab);
+            Assert.True(begun.IndexOf("href=\"/listen?file=85\"", StringComparison.Ordinal) is >= 0 and var listen && listen < begun.IndexOf("href=\"/reader/86\"", StringComparison.Ordinal), tab);
         }
 
         // two recordings begun: the one heard last leads in the head, among the cards and with its chapters
@@ -354,10 +354,10 @@ public sealed class TitlePageTests
             INSERT INTO "ListeningProgress" ("ProfileId", "WorkId", "WorkEditionId", "PositionMs", "UpdatedAt") SELECT "Id", 604, 16, 60000, now() + interval '1 minute' FROM "Profiles";
             """);
         var last = await Page("/title/604");
-        Assert.Contains("href=\"/Player/87\"", Head(last));
-        Assert.DoesNotContain("href=\"/Player/85\"", Head(last));
+        Assert.Contains("href=\"/listen?file=87\"", Head(last));
+        Assert.DoesNotContain("href=\"/listen?file=85\"", Head(last));
         var cards = last[Head(last).Length..];
-        Assert.True(cards.IndexOf("href=\"/Player/87\"", StringComparison.Ordinal) < cards.IndexOf("href=\"/Player/85\"", StringComparison.Ordinal));
+        Assert.True(cards.IndexOf("href=\"/listen?file=87\"", StringComparison.Ordinal) < cards.IndexOf("href=\"/listen?file=85\"", StringComparison.Ordinal));
         Assert.Contains("Another End", last);
         Assert.DoesNotContain("The Second Half", last);
         await app.StopAsync();

@@ -783,7 +783,7 @@ function start(root) {
         if (now.kind === 'music') mine = rows.find(row => row.id === `u${now.workUnitId}`);
         else {
             const chapter = now.chapters[chapterAt(now.chapters, state.place)];
-            if (chapter) mine = rows.find(row => row.id === `a${chapter.number}` && link(row)?.getAttribute('href')?.startsWith(`/Player/${now.assetId}?`));
+            if (chapter) mine = rows.find(row => row.id === `a${chapter.number}` && link(row)?.getAttribute('href')?.startsWith(`/listen?file=${now.assetId}&`));
         }
         const here = document.querySelector('.episode-row .episode-here')?.textContent || document.documentElement.dataset.here;
         if (here) document.documentElement.dataset.here = here;
@@ -979,11 +979,11 @@ function start(root) {
         }
     }, true);
 
-    // the title page (/title/{id}) and the artist page (/person/{id}): a link to /Player/{asset} is a song's row of an album, else a recording's key or chapter; the play form (play, shuffle, from here) becomes the queue
+    // the title page (/title/{id}) and the artist page (/person/{id}): a link to /listen?file={asset} is a song's row of an album, else a recording's key or chapter; the play form (play, shuffle, from here) becomes the queue
     document.addEventListener('click', event => {
-        const link = event.target instanceof Element ? event.target.closest('a[href*="/Player/"]') : null;
+        const link = event.target instanceof Element ? event.target.closest('a[href*="/listen?file="]') : null;
         if (!link || inside(link) || event.button || event.ctrlKey || event.metaKey || event.shiftKey) return;
-        const url = new URL(link.href, location.href), asset = url.pathname.match(/^\/Player\/(\d+)$/)?.[1];
+        const url = new URL(link.href, location.href), asset = url.pathname === '/listen' ? url.searchParams.get('file')?.match(/^\d+$/)?.[0] : null;
         if (!asset) return;
         event.preventDefault();
         event.stopPropagation();
@@ -1024,7 +1024,7 @@ function start(root) {
         startMusic({ ...(to[1] === 'title' ? { albumWorkId: Number(to[2]) } : { artistId: Number(to[2]) }), startWorkUnitId: Number(data.get('start')) || null, shuffle: data.get('shuffle') === '1' });
     }, true);
 
-    // an old address of the player (/Player/{file}) leads to the big player with what to start: an album from a song on, or a recording's file
+    // a link to the big player says what to start: an album from a song on, or a recording's file
     let opened = false;
     function startAsked() {
         const asked = new URLSearchParams(location.search), file = asked.get('file'), album = Number(asked.get('album'));

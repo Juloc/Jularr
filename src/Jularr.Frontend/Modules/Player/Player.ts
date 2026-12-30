@@ -1882,7 +1882,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     function castApi(): QueueApi {
         return {
             items: async (assetId, following) => {
-                const response = await fetch(`/Player/${assetId}?handler=Queue&count=${following}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
+                const response = await fetch(`/watch/${assetId}/queue?count=${following}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
                 if (!response.ok) throw new Error("cast_queue");
                 return await response.json() as QueueItem[];
             },

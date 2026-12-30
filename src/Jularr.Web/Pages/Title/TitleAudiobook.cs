@@ -12,10 +12,10 @@ internal static class TitleAudiobook
 {
     private static readonly CultureInfo Plain = CultureInfo.InvariantCulture;
 
-    public static string Href(long asset) => "/Player/" + asset.ToString(Plain);
+    public static string Href(long asset) => ListenPage.AddressOf(asset);
 
     /// <summary>The player at the start of a chapter; <c>t</c> is the whole recording's second.</summary>
-    public static string ChapterHref(long asset, AudiobookChapterV1 chapter) => Href(asset) + "?t=" + (chapter.StartMs / 1000).ToString(Plain);
+    public static string ChapterHref(long asset, AudiobookChapterV1 chapter) => Href(asset) + "&t=" + (chapter.StartMs / 1000).ToString(Plain);
 
     /// <summary>The narrators, in an audio play with the figure each speaks.</summary>
     public static string? Narrators(AudiobookV1 x) => x.Narrators.Count == 0 ? null : string.Join(", ", x.Narrators.Take(4).Select(n => string.IsNullOrWhiteSpace(n.Figure) ? n.Name : n.Name + " (" + n.Figure + ")"));
