@@ -337,20 +337,50 @@ namespace Jularr.Backend.Logic.Acquisition
             return (await ctx.ReadRequiredAsync<AcquisitionConnectionIdData>(sql, ct)).Id;
         }
 
+        // Another server needs every stored key and password typed again.
+        public static void RequireSecretsForServer(AcquisitionConnectionData stored, string? baseUrl, string? host, int? port, bool? useSsl, bool hasKey, bool hasPassword)
+        {
+            if (stored.Host is null && host is null
+                    ? StoredSecretRule.SameServer(baseUrl, stored.BaseUrl)
+                    : StoredSecretRule.SameNewsServer(host, port, useSsl, stored.Host, stored.Port, stored.UseSsl))
+            {
+                return;
+            }
+
+            if (stored.ProtectedApiKey is not null && !hasKey)
+            {
+                throw new DataValidationException("ApiKey", "required");
+            }
+
+            if (stored.ProtectedPassword is not null && !hasPassword)
+            {
+                throw new DataValidationException("Password", "required");
+            }
+        }
+
         public static async Task UpdateAcquisitionConnectionAsync(this LogicContext ctx, AcquisitionConnectionSaveData data, CancellationToken ct)
         {
             ValidateAddress(data);
             ValidateDownloadMapping(data);
             if (data.DownloadStorageMountId is { } mountId) await ctx.ReadStorageMountAsync(mountId, ct);
 
-            // A stored key stays only with its type.
-            if (data.ProtectedApiKey is null && NeedsKey(data.AcquisitionConnectionTypeId)
-                && await ctx.ReadAcquisitionConnectionAsync(data.Id!.Value, ct) is var stored && (stored.AcquisitionConnectionTypeId != data.AcquisitionConnectionTypeId || stored.ProtectedApiKey is null))
+            // A stored key stays only with its type and its server.
+            if (data.ProtectedApiKey is null || data.ProtectedPassword is null)
             {
-                throw new DataValidationException("ApiKey", "required");
+                var stored = await ctx.ReadAcquisitionConnectionAsync(data.Id!.Value, ct);
+                var sameType = stored.AcquisitionConnectionTypeId == data.AcquisitionConnectionTypeId;
+                if (data.ProtectedApiKey is null && NeedsKey(data.AcquisitionConnectionTypeId) && (!sameType || stored.ProtectedApiKey is null))
+                {
+                    throw new DataValidationException("ApiKey", "required");
+                }
+
+                if (sameType)
+                {
+                    RequireSecretsForServer(stored, data.BaseUrl, data.Host, data.Port, data.UseSsl, data.ProtectedApiKey is not null, data.ProtectedPassword is not null);
+                }
             }
 
-            // Preserve an omitted API key or password of the same type; a new address or type needs a new check.
+            // Preserve an omitted API key or password of the same type and server; a new address or type needs a new check.
             var sql = new SqlStatement();
             sql.Statement =
                 """

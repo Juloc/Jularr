@@ -36,6 +36,21 @@ namespace Jularr.Integrations.Logic.Storage
             }
         }, ct);
 
+        // A link is there, though GetAsync does not show it.
+        protected override Task<bool> IsAbsentCoreAsync(string path, CancellationToken ct) => share.RunAsync(store =>
+        {
+            var status = store.CreateFile(out var handle, out _, Map(path), AccessMask.GENERIC_READ | AccessMask.SYNCHRONIZE, 0, Shared,
+                CreateDisposition.FILE_OPEN, 0, null);
+            if (status is NTStatus.STATUS_OBJECT_NAME_NOT_FOUND or NTStatus.STATUS_OBJECT_PATH_NOT_FOUND or NTStatus.STATUS_NO_SUCH_FILE)
+            {
+                return true;
+            }
+
+            SmbShare.Check(status);
+            store.CloseFile(handle);
+            return false;
+        }, ct);
+
         protected override Task<IReadOnlyList<StorageEntry>> ListCoreAsync(string directory, CancellationToken ct) => share.RunAsync<IReadOnlyList<StorageEntry>>(store =>
         {
             SmbShare.Check(store.CreateFile(out var handle, out _, Map(directory), AccessMask.GENERIC_READ | AccessMask.SYNCHRONIZE, FileAttributes.Directory, Shared,

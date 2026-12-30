@@ -69,7 +69,10 @@ namespace Jularr.Backend.Service.Admin.Provider.V1
             var token = Data.Token;
             if (token is null)
             {
-                token = (await _plex.ConnectAsync(Context, CancellationToken))?.Token ?? throw new DataValidationException(nameof(SavePlexServerDataV1.Token), "required");
+                var stored = await _plex.ConnectAsync(Context, CancellationToken);
+                token = stored is not null && StoredSecretRule.SameServer(baseUrl.AbsoluteUri, stored.BaseUrl.AbsoluteUri)
+                    ? stored.Token
+                    : throw new DataValidationException(nameof(SavePlexServerDataV1.Token), "required");
             }
 
             var server = await _plex.ReadServerAsync(new PlexServerConnection(baseUrl, token), CancellationToken);

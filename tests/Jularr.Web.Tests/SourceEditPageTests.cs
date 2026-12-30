@@ -21,6 +21,31 @@ public sealed class SourceEditPageTests
         [("name", name), ("url", "https://indexer.example.com"), ("key", key), ("priority", "25"), ("enabled", "1"), ("categories", "5030, 5040"), ("auto", "1"), ("interactive", "1"), ("interval", "168"), .. more];
 
     [Fact]
+    public async Task AnotherServerAsksForTheKeyAgainAtItsFieldAndKeepsWhatWasTyped()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+        var keyHex = await OneAsync(db, Stored);
+        (string, string)[] Moved(string key) => [("name", "Moved indexer"), ("url", "https://moved.example.com"), ("key", key), ("priority", "25"), ("enabled", "1"), ("auto", "1"), ("interval", "168")];
+
+        var (status, body, _) = await RequestRulesPageTests.PostAsync(app, "/admin/sources/10", admin, true, Moved(""));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, status);
+        Assert.Contains("value=\"Moved indexer\"", body);
+        Assert.Contains("value=\"https://moved.example.com\"", body);
+        Assert.Matches("name=\"key\"[^>]*aria-invalid", body);
+        Assert.Equal("https://indexer.example.com", await OneAsync(db, """SELECT "BaseUrl" FROM "AcquisitionConnections" WHERE "Id" = 10"""));
+        Assert.Equal(keyHex, await OneAsync(db, Stored));
+
+        var (saved, _, _) = await RequestRulesPageTests.PostAsync(app, "/admin/sources/10", admin, true, Moved("typed-new-key"));
+        Assert.Equal(HttpStatusCode.SeeOther, saved);
+        Assert.NotEqual(keyHex, await OneAsync(db, Stored));
+        await app.StopAsync();
+    }
+
+    [Fact]
     public async Task AdminEditsAnIndexerAndAnEmptyKeyKeepsTheStoredOneAndNoKeyIsEverWritten()
     {
         await using var db = await TestDatabase.CreateAsync();

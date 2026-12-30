@@ -1765,6 +1765,49 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"WorkExclusionIdentities\""));
         }
 
+        // A title whose file stays is refused before its running download is touched, alone and through the bulk delete.
+        [TestMethod]
+        public async Task DeleteWork_WhoseFileStays_LeavesItsDownloadAlone()
+        {
+            if (OperatingSystem.IsWindows()) return;
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var usenet = new FakeUsenet();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, usenet);
+            var wantedId = await CreateWantedMovieAsync(host);
+            await RunAsync<SearchDueWantedV1>(host);
+            var workId = (long)(await host.ScalarAsync("SELECT \"WorkId\" FROM \"WantedItems\" WHERE \"Id\" = " + wantedId))!;
+            var folder = Path.Combine(storage.Path, "1", "Movies", "Kept");
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "a.mkv"), new byte[10]);
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "WorkEditions" ("Id", "WorkId") VALUES (900, {workId});
+                INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (900, {workId}, 900);
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") VALUES (900, {workId}, 900, 1);
+                INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt")
+                SELECT "Id", 'Kept/a.mkv', 10, now(), 900, now() FROM "LibraryRoots" WHERE "RelativePath" = 'Movies';
+                """);
+            const string Active = "SELECT count(*) FROM \"Operations\" WHERE \"OperationTypeId\" = 2 AND \"OperationStatusTypeId\" IN (1, 2)";
+            Assert.AreEqual(1L, await host.ScalarAsync(Active));
+
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            try
+            {
+                using var deleted = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/" + workId + "/deletion", new DeleteWorkDataV1(true, false));
+                Assert.AreEqual(HttpStatusCode.BadRequest, deleted.StatusCode, await deleted.Content.ReadAsStringAsync());
+                StringAssert.Contains(await deleted.Content.ReadAsStringAsync(), "files_stay");
+                using var bulk = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/bulk/deletion", new DeleteWorksDataV1([workId], true, false));
+                StringAssert.Contains(await bulk.Content.ReadAsStringAsync(), "files_stay");
+            }
+            finally
+            {
+                File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            Assert.AreEqual(1L, await host.ScalarAsync(Active), "The download was thrown away.");
+            Assert.IsFalse(usenet.Commands.Any(command => command.Contains("delete", StringComparison.Ordinal)), "SABnzbd was told to remove the job.");
+        }
+
         [TestMethod]
         public async Task DeleteWork_WithoutFiles_LeavesThemOnDisk_AndWithoutExclusion_AddsNone()
         {

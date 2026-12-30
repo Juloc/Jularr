@@ -8,6 +8,7 @@ using Jularr.Backend.Logic.Storage;
 using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Data.Nas;
 using Jularr.Integrations.Logic.Storage;
+using Microsoft.Extensions.Logging;
 
 namespace Jularr.Backend.Service.System.Library.V1
 {
@@ -15,9 +16,12 @@ namespace Jularr.Backend.Service.System.Library.V1
     {
         private readonly StorageAccess _storage;
 
-        internal CleanRecycleBinsV1(StorageAccess storage)
+        private readonly ILogger<CleanRecycleBinsV1> _logger;
+
+        internal CleanRecycleBinsV1(StorageAccess storage, ILogger<CleanRecycleBinsV1> logger)
         {
             _storage = storage;
+            _logger = logger;
         }
 
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
@@ -29,30 +33,30 @@ namespace Jularr.Backend.Service.System.Library.V1
         {
             // Only files Jularr recycled and registered leave, never anything else in those folders; unreachable ones wait.
             var expired = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadExpiredRecycledFilesAsync(ct), CancellationToken);
-            var gone = new List<long>();
             foreach (var file in expired)
             {
+                CancellationToken.ThrowIfCancellationRequested();
                 try
                 {
                     var mount = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadStorageMountAsync(file.StorageMountId, ct), CancellationToken);
-                    if (await LibraryRecycleBin.DeleteAsync(_storage.Open(mount), file.FolderPath, file.RelativePath, CancellationToken))
+                    if (!await LibraryRecycleBin.DeleteAsync(_storage.Open(mount), file.FolderPath, file.RelativePath, _logger, CancellationToken))
                     {
-                        gone.Add(file.Id);
+                        continue;
                     }
                 }
                 catch (Exception exception) when (exception is NasMountException or KeyNotFoundException)
                 {
                     // Cleaned on a later pass.
+                    _logger.LogWarning(exception, "{Path} stays in the recycle bin; its storage connection cannot be opened.", file.RelativePath);
+                    continue;
                 }
-            }
 
-            if (gone.Count > 0)
-            {
+                // Each file is forgotten as soon as it went, also when the job is cancelled meanwhile.
                 await Context.ExecuteBatchAsync(async (ctx, ct) =>
                 {
-                    await ctx.ForgetRecycledFilesAsync(new RecycledFileIdsData([.. gone]), ct);
+                    await ctx.ForgetRecycledFilesAsync(new RecycledFileIdsData([file.Id]), ct);
                     return true;
-                }, CancellationToken);
+                }, CancellationToken.None);
             }
 
             return new UpdateResult(true);

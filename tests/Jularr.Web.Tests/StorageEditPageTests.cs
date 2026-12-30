@@ -22,6 +22,27 @@ public sealed class StorageEditPageTests
     }
 
     [Fact]
+    public async Task AnotherHostAsksForThePasswordAgainAtItsFieldAndKeepsWhatWasTyped()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+        var id = await OneAsync(db, """SELECT "Id"::text FROM "StorageMounts" WHERE "Name" = 'Made-up NAS'""");
+        var secretHex = await OneAsync(db, Stored);
+
+        var (status, body, _) = await RequestRulesPageTests.PostAsync(app, "/admin/storage/" + id, admin, true, Fields("Moved NAS", "", ("host", "moved.example.com")));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, status);
+        Assert.Contains("value=\"Moved NAS\"", body);
+        Assert.Contains("value=\"moved.example.com\"", body);
+        Assert.Matches("name=\"password\"[^>]*aria-invalid", body);
+        Assert.Equal("nas.example.com", await OneAsync(db, """SELECT "Host" FROM "StorageMounts" WHERE "Name" = 'Made-up NAS'"""));
+        Assert.Equal(secretHex, await OneAsync(db, Stored));
+        await app.StopAsync();
+    }
+
+    [Fact]
     public async Task AdminEditsAConnectionAndAnEmptyPasswordKeepsTheStoredOneAndNoPasswordIsEverWritten()
     {
         await using var db = await TestDatabase.CreateAsync();
