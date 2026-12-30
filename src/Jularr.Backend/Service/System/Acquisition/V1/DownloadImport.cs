@@ -28,13 +28,14 @@ using Jularr.Integrations.Logic.Qbittorrent;
 using Jularr.Integrations.Logic.Sabnzbd;
 using Jularr.Integrations.Logic.Storage;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging;
 using OperationKind = Jularr.Backend.Data.Enums.Operation.OperationType;
 
 namespace Jularr.Backend.Service.System.Acquisition.V1
 {
     // Shared by every downloader: plan, check, move and assign; waits and failures are recorded the same way.
     internal sealed class DownloadImport(PlexServer plex, LibraryReplacements replacements, StorageAccess storage, TimeProvider time, SabnzbdClient sabnzbd, QbittorrentClient qbittorrent, DownloadStorage downloads,
-        IDataProtectionProvider protection, WorkSignals signals)
+        IDataProtectionProvider protection, WorkSignals signals, ILogger<DownloadImport> logger)
     {
         public const string UnmatchedFilesKey = "import_unmatched_files";
         public const string NothingPlaceableKey = "import_nothing_placeable";
@@ -423,7 +424,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                     if (stem is null)
                     {
                         // No numbered name is free: nothing is written over an existing library file, and what this call placed so far goes.
-                        await RollbackAsync(library, directory, Placed());
+                        await RollbackAsync(library, directory, Placed(), logger);
                         return new ImportCommit("import_target_conflict", []);
                     }
 
@@ -444,19 +445,19 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
             {
                 // What this call already placed goes again, so a retry does not find its own leftovers and name the files anew.
-                await RollbackAsync(library, directory, Placed());
+                await RollbackAsync(library, directory, Placed(), logger);
                 return new ImportCommit("import_storage_unavailable", []);
             }
             catch
             {
                 // A cancelled import leaves no half of its files for the scan to find.
-                await RollbackAsync(library, directory, Placed());
+                await RollbackAsync(library, directory, Placed(), logger);
                 throw;
             }
 
             if (media.Count == 0 && held.Count == 0)
             {
-                await RollbackAsync(library, directory, Placed());
+                await RollbackAsync(library, directory, Placed(), logger);
                 return new ImportCommit("import_assignment_failed", []);
             }
 
@@ -540,12 +541,12 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             catch (ImportAssignmentException)
             {
                 // The database transaction rolls back; the files this call placed go, the download stays for manual-safe recovery.
-                await RollbackAsync(library, directory, Placed());
+                await RollbackAsync(library, directory, Placed(), logger);
                 return new ImportCommit("import_assignment_failed", []);
             }
             catch
             {
-                await RollbackAsync(library, directory, Placed());
+                await RollbackAsync(library, directory, Placed(), logger);
                 throw;
             }
 
@@ -648,22 +649,32 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
         }
 
         // The files this import itself placed, which did not exist before it chose their names, and the folders that leaves empty. A source is never touched.
-        private static async Task RollbackAsync(StorageFiles library, string directory, IReadOnlyList<ImportedFile> placed)
+        // One that cannot be removed is written to the log with its reason, and the next one is tried.
+        internal static async Task RollbackAsync(StorageFiles library, string directory, IReadOnlyList<ImportedFile> placed, ILogger logger)
         {
-            try
+            foreach (var file in placed)
             {
-                foreach (var file in placed)
+                var path = StoragePath.Combine(directory, file.RelativePath);
+                try
                 {
-                    await library.DeleteFileAsync(StoragePath.Combine(directory, file.RelativePath), CancellationToken.None);
+                    await library.DeleteFileAsync(path, CancellationToken.None);
                 }
+                catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
+                {
+                    LibraryRecycleBin.Kept(logger, path, exception);
+                }
+            }
 
-                foreach (var folder in placed.Select(file => StoragePath.Parent(file.RelativePath)).Where(folder => folder.Length > 0).Distinct(StringComparer.Ordinal))
+            foreach (var folder in placed.Select(file => StoragePath.Parent(file.RelativePath)).Where(folder => folder.Length > 0).Distinct(StringComparer.Ordinal))
+            {
+                try
                 {
                     await library.DeleteEmptyFoldersAsync(StoragePath.Combine(directory, folder), directory, CancellationToken.None);
                 }
-            }
-            catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
-            {
+                catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning(exception, "An emptied folder of an import that was taken back stays.");
+                }
             }
         }
 
@@ -954,7 +965,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
         {
         }
 
-        private sealed class ImportedFile
+        internal sealed class ImportedFile
         {
             public ImportedFile(string relativePath, long sizeBytes, DateTime modifiedAt, ReleaseFact? facts, ChosenLanguages? languages)
             {

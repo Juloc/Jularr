@@ -844,7 +844,7 @@ namespace Jularr.Backend.Tests
                 return await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             }
 
-            public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? data = null, string? accept = null)
+            public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? data = null, string? accept = null, CancellationToken ct = default)
             {
                 using var request = new HttpRequestMessage(method, path);
                 if (accept is not null) request.Headers.Accept.ParseAdd(accept);
@@ -863,7 +863,7 @@ namespace Jularr.Backend.Tests
                     request.Headers.Add("RequestVerificationToken", _csrf);
                 }
 
-                var response = await _client.SendAsync(request);
+                var response = await _client.SendAsync(request, ct);
                 if (response.Headers.TryGetValues("Set-Cookie", out var cookies))
                 {
                     foreach (var cookie in cookies)
