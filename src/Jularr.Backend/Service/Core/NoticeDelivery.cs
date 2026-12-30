@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using Jularr.Backend.Data.Enums.Notification;
 using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Logic.Notification;
@@ -19,20 +20,47 @@ namespace Jularr.Backend.Service.Core
     }
 
     // Every notice Jularr writes also reaches the bell of the person it is for, once the write is committed. Muted kinds are never written, so never told.
-    internal sealed class NoticeDelivery(SqlDatabase database, [FromKeyedServices(SqlLane.Worker)] SqlDatabase workers, IPersonBell bell, ILogger<NoticeDelivery> logger) : IHostedService
+    // The commit only hands the ids over: its connection is still held then, and one reader reads the people afterwards on a connection of its own.
+    internal sealed class NoticeDelivery(SqlDatabase database, [FromKeyedServices(SqlLane.Worker)] SqlDatabase workers, IPersonBell bell, ILogger<NoticeDelivery> logger) : BackgroundService
     {
-        public Task StartAsync(CancellationToken cancellationToken)
+        private const int WaitingWrites = 1024;
+
+        private readonly Channel<IReadOnlyList<long>> _written = Channel.CreateBounded<IReadOnlyList<long>>(new BoundedChannelOptions(WaitingWrites) { SingleReader = true });
+
+        public override Task StartAsync(CancellationToken cancellationToken)
         {
-            database.NoticesCommitted = DeliverAsync;
-            workers.NoticesCommitted = DeliverAsync;
-            return Task.CompletedTask;
+            database.NoticesCommitted = Take;
+            workers.NoticesCommitted = Take;
+            return base.StartAsync(cancellationToken);
         }
 
-        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-        private async Task DeliverAsync(IReadOnlyList<long> notificationIds, CancellationToken cancellationToken)
+        // what was already taken is still told before the host stops
+        public override Task StopAsync(CancellationToken cancellationToken)
         {
-            // the write that told it has happened: nothing here may make it look failed
+            _written.Writer.TryComplete();
+            return base.StopAsync(cancellationToken);
+        }
+
+        private void Take(IReadOnlyList<long> notificationIds)
+        {
+            if (!_written.Writer.TryWrite(notificationIds))
+            {
+                logger.LogWarning("{Count} notices were written but will not reach the bell: too many are waiting or the program is stopping.", notificationIds.Count);
+            }
+        }
+
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            // ends when the channel is completed and empty, not with the stopping token
+            await foreach (var notificationIds in _written.Reader.ReadAllAsync(CancellationToken.None))
+            {
+                await DeliverAsync(notificationIds);
+            }
+        }
+
+        private async Task DeliverAsync(IReadOnlyList<long> notificationIds)
+        {
+            // one failed write of notices must not end the reader
             try
             {
                 IReadOnlyList<NotificationPersonData> people;

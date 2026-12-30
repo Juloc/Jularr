@@ -180,7 +180,7 @@ namespace Jularr.Backend.Infrastructure.Sql
             if (_notices is { } notices && _lane?.NoticesCommitted is { } tell)
             {
                 _notices = null;
-                await tell(notices, cancellationToken);
+                tell(notices);
             }
         }
 
