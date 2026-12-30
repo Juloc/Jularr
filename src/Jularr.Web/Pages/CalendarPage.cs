@@ -24,6 +24,12 @@ public sealed record CalendarQuery(CalendarView View, DateOnly? Day, LibraryKind
     public const int Furthest = 730;
 
     private const string DayFormat = "yyyy-MM-dd", Cookie = "calendar", Everything = "all";
+    private const int MaxSearch = 100;
+
+    /// <summary>Only titles with these words; "" for every title. It runs through every address of the calendar and is not kept on the device.</summary>
+    public string Search { get; init; } = "";
+
+    private string SearchPart => Search.Length > 0 ? "&q=" + Uri.EscapeDataString(Search) : "";
 
     public static string Word(DateOnly day) => day.ToString(DayFormat, CultureInfo.InvariantCulture);
 
@@ -36,7 +42,10 @@ public sealed record CalendarQuery(CalendarView View, DateOnly? Day, LibraryKind
         var kept = (c.Request.Cookies[Cookie] ?? "").Split('.');
         return new(ViewOf(c.Query("view")) ?? ViewOf(kept[0]) ?? CalendarView.Week,
             DateOnly.TryParseExact(c.Query("day"), DayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null, kind,
-            c.Query("list") is { } list ? list == Everything : kept.Contains(Everything));
+            c.Query("list") is { } list ? list == Everything : kept.Contains(Everything))
+        {
+            Search = new string([.. (c.Query("q") ?? "").Where(x => !char.IsControl(x)).Take(MaxSearch)]).Trim(),
+        };
     }
 
     /// <summary>Notes the view and "only mine" on this device: a choice of the look, nothing of the person.</summary>
@@ -47,11 +56,16 @@ public sealed record CalendarQuery(CalendarView View, DateOnly? Day, LibraryKind
 
     // every address says view and list, because what is kept answers for the one it leaves out
     /// <summary>The part with the days around <see cref="Day"/>.</summary>
-    public string More => MoreRoute + "?list=" + (All ? Everything : "mine") + (Kind is null ? "" : "&kind=" + Kind.Key) + (Day is { } day ? "&day=" + Word(day) : "");
+    public string More => MoreRoute + "?list=" + (All ? Everything : "mine") + (Kind is null ? "" : "&kind=" + Kind.Key) + (Day is { } day ? "&day=" + Word(day) : "") + SearchPart;
 
     public const string MoreRoute = "/calendar-days";
 
-    public string Href => Path + "?view=" + Word(View) + "&list=" + (All ? Everything : "mine") + (Day is { } day ? "&day=" + Word(day) : "");
+    public string Href => Path + "?view=" + Word(View) + "&list=" + (All ? Everything : "mine") + (Day is { } day ? "&day=" + Word(day) : "") + SearchPart;
+
+    /// <summary>What the search's form sends along: the view, the list and the day.</summary>
+    public (string Name, string Value)[] Kept => [("view", Word(View)), ("list", All ? Everything : "mine"), .. Day is { } day ? new[] { ("day", Word(day)) } : []];
+
+    public bool Finds(string title) => Search.Length == 0 || title.Contains(Search, StringComparison.CurrentCultureIgnoreCase);
 
     public bool Shows(MediaType type, MediaSubtype? subtype) => Kind is null || LibraryKind.Of(type, subtype) == Kind;
 }
@@ -140,7 +154,7 @@ public sealed class CalendarBoard
             try
             {
                 var entries = await read.ExecuteAsync<BaseDataList<CalendarEntryV1>>(new ReadCalendarParametersV1(from, days, name), c.Ct);
-                board._releases = CalendarRelease.Of(entries.Where(e => (query.All || e.IsWatchlisted || e.IsRequested) && query.Shows(e.MediaTypeId, e.MediaSubtypeId))).ToLookup(r => r.First.Day);
+                board._releases = CalendarRelease.Of(entries.Where(e => (query.All || e.IsWatchlisted || e.IsRequested) && query.Shows(e.MediaTypeId, e.MediaSubtypeId) && query.Finds(e.Title))).ToLookup(r => r.First.Day);
             }
             catch (SecurityException) { /* the Library or Calendar module is off: nothing comes */ }
             return board;
@@ -148,6 +162,9 @@ public sealed class CalendarBoard
         // an account without its one profile cannot use the user services: the same answer as no account
         catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); return null; }
     }
+
+    /// <summary>A search that finds nothing in the days the view reads.</summary>
+    public bool FoundNothing => Query.Search.Length > 0 && _releases.Count == 0;
 
     /// <summary>Whether the calendar goes as far as a day.</summary>
     public bool Reaches(DateOnly day) => Math.Abs((long)day.DayNumber - Today.DayNumber) <= CalendarQuery.Furthest;
@@ -207,7 +224,8 @@ public sealed class CalendarBoard
         if (Query.View == CalendarView.Day) return CalendarDayView.Of(this);
         var (from, days) = CalendarStep.Read(Query.View, Chosen);
         ReleaseDate[] dates = [.. Enumerable.Range(0, days).Select(i => Date(from.AddDays(i)))];
-        return Query.View == CalendarView.Month ? new ReleaseMonthBoard(dates, Today, Chosen) : new ReleaseHours(dates, Today, Chosen);
+        var searched = Query.Search.Length > 0;     // a phone then begins at the top: the search stays in view and no hit lies above it
+        return Query.View == CalendarView.Month ? new ReleaseMonthBoard(dates, Today, Chosen) { FromTop = searched } : new ReleaseHours(dates, Today, Chosen) { FromTop = searched };
     }
 }
 
@@ -232,6 +250,12 @@ public abstract class CalendarBase(BaseSessionBridge bridge, ReadAuthenticationV
         var query = _board.Query;
         MediaPages.Head(page, "calendar.title", CalendarPage.Path, query.Kind, _board.Texts, k => (query with { Kind = k }).Href);
 
+        // a phone opens the field with the search key of its top bar, so no row stands in the way
+        page.Add(new FilterBar("calendar.search", query.Path, [])
+        {
+            SearchValue = query.Search, SearchPlaceholderKey = "calendar.search", SearchLabelKey = "calendar.search", Keep = query.Kept, PhoneOnAsk = true,
+        });
+
         static string Key(CalendarView view) => "calendar.view." + view.ToString().ToLowerInvariant();
         CalendarView[] views = [CalendarView.Day, CalendarView.Week, CalendarView.Month];
         string Step(int by) => _board.At(CalendarStep.Move(query.View, _board.Chosen, by)).Href;
@@ -243,7 +267,8 @@ public abstract class CalendarBase(BaseSessionBridge bridge, ReadAuthenticationV
             Segments = segments,
             Trailing = new CalendarToggle((query with { All = !query.All }).Href, "calendar.list.mine", Ic.HeartLine, !query.All),
         });
-        page.Add(_board.View());
+        // the message stands in place of the empty days: a phone scrolls to today and would pass it
+        page.Add(_board.FoundNothing ? new EmptyState(Ic.Search, "calendar.none-found", actionHref: (query with { Search = "" }).Href, actionKey: "calendar.search-clear", actionIcon: Ic.X) { Compact = true } : _board.View());
     }
 }
 

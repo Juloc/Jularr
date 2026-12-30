@@ -23,12 +23,12 @@ namespace Jularr.Web.Pages;
 
 /// <summary>The services the favourites read with, as one dependency of the pages and of the part that adds the next titles.</summary>
 public sealed class FavoriteReads(BaseSessionBridge bridge, ReadWatchlistV1 watchlist, ReadWatchlistCountV1 count, ReadCollectionsV1 collections, ReadCollectionWorksV1 collectionWorks, ReadAuthenticationV1 authentication,
-    ReadProfileV1 profile, ReadLibraryFilterOptionsV1 options)
+    ReadProfileV1 profile, ReadLibraryFilterOptionsV1 options, AniListFavorites aniList)
 {
     public const MediaFilterParts Parts = MediaFilterParts.All;
 
     /// <summary>The address of a favourites list: every page's words, the collection (<c>list</c>) and the select mode (<c>sel</c>).</summary>
-    public static MediaListQuery Query(PageContext c, LibraryKind? kind, int size) => MediaListQuery.Read(c, FavoritesPageBase.Path, kind, Parts, size, sizes: true, keep: ["list", "sel"]);
+    public static MediaListQuery Query(PageContext c, LibraryKind? kind, int size) => MediaListQuery.Read(c, FavoritesPageBase.Path, kind, Parts, size, sizes: true, keep: ["list", "sel", AniListFavorites.Field]);
 
     /// <summary>The titles of one page. <paramref name="whole"/>: also the choices of the filter and how many there are.</summary>
     public async Task<(FavoriteTitles? Titles, Error? Failed)> ReadAsync(PageContext c, MediaListQuery query, bool whole)
@@ -37,9 +37,18 @@ public sealed class FavoriteReads(BaseSessionBridge bridge, ReadWatchlistV1 watc
         if (scope is null) return (null, Error.Forbidden("no_account"));
         try
         {
+            var status = FavoritesPageBase.Word(query, AniListFavorites.Field);
+            if (status is not null && !AniListFavorites.IsStatus(status)) return (null, Error.NotFound("list_not_found", "No such list."));
+            // the lists of a connected account stand beside the collections; one of them shows instead of the favourites
+            var linked = await aniList.ReadAsync(status, query.Number, c.Ct);
             IReadOnlyList<CollectionV1>? lists = null;
             try { lists = [.. await collections.ExecuteAsync<BaseDataList<CollectionV1>>(new CollectionsParametersV1(), c.Ct)]; }
             catch (SecurityException) { /* the module Collections is off: no lists */ }
+            if (linked?.Status is not null)
+            {
+                var shownIn = new FavoriteTitles([], lists, null) { AniList = linked };
+                return (await WithLanguagesAsync(shownIn, linked.Entries.Count > 0, c.Ct), null);
+            }
             var wanted = FavoritesPageBase.Word(query, "list");
             if (wanted == FavoritesPageBase.New) return lists is null ? (null, NoCollection) : (new FavoriteTitles([], lists, null), null);
             CollectionV1? shown = null;
@@ -57,15 +66,7 @@ public sealed class FavoriteReads(BaseSessionBridge bridge, ReadWatchlistV1 watc
                 ? await watchlist.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(wish, c.Ct)
                 : await collectionWorks.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new CollectionWorksParametersV1(shown.Id, query.Number, query.Per, types, subtypes, f.YearFrom, f.YearTo, f.ProgressStateId, query.Sort, search,
                     f.StoredGenres, f.StoredNotGenres, f.Sound, f.Subtitles, f.MinimumRating, includeDetails: true, f.AvailabilityTypeIds), c.Ct);
-            var read = new FavoriteTitles(titles.Items, lists, shown);
-            var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
-            if (who.ProfileId is { } profileId && titles.Items.Count > 0)
-                try
-                {
-                    var own = await profile.ExecuteAsync<ReadProfileResultV1>(new ReadProfileParametersV1(profileId), c.Ct);
-                    read = read with { FirstLanguage = own.FirstContentLanguage, SecondLanguage = own.SecondContentLanguage };
-                }
-                catch (SecurityException) { /* no right to the profile: no language flags */ }
+            var read = await WithLanguagesAsync(new FavoriteTitles(titles.Items, lists, shown) { AniList = linked }, titles.Items.Count > 0, c.Ct);
             if (!whole) return (read, null);
             // the choices are those of the medium: what is here and what was asked for
             read = read with { Choices = await options.ExecuteAsync<LibraryFilterOptionsV1>(new ReadLibraryParametersV1(types, mediaSubtypeIds: subtypes), c.Ct) };
@@ -75,6 +76,19 @@ public sealed class FavoriteReads(BaseSessionBridge bridge, ReadWatchlistV1 watc
         }
         catch (SecurityException) { return (FavoriteTitles.Off, null); }
         catch (UnauthorizedAccessException) { return (null, Error.Forbidden("no_account")); }
+    }
+
+    // the person's own languages for the flags of the cards
+    private async Task<FavoriteTitles> WithLanguagesAsync(FavoriteTitles read, bool wanted, CancellationToken ct)
+    {
+        var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: ct);
+        if (who.ProfileId is not { } profileId || !wanted) return read;
+        try
+        {
+            var own = await profile.ExecuteAsync<ReadProfileResultV1>(new ReadProfileParametersV1(profileId), ct);
+            return read with { FirstLanguage = own.FirstContentLanguage, SecondLanguage = own.SecondContentLanguage };
+        }
+        catch (SecurityException) { return read; }     // no right to the profile: no language flags
     }
 
     private static Error NoCollection => Error.NotFound("collection_not_found", "No such collection.");
@@ -87,6 +101,8 @@ public sealed record FavoriteTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnl
     public static readonly FavoriteTitles Off = new([], null, null) { IsOff = true };
 
     public bool IsOff { get; private init; }
+    /// <summary>The lists of the person's AniList account; null while none is connected or the module is off.</summary>
+    public AniListShelf? AniList { get; init; }
     public string? FirstLanguage { get; init; }
     public string? SecondLanguage { get; init; }
     public int? Total { get; init; }
@@ -171,7 +187,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, FavoriteReads 
         _titles = titles;
         _creating = Word(_query, "list") == New && !titles.IsOff;
         _renaming = titles.Shown is { IsSmart: false } && c.Query("rename") == "1";
-        _selecting = titles.Shown is not { IsSmart: true } && Word(_query, "sel") == "1";
+        _selecting = titles.Shown is not { IsSmart: true } && titles.AniList?.Status is null && Word(_query, "sel") == "1";
         return null;
     }
 
@@ -255,21 +271,30 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, FavoriteReads 
         }
         if (_choosing is { } chosen) { ChooseForm(page, chosen); return; }
 
-        MediaPages.Head(page, "favorites.title", Path, kind, _texts, k => (_query with { Kind = k, Number = 1 }).Href);
+        MediaPages.Head(page, "favorites.title", Path, kind, _texts, k => _titles.AniList?.Status is null ? (_query with { Kind = k, Number = 1 }).Href : Address(k));
         if (_titles.IsOff) { page.Add(new EmptyState("heart", "favorites.off", "favorites.off_text")); return; }
         var pages = _titles.Total is { } total ? _query.Pages(total) : null;
         AddActions(page, own, pages);
 
         // the person's collections are the tabs of the bar; a new one is an action of the page
-        NavLink[] lists = _titles.Collections is { Count: > 0 } collections
-            ? [new NavLink(Of(null).Href, "favorites.all", shown is null), .. collections.Select(x => new NavLink(Of(x.Id.ToString(CultureInfo.InvariantCulture)).Href, "favorites.lists", x.Id == shown?.Id) { Text = x.Name })] : [];
+        var linked = _titles.AniList;
+        var status = linked?.Status;
+        NavLink[] lists = _titles.Collections is { Count: > 0 } || linked is not null
+            ? [new NavLink(Of(null).Href, "favorites.all", shown is null && status is null), .. (_titles.Collections ?? []).Select(x => new NavLink(Of(x.Id.ToString(CultureInfo.InvariantCulture)).Href, "favorites.lists", x.Id == shown?.Id) { Text = x.Name }),
+                .. linked?.Tabs(_texts, status) ?? []] : [];
         page.Add(new MediaListBar(_query.Path, "favorites.lists", lists)
         {
-            Query = _query.Search.Length > 0 ? _query.Search : null, Keep = _query.Keep,
-            FilterHref = FilterSheet.Opener(SheetId), FilterCount = _query.Filter.Count,
-            SortFields = [.. MediaListQuery.SortFields.Select(f => new MediaSortField("mylibrary.sort." + f.Word, _query.SortHref(f.Sort), f.Sort == _query.Sort))],
+            // an AniList list has no search, filter or order: a search leads back to the favourites
+            Query = _query.Search.Length > 0 && status is null ? _query.Search : null, Keep = [.. _query.Keep.Where(x => status is null || x.Name != AniListFavorites.Field)],
+            FilterHref = status is null ? FilterSheet.Opener(SheetId) : null, FilterCount = _query.Filter.Count,
+            SortFields = status is null ? [.. MediaListQuery.SortFields.Select(f => new MediaSortField("mylibrary.sort." + f.Word, _query.SortHref(f.Sort), f.Sort == _query.Sort))] : [],
             View = new MediaView(_query.List ? MediaViewMode.List : MediaViewMode.Tiles, _query.Size, _query.ViewHref(false), _query.ViewHref(true)) { SaveTo = MediaSizePage.Path },
         });
+        if (status is not null)
+        {
+            linked!.Show(page, _query, _texts, _titles.FirstLanguage, _titles.SecondLanguage);
+            return;
+        }
         var choices = _titles.Choices;
         page.Add(new FilterSheet(SheetId, "mediafilter.title", _query.Path)
         {
@@ -352,12 +377,12 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, FavoriteReads 
 }
 
 /// <summary>The favourites of every medium in one mixed grid.</summary>
-[Page(Path, Permissions.Session, MaxBody = 16384), Budget(Calls = 8, Trips = 24, Kb = 300)]
+[Page(Path, Permissions.Session, MaxBody = 16384), Budget(Calls = 12, Trips = 34, Kb = 300)]
 public sealed class FavoritesPage(BaseSessionBridge bridge, FavoriteReads reads, CreateCollectionV1 create, UpdateCollectionV1 update, AddCollectionWorkV1 add, RemoveCollectionWorkV1 remove, UpdateWatchlistV1 watchlist, IMemoryCache undo, TextCatalog catalog)
     : FavoritesPageBase(bridge, reads, create, update, add, remove, watchlist, undo, catalog);
 
 /// <summary>The favourites of one medium (<c>/favorites/filme</c>, <c>/favorites/anime</c>; see <see cref="LibraryKind"/>).</summary>
-[Page(Path + "/{kind}", Permissions.Session, MaxBody = 16384), Budget(Calls = 8, Trips = 24, Kb = 300)]
+[Page(Path + "/{kind}", Permissions.Session, MaxBody = 16384), Budget(Calls = 12, Trips = 34, Kb = 300)]
 public sealed class FavoritesKindPage(BaseSessionBridge bridge, FavoriteReads reads, CreateCollectionV1 create, UpdateCollectionV1 update, AddCollectionWorkV1 add, RemoveCollectionWorkV1 remove, UpdateWatchlistV1 watchlist, IMemoryCache undo, TextCatalog catalog)
     : FavoritesPageBase(bridge, reads, create, update, add, remove, watchlist, undo, catalog);
 
