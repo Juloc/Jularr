@@ -22,7 +22,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // four trips: the mapped account, the page with its counts (as the engine counts them)
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 4)]
-public sealed class WantedPage(BaseSessionBridge bridge, ReadWantedPageV1 read) : Page
+public sealed class WantedPage(BaseSessionBridge bridge, ReadWantedPageV1 read) : JularrPage(bridge)
 {
     public const string Path = "/admin/wanted";
     public const string SearchStart = "/admin/wanted/search/";
@@ -47,10 +47,11 @@ public sealed class WantedPage(BaseSessionBridge bridge, ReadWantedPageV1 read) 
         _upgrade = c.Query("view") == "upgrade";
         _number = Math.Clamp(c.QueryInt("page") ?? 1, 1, 1000);
         _here = c.Here;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _data = await read.ExecuteAsync<WantedPageV1>(new ReadWantedParametersV1(_number, PageSize, _upgrade ? WantedViewType.CutoffUnmet : WantedViewType.Missing), c.Ct); }
-        catch (System.Security.SecurityException) { _off = true; /* the Requests module is off */ }
+        await Loading(c, async () =>
+        {
+            try { _data = await read.ExecuteAsync<WantedPageV1>(new ReadWantedParametersV1(_number, PageSize, _upgrade ? WantedViewType.CutoffUnmet : WantedViewType.Missing), c.Ct); }
+            catch (System.Security.SecurityException) { _off = true; /* the Requests module is off */ }
+        });
     }
 
     public override void Define(PageBody page)
@@ -104,39 +105,33 @@ public sealed class WantedPage(BaseSessionBridge bridge, ReadWantedPageV1 read) 
 
 /// <summary>The post door of the automatic search of one wanted title: it is queued as a search run (as the work page does it), then back to the view and page the person was on.</summary>
 [Page(WantedPage.SearchStart + "{id}", DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
-public sealed class WantedSearchPage(BaseSessionBridge bridge, QueueWorksSearchV1 queue) : Page
+public sealed class WantedSearchPage(BaseSessionBridge bridge, QueueWorksSearchV1 queue) : JularrPostPage(bridge)
 {
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (!long.TryParse(c.Route("id"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("wanted_not_found", "No such title."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        if (!long.TryParse(form.Get("work"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var work) || work <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        var back = Back(form.Get("next"), WantedPage.Path);
-        try { await queue.ExecuteAsync<SearchRunQueuedV1>(new WorksBulkParametersV1(), new QueueWorksSearchDataV1([work]), c.Ct); }
-        catch (DataValidationException) { return PageResult.Redirect(back, "wanted.hint.nothing"); }
-        return PageResult.Redirect(back, "wanted.hint.search");
+        if (Id(c) is not { } id) return PageResult.Fail(Error.NotFound("wanted_not_found", "No such title."));
+        return await Posting(c, async () =>
+        {
+            if (!long.TryParse(form.Get("work"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var work) || work <= 0) return Unreadable();
+            var back = Back(form.Get("next"), WantedPage.Path);
+            try { await queue.ExecuteAsync<SearchRunQueuedV1>(new WorksBulkParametersV1(), new QueueWorksSearchDataV1([work]), c.Ct); }
+            catch (DataValidationException) { return PageResult.Redirect(back, "wanted.hint.nothing"); }
+            return PageResult.Redirect(back, "wanted.hint.search");
+        });
     }
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>The post door of "Search all": every target that is not paused is due now (the service marks them and wakes the search), back to the view the person was on.</summary>
 [Page(WantedPage.SearchAllPath, DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
-public sealed class WantedSearchAllPage(BaseSessionBridge bridge, StartWantedSearchV1 start) : Page
+public sealed class WantedSearchAllPage(BaseSessionBridge bridge, StartWantedSearchV1 start) : JularrPostPage(bridge)
 {
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        // no chosen titles: every title of every media type and subtype is due (the service takes none to mean "only the ones already due")
-        await start.ExecuteAsync<UpdateResult>(new StartWantedSearchParametersV1(), new StartWantedSearchDataV1([], [.. Enum.GetValues<MediaType>()], [.. Enum.GetValues<MediaSubtype>()]), c.Ct);
-        return PageResult.Redirect(Back(form.Get("next"), WantedPage.Path), "wanted.hint.search");
+        return await Posting(c, async () =>
+        {
+            // no chosen titles: every title of every media type and subtype is due (the service takes none to mean "only the ones already due")
+            await start.ExecuteAsync<UpdateResult>(new StartWantedSearchParametersV1(), new StartWantedSearchDataV1([], [.. Enum.GetValues<MediaType>()], [.. Enum.GetValues<MediaSubtype>()]), c.Ct);
+            return PageResult.Redirect(Back(form.Get("next"), WantedPage.Path), "wanted.hint.search");
+        });
     }
-
-    public override void Define(PageBody page) { }
 }

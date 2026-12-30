@@ -12,7 +12,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>The question before a download is taken out (DIALOG-01): its partial files go with it, and the release may also be blocked so it is not picked again (the choices of the old page). Called as the mapped account like <see cref="DownloadsPage"/>.</summary>
 [Page("/downloads/remove/{id}", DownloadsPage.Permission, MaxBody = 4096)]
-public sealed class DownloadRemovePage(BaseSessionBridge bridge, RemoveActivityDownloadV1 remove, ApplyActivityDownloadsV1 apply) : Page
+public sealed class DownloadRemovePage(BaseSessionBridge bridge, RemoveActivityDownloadV1 remove, ApplyActivityDownloadsV1 apply) : JularrPage(bridge)
 {
     private static readonly CheckRow[] Choices = [new("1", "downloads.remove.block")];
 
@@ -45,15 +45,16 @@ public sealed class DownloadRemovePage(BaseSessionBridge bridge, RemoveActivityD
         if (!long.TryParse(c.Route("id"), out var id) || id <= 0) return PageResult.Fail(Error.NotFound("download_not_found", "No such download."));
         var client = form.Get("client") is { Length: > 0 } named ? named : null;
         var page = int.TryParse(form.Get("page"), out var n) ? Math.Clamp(n, 1, 1000) : 1;
-        if (!CheckList.TryRead(form, "block", Choices, out var ticked)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+        if (!CheckList.TryRead(form, "block", Choices, out var ticked)) return Unreadable();
         var back = BackOf(form.Get("back"));
         var more = More(form.Get("more"));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var blocks = ticked.Count > 0;
-        if (more.Length == 0) await remove.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(id), new RemoveActivityDownloadDataV1(blocks), c.Ct);
-        else await apply.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new ApplyActivityDownloadsDataV1([id, .. more], blocks ? DownloadBulkActionType.RemoveAndBlock : DownloadBulkActionType.Remove), c.Ct);
-        return PageResult.Redirect(back ?? DownloadViews.Address(DownloadViews.Queue, client), "downloads.hint.done");
+        return await Posting(c, async () =>
+        {
+            var blocks = ticked.Count > 0;
+            if (more.Length == 0) await remove.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(id), new RemoveActivityDownloadDataV1(blocks), c.Ct);
+            else await apply.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new ApplyActivityDownloadsDataV1([id, .. more], blocks ? DownloadBulkActionType.RemoveAndBlock : DownloadBulkActionType.Remove), c.Ct);
+            return PageResult.Redirect(back ?? DownloadViews.Address(DownloadViews.Queue, client), "downloads.hint.done");
+        });
     }
 
     public override void Define(PageBody page) =>

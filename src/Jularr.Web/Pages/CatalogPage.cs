@@ -24,7 +24,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 32768), Budget(Trips = 10)]
 public sealed class CatalogPage(BaseSessionBridge bridge, ReadExternalWorkSyncsV1 read, UpdateExternalWorkSyncV1 update, ReadCoverCacheV1 readCovers, UpdateCoverCacheV1 updateCovers,
-    ReadInstanceModulesV1 readModules, ReadCachingSettingsV1 readCaching, UpdateInstanceModulesV1 updateModules, RunWorkerJobV1 run) : Page
+    ReadInstanceModulesV1 readModules, ReadCachingSettingsV1 readCaching, UpdateInstanceModulesV1 updateModules, RunWorkerJobV1 run) : JularrPage(bridge)
 {
     public const string Path = IntegrationViews.Catalog;
     private const string FormId = "catalog-form";
@@ -50,81 +50,79 @@ public sealed class CatalogPage(BaseSessionBridge bridge, ReadExternalWorkSyncsV
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        await LoadAsync(c.Ct);
+        await Loading(c, async () => await LoadAsync(c.Ct));
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-
-        if (form.Get("do") == "run")
+        return await Posting(c, async () =>
         {
-            await run.ExecuteAsync<UpdateResult>(new JobParametersV1("catalog"), default, c.Ct);
-            return PageResult.Redirect(Path, "discover.hint.run");
-        }
-
-        await LoadAsync(c.Ct);
-        var wrong = new Dictionary<string, string>();
-        var changes = new List<(ExternalWorkSyncV1 Sync, UpdateExternalWorkSyncDataV1 Data)>();
-        foreach (var sync in _syncs)
-        {
-            var ns = sync.Namespace;
-            if (!int.TryParse(form.Get(RateField(ns)).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var rate) || rate is < 1 or > 600) wrong[RateField(ns)] = "out_of_range";
-            var windows = new List<ExternalWorkSyncWindowV1>();
-            for (var i = 0; i < MaxWindows; i++)
+            if (form.Get("do") == "run")
             {
-                var from = form.Get(WindowField(ns, i, true)).Trim();
-                var to = form.Get(WindowField(ns, i, false)).Trim();
-                if (from.Length == 0 && to.Length == 0) continue;
-                var okFrom = TryTime(from, out var start);
-                var okTo = TryTime(to, out var end);
-                if (!okFrom) wrong[WindowField(ns, i, true)] = from.Length == 0 ? "required" : "clock";
-                if (!okTo) wrong[WindowField(ns, i, false)] = to.Length == 0 ? "required" : "clock";
-                if (okFrom && okTo && start == end) wrong[WindowField(ns, i, false)] = "same_time";
-                if (okFrom && okTo) windows.Add(new ExternalWorkSyncWindowV1(start, end));
+                await run.ExecuteAsync<UpdateResult>(new JobParametersV1("catalog"), default, c.Ct);
+                return PageResult.Redirect(Path, "discover.hint.run");
             }
 
-            var pauses = form.Get(PauseField(ns)) == "1";
-            var same = windows.Count == sync.Windows.Count && windows.Zip(sync.Windows).All(pair => pair.First.StartsAt == pair.Second.StartsAt && pair.First.EndsAt == pair.Second.EndsAt);
-            if (!wrong.ContainsKey(RateField(ns)) && !(rate == sync.RequestsPerMinute && pauses == sync.PausesWhileUsed && same))
-                changes.Add((sync, new UpdateExternalWorkSyncDataV1(rate, pauses, sync.Version, new BaseDataList<ExternalWorkSyncWindowV1>([.. windows]))));
-        }
-
-        var days = 0; var megabytes = 0; var format = CoverFormat.Jxl;
-        if (!int.TryParse(form.Get("cover-days").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out days) || days is < 1 or > 365) wrong["cover-days"] = "out_of_range";
-        if (!int.TryParse(form.Get("cover-mb").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out megabytes) || megabytes is < 0 or > 1_000_000) wrong["cover-mb"] = "out_of_range";
-        if (!Enum.TryParse(form.Get("cover-format"), out format) || !Enum.IsDefined(format)) wrong["cover-format"] = "invalid";
-        var mode = form.Get("mode");
-        if (Array.IndexOf(Modes, mode) < 0) wrong["mode"] = "invalid";
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
-
-        try
-        {
-            foreach (var (sync, data) in changes) await update.ExecuteAsync<UpdateResult>(new ExternalWorkSyncParametersV1(sync.Namespace), data, c.Ct);
-            if (days != _covers!.KeepDays || megabytes != _covers.MaximumMegabytes || format != _covers.FormatId)
-                await updateCovers.ExecuteAsync<UpdateResult>(new ReadCoverCacheParametersV1(), new UpdateCoverCacheDataV1(days, megabytes, format, _covers.Version), c.Ct);
-            if (mode != ModeOf(_modules))
+            await LoadAsync(c.Ct);
+            var wrong = new Dictionary<string, string>();
+            var changes = new List<(ExternalWorkSyncV1 Sync, UpdateExternalWorkSyncDataV1 Data)>();
+            foreach (var sync in _syncs)
             {
-                // the switches as they are, except the two that make the mode; the Caching settings stay as they are
-                var caching = await readCaching.ExecuteAsync<CachingSettingsV1>(new ReadInstanceModulesParametersV1(), c.Ct);
-                var inputs = _modules.Select(module => new InstanceModuleInputV1(module.Id, module.Key switch
+                var ns = sync.Namespace;
+                if (!int.TryParse(form.Get(RateField(ns)).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var rate) || rate is < 1 or > 600) wrong[RateField(ns)] = "out_of_range";
+                var windows = new List<ExternalWorkSyncWindowV1>();
+                for (var i = 0; i < MaxWindows; i++)
                 {
-                    "DiscoverCache" => mode != "live",
-                    "LocalDiscovery" => mode == "whole",
-                    _ => module.IsEnabled
-                }, module.Version));
-                await updateModules.ExecuteAsync<UpdateResult>(new UpdateInstanceModulesParametersV1(), new UpdateInstanceModulesDataV1(new BaseDataList<InstanceModuleInputV1>([.. inputs]), caching.CatalogDetailKeepDays, caching.DetailsDiscoverAhead), c.Ct);
-            }
-        }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The catalogue could not be saved.", TextKey: "discover.err." + exception.Code));
-        }
+                    var from = form.Get(WindowField(ns, i, true)).Trim();
+                    var to = form.Get(WindowField(ns, i, false)).Trim();
+                    if (from.Length == 0 && to.Length == 0) continue;
+                    var okFrom = TryTime(from, out var start);
+                    var okTo = TryTime(to, out var end);
+                    if (!okFrom) wrong[WindowField(ns, i, true)] = from.Length == 0 ? "required" : "clock";
+                    if (!okTo) wrong[WindowField(ns, i, false)] = to.Length == 0 ? "required" : "clock";
+                    if (okFrom && okTo && start == end) wrong[WindowField(ns, i, false)] = "same_time";
+                    if (okFrom && okTo) windows.Add(new ExternalWorkSyncWindowV1(start, end));
+                }
 
-        return PageResult.Redirect(Path, "discover.hint.saved");
+                var pauses = form.Get(PauseField(ns)) == "1";
+                var same = windows.Count == sync.Windows.Count && windows.Zip(sync.Windows).All(pair => pair.First.StartsAt == pair.Second.StartsAt && pair.First.EndsAt == pair.Second.EndsAt);
+                if (!wrong.ContainsKey(RateField(ns)) && !(rate == sync.RequestsPerMinute && pauses == sync.PausesWhileUsed && same))
+                    changes.Add((sync, new UpdateExternalWorkSyncDataV1(rate, pauses, sync.Version, new BaseDataList<ExternalWorkSyncWindowV1>([.. windows]))));
+            }
+
+            var days = 0; var megabytes = 0; var format = CoverFormat.Jxl;
+            if (!int.TryParse(form.Get("cover-days").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out days) || days is < 1 or > 365) wrong["cover-days"] = "out_of_range";
+            if (!int.TryParse(form.Get("cover-mb").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out megabytes) || megabytes is < 0 or > 1_000_000) wrong["cover-mb"] = "out_of_range";
+            if (!Enum.TryParse(form.Get("cover-format"), out format) || !Enum.IsDefined(format)) wrong["cover-format"] = "invalid";
+            var mode = form.Get("mode");
+            if (Array.IndexOf(Modes, mode) < 0) wrong["mode"] = "invalid";
+            if (wrong.Count > 0) return WrongFields(wrong);
+
+            try
+            {
+                foreach (var (sync, data) in changes) await update.ExecuteAsync<UpdateResult>(new ExternalWorkSyncParametersV1(sync.Namespace), data, c.Ct);
+                if (days != _covers!.KeepDays || megabytes != _covers.MaximumMegabytes || format != _covers.FormatId)
+                    await updateCovers.ExecuteAsync<UpdateResult>(new ReadCoverCacheParametersV1(), new UpdateCoverCacheDataV1(days, megabytes, format, _covers.Version), c.Ct);
+                if (mode != ModeOf(_modules))
+                {
+                    // the switches as they are, except the two that make the mode; the Caching settings stay as they are
+                    var caching = await readCaching.ExecuteAsync<CachingSettingsV1>(new ReadInstanceModulesParametersV1(), c.Ct);
+                    var inputs = _modules.Select(module => new InstanceModuleInputV1(module.Id, module.Key switch
+                    {
+                        "DiscoverCache" => mode != "live",
+                        "LocalDiscovery" => mode == "whole",
+                        _ => module.IsEnabled
+                    }, module.Version));
+                    await updateModules.ExecuteAsync<UpdateResult>(new UpdateInstanceModulesParametersV1(), new UpdateInstanceModulesDataV1(new BaseDataList<InstanceModuleInputV1>([.. inputs]), caching.CatalogDetailKeepDays, caching.DetailsDiscoverAhead), c.Ct);
+                }
+            }
+            catch (DataValidationException exception)
+            {
+                return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The catalogue could not be saved.", TextKey: "discover.err." + exception.Code));
+            }
+
+            return PageResult.Redirect(Path, "discover.hint.saved");
+        });
     }
 
     private static bool TryTime(string text, out TimeOnly time) => TimeOnly.TryParseExact(text, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out time);

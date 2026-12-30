@@ -80,7 +80,7 @@ public sealed class SetupStartPage(BaseSessionBridge bridge, JularrSetupState se
 /// says "Finish anyway" and finishes all the same (the old wizard asked once more; the list above it is the question). Finishing opens the old host's pages too (its setup gate).
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 1024)]
-public sealed class SetupFinishPage(BaseSessionBridge bridge, ReadSetupProgressV1 read, CompleteSetupV1 complete) : Page
+public sealed class SetupFinishPage(BaseSessionBridge bridge, ReadSetupProgressV1 read, CompleteSetupV1 complete) : JularrPage(bridge)
 {
     public const string Path = "/admin/setup/finish";
 
@@ -90,27 +90,18 @@ public sealed class SetupFinishPage(BaseSessionBridge bridge, ReadSetupProgressV
     public override async ValueTask Load(PageContext c)
     {
         _setupKey = SetupFrame.From(c);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _progress = await read.ExecuteAsync<SetupProgressV1>(new SetupProgressParametersV1(), c.Ct);
+        await Loading(c, async () => { _progress = await read.ExecuteAsync<SetupProgressV1>(new SetupProgressParametersV1(), c.Ct); });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        if (Version(form) is not { } version) return Unreadable();
+        // something changed since the page was shown (a step was done elsewhere, or a required thing went missing)
+        return await Posting(c, async () =>
         {
             await complete.ExecuteAsync<UpdateResult>(new SetupProgressParametersV1(), new FinishSetupDataV1(version, form.Get("accept") == "1"), c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            // something changed since the page was shown (a step was done elsewhere, or a required thing went missing)
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The setup could not be finished.", TextKey: "setup.finish.err"));
-        }
-
-        return PageResult.Redirect(SetupFrame.From(c) is { } key ? SetupFrame.AfterStep(key) : "/");
+            return PageResult.Redirect(SetupFrame.From(c) is { } key ? SetupFrame.AfterStep(key) : "/");
+        }, new() { Invalid = exception => PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The setup could not be finished.", TextKey: "setup.finish.err")) });
     }
 
     public override void Define(PageBody page)

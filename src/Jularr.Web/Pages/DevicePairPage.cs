@@ -20,7 +20,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // four trips: the mapped account, the capabilities, the pairing
 [Page(Path, Permissions.Session, MaxBody = 2048), Budget(Trips = 4)]
-public sealed class DevicePairPage(BaseSessionBridge bridge, ReadInstanceCapabilitiesV1 capabilities, InspectDevicePairingV1 inspect, ApproveDevicePairingV1 approve) : Page
+public sealed class DevicePairPage(BaseSessionBridge bridge, ReadInstanceCapabilitiesV1 capabilities, InspectDevicePairingV1 inspect, ApproveDevicePairingV1 approve) : JularrPage(bridge)
 {
     public const string Path = "/settings/devices";
 
@@ -43,42 +43,37 @@ public sealed class DevicePairPage(BaseSessionBridge bridge, ReadInstanceCapabil
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await Loading(c, async () =>
         {
-            if (!await CanAsync(c.Ct)) { c.Fail(Missing); return; }
-            if (c.Query("code")?.Trim() is { Length: > 0 } code)
-                _device = await inspect.ExecuteAsync<DevicePairingRequestV1>(new ApproveDevicePairingParametersV1(), new InspectDevicePairingDataV1(code), c.Ct);
-        }
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
-        catch (SecurityException) { c.Fail(Missing); }
-        catch (DataValidationException exception) { _problem = exception.Code; }
-        catch (ServiceUnavailableException exception) { _problem = exception.Code; }
+            try
+            {
+                if (!await CanAsync(c.Ct)) { c.Fail(Missing); return; }
+                if (c.Query("code")?.Trim() is { Length: > 0 } code)
+                    _device = await inspect.ExecuteAsync<DevicePairingRequestV1>(new ApproveDevicePairingParametersV1(), new InspectDevicePairingDataV1(code), c.Ct);
+            }
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+            catch (SecurityException) { c.Fail(Missing); }
+            catch (DataValidationException exception) { _problem = exception.Code; }
+            catch (ServiceUnavailableException exception) { _problem = exception.Code; }
+        });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var what = form.Get("do");
         var code = form.Get("code").Trim();
-        if (code.Length is 0 or > CodeLength) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", new Dictionary<string, string> { ["code"] = code.Length == 0 ? "required" : "invalid" }));
+        if (code.Length is 0 or > CodeLength) return WrongFields(new Dictionary<string, string> { ["code"] = code.Length == 0 ? "required" : "invalid" });
         long id = 0;
         if (what == "approve" ? !long.TryParse(form.Get("id"), NumberStyles.None, CultureInfo.InvariantCulture, out id) || id <= 0 : what != "show")
-            return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+            return Unreadable();
+        return await Posting(c, async () =>
         {
             if (!await CanAsync(c.Ct)) return PageResult.Fail(Missing);
             // showing a code pairs nothing: back to this page with the code in the address, where the device is looked up
             if (what == "show") return PageResult.Redirect(Show(code));
             await approve.ExecuteAsync<UpdateResult>(new ApproveDevicePairingParametersV1(), new ApproveDevicePairingDataV1(id, code), c.Ct);
-        }
-        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
-        catch (SecurityException) { return PageResult.Fail(Missing); }
-        catch (DataValidationException exception) { return PageResult.Again(Problem(exception.Code, ErrorKind.Invalid)); }
-        catch (ServiceUnavailableException exception) { return PageResult.Again(Problem(exception.Code, ErrorKind.Unavailable)); }
-        return PageResult.Redirect(Path, "devices.hint.paired");
+            return PageResult.Redirect(Path, "devices.hint.paired");
+        }, new() { Off = Missing, SignedOut = true, Invalid = exception => PageResult.Again(Problem(exception.Code, ErrorKind.Invalid)), Unavailable = exception => PageResult.Again(Problem(exception.Code, ErrorKind.Unavailable)) });
     }
 
     // a refused approval shows the page again (the form posts to the address with the code, so the device is looked up again) with the words of the refusal

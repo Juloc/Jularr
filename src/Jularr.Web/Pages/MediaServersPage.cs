@@ -22,7 +22,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 16384), Budget(Trips = 14)]
 public sealed class MediaServersPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadMediaServerV1 read, SaveMediaServerV1 save, SyncMediaServerV1 sync, ReadMediaServerLinksV1 readLinks,
-    ReadPlexServerV1 readPlex, SyncPlexServerV1 syncPlex, ReadInstanceSettingsV1 readSettings, UpdateInstanceSettingsV1 updateSettings) : Page
+    ReadPlexServerV1 readPlex, SyncPlexServerV1 syncPlex, ReadInstanceSettingsV1 readSettings, UpdateInstanceSettingsV1 updateSettings) : JularrPage(bridge)
 {
     public const string Path = IntegrationViews.Servers;
     private const string FormId = "servers-form";
@@ -61,9 +61,7 @@ public sealed class MediaServersPage(BaseSessionBridge bridge, ReadInstanceModul
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        await LoadAsync(c.Ct);
+        await Loading(c, async () => await LoadAsync(c.Ct));
     }
 
     private static string UrlField(MediaServerType type) => "url-" + type.ProviderKey();
@@ -82,87 +80,88 @@ public sealed class MediaServersPage(BaseSessionBridge bridge, ReadInstanceModul
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var action = form.Get("do");
-        var verb = action.Split(':', 2);
-        var wanted = verb.Length == 2 ? MediaServerTypes.FromProviderKey(verb[1]) : null;
-        var testing = verb[0] == "test" && wanted is not null;
-        try
+        return await Posting(c, async () =>
         {
-            if (action == "plex-sync")
+            var action = form.Get("do");
+            var verb = action.Split(':', 2);
+            var wanted = verb.Length == 2 ? MediaServerTypes.FromProviderKey(verb[1]) : null;
+            var testing = verb[0] == "test" && wanted is not null;
+            try
             {
-                var result = await syncPlex.ExecuteAsync<PlexSyncResultV1>(new PlexServerParametersV1(), default(NoData), c.Ct);
-                return PageResult.Redirect(Path, "mediasrv.hint.plex_synced", [("linked", result.LinkedCount), ("created", result.CreatedCount)]);
-            }
-
-            var modulesOn = await ModulesOnAsync(c.Ct);
-            if (verb[0] == "sync" && wanted is { } syncType && modulesOn)
-            {
-                var result = await sync.ExecuteAsync<MediaServerSyncResultV1>(new MediaServerParametersV1(syncType), default(NoData), c.Ct);
-                return PageResult.Redirect(Path, "mediasrv.hint.synced", [("local", result.LocalCount), ("remote", result.RemoteCount)]);
-            }
-
-            // what was typed, checked here; the backend checks again
-            var wrong = new Dictionary<string, string>();
-            var interval = 0;
-            if (!testing)
-            {
-                var text = form.Get("interval").Trim();
-                if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out interval)) wrong["interval"] = text.Length == 0 ? "required" : "invalid";
-                else if (interval is < 5 or > 1440) wrong["interval"] = "out_of_range";
-            }
-
-            if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-            var changes = new List<(MediaServerType Type, string Url, string? Key)>();
-            if (modulesOn)
-                foreach (var type in Types)
+                if (action == "plex-sync")
                 {
-                    if (testing && wanted != type) continue;
-                    var stored = await read.ExecuteAsync<MediaServerDetailsV1>(new MediaServerParametersV1(type), c.Ct);
-                    var url = form.Get(UrlField(type)).Trim();
-                    var key = form.Get(KeyField(type)).Trim();
-                    if (url.Length > 500) wrong[UrlField(type)] = "too_long";
-                    else if (url.Length == 0 && (key.Length > 0 || testing)) wrong[UrlField(type)] = "required";
-                    if (key.Length > 500) wrong[KeyField(type)] = "too_long";
-                    // a stored key is never sent to another server: a changed server needs the key typed again (a save and a test alike)
-                    else if (key.Length == 0 && url.Length > 0 && !string.IsNullOrEmpty(stored.BaseUrl) && !SameServer(url, stored.BaseUrl)) wrong[KeyField(type)] = "required";
-                    // an unchanged address with no new key is not sent again (a save calls the server); a test always asks it
-                    if (!wrong.ContainsKey(UrlField(type)) && !wrong.ContainsKey(KeyField(type)) && url.Length > 0 && (testing || key.Length > 0 || !Same(url, stored.BaseUrl)))
-                        changes.Add((type, url, key.Length == 0 ? null : key));
+                    var result = await syncPlex.ExecuteAsync<PlexSyncResultV1>(new PlexServerParametersV1(), default(NoData), c.Ct);
+                    return PageResult.Redirect(Path, "mediasrv.hint.plex_synced", [("linked", result.LinkedCount), ("created", result.CreatedCount)]);
                 }
 
-            if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
-
-            var users = 0;
-            foreach (var (type, url, key) in changes)
-            {
-                try { users = (await save.ExecuteAsync<MediaServerTestV1>(new MediaServerParametersV1(type), new SaveMediaServerDataV1(url, key), c.Ct)).UserCount; }
-                catch (DataValidationException exception) when (exception.Field is nameof(SaveMediaServerDataV1.BaseUrl) or nameof(SaveMediaServerDataV1.ApiKey))
+                var modulesOn = await ModulesOnAsync(c.Ct);
+                if (verb[0] == "sync" && wanted is { } syncType && modulesOn)
                 {
-                    var field = exception.Field == nameof(SaveMediaServerDataV1.BaseUrl) ? UrlField(type) : KeyField(type);
-                    return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", new Dictionary<string, string> { [field] = exception.Code }));
+                    var result = await sync.ExecuteAsync<MediaServerSyncResultV1>(new MediaServerParametersV1(syncType), default(NoData), c.Ct);
+                    return PageResult.Redirect(Path, "mediasrv.hint.synced", [("local", result.LocalCount), ("remote", result.RemoteCount)]);
                 }
+
+                // what was typed, checked here; the backend checks again
+                var wrong = new Dictionary<string, string>();
+                var interval = 0;
+                if (!testing)
+                {
+                    var text = form.Get("interval").Trim();
+                    if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out interval)) wrong["interval"] = text.Length == 0 ? "required" : "invalid";
+                    else if (interval is < 5 or > 1440) wrong["interval"] = "out_of_range";
+                }
+
+                if (Version(form) is not { } version) return Unreadable();
+                var changes = new List<(MediaServerType Type, string Url, string? Key)>();
+                if (modulesOn)
+                    foreach (var type in Types)
+                    {
+                        if (testing && wanted != type) continue;
+                        var stored = await read.ExecuteAsync<MediaServerDetailsV1>(new MediaServerParametersV1(type), c.Ct);
+                        var url = form.Get(UrlField(type)).Trim();
+                        var key = form.Get(KeyField(type)).Trim();
+                        if (url.Length > 500) wrong[UrlField(type)] = "too_long";
+                        else if (url.Length == 0 && (key.Length > 0 || testing)) wrong[UrlField(type)] = "required";
+                        if (key.Length > 500) wrong[KeyField(type)] = "too_long";
+                        // a stored key is never sent to another server: a changed server needs the key typed again (a save and a test alike)
+                        else if (key.Length == 0 && url.Length > 0 && !string.IsNullOrEmpty(stored.BaseUrl) && !SameServer(url, stored.BaseUrl)) wrong[KeyField(type)] = "required";
+                        // an unchanged address with no new key is not sent again (a save calls the server); a test always asks it
+                        if (!wrong.ContainsKey(UrlField(type)) && !wrong.ContainsKey(KeyField(type)) && url.Length > 0 && (testing || key.Length > 0 || !Same(url, stored.BaseUrl)))
+                            changes.Add((type, url, key.Length == 0 ? null : key));
+                    }
+
+                if (wrong.Count > 0) return WrongFields(wrong);
+
+                var users = 0;
+                foreach (var (type, url, key) in changes)
+                {
+                    try { users = (await save.ExecuteAsync<MediaServerTestV1>(new MediaServerParametersV1(type), new SaveMediaServerDataV1(url, key), c.Ct)).UserCount; }
+                    catch (DataValidationException exception) when (exception.Field is nameof(SaveMediaServerDataV1.BaseUrl) or nameof(SaveMediaServerDataV1.ApiKey))
+                    {
+                        var field = exception.Field == nameof(SaveMediaServerDataV1.BaseUrl) ? UrlField(type) : KeyField(type);
+                        return WrongFields(new Dictionary<string, string> { [field] = exception.Code });
+                    }
+                }
+
+                if (testing) return PageResult.Redirect(Path, "mediasrv.hint.tested", [("count", users)]);
+
+                // the sync interval: ONE update of the instance settings with this field only, against the version the form was shown with
+                var s = await readSettings.ExecuteAsync<InstanceSettingsDetailsV1>(new ReadInstanceSettingsParametersV1(), c.Ct);
+                if (interval != s.ProviderSyncIntervalMinutes)
+                    await updateSettings.ExecuteAsync<UpdateResult>(new UpdateInstanceSettingsParametersV1(), new UpdateInstanceSettingsDataV1(s.Name, s.UiLocaleId, version, publicUrl: s.PublicUrl, providerSyncIntervalMinutes: interval), c.Ct);
+            }
+            catch (DataValidationException exception)
+            {
+                // the settings changed meanwhile, or a value the backend refuses
+                return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The servers could not be saved.", TextKey: "mediasrv.err.changed"));
+            }
+            catch (ServiceUnavailableException exception)
+            {
+                return PageResult.Again(new Error(ErrorKind.Unavailable, exception.Code, "The server did not answer.", TextKey: "mediasrv.err." + exception.Code));
             }
 
-            if (testing) return PageResult.Redirect(Path, "mediasrv.hint.tested", [("count", users)]);
-
-            // the sync interval: ONE update of the instance settings with this field only, against the version the form was shown with
-            var s = await readSettings.ExecuteAsync<InstanceSettingsDetailsV1>(new ReadInstanceSettingsParametersV1(), c.Ct);
-            if (interval != s.ProviderSyncIntervalMinutes)
-                await updateSettings.ExecuteAsync<UpdateResult>(new UpdateInstanceSettingsParametersV1(), new UpdateInstanceSettingsDataV1(s.Name, s.UiLocaleId, version, publicUrl: s.PublicUrl, providerSyncIntervalMinutes: interval), c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            // the settings changed meanwhile, or a value the backend refuses
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The servers could not be saved.", TextKey: "mediasrv.err.changed"));
-        }
-        catch (ServiceUnavailableException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Unavailable, exception.Code, "The server did not answer.", TextKey: "mediasrv.err." + exception.Code));
-        }
-
-        return PageResult.Redirect(Path, "mediasrv.hint.saved");
+            return PageResult.Redirect(Path, "mediasrv.hint.saved");
+        });
     }
 
     public override void Define(PageBody page)
@@ -225,7 +224,7 @@ public sealed class MediaServersPage(BaseSessionBridge bridge, ReadInstanceModul
 
 /// <summary>The question before a media server is disconnected (DIALOG-01): its key is deleted and the links go; the progress in Jularr stays.</summary>
 [Page(MediaServersPage.Path + "/{kind}/disconnect", DownloadsPage.Permission, MaxBody = 1024), Budget(Trips = 5)]
-public sealed class MediaServerDisconnectPage(BaseSessionBridge bridge, DisconnectMediaServerV1 disconnect, DisconnectPlexServerV1 disconnectPlex) : Page
+public sealed class MediaServerDisconnectPage(BaseSessionBridge bridge, DisconnectMediaServerV1 disconnect, DisconnectPlexServerV1 disconnectPlex) : JularrPage(bridge)
 {
     internal static string Address(string kind) => MediaServersPage.Path + "/" + kind + "/disconnect";
 
@@ -237,19 +236,19 @@ public sealed class MediaServerDisconnectPage(BaseSessionBridge bridge, Disconne
     {
         if (!Known(c.Route("kind"))) { c.Fail(Error.NotFound("server_not_found", "No such server.")); return; }
         _kind = c.Route("kind")!;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) c.Fail(Error.Forbidden("no_account"));
+        await Loading(c, () => ValueTask.CompletedTask);
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var kind = c.Route("kind");
         if (!Known(kind)) return PageResult.Fail(Error.NotFound("server_not_found", "No such server."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        if (kind == "plex") await disconnectPlex.ExecuteAsync<UpdateResult>(new PlexServerParametersV1(), default(NoData), c.Ct);
-        else await disconnect.ExecuteAsync<UpdateResult>(new MediaServerParametersV1(MediaServerTypes.FromProviderKey(kind!)!.Value), default(NoData), c.Ct);
-        return PageResult.Redirect(MediaServersPage.Path, "mediasrv.hint.disconnected");
+        return await Posting(c, async () =>
+        {
+            if (kind == "plex") await disconnectPlex.ExecuteAsync<UpdateResult>(new PlexServerParametersV1(), default(NoData), c.Ct);
+            else await disconnect.ExecuteAsync<UpdateResult>(new MediaServerParametersV1(MediaServerTypes.FromProviderKey(kind!)!.Value), default(NoData), c.Ct);
+            return PageResult.Redirect(MediaServersPage.Path, "mediasrv.hint.disconnected");
+        });
     }
 
     public override void Define(PageBody page)

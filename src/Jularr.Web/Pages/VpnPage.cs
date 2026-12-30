@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// Adding or editing a profile stays on the old page (the "⋮"). The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 4096)]
-public sealed class VpnPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadVpnProfilesV1 readProfiles, ReadVpnSourcesV1 readSources, CheckVpnProfileV1 check, StopVpnProfileV1 stop) : Page
+public sealed class VpnPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadVpnProfilesV1 readProfiles, ReadVpnSourcesV1 readSources, CheckVpnProfileV1 check, StopVpnProfileV1 stop) : JularrPage(bridge)
 {
     public const string Path = DownloadViews.Vpn;
     public const string OldPage = "/Admin/Network";
@@ -72,12 +72,13 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadInstanceModulesV1 read
         if (_q.Length > 100) _q = _q[..100];
         _group = null;
         foreach (var (group, slug, _) in Groups) if (slug == c.Query("group")) _group = group;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _moduleOff = !await VpnModuleOnAsync(c.Ct);
-        if (_moduleOff) return;
-        _profiles = [.. await readProfiles.ExecuteAsync<BaseDataList<VpnProfileV1>>(new ReadVpnProfilesParametersV1(), c.Ct)];
-        _sources = [.. (await readSources.ExecuteAsync<BaseDataList<VpnSourceV1>>(new ReadVpnSourcesParametersV1(), c.Ct)).Select(source => new Source(source.GroupId, KeyOf(source), source.Name, source.UseVpn))];
+        await Loading(c, async () =>
+        {
+            _moduleOff = !await VpnModuleOnAsync(c.Ct);
+            if (_moduleOff) return;
+            _profiles = [.. await readProfiles.ExecuteAsync<BaseDataList<VpnProfileV1>>(new ReadVpnProfilesParametersV1(), c.Ct)];
+            _sources = [.. (await readSources.ExecuteAsync<BaseDataList<VpnSourceV1>>(new ReadVpnSourcesParametersV1(), c.Ct)).Select(source => new Source(source.GroupId, KeyOf(source), source.Name, source.UseVpn))];
+        });
     }
 
     // The profile's two icons post here (PRG back to the page).
@@ -86,12 +87,13 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadInstanceModulesV1 read
         var action = form.Get("do");
         var idText = form.Get("id") is { Length: > 0 } fromForm ? fromForm : c.Query("id");
         if (action is not ("check" or "stop") || !long.TryParse(idText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        if (!await VpnModuleOnAsync(c.Ct)) return PageResult.Redirect(Path);
-        if (action == "check") await check.ExecuteAsync<VpnTunnelV1>(new VpnProfileParametersV1(id), default(NoData), c.Ct);
-        else await stop.ExecuteAsync<UpdateResult>(new VpnProfileParametersV1(id), default(NoData), c.Ct);
-        return PageResult.Redirect(Path, "vpn.hint.done");
+        return await Posting(c, async () =>
+        {
+            if (!await VpnModuleOnAsync(c.Ct)) return PageResult.Redirect(Path);
+            if (action == "check") await check.ExecuteAsync<VpnTunnelV1>(new VpnProfileParametersV1(id), default(NoData), c.Ct);
+            else await stop.ExecuteAsync<UpdateResult>(new VpnProfileParametersV1(id), default(NoData), c.Ct);
+            return PageResult.Redirect(Path, "vpn.hint.done");
+        });
     }
 
     /// <summary>Whether the instance has the VPN module on; the VPN services refuse every call while it is off.</summary>
@@ -187,7 +189,7 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadInstanceModulesV1 read
 
 /// <summary>The post door of the switches of <see cref="VpnPage"/>: the key says which source (<c>connection-12</c>, <c>provider-3</c>, <c>browser</c>), <c>active</c> says on or off. The backend refuses a LAN-only source and clears the route caches in the same request.</summary>
 [Page(Start + "{key}", DownloadsPage.Permission, MaxBody = 4096)]
-public sealed class VpnSwitchPage(BaseSessionBridge bridge, SetConnectionVpnV1 setConnection, SetProviderVpnV1 setProvider, SetBrowserVpnV1 setBrowser) : Page
+public sealed class VpnSwitchPage(BaseSessionBridge bridge, SetConnectionVpnV1 setConnection, SetProviderVpnV1 setProvider, SetBrowserVpnV1 setBrowser) : JularrPage(bridge)
 {
     public const string Start = "/vpn/switch/";
 
@@ -203,9 +205,8 @@ public sealed class VpnSwitchPage(BaseSessionBridge bridge, SetConnectionVpnV1 s
         // Exactly "0" or "1": anything else is no switch.
         if (form.Get("active") is not ("0" or "1")) return PageResult.Fail(Error.Invalid("invalid", "The switch must be on or off."));
         var data = new SetSourceVpnDataV1(form.Get("active") == "1");
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        // A source that has no switch (LAN-only, or nothing routes it): nothing changed.
+        return await Posting(c, async () =>
         {
             if (key == "browser") await setBrowser.ExecuteAsync<UpdateResult>(new SetBrowserVpnParametersV1(), data, c.Ct);
             else if (key.StartsWith("connection-", StringComparison.Ordinal) && long.TryParse(key["connection-".Length..], out var connection) && connection > 0)
@@ -213,14 +214,8 @@ public sealed class VpnSwitchPage(BaseSessionBridge bridge, SetConnectionVpnV1 s
             else if (key.StartsWith("provider-", StringComparison.Ordinal) && long.TryParse(key["provider-".Length..], out var provider) && provider > 0)
                 await setProvider.ExecuteAsync<UpdateResult>(new SetProviderVpnParametersV1(provider), data, c.Ct);
             else return PageResult.Fail(Error.NotFound("not_found", "No such source."));
-        }
-        catch (DataValidationException exception)
-        {
-            // A source that has no switch (LAN-only, or nothing routes it): nothing changed.
-            return PageResult.Fail(Error.Invalid(exception.Code, "This source cannot go through the VPN."));
-        }
-
-        return PageResult.Redirect(DownloadViews.Back(form.Get("next"), VpnPage.Path), "vpn.hint.done");
+            return PageResult.Redirect(DownloadViews.Back(form.Get("next"), VpnPage.Path), "vpn.hint.done");
+        }, new() { Invalid = exception => PageResult.Fail(Error.Invalid(exception.Code, "This source cannot go through the VPN.")) });
     }
 
     public override void Define(PageBody page) => page.Title("vpn.title");

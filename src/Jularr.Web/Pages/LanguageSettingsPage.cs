@@ -17,7 +17,7 @@ namespace Jularr.Web.Pages;
 /// The profile's name and interface language are not here; the update posts back the current ones unchanged.
 /// </summary>
 [Page(Path, Permissions.Session, MaxBody = 4096), Budget(Trips = 6)]
-public sealed class LanguageSettingsPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, UpdateProfileV1 updateProfile, ReadProfileMediaV1 readMedia, UpdateProfileMediaV1 updateMedia) : Page
+public sealed class LanguageSettingsPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, UpdateProfileV1 updateProfile, ReadProfileMediaV1 readMedia, UpdateProfileMediaV1 updateMedia) : JularrPage(bridge)
 {
     public const string Path = "/settings/languages";
 
@@ -34,17 +34,14 @@ public sealed class LanguageSettingsPage(BaseSessionBridge bridge, ReadAuthentic
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await Loading(c, async () =>
         {
             if (await WhoAsync(c.Ct) is not { } who) { c.Fail(Error.Forbidden("no_account")); return; }
             _canEdit = who.CanEdit;
             _profile = await readProfile.ExecuteAsync<ReadProfileResultV1>(new ReadProfileParametersV1(who.ProfileId), c.Ct);
             try { _media = [.. await readMedia.ExecuteAsync<BaseDataList<ProfileMediaV1>>(new ReadProfileParametersV1(who.ProfileId), c.Ct)]; }
             catch (SecurityException) { _media = []; }
-        }
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        }, new() { SignedOut = true });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -61,11 +58,9 @@ public sealed class LanguageSettingsPage(BaseSessionBridge bridge, ReadAuthentic
         var second = Language("second");
         var hidden = form.GetAll("hidden").Distinct().Take(50).ToArray();
         if (hidden.Any(x => x.Length is 0 or > 32)) wrong["hidden"] = "invalid";
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
+        if (wrong.Count > 0) return WrongFields(wrong);
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
             if (await WhoAsync(c.Ct) is not { } who) return PageResult.Fail(Error.Forbidden("no_account"));
             if (!who.CanEdit) return PageResult.Fail(Error.Forbidden("forbidden"));
@@ -74,14 +69,8 @@ public sealed class LanguageSettingsPage(BaseSessionBridge bridge, ReadAuthentic
             await updateProfile.ExecuteAsync<UpdateResult>(new UpdateProfileParametersV1(who.ProfileId), data, c.Ct);
             // the hidden media types are the ticked ones; without any media list there is nothing to save
             if (form.Get("has_media") == "1") await updateMedia.ExecuteAsync<UpdateResult>(new UpdateProfileParametersV1(who.ProfileId), new UpdateProfileMediaDataV1(hidden), c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The settings could not be saved.", TextKey: "languages.err.save"));
-        }
-        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
-
-        return PageResult.Redirect(Path, "languages.hint.saved");
+            return PageResult.Redirect(Path, "languages.hint.saved");
+        }, new() { SignedOut = true, Invalid = exception => PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The settings could not be saved.", TextKey: "languages.err.save")) });
     }
 
     public override void Define(PageBody page)

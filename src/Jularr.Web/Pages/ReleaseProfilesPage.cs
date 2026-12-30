@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// the form is <see cref="ReleaseProfileEditPage"/>, the question before a delete <see cref="ReleaseProfileDeletePage"/>. The data comes from the backend's services as the mapped account. Nothing here changes how releases are scored.
 /// </summary>
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 4)]
-public sealed class ReleaseProfilesPage(BaseSessionBridge bridge, ReadReleaseProfilesV1 read, ReadAcquisitionTagsV1 readTags) : Page
+public sealed class ReleaseProfilesPage(BaseSessionBridge bridge, ReadReleaseProfilesV1 read, ReadAcquisitionTagsV1 readTags) : JularrPage(bridge)
 {
     public const string Path = "/admin/profiles/releases";
     internal const string New = Path + "/new";
@@ -33,14 +33,15 @@ public sealed class ReleaseProfilesPage(BaseSessionBridge bridge, ReadReleasePro
     public override async ValueTask Load(PageContext c)
     {
         _number = Math.Clamp(c.QueryInt("page") ?? 1, 1, 1000);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await Loading(c, async () =>
         {
-            _items = (await read.ExecuteAsync<PageResult<ReleaseProfileDetailsV1>>(new ReadAcquisitionPolicyParametersV1(null, _number, PageSize), c.Ct)).Items;
-            _tags = await TagNames(readTags, c.Ct);
-        }
-        catch (SecurityException) { /* the Acquisition module or the right is off: the empty state says so */ }
+            try
+            {
+                _items = (await read.ExecuteAsync<PageResult<ReleaseProfileDetailsV1>>(new ReadAcquisitionPolicyParametersV1(null, _number, PageSize), c.Ct)).Items;
+                _tags = await TagNames(readTags, c.Ct);
+            }
+            catch (SecurityException) { /* the Acquisition module or the right is off: the empty state says so */ }
+        });
     }
 
     // every tag by its id (a hundred are far more than a home setup has)
@@ -84,35 +85,21 @@ public sealed class ReleaseProfilesPage(BaseSessionBridge bridge, ReadReleasePro
 /// The release profile form, for a new profile (<c>/admin/profiles/releases/new</c>) and an existing one (<c>/admin/profiles/releases/{id}</c>): one form, one save. The words are one per line (a line between slashes is a pattern). A failed save shows what was typed again.
 /// </summary>
 [Page(ReleaseProfilesPage.Path + "/{id}", DownloadsPage.Permission, MaxBody = 16384), Budget(Trips = 5)]
-public sealed class ReleaseProfileEditPage(BaseSessionBridge bridge, ReadReleaseProfileV1 read, ReadAcquisitionTagsV1 readTags, ReadAcquisitionConnectionsV1 readConnections, SaveReleaseProfileV1 save) : Page
+public sealed class ReleaseProfileEditPage(BaseSessionBridge bridge, ReadReleaseProfileV1 read, ReadAcquisitionTagsV1 readTags, ReadAcquisitionConnectionsV1 readConnections, SaveReleaseProfileV1 save) : EditPage<ReleaseProfileDetailsV1>(bridge)
 {
     private static readonly MediaType[] Types = [MediaType.Movie, MediaType.Series, MediaType.Book, MediaType.Music, MediaType.Game];
-    private bool _isNew;
-    private long _id;
-    private ReleaseProfileDetailsV1? _item;
     private IReadOnlyList<AcquisitionTagDetailsV1> _tags = [];
     private IReadOnlyList<AcquisitionConnectionDetailsV1> _indexers = [];
 
-    // "new" or a positive id
-    private static bool TryKey(string? key, out bool isNew, out long id)
-    {
-        id = 0;
-        isNew = key == "new";
-        return isNew || (long.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out id) && id > 0);
-    }
+    protected override Error NotThere => Error.NotFound("release_profile_not_found", "No such release profile.");
 
-    public override async ValueTask Load(PageContext c)
+    protected override Refusals Reading => new() { Missing = NotThere };
+
+    protected override async ValueTask Read(PageContext c)
     {
-        if (!TryKey(c.Route("id"), out _isNew, out _id)) { c.Fail(Error.NotFound("release_profile_not_found", "No such release profile.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
-        {
-            if (!_isNew) _item = await read.ExecuteAsync<ReleaseProfileDetailsV1>(new ReleaseProfileParametersV1(_id), c.Ct);
-            _tags = (await readTags.ExecuteAsync<PageResult<AcquisitionTagDetailsV1>>(new ReadAcquisitionTagsParametersV1(1, 100), c.Ct)).Items;
-            _indexers = (await readConnections.ExecuteAsync<PageResult<AcquisitionConnectionDetailsV1>>(new ReadAcquisitionConnectionsParametersV1(1, 100, AcquisitionConnectionRole.Search), c.Ct)).Items;
-        }
-        catch (KeyNotFoundException) { c.Fail(Error.NotFound("release_profile_not_found", "No such release profile.")); }
+        if (!IsNew) Item = await read.ExecuteAsync<ReleaseProfileDetailsV1>(new ReleaseProfileParametersV1(Key), c.Ct);
+        _tags = (await readTags.ExecuteAsync<PageResult<AcquisitionTagDetailsV1>>(new ReadAcquisitionTagsParametersV1(1, 100), c.Ct)).Items;
+        _indexers = (await readConnections.ExecuteAsync<PageResult<AcquisitionConnectionDetailsV1>>(new ReadAcquisitionConnectionsParametersV1(1, 100, AcquisitionConnectionRole.Search), c.Ct)).Items;
     }
 
     private static string[] Words(string text) => text.Split(['\r', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -120,9 +107,9 @@ public sealed class ReleaseProfileEditPage(BaseSessionBridge bridge, ReadRelease
     // The same codes the quality profile editor knows, else the general words.
     internal static string ErrorKey(string code) => code is "required" or "invalid_type" or "outdated_version" or "unknown_reference" or "duplicate_value" or "in_use" ? "relprof.err." + code : "relprof.err.other";
 
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    protected override async ValueTask<PageResult> Save(PageContext c, FormData form)
     {
-        if (!TryKey(c.Route("id"), out var isNew, out var id)) return PageResult.Fail(Error.NotFound("release_profile_not_found", "No such release profile."));
+        var (isNew, id) = (IsNew, Key);
         var wrong = new Dictionary<string, string>();
         var name = form.Get("name").Trim();
         if (name.Length == 0) wrong["name"] = "required"; else if (name.Length > 100) wrong["name"] = "too_long";
@@ -152,31 +139,24 @@ public sealed class ReleaseProfileEditPage(BaseSessionBridge bridge, ReadRelease
         long? version = null;
         if (!isNew)
         {
-            if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var v) || v <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+            if (Version(form) is not { } v) return Unreadable();
             version = v;
         }
 
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
+        if (wrong.Count > 0) return WrongFields(wrong);
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
             await save.ExecuteAsync<SavedAcquisitionPolicyV1>(new SaveAcquisitionPolicyParametersV1(),
                 new SaveReleaseProfileDataV1(isNew ? null : id, type, name, form.Get("enabled") == "1", required, ignored, indexer, [.. tags], version), c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The release profile could not be saved.", TextKey: ErrorKey(exception.Code)));
-        }
-
-        return PageResult.Redirect(ReleaseProfilesPage.Path, "relprof.hint.saved");
+            return PageResult.Redirect(ReleaseProfilesPage.Path, "relprof.hint.saved");
+        }, new() { Invalid = exception => PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The release profile could not be saved.", TextKey: ErrorKey(exception.Code))) });
     }
 
     public override void Define(PageBody page)
     {
         page.Title("relprof.profile").Back(ReleaseProfilesPage.Path).Layout("narrow stack");
-        var item = _item;
+        var item = Item;
         var typeChoices = new[] { new Choice("", "relprof.all_types") }.Concat(Types.Select(t => new Choice(((byte)t).ToString(CultureInfo.InvariantCulture), "rules.media." + t.ToString().ToLowerInvariant()))).ToArray();
         var indexerChoices = new[] { new Choice("", "relprof.any_indexer") }.Concat(_indexers.Select(x => new Choice(x.Id.ToString(CultureInfo.InvariantCulture), "", Text: x.Name))).ToArray();
         var tagRows = _tags.Select(t => new CheckRow(t.Id.ToString(CultureInfo.InvariantCulture), null, item?.TagIds.Contains(t.Id) ?? false, t.Label)).ToArray();
@@ -192,50 +172,28 @@ public sealed class ReleaseProfileEditPage(BaseSessionBridge bridge, ReadRelease
         var bar = new List<IComponent> { new LinkButton(ReleaseProfilesPage.Path, "common.cancel", ButtonKind.Quiet), new Button("common.save", ButtonKind.Primary) };
         if (item is not null) bar.Insert(0, new LinkButton(ReleaseProfileDeletePage.Address(item.Id), "relprof.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash });
         children.Add(new ActionBar(null, null, [.. bar]));
-        page.Add(new Form(_isNew ? ReleaseProfilesPage.New : ReleaseProfilesPage.Edit(_id), [.. children]));
+        page.Add(new Form(IsNew ? ReleaseProfilesPage.New : ReleaseProfilesPage.Edit(Key), [.. children]));
     }
 }
 
 /// <summary>The question before a release profile is deleted (DIALOG-01). A title no longer meets the profile's words afterwards; nothing else depends on it.</summary>
 [Page(ReleaseProfilesPage.Path + "/{id}/delete", DownloadsPage.Permission, MaxBody = 1024), Budget(Trips = 6)]
-public sealed class ReleaseProfileDeletePage(BaseSessionBridge bridge, ReadReleaseProfileV1 read, DeleteReleaseProfileV1 delete) : Page
+public sealed class ReleaseProfileDeletePage(BaseSessionBridge bridge, ReadReleaseProfileV1 read, DeleteReleaseProfileV1 delete) : DeletePage<ReleaseProfileDetailsV1>(bridge)
 {
     internal static string Address(long id) => ReleaseProfilesPage.Edit(id) + "/delete";
 
-    private ReleaseProfileDetailsV1? _item;
+    protected override Error NotThere => Error.NotFound("release_profile_not_found", "No such release profile.");
 
-    public override async ValueTask Load(PageContext c)
+    protected override Refusals Removing => new() { Invalid = exception => PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The release profile could not be deleted.", TextKey: ReleaseProfileEditPage.ErrorKey(exception.Code))) };
+
+    protected override async ValueTask<ReleaseProfileDetailsV1?> Read(PageContext c, long id) => await read.ExecuteAsync<ReleaseProfileDetailsV1>(new ReleaseProfileParametersV1(id), c.Ct);
+
+    protected override async ValueTask<PageResult> Remove(PageContext c, long id, long version)
     {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) { c.Fail(Error.NotFound("release_profile_not_found", "No such release profile.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _item = await read.ExecuteAsync<ReleaseProfileDetailsV1>(new ReleaseProfileParametersV1(id), c.Ct); }
-        catch (KeyNotFoundException) { c.Fail(Error.NotFound("release_profile_not_found", "No such release profile.")); }
-    }
-
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
-    {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("release_profile_not_found", "No such release profile."));
-        if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await delete.ExecuteAsync<UpdateResult>(new DeleteReleaseProfileParametersV1(id, version), default(NoData), c.Ct); }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The release profile could not be deleted.", TextKey: ReleaseProfileEditPage.ErrorKey(exception.Code)));
-        }
-
+        await delete.ExecuteAsync<UpdateResult>(new DeleteReleaseProfileParametersV1(id, version), default(NoData), c.Ct);
         return PageResult.Redirect(ReleaseProfilesPage.Path, "relprof.hint.deleted");
     }
 
-    public override void Define(PageBody page)
-    {
-        var item = _item!;
-        page.Title("relprof.delete").AddDialog(new ConfirmDialog("relprof.delete_title", [new Muted(new Say("relprof.delete_text", ("name", item.Name)))], "relprof.delete",
-            Address(item.Id), ReleaseProfilesPage.Edit(item.Id), icon: Ic.Trash, problem: Form.Problem)
-        {
-            Fields = [new HiddenField("version", item.Version.ToString(CultureInfo.InvariantCulture))],
-            TitleValues = [("name", item.Name)],
-        });
-    }
+    public override void Define(PageBody page) =>
+        Ask(page, "relprof.delete", new Muted(new Say("relprof.delete_text", ("name", Item.Name))), "relprof.delete", Address(Item.Id), ReleaseProfilesPage.Edit(Item.Id), Item.Version, Item.Name);
 }

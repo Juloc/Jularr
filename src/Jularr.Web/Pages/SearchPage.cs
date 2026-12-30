@@ -20,7 +20,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 16384)]
 public sealed class SearchPage(BaseSessionBridge bridge, ReadIndexerSearchSourcesV1 readSources, SearchIndexersV1 search, RecognizeIndexerReleaseV1 recognize,
-    GrabIndexerReleaseV1 grab, DownloadIndexerReleaseV1 download, TextCatalog catalog) : Page
+    GrabIndexerReleaseV1 grab, DownloadIndexerReleaseV1 download, TextCatalog catalog) : JularrPage(bridge)
 {
     public const string Path = "/admin/search";
     private const int PerSource = 50, MaxRows = 150, MaxPick = 100;
@@ -46,30 +46,31 @@ public sealed class SearchPage(BaseSessionBridge bridge, ReadIndexerSearchSource
         _q = (c.Query("q") ?? "").Trim();
         if (_q.Length > 200) _q = _q[..200];
         (_here, _filter, _texts) = (c.Here, ReleaseFilter.Of(c) with { Words = "", Source = null }, catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _sources = [.. await readSources.ExecuteAsync<BaseDataList<IndexerSearchSourceV1>>(new IndexerSearchParametersV1(), c.Ct)]; }
-        catch (System.Security.SecurityException) { _off = true; }
-        if (_sources.Count == 0) return;
-        _source = long.TryParse(c.Query("source"), NumberStyles.None, CultureInfo.InvariantCulture, out var s) && _sources.Any(x => x.Id == s) ? s : null;
-        _category = int.TryParse(c.Query("cat"), NumberStyles.None, CultureInfo.InvariantCulture, out var cat) && MainCategories.Contains(cat) ? cat : null;
-        if (_q.Length == 0) return;
-
-        var clock = Stopwatch.StartNew();
-        _result = await search.ExecuteAsync<IndexerSearchResultV1>(new IndexerSearchParametersV1(),
-            new IndexerSearchDataV1(_q, IndexerSearchType.Search, _source is { } one ? [one] : [], _category is { } main ? [main] : [], PerSource, 0), c.Ct);
-        _seconds = clock.Elapsed.TotalSeconds;
-        var rows = new List<ReleaseRow>();
-        foreach (var release in _result.Releases.Take(MaxRows))
+        await Loading(c, async () =>
         {
-            // the button of the row says whether the release will be imported, so every name is recognised; a release the backend no longer knows has no title
-            IndexerReleaseWorkV1? work = null;
-            try { work = await recognize.ExecuteAsync<IndexerReleaseWorkV1>(new IndexerReleaseParametersV1(release.ReleaseId), new NoData(), c.Ct); }
-            catch (DataValidationException) { /* downloads only */ }
-            rows.Add(ReleaseRow.From(release, work));
-        }
+            try { _sources = [.. await readSources.ExecuteAsync<BaseDataList<IndexerSearchSourceV1>>(new IndexerSearchParametersV1(), c.Ct)]; }
+            catch (System.Security.SecurityException) { _off = true; }
+            if (_sources.Count == 0) return;
+            _source = long.TryParse(c.Query("source"), NumberStyles.None, CultureInfo.InvariantCulture, out var s) && _sources.Any(x => x.Id == s) ? s : null;
+            _category = int.TryParse(c.Query("cat"), NumberStyles.None, CultureInfo.InvariantCulture, out var cat) && MainCategories.Contains(cat) ? cat : null;
+            if (_q.Length == 0) return;
 
-        _rows = rows;
+            var clock = Stopwatch.StartNew();
+            _result = await search.ExecuteAsync<IndexerSearchResultV1>(new IndexerSearchParametersV1(),
+                new IndexerSearchDataV1(_q, IndexerSearchType.Search, _source is { } one ? [one] : [], _category is { } main ? [main] : [], PerSource, 0), c.Ct);
+            _seconds = clock.Elapsed.TotalSeconds;
+            var rows = new List<ReleaseRow>();
+            foreach (var release in _result.Releases.Take(MaxRows))
+            {
+                // the button of the row says whether the release will be imported, so every name is recognised; a release the backend no longer knows has no title
+                IndexerReleaseWorkV1? work = null;
+                try { work = await recognize.ExecuteAsync<IndexerReleaseWorkV1>(new IndexerReleaseParametersV1(release.ReleaseId), new NoData(), c.Ct); }
+                catch (DataValidationException) { /* downloads only */ }
+                rows.Add(ReleaseRow.From(release, work));
+            }
+
+            _rows = rows;
+        });
     }
 
     // The row button and the dock post here: field "do" is "grab", the ids are release ids (the row's in the address, ticked ones in the form). Whether a release is imported or only downloaded is decided here, from the name, not from the browser.
@@ -79,23 +80,24 @@ public sealed class SearchPage(BaseSessionBridge bridge, ReadIndexerSearchSource
         var ids = form.GetAll("id").Append(c.Query("id") ?? "").Where(ReleaseResults.IsId).Distinct().Take(MaxPick).ToArray();
         if (ids.Length == 0) return PageResult.Fail(Error.Invalid("invalid", "No release chosen."));
         var back = DownloadViews.Back(form.Get("next") is { Length: > 0 } sent ? sent : c.Here, Path);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        int done = 0, failed = 0;
-        foreach (var id in ids)
+        return await Posting(c, async () =>
         {
-            var parameters = new IndexerReleaseParametersV1(id);
-            try
+            int done = 0, failed = 0;
+            foreach (var id in ids)
             {
-                var work = await recognize.ExecuteAsync<IndexerReleaseWorkV1>(parameters, new NoData(), c.Ct);
-                if (work.WantedItemId is { } wanted) await grab.ExecuteAsync<UpdateResult>(parameters, new GrabIndexerReleaseDataV1(wanted), c.Ct);
-                else await download.ExecuteAsync<UpdateResult>(parameters, new NoData(), c.Ct);
-                done++;
+                var parameters = new IndexerReleaseParametersV1(id);
+                try
+                {
+                    var work = await recognize.ExecuteAsync<IndexerReleaseWorkV1>(parameters, new NoData(), c.Ct);
+                    if (work.WantedItemId is { } wanted) await grab.ExecuteAsync<UpdateResult>(parameters, new GrabIndexerReleaseDataV1(wanted), c.Ct);
+                    else await download.ExecuteAsync<UpdateResult>(parameters, new NoData(), c.Ct);
+                    done++;
+                }
+                catch (DataValidationException) { failed++; }
             }
-            catch (DataValidationException) { failed++; }
-        }
 
-        return failed == 0 ? PageResult.Redirect(back, "search.hint.sent", [("count", done)]) : PageResult.Redirect(back, "search.hint.partial", [("done", done), ("failed", failed)]);
+            return failed == 0 ? PageResult.Redirect(back, "search.hint.sent", [("count", done)]) : PageResult.Redirect(back, "search.hint.partial", [("done", done), ("failed", failed)]);
+        });
     }
 
     public override void Define(PageBody page)

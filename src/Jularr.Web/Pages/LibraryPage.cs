@@ -84,7 +84,7 @@ public sealed record LibraryTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnly
 /// <summary>
 /// The person's library: <c>/library</c> (every medium mixed) and <c>/library/{kind}</c>, the started titles on top. Search, filter (<see cref="MediaFilter"/>), sort and view (tiles with their size, or a list) live in base's <see cref="MediaListBar"/>;
 /// the titles come in pages of <see cref="MediaListQuery.PageSize"/>, the next ones added in place by base's <see cref="Pager"/> (<see cref="LibraryRows"/>). /// </summary>
-public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, ReadContinueV1 continueReader, ReadLibraryFilterOptionsV1 options, TextCatalog catalog) : Page
+public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, ReadContinueV1 continueReader, ReadLibraryFilterOptionsV1 options, TextCatalog catalog) : JularrPage(bridge)
 {
     private const string SheetId = "filter";
 
@@ -104,10 +104,10 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         _year = DateTime.UtcNow.Year;
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         var withStarted = _query.Search.Length == 0 && _query.Filter.Count == 0 && _query.Number == 1;
-        _titles = await LibraryTitles.ReadAsync(c, _query, bridge, authentication, readProfile, read, withStarted && music is null ? continueReader : null, options);
+        _titles = await LibraryTitles.ReadAsync(c, _query, Bridge, authentication, readProfile, read, withStarted && music is null ? continueReader : null, options);
         if (_titles is not null && withStarted && music is not null)
         {
-            await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+            await using var scope = await Bridge.EnterAsync(c.Request.HttpContext, c.Ct);
             if (scope is not null) _music = await music.ReadAsync(c, continueReader);
         }
     }

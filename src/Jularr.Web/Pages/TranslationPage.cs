@@ -23,7 +23,7 @@ namespace Jularr.Web.Pages;
 [Page(Path, DownloadsPage.Permission, MaxBody = 8192), Budget(Trips = 5)]
 public sealed class TranslationPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadLocalTranslationModelsV1 readModels, ReadBookTranslationProgressV1 readProgress, ReadTranslatedBooksV1 readBooks,
     SaveTranslationMachinesV1 saveMachines, SaveTranslationModelV1 saveModel, SaveTranslationFreeBytesV1 saveFreeBytes, CheckTranslationMachinesV1 check, PullLocalTranslationModelV1 pull,
-    BenchmarkLocalTranslationModelV1 benchmark) : Page
+    BenchmarkLocalTranslationModelV1 benchmark) : JularrPage(bridge)
 {
     public const string Path = SystemViews.Translation;
     private const string WorkPage = "/works/";
@@ -41,13 +41,14 @@ public sealed class TranslationPage(BaseSessionBridge bridge, ReadInstanceModule
     public override async ValueTask Load(PageContext c)
     {
         _number = Math.Clamp(c.QueryInt("page") ?? 1, 1, 1000);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _off = !await ModuleOnAsync(c.Ct);
-        if (_off) return;
-        _models = await readModels.ExecuteAsync<LocalTranslationModelsV1>(cancellationToken: c.Ct);
-        _progress = await readProgress.ExecuteAsync<BookTranslationProgressV1>(cancellationToken: c.Ct);
-        _books = (await readBooks.ExecuteAsync<PageResult<TranslatedBookV1>>(new TranslatedBooksParametersV1(_number, PageSize), c.Ct)).Items;
+        await Loading(c, async () =>
+        {
+            _off = !await ModuleOnAsync(c.Ct);
+            if (_off) return;
+            _models = await readModels.ExecuteAsync<LocalTranslationModelsV1>(cancellationToken: c.Ct);
+            _progress = await readProgress.ExecuteAsync<BookTranslationProgressV1>(cancellationToken: c.Ct);
+            _books = (await readBooks.ExecuteAsync<PageResult<TranslatedBookV1>>(new TranslatedBooksParametersV1(_number, PageSize), c.Ct)).Items;
+        });
     }
 
     /// <summary>Whether the instance has the Translation module on; the translation services refuse every call while it is off.</summary>
@@ -60,31 +61,32 @@ public sealed class TranslationPage(BaseSessionBridge bridge, ReadInstanceModule
     {
         var action = form.Get("do");
         if (action is not ("save" or "check" or "pull" or "test")) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        if (!await ModuleOnAsync(c.Ct)) return PageResult.Redirect(Path);
-        try
+        return await Posting(c, async () =>
         {
-            switch (action)
+            if (!await ModuleOnAsync(c.Ct)) return PageResult.Redirect(Path);
+            try
             {
-                case "check":
-                    await check.ExecuteAsync<UpdateResult>(new LocalTranslationModelsParametersV1(), default(NoData), c.Ct);
-                    return PageResult.Redirect(Path, "translation.hint.checked");
-                case "pull":
-                    if (!int.TryParse(form.Get("machine"), NumberStyles.None, CultureInfo.InvariantCulture, out var machine) || machine > 100 || form.Get("model") is not { Length: > 0 and <= 100 } pulled) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-                    await pull.ExecuteAsync<UpdateResult>(new LocalTranslationPullParametersV1(pulled, machine), default(NoData), c.Ct);
-                    return PageResult.Redirect(Path, "translation.hint.pulled");
-                case "test":
-                    if (form.Get("model") is not { Length: > 0 and <= 100 } tested) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-                    var result = await benchmark.ExecuteAsync<LocalTranslationBenchmarkV1>(new LocalTranslationModelParametersV1(tested), default(NoData), c.Ct);
-                    var speed = result.TokensPerSecond.Length == 0 ? 0 : (int)Math.Round(result.TokensPerSecond.Average(), MidpointRounding.AwayFromZero);
-                    return PageResult.Redirect(Path, "translation.hint.tested", [("speed", speed)]);
-                default:
-                    return await SaveAsync(c, form);
+                switch (action)
+                {
+                    case "check":
+                        await check.ExecuteAsync<UpdateResult>(new LocalTranslationModelsParametersV1(), default(NoData), c.Ct);
+                        return PageResult.Redirect(Path, "translation.hint.checked");
+                    case "pull":
+                        if (!int.TryParse(form.Get("machine"), NumberStyles.None, CultureInfo.InvariantCulture, out var machine) || machine > 100 || form.Get("model") is not { Length: > 0 and <= 100 } pulled) return Unreadable();
+                        await pull.ExecuteAsync<UpdateResult>(new LocalTranslationPullParametersV1(pulled, machine), default(NoData), c.Ct);
+                        return PageResult.Redirect(Path, "translation.hint.pulled");
+                    case "test":
+                        if (form.Get("model") is not { Length: > 0 and <= 100 } tested) return Unreadable();
+                        var result = await benchmark.ExecuteAsync<LocalTranslationBenchmarkV1>(new LocalTranslationModelParametersV1(tested), default(NoData), c.Ct);
+                        var speed = result.TokensPerSecond.Length == 0 ? 0 : (int)Math.Round(result.TokensPerSecond.Average(), MidpointRounding.AwayFromZero);
+                        return PageResult.Redirect(Path, "translation.hint.tested", [("speed", speed)]);
+                    default:
+                        return await SaveAsync(c, form);
+                }
             }
-        }
-        catch (DataValidationException exception) { return Refused(exception.Code); }
-        catch (ServiceUnavailableException exception) { return Refused(exception.Code); }
+            catch (DataValidationException exception) { return Refused(exception.Code); }
+            catch (ServiceUnavailableException exception) { return Refused(exception.Code); }
+        });
     }
 
     private static PageResult Refused(string code) => PageResult.Again(new Error(ErrorKind.Invalid, code, "The step was refused.", TextKey: "translation.err." + code));
@@ -107,7 +109,7 @@ public sealed class TranslationPage(BaseSessionBridge bridge, ReadInstanceModule
             else freeBytes = (long)Math.Round(gigabytes * 1e9);
         }
 
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
+        if (wrong.Count > 0) return WrongFields(wrong);
 
         var machines = machineText.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         await saveMachines.ExecuteAsync<UpdateResult>(new LocalTranslationModelsParametersV1(), new TranslationMachinesDataV1(machines), c.Ct);

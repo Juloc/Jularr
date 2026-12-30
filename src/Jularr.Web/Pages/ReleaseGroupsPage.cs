@@ -17,7 +17,7 @@ namespace Jularr.Web.Pages;
 /// and a group to add are saved together (<see cref="RateReleaseGroupV1"/>, <see cref="AddReleaseGroupV1"/>); a profile names what a good or bad group is worth. Not built: the search box, the media-type filter and the order of the old page.
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 16384), Budget(Trips = 5)]
-public sealed class ReleaseGroupsPage(BaseSessionBridge bridge, ReadReleaseGroupsV1 read, ReadReleaseGroupFiguresV1 readFigures, AddReleaseGroupV1 add, RateReleaseGroupV1 rate) : Page
+public sealed class ReleaseGroupsPage(BaseSessionBridge bridge, ReadReleaseGroupsV1 read, ReadReleaseGroupFiguresV1 readFigures, AddReleaseGroupV1 add, RateReleaseGroupV1 rate) : JularrPage(bridge)
 {
     public const string Path = ProfileViews.Groups;
     private const int PageSize = 25;
@@ -42,15 +42,16 @@ public sealed class ReleaseGroupsPage(BaseSessionBridge bridge, ReadReleaseGroup
     {
         _filter = FilterOf(c.Query("filter"));
         _number = Math.Clamp(c.QueryInt("page") ?? 1, 1, 1000);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        // without the Acquisition module there are no groups
-        try
+        await Loading(c, async () =>
         {
-            _groups = (await read.ExecuteAsync<PageResult<ReleaseGroupDetailsV1>>(new ReadReleaseGroupsParametersV1(null, _number, PageSize, Filters.First(x => x.Key == _filter).Filter), c.Ct)).Items;
-            _figures = await readFigures.ExecuteAsync<ReleaseGroupFiguresV1>(new ReleaseGroupScopeParametersV1(), c.Ct);
-        }
-        catch (SecurityException) { _groups = []; }
+            // without the Acquisition module there are no groups
+            try
+            {
+                _groups = (await read.ExecuteAsync<PageResult<ReleaseGroupDetailsV1>>(new ReadReleaseGroupsParametersV1(null, _number, PageSize, Filters.First(x => x.Key == _filter).Filter), c.Ct)).Items;
+                _figures = await readFigures.ExecuteAsync<ReleaseGroupFiguresV1>(new ReleaseGroupScopeParametersV1(), c.Ct);
+            }
+            catch (SecurityException) { _groups = []; }
+        });
     }
 
     // What the form posts: the groups shown (ids), each with the rating it had and the one chosen, and a new name. Only a changed rating is saved.
@@ -58,32 +59,33 @@ public sealed class ReleaseGroupsPage(BaseSessionBridge bridge, ReadReleaseGroup
     {
         var back = Address(FilterOf(c.Query("filter")), Math.Clamp(c.QueryInt("page") ?? 1, 1, 1000));
         var name = form.Get("new").Trim();
-        if (name.Length > 64) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", new Dictionary<string, string> { ["new"] = "too_long" }));
+        if (name.Length > 64) return WrongFields(new Dictionary<string, string> { ["new"] = "too_long" });
         var changes = new List<(long Id, ReleaseGroupRating? Rating)>();
         foreach (var text in form.GetAll("ids").Distinct().Take(PageSize))
         {
-            if (!long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+            if (!long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return Unreadable();
             var was = form.Get("was" + text);
             var now = form.Get("r" + text);
             if (was == now) continue;
-            if (now.Length > 0 && !(byte.TryParse(now, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && Enum.IsDefined((ReleaseGroupRating)value))) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+            if (now.Length > 0 && !(byte.TryParse(now, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && Enum.IsDefined((ReleaseGroupRating)value))) return Unreadable();
             changes.Add((id, now.Length == 0 ? null : (ReleaseGroupRating)byte.Parse(now, CultureInfo.InvariantCulture)));
         }
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
-            foreach (var (id, rating) in changes) await rate.ExecuteAsync<UpdateResult>(new ReleaseGroupParametersV1(id), new RateReleaseGroupDataV1(rating), c.Ct);
-            if (name.Length > 0) await add.ExecuteAsync<SavedReleaseGroupV1>(new SaveAcquisitionPolicyParametersV1(), new AddReleaseGroupDataV1(name), c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The groups could not be saved.", TextKey: "groups.err.save"));
-        }
-        catch (KeyNotFoundException) { return PageResult.Redirect(back, "groups.hint.gone"); }
+            try
+            {
+                foreach (var (id, rating) in changes) await rate.ExecuteAsync<UpdateResult>(new ReleaseGroupParametersV1(id), new RateReleaseGroupDataV1(rating), c.Ct);
+                if (name.Length > 0) await add.ExecuteAsync<SavedReleaseGroupV1>(new SaveAcquisitionPolicyParametersV1(), new AddReleaseGroupDataV1(name), c.Ct);
+            }
+            catch (DataValidationException exception)
+            {
+                return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The groups could not be saved.", TextKey: "groups.err.save"));
+            }
+            catch (KeyNotFoundException) { return PageResult.Redirect(back, "groups.hint.gone"); }
 
-        return PageResult.Redirect(back, "groups.hint.saved");
+            return PageResult.Redirect(back, "groups.hint.saved");
+        });
     }
 
     private int CountOf(string key) => _figures is not { } f ? 0 : key switch

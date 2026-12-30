@@ -217,15 +217,16 @@ public sealed class WorkSeasonPart(BaseSessionBridge bridge, ReadWorkManagementV
     public override async ValueTask Load(PageContext c)
     {
         if (!WorkActions.TryIds(c, out var id, out var season)) { c.Fail(Error.NotFound("work_not_found", "No such title.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await bridge.LoadingAsync(c, async () =>
         {
-            var work = await read.ExecuteAsync<WorkManagementV1>(new WorkParametersV1(id), c.Ct);
-            _table = new WorkUnits(work, work.WantedItemId, catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage)).Season(season);
-        }
-        catch (KeyNotFoundException) { _table = null; }
-        if (_table is null) c.Fail(Error.NotFound("work_not_found", "No such season."));
+            try
+            {
+                var work = await read.ExecuteAsync<WorkManagementV1>(new WorkParametersV1(id), c.Ct);
+                _table = new WorkUnits(work, work.WantedItemId, catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage)).Season(season);
+            }
+            catch (KeyNotFoundException) { _table = null; }
+            if (_table is null) c.Fail(Error.NotFound("work_not_found", "No such season."));
+        });
     }
 
     public override IComponent Define() => _table!;

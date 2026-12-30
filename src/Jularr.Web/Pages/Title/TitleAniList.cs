@@ -214,7 +214,7 @@ internal static class TitleAniList
 
 /// <summary>The one post door of a title's AniList entry: the fields that are sent change, the others stay, and AniList has them at once; <c>gone</c> takes the title off the list; the hint takes the last change back. When AniList does not answer nothing changes, and the page says so.</summary>
 [Page(Start + "{id}" + End, Base.Service.Permissions.Session, MaxBody = 40_000, PostOnly = true), Budget(Calls = 4, Trips = 24)]
-public sealed class TitleAniListPage(BaseSessionBridge bridge, ReadWorkAniListV1 read, SaveWorkAniListEntryV1 save, DeleteWorkAniListEntryV1 remove) : Page
+public sealed class TitleAniListPage(BaseSessionBridge bridge, ReadWorkAniListV1 read, SaveWorkAniListEntryV1 save, DeleteWorkAniListEntryV1 remove) : JularrPostPage(bridge)
 {
     private const string Start = TitlePage.Path, End = "/anilist";
     private const int MaxBack = 200, Most = 9999;
@@ -222,15 +222,12 @@ public sealed class TitleAniListPage(BaseSessionBridge bridge, ReadWorkAniListV1
     /// <param name="entry">Which of the title's entries (AniList's own number); null: the one that is being followed.</param>
     public static string Door(long work, int? entry = null) => Start + work.ToString(CultureInfo.InvariantCulture) + End + "?" + TitleAniList.Which + "=" + entry?.ToString(CultureInfo.InvariantCulture);
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<Base.Ui.PageResult> Post(PageContext c, FormData form)
     {
         if (!TitlePage.TryId(c.Route("id"), out var id)) return Base.Ui.PageResult.Fail(Error.NotFound("title_not_found", "No such title."));
         var back = RequestChecks.LocalOrNull(form.Get("back") is { Length: > 0 } sent ? sent : c.Query("back")) is { Length: <= MaxBack } local ? local : TitlePage.AddressOf(id) + "?tab=" + TitleBody.AniList;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return Base.Ui.PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        // the form that saves itself puts the old value back and says so; a key leads back to the page with the reason
+        return await Posting(c, async () =>
         {
             var which = new WorkAniListParametersV1(id, c.QueryInt(TitleAniList.Which) is > 0 and { } asked ? asked : null);
             var state = TitleAniListState.Of(await read.ExecuteAsync<WorkAniListV1>(which, c.Ct));
@@ -242,16 +239,7 @@ public sealed class TitleAniListPage(BaseSessionBridge bridge, ReadWorkAniListV1
             await TitleAniListState.KeepAsync(c, id, state.Entry.MediaId, undo ? null : state.Here);
             if (undo) return Base.Ui.PageResult.Redirect(back, "title.hint.undone");
             return Base.Ui.PageResult.Redirect(back, here.Gone ? "title.anilist.hint_removed" : "title.anilist.hint_saved", null, new HintAction(Door(id, state.Entry.MediaId) + "&undo=1&back=" + Uri.EscapeDataString(back), "title.hint.undo", Post: true));
-        }
-        catch (ServiceUnavailableException exception)
-        {
-            // the form that saves itself puts the old value back and says so; a key leads back to the page with the reason
-            return c.Request.Headers["X-Base-Autosave"] == "1" ? Base.Ui.PageResult.Fail(AniListSettingsPage.Problem(exception.Code, ErrorKind.Unavailable)) : Base.Ui.PageResult.Redirect(back, "anilist.err." + exception.Code);
-        }
-        catch (DataValidationException) { return Base.Ui.PageResult.Fail(Error.Invalid("invalid", "The entry could not be read.")); }
-        catch (KeyNotFoundException) { return Base.Ui.PageResult.Fail(Error.NotFound("title_not_found", "No such title.")); }
-        catch (System.Security.SecurityException) { return Base.Ui.PageResult.Fail(Error.Forbidden("module_off", "AniList is off.")); }
-        catch (UnauthorizedAccessException) { return Base.Ui.PageResult.Fail(Error.Forbidden("no_account")); }
+        }, new() { Missing = Error.NotFound("title_not_found", "No such title."), Off = Error.Forbidden("module_off", "AniList is off."), SignedOut = true, Invalid = _ => Base.Ui.PageResult.Fail(Error.Invalid("invalid", "The entry could not be read.")), Unavailable = exception => c.Request.Headers["X-Base-Autosave"] == "1" ? Base.Ui.PageResult.Fail(AniListSettingsPage.Problem(exception.Code, ErrorKind.Unavailable)) : Base.Ui.PageResult.Redirect(back, "anilist.err." + exception.Code) });
     }
 
     // the entry with the fields that were sent; a field that was not sent stays, a wrong one refuses the whole (null)
@@ -289,6 +277,4 @@ public sealed class TitleAniListPage(BaseSessionBridge bridge, ReadWorkAniListV1
         if (form.Get("whole") == "1") here = here with { Private = form.Get("private") == "1", Lists = [.. state.Lists.Where((_, i) => form.Get("list" + i.ToString(plain)) == "1").Select(x => x.Name)] };
         return here;
     }
-
-    public override void Define(PageBody page) { }
 }

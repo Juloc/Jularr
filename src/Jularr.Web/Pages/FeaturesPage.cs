@@ -16,7 +16,7 @@ namespace Jularr.Web.Pages;
 /// A media type is saved after the modules in a step of its own; the modules are the likelier refusal, so they go first.
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 16384), Budget(Trips = 4)]
-public sealed class FeaturesPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadCachingSettingsV1 readCaching, UpdateInstanceModulesV1 updateModules, ReadInstanceMediaV1 readMedia, UpdateInstanceMediaV1 updateMedia, IConfiguration configuration) : Page
+public sealed class FeaturesPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadCachingSettingsV1 readCaching, UpdateInstanceModulesV1 updateModules, ReadInstanceMediaV1 readMedia, UpdateInstanceMediaV1 updateMedia, IConfiguration configuration) : JularrPage(bridge)
 {
     public const string Path = SystemViews.Features;
 
@@ -38,62 +38,64 @@ public sealed class FeaturesPage(BaseSessionBridge bridge, ReadInstanceModulesV1
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _modules = [.. await readModules.ExecuteAsync<BaseDataList<InstanceModuleDetailsV1>>(new ReadInstanceModulesParametersV1(), c.Ct)];
-        _media = [.. await readMedia.ExecuteAsync<BaseDataList<InstanceMediaDetailsV1>>(new ReadInstanceMediaParametersV1(), c.Ct)];
+        await Loading(c, async () =>
+        {
+            _modules = [.. await readModules.ExecuteAsync<BaseDataList<InstanceModuleDetailsV1>>(new ReadInstanceModulesParametersV1(), c.Ct)];
+            _media = [.. await readMedia.ExecuteAsync<BaseDataList<InstanceMediaDetailsV1>>(new ReadInstanceMediaParametersV1(), c.Ct)];
+        });
     }
 
     // What the form posts: every switch as shown with the version it was shown at, so one save is one consistent step (a stale version is refused by the backend).
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var modules = await readModules.ExecuteAsync<BaseDataList<InstanceModuleDetailsV1>>(new ReadInstanceModulesParametersV1(), c.Ct);
-        var media = await readMedia.ExecuteAsync<BaseDataList<InstanceMediaDetailsV1>>(new ReadInstanceMediaParametersV1(), c.Ct);
-        var inputs = new List<InstanceModuleInputV1>();
-        foreach (var module in modules)
+        return await Posting(c, async () =>
         {
-            if (!TryVersion(form.Get("mv." + module.Key), out var version)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-            inputs.Add(new InstanceModuleInputV1(module.Id, form.Get("m." + module.Key) == "1", version));
-        }
+            var modules = await readModules.ExecuteAsync<BaseDataList<InstanceModuleDetailsV1>>(new ReadInstanceModulesParametersV1(), c.Ct);
+            var media = await readMedia.ExecuteAsync<BaseDataList<InstanceMediaDetailsV1>>(new ReadInstanceMediaParametersV1(), c.Ct);
+            var inputs = new List<InstanceModuleInputV1>();
+            foreach (var module in modules)
+            {
+                if (!TryVersion(form.Get("mv." + module.Key), out var version)) return Unreadable();
+                inputs.Add(new InstanceModuleInputV1(module.Id, form.Get("m." + module.Key) == "1", version));
+            }
 
-        var changes = new List<UpdateInstanceMediaDataV1>();
-        foreach (var item in media)
-        {
-            if (!TryVersion(form.Get("tv." + item.Key), out var version)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-            var on = form.Get("t." + item.Key) == "1";
-            if (on != item.IsEnabled) changes.Add(new UpdateInstanceMediaDataV1(item.Key, on, version));
-        }
+            var changes = new List<UpdateInstanceMediaDataV1>();
+            foreach (var item in media)
+            {
+                if (!TryVersion(form.Get("tv." + item.Key), out var version)) return Unreadable();
+                var on = form.Get("t." + item.Key) == "1";
+                if (on != item.IsEnabled) changes.Add(new UpdateInstanceMediaDataV1(item.Key, on, version));
+            }
 
-        try
-        {
-            var caching = await readCaching.ExecuteAsync<CachingSettingsV1>(new ReadInstanceModulesParametersV1(), c.Ct);
-            await updateModules.ExecuteAsync<UpdateResult>(new UpdateInstanceModulesParametersV1(),
-                new UpdateInstanceModulesDataV1(new BaseDataList<InstanceModuleInputV1>(inputs), caching.CatalogDetailKeepDays, caching.DetailsDiscoverAhead), c.Ct);
-            // the types before the subtypes: a subtype turns on only below an enabled type
-            var bySubtype = media.ToDictionary(item => item.Key, item => item.IsSubtype);
             try
             {
-                foreach (var change in changes.OrderBy(change => bySubtype[change.Key]))
+                var caching = await readCaching.ExecuteAsync<CachingSettingsV1>(new ReadInstanceModulesParametersV1(), c.Ct);
+                await updateModules.ExecuteAsync<UpdateResult>(new UpdateInstanceModulesParametersV1(),
+                    new UpdateInstanceModulesDataV1(new BaseDataList<InstanceModuleInputV1>(inputs), caching.CatalogDetailKeepDays, caching.DetailsDiscoverAhead), c.Ct);
+                // the types before the subtypes: a subtype turns on only below an enabled type
+                var bySubtype = media.ToDictionary(item => item.Key, item => item.IsSubtype);
+                try
                 {
-                    await updateMedia.ExecuteAsync<UpdateResult>(new UpdateInstanceMediaParametersV1(), change, c.Ct);
+                    foreach (var change in changes.OrderBy(change => bySubtype[change.Key]))
+                    {
+                        await updateMedia.ExecuteAsync<UpdateResult>(new UpdateInstanceMediaParametersV1(), change, c.Ct);
+                    }
+                }
+                catch (DataValidationException)
+                {
+                    // the modules are saved already: the page opens fresh and says so, and that the media types were not (all) saved
+                    await LibraryKind.ReadOnAsync(configuration["BASE_DB"]!, c.Ct);
+                    return PageResult.Redirect(Path, "features.hint.media_not_saved");
                 }
             }
-            catch (DataValidationException)
+            catch (DataValidationException exception)
             {
-                // the modules are saved already: the page opens fresh and says so, and that the media types were not (all) saved
-                await LibraryKind.ReadOnAsync(configuration["BASE_DB"]!, c.Ct);
-                return PageResult.Redirect(Path, "features.hint.media_not_saved");
+                return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The features could not be saved.", TextKey: "features.err." + exception.Code));
             }
-        }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The features could not be saved.", TextKey: "features.err." + exception.Code));
-        }
 
-        await LibraryKind.ReadOnAsync(configuration["BASE_DB"]!, c.Ct);     // the menu shows the media that are on
-        return PageResult.Redirect(Path, "features.hint.saved");
+            await LibraryKind.ReadOnAsync(configuration["BASE_DB"]!, c.Ct);     // the menu shows the media that are on
+            return PageResult.Redirect(Path, "features.hint.saved");
+        });
     }
 
     private static bool TryVersion(string text, out long version) => long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out version) && version > 0;

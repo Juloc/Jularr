@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // two trips to show the page; "pause all" changes each job with a trip of its own (about forty)
 [Page(Path, DownloadsPage.Permission, MaxBody = 1024), Budget(Trips = 50)]
-public sealed class SchedulePage(BaseSessionBridge bridge, ReadWorkerJobsV1 read, PauseWorkerJobV1 pause, RunWorkerJobV1 run) : Page
+public sealed class SchedulePage(BaseSessionBridge bridge, ReadWorkerJobsV1 read, PauseWorkerJobV1 pause, RunWorkerJobV1 run) : JularrPage(bridge)
 {
     public const string Path = SystemViews.Schedule;
 
@@ -31,9 +31,7 @@ public sealed class SchedulePage(BaseSessionBridge bridge, ReadWorkerJobsV1 read
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _jobs = await ReadAsync(c.Ct);
+        await Loading(c, async () => { _jobs = await ReadAsync(c.Ct); });
     }
 
     private async Task<IReadOnlyList<WorkerJobV1>> ReadAsync(CancellationToken ct) => [.. await read.ExecuteAsync<BaseDataList<WorkerJobV1>>(new ReadWorkerJobsParametersV1(), ct)];
@@ -42,30 +40,31 @@ public sealed class SchedulePage(BaseSessionBridge bridge, ReadWorkerJobsV1 read
     {
         var action = form.Get("do");
         if (action is not ("pause" or "resume" or "run" or "pause_all" or "resume_all")) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var jobs = await ReadAsync(c.Ct);
-
-        if (action is "pause_all" or "resume_all")
+        return await Posting(c, async () =>
         {
-            var paused = action == "pause_all";
-            foreach (var job in jobs.Where(job => job.IsPaused != paused)) await pause.ExecuteAsync<UpdateResult>(new JobParametersV1(job.Key), new PauseWorkerJobDataV1(paused), c.Ct);
-            return PageResult.Redirect(Path, paused ? "schedule.hint.paused_all" : "schedule.hint.resumed_all");
-        }
+            var jobs = await ReadAsync(c.Ct);
 
-        // a key that is no job is refused before anything changes
-        var chosen = jobs.FirstOrDefault(job => job.Key == form.Get("key"));
-        if (chosen is null) return PageResult.Fail(Error.NotFound("job_not_found", "No such job."));
-        if (action == "run")
-        {
-            if (!chosen.CanRunNow || chosen.IsPaused || chosen.WorkerJobStateTypeId == WorkerJobStateType.Running) return PageResult.Fail(Error.Invalid("invalid", "This job cannot run now."));
-            await run.ExecuteAsync<UpdateResult>(new JobParametersV1(chosen.Key), default, c.Ct);
-            return PageResult.Redirect(Path, "schedule.hint.run");
-        }
+            if (action is "pause_all" or "resume_all")
+            {
+                var paused = action == "pause_all";
+                foreach (var job in jobs.Where(job => job.IsPaused != paused)) await pause.ExecuteAsync<UpdateResult>(new JobParametersV1(job.Key), new PauseWorkerJobDataV1(paused), c.Ct);
+                return PageResult.Redirect(Path, paused ? "schedule.hint.paused_all" : "schedule.hint.resumed_all");
+            }
 
-        var pausing = action == "pause";
-        await pause.ExecuteAsync<UpdateResult>(new JobParametersV1(chosen.Key), new PauseWorkerJobDataV1(pausing), c.Ct);
-        return PageResult.Redirect(Path, pausing ? "schedule.hint.paused" : "schedule.hint.resumed");
+            // a key that is no job is refused before anything changes
+            var chosen = jobs.FirstOrDefault(job => job.Key == form.Get("key"));
+            if (chosen is null) return PageResult.Fail(Error.NotFound("job_not_found", "No such job."));
+            if (action == "run")
+            {
+                if (!chosen.CanRunNow || chosen.IsPaused || chosen.WorkerJobStateTypeId == WorkerJobStateType.Running) return PageResult.Fail(Error.Invalid("invalid", "This job cannot run now."));
+                await run.ExecuteAsync<UpdateResult>(new JobParametersV1(chosen.Key), default, c.Ct);
+                return PageResult.Redirect(Path, "schedule.hint.run");
+            }
+
+            var pausing = action == "pause";
+            await pause.ExecuteAsync<UpdateResult>(new JobParametersV1(chosen.Key), new PauseWorkerJobDataV1(pausing), c.Ct);
+            return PageResult.Redirect(Path, pausing ? "schedule.hint.paused" : "schedule.hint.resumed");
+        });
     }
 
     public override void Define(PageBody page)

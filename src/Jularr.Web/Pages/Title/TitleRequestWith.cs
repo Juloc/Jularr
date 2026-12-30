@@ -23,7 +23,7 @@ namespace Jularr.Web.Pages;
 /// starts with the same values, so sending it unchanged is the same request.
 /// </summary>
 [Page(Start + "{id}" + End, Base.Service.Permissions.Session, MaxBody = 8192), Budget(Calls = 9, Trips = 40)]
-public sealed class TitleRequestWithPage(BaseSessionBridge bridge, ReadWorkV1 read, ReadWorkPlatformsV1 readPlatforms, ReadUiLocalesV1 readLocales, ReadRequestProfilesV1 readProfiles, ReadWorkSeasonsV1 readSeasons, ReadAuthenticationV1 authentication, CreateRequestV1 create, TextCatalog catalog) : Page
+public sealed class TitleRequestWithPage(BaseSessionBridge bridge, ReadWorkV1 read, ReadWorkPlatformsV1 readPlatforms, ReadUiLocalesV1 readLocales, ReadRequestProfilesV1 readProfiles, ReadWorkSeasonsV1 readSeasons, ReadAuthenticationV1 authentication, CreateRequestV1 create, TextCatalog catalog) : JularrPage(bridge)
 {
     private const string Start = TitlePage.Path, End = "/request-with", Language = "language", Quality = "quality", Platform = "platform", Want = "want", Extent = "extent", Whole = "whole", Parts = "parts", Units = "units";
 
@@ -45,25 +45,26 @@ public sealed class TitleRequestWithPage(BaseSessionBridge bridge, ReadWorkV1 re
     {
         if (!TitlePage.TryId(c.Route("id"), out _id)) { c.Fail(Error.NotFound("title_not_found", "No such title.")); return; }
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await Loading(c, async () =>
         {
-            var work = await read.ExecuteAsync<WorkDetailsV1>(new WorkParametersV1(_id), c.Ct);
-            (_title, _isGame, _isBook) = (work.CanonicalTitle, work.MediaTypeId == MediaType.Game, work.MediaTypeId == MediaType.Book);
-            _locale = (await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct)).UiLocaleId ?? 0;
-            _locales = await readLocales.ExecuteAsync<BaseDataList<UiLocaleDetailsV1>>(cancellationToken: c.Ct);
-            _profiles = await readProfiles.ExecuteAsync<BaseDataList<RequestProfileOptionV1>>(new CreateRequestParametersV1(_id), c.Ct);
-            if (work.MediaTypeId == MediaType.Series)
+            try
             {
-                // only seasons a request brings something of: the others are here, looked for or asked for
-                _seasons = [.. (await readSeasons.ExecuteAsync<BaseDataList<WorkSeasonV1>>(new WorkParametersV1(_id), c.Ct)).Where(x => x.OpenCount > 0)];
-                _more = work.IsRequestPartial || work.IsWanted && work.AvailableUnits > 0;
+                var work = await read.ExecuteAsync<WorkDetailsV1>(new WorkParametersV1(_id), c.Ct);
+                (_title, _isGame, _isBook) = (work.CanonicalTitle, work.MediaTypeId == MediaType.Game, work.MediaTypeId == MediaType.Book);
+                _locale = (await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct)).UiLocaleId ?? 0;
+                _locales = await readLocales.ExecuteAsync<BaseDataList<UiLocaleDetailsV1>>(cancellationToken: c.Ct);
+                _profiles = await readProfiles.ExecuteAsync<BaseDataList<RequestProfileOptionV1>>(new CreateRequestParametersV1(_id), c.Ct);
+                if (work.MediaTypeId == MediaType.Series)
+                {
+                    // only seasons a request brings something of: the others are here, looked for or asked for
+                    _seasons = [.. (await readSeasons.ExecuteAsync<BaseDataList<WorkSeasonV1>>(new WorkParametersV1(_id), c.Ct)).Where(x => x.OpenCount > 0)];
+                    _more = work.IsRequestPartial || work.IsWanted && work.AvailableUnits > 0;
+                }
+                if (_isGame) _platforms = await readPlatforms.ExecuteAsync<BaseDataList<GamePlatformV1>>(new WorkParametersV1(_id), c.Ct);
             }
-            if (_isGame) _platforms = await readPlatforms.ExecuteAsync<BaseDataList<GamePlatformV1>>(new WorkParametersV1(_id), c.Ct);
-        }
-        catch (Exception e) when (e is KeyNotFoundException or SecurityException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+            catch (Exception e) when (e is KeyNotFoundException or SecurityException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -76,23 +77,24 @@ public sealed class TitleRequestWithPage(BaseSessionBridge bridge, ReadWorkV1 re
         long[] units = form.Get(Extent) == Parts ? [.. form.GetAll(Units).Select(x => TitlePage.TryId(x, out var unit) ? unit : 0).Where(x => x > 0)] : [];
         if (form.Get(Extent) == Parts && units.Length == 0) return Again(Units);
         var back = TitlePage.AddressOf(id);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
-            var made = await create.ExecuteAsync<CreateRequestResultV1>(new CreateRequestParametersV1(id), new CreateRequestDataV1(locale, platform, quality, want, units), c.Ct);
-            return PageResult.Redirect(back, "request.sent", null, new HintAction(TitleRequest.UndoAddress(id, made.Id, back), "request.undo", Post: true));
-        }
-        catch (DataValidationException e) when (e.Code is "request_limit" or "request_media_blocked") { return PageResult.Redirect(back, "request.refused." + e.Code); }
-        catch (DataValidationException e) when (e.Field == nameof(CreateRequestDataV1.GamePlatformId)) { return Again(Platform); }
-        catch (DataValidationException e) when (e.Field == nameof(CreateRequestDataV1.AcquisitionProfileId)) { return Again(Quality); }
-        catch (DataValidationException) { return PageResult.Redirect(back, "title.hint.request_none"); }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("title_not_found", "No such title.")); }
-        catch (SecurityException) { return PageResult.Redirect(back, "request.refused.off"); }
-        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
+            try
+            {
+                var made = await create.ExecuteAsync<CreateRequestResultV1>(new CreateRequestParametersV1(id), new CreateRequestDataV1(locale, platform, quality, want, units), c.Ct);
+                return PageResult.Redirect(back, "request.sent", null, new HintAction(TitleRequest.UndoAddress(id, made.Id, back), "request.undo", Post: true));
+            }
+            catch (DataValidationException e) when (e.Code is "request_limit" or "request_media_blocked") { return PageResult.Redirect(back, "request.refused." + e.Code); }
+            catch (DataValidationException e) when (e.Field == nameof(CreateRequestDataV1.GamePlatformId)) { return Again(Platform); }
+            catch (DataValidationException e) when (e.Field == nameof(CreateRequestDataV1.AcquisitionProfileId)) { return Again(Quality); }
+            catch (DataValidationException) { return PageResult.Redirect(back, "title.hint.request_none"); }
+            catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("title_not_found", "No such title.")); }
+            catch (SecurityException) { return PageResult.Redirect(back, "request.refused.off"); }
+            catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
-    private static PageResult Again(string field) => PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", new Dictionary<string, string> { [field] = "required" }));
+    private static PageResult Again(string field) => WrongFields(new Dictionary<string, string> { [field] = "required" });
 
     private CheckRow Row(WorkSeasonV1 season) => new(Id(season.Id), null, _seasons.Count == 1,
         season.SeasonNumber == 0 ? MediaCards.Plain(_texts, "title.specials") : MediaCards.Fill(_texts, "title.season", season.SeasonNumber),

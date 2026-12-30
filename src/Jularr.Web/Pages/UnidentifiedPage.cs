@@ -17,7 +17,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // four trips: the mapped account, the module check and the page of files (as measured)
 [Page(Path, WorkPage.Permission), Budget(Trips = 4)]
-public sealed class UnidentifiedPage(BaseSessionBridge bridge, ReadLibraryFilesV1 readFiles) : Page
+public sealed class UnidentifiedPage(BaseSessionBridge bridge, ReadLibraryFilesV1 readFiles) : JularrPage(bridge)
 {
     public const string Path = "/works/unidentified";
 
@@ -36,10 +36,11 @@ public sealed class UnidentifiedPage(BaseSessionBridge bridge, ReadLibraryFilesV
     public override async ValueTask Load(PageContext c)
     {
         _number = Math.Clamp(c.QueryInt("page") ?? 1, 1, 1000);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _items = (await readFiles.ExecuteAsync<PageResult<LibraryFileDetailsV1>>(new ReadLibraryFilesParametersV1(null, true, _number, PageSize), c.Ct)).Items; }
-        catch (System.Security.SecurityException) { _off = true; /* the Library module is off */ }
+        await Loading(c, async () =>
+        {
+            try { _items = (await readFiles.ExecuteAsync<PageResult<LibraryFileDetailsV1>>(new ReadLibraryFilesParametersV1(null, true, _number, PageSize), c.Ct)).Items; }
+            catch (System.Security.SecurityException) { _off = true; /* the Library module is off */ }
+        });
     }
 
     public override void Define(PageBody page)

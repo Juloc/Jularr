@@ -19,7 +19,7 @@ namespace Jularr.Web.Pages;
 /// Paths on the connection, the Docker volume lines and the NAS's own administration (Synology) stay on the old page, which this page links to.
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 8192), Budget(Trips = 8)]
-public sealed class StorageEditPage(BaseSessionBridge bridge, ReadStorageMountV1 read, ReadStorageProtocolsV1 readProtocols, ReadStorageLocalPathsV1 readLocalPaths, CreateStorageMountV1 create, UpdateStorageMountV1 update, CheckStorageMountV1 check) : Page
+public sealed class StorageEditPage(BaseSessionBridge bridge, ReadStorageMountV1 read, ReadStorageProtocolsV1 readProtocols, ReadStorageLocalPathsV1 readLocalPaths, CreateStorageMountV1 create, UpdateStorageMountV1 update, CheckStorageMountV1 check) : EditPage<StorageMountDetailsV1>(bridge)
 {
     public const string Path = StoragePage.Path + "/{id}";
     internal const string New = StoragePage.Path + "/new";
@@ -35,19 +35,10 @@ public sealed class StorageEditPage(BaseSessionBridge bridge, ReadStorageMountV1
         ["WakeMacAddress"] = "wake_mac", ["WakeBroadcastAddress"] = "wake_broadcast",
     };
 
-    private bool _isNew;
     private StorageProtocolType _protocol = StorageProtocolType.Smb;
-    private StorageMountDetailsV1? _item;
     private IReadOnlyList<StorageProtocolVersionDetailsV1> _versions = [];
     private IReadOnlyList<string> _localPaths = [];
     private StorageMountStatusV1? _tested;
-
-    private static bool TryKey(string? key, out bool isNew, out long id)
-    {
-        id = 0;
-        isNew = key == "new";
-        return isNew || (long.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out id) && id > 0);
-    }
 
     private static bool TryProtocol(string? text, out StorageProtocolType protocol)
     {
@@ -55,25 +46,27 @@ public sealed class StorageEditPage(BaseSessionBridge bridge, ReadStorageMountV1
         return Enum.TryParse(text, true, out protocol) && Enum.IsDefined(protocol);
     }
 
-    public override async ValueTask Load(PageContext c)
-    {
-        if (!TryKey(c.Route("id"), out _isNew, out var id)) { c.Fail(Error.NotFound("storage_not_found", "No such connection.")); return; }
-        if (_isNew && !TryProtocol(c.Query("protocol"), out _protocol)) { c.Fail(Error.NotFound("storage_not_found", "No such kind of connection.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
-        {
-            if (!_isNew)
-            {
-                _item = await read.ExecuteAsync<StorageMountDetailsV1>(new StorageMountParametersV1(id), c.Ct);
-                _protocol = _item.StorageProtocolTypeId;
-            }
+    protected override Error NotThere => Error.NotFound("storage_not_found", "No such connection.");
 
-            _versions = [.. await readProtocols.ExecuteAsync<BaseDataList<StorageProtocolVersionDetailsV1>>(new ReadStorageProtocolsParametersV1(), c.Ct)];
-            _localPaths = [.. (await readLocalPaths.ExecuteAsync<BaseDataList<StorageLocalPathV1>>(new ReadStorageLocalPathsParametersV1(), c.Ct)).Select(x => x.LocalPath)];
+    protected override Refusals Reading => new() { Missing = NotThere, Off = Error.Forbidden() };
+
+    protected override bool Addressed(PageContext c)
+    {
+        if (IsNew && !TryProtocol(c.Query("protocol"), out _protocol)) { c.Fail(Error.NotFound("storage_not_found", "No such kind of connection.")); return false; }
+        return true;
+    }
+
+    protected override async ValueTask Read(PageContext c)
+    {
+        var id = Key;
+        if (!IsNew)
+        {
+            Item = await read.ExecuteAsync<StorageMountDetailsV1>(new StorageMountParametersV1(id), c.Ct);
+            _protocol = Item.StorageProtocolTypeId;
         }
-        catch (KeyNotFoundException) { c.Fail(Error.NotFound("storage_not_found", "No such connection.")); }
-        catch (SecurityException) { c.Fail(Error.Forbidden()); }
+
+        _versions = [.. await readProtocols.ExecuteAsync<BaseDataList<StorageProtocolVersionDetailsV1>>(new ReadStorageProtocolsParametersV1(), c.Ct)];
+        _localPaths = [.. (await readLocalPaths.ExecuteAsync<BaseDataList<StorageLocalPathV1>>(new ReadStorageLocalPathsParametersV1(), c.Ct)).Select(x => x.LocalPath)];
     }
 
     private static string Blank(string text) => text.Trim();
@@ -81,53 +74,54 @@ public sealed class StorageEditPage(BaseSessionBridge bridge, ReadStorageMountV1
     private static string? NullIfEmpty(string text) => text.Length == 0 ? null : text;
 
     // What the form posts, checked here a little; the backend checks again (a taken name, a host that is no host, a local path that is not permitted).
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    protected override async ValueTask<PageResult> Save(PageContext c, FormData form)
     {
-        if (!TryKey(c.Route("id"), out var isNew, out var id)) return PageResult.Fail(Error.NotFound("storage_not_found", "No such connection."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        var (isNew, id) = (IsNew, Key);
+        return await Posting(c, async () =>
         {
-            StorageMountDetailsV1? stored = null;
-            StorageProtocolType protocol;
-            if (isNew)
+            try
             {
-                if (!TryProtocol(c.Query("protocol"), out protocol)) return PageResult.Fail(Error.NotFound("storage_not_found", "No such kind of connection."));
-            }
-            else
-            {
-                stored = await read.ExecuteAsync<StorageMountDetailsV1>(new StorageMountParametersV1(id), c.Ct);
-                protocol = stored.StorageProtocolTypeId;
-            }
+                StorageMountDetailsV1? stored = null;
+                StorageProtocolType protocol;
+                if (isNew)
+                {
+                    if (!TryProtocol(c.Query("protocol"), out protocol)) return PageResult.Fail(Error.NotFound("storage_not_found", "No such kind of connection."));
+                }
+                else
+                {
+                    stored = await read.ExecuteAsync<StorageMountDetailsV1>(new StorageMountParametersV1(id), c.Ct);
+                    protocol = stored.StorageProtocolTypeId;
+                }
 
-            // the test belongs to a saved connection and checks it as saved
-            if (!isNew && form.Get("do") == "test")
-            {
-                _tested = await check.ExecuteAsync<StorageMountStatusV1>(new StorageMountParametersV1(id), default(NoData), c.Ct);
-                return PageResult.Again(new Error(ErrorKind.Invalid, "test", "The test ran.", TextKey: "storageedit.test.title"));
-            }
+                // the test belongs to a saved connection and checks it as saved
+                if (!isNew && form.Get("do") == "test")
+                {
+                    _tested = await check.ExecuteAsync<StorageMountStatusV1>(new StorageMountParametersV1(id), default(NoData), c.Ct);
+                    return PageResult.Again(new Error(ErrorKind.Invalid, "test", "The test ran.", TextKey: "storageedit.test.title"));
+                }
 
-            var wrong = new Dictionary<string, string>();
-            var data = Read(form, protocol, stored, wrong);
-            if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
-            if (isNew)
-            {
-                var created = await create.ExecuteAsync<CreateStorageMountResultV1>(data, c.Ct);
-                // like the old dialog: look at the new connection at once (an unreachable one is a result, shown on its card)
-                await check.ExecuteAsync<StorageMountStatusV1>(new StorageMountParametersV1(created.Id), default(NoData), c.Ct);
+                var wrong = new Dictionary<string, string>();
+                var data = Read(form, protocol, stored, wrong);
+                if (wrong.Count > 0) return WrongFields(wrong);
+                if (isNew)
+                {
+                    var created = await create.ExecuteAsync<CreateStorageMountResultV1>(data, c.Ct);
+                    // like the old dialog: look at the new connection at once (an unreachable one is a result, shown on its card)
+                    await check.ExecuteAsync<StorageMountStatusV1>(new StorageMountParametersV1(created.Id), default(NoData), c.Ct);
+                }
+                else await update.ExecuteAsync<UpdateResult>(new StorageMountParametersV1(id), data, c.Ct);
             }
-            else await update.ExecuteAsync<UpdateResult>(new StorageMountParametersV1(id), data, c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            return FieldNames.TryGetValue(exception.Field, out var field)
-                ? PageResult.ShowAgain(new Error(ErrorKind.Invalid, exception.Code, "The connection could not be saved.", new Dictionary<string, string> { [field] = exception.Code }))
-                : PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The connection could not be saved.", TextKey: "storageedit.err.other"));
-        }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("storage_not_found", "No such connection.")); }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden()); }
+            catch (DataValidationException exception)
+            {
+                return FieldNames.TryGetValue(exception.Field, out var field)
+                    ? PageResult.ShowAgain(new Error(ErrorKind.Invalid, exception.Code, "The connection could not be saved.", new Dictionary<string, string> { [field] = exception.Code }))
+                    : PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The connection could not be saved.", TextKey: "storageedit.err.other"));
+            }
+            catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("storage_not_found", "No such connection.")); }
+            catch (SecurityException) { return PageResult.Fail(Error.Forbidden()); }
 
-        return PageResult.Redirect(StoragePage.Path, "storageedit.hint.saved");
+            return PageResult.Redirect(StoragePage.Path, "storageedit.hint.saved");
+        });
     }
 
     private static bool Shown(FormData form, string name) => form.GetAll(name).Count > 0;
@@ -170,12 +164,12 @@ public sealed class StorageEditPage(BaseSessionBridge bridge, ReadStorageMountV1
 
     public override void Define(PageBody page)
     {
-        page.Title(_isNew ? "storageedit.new" : "storageedit.edit").Back(StoragePage.Path).Layout("narrow stack");
-        var item = _item;
+        page.Title(IsNew ? "storageedit.new" : "storageedit.edit").Back(StoragePage.Path).Layout("narrow stack");
+        var item = Item;
         // the result of a test (and any other problem that belongs to no field) is the page's own notice; the typed fields stay as they were typed
         if (Form.Problem is { } problem) page.Add(_tested is { } result ? TestNotice(result) : Notice.Danger(new ProblemText(problem)));
         page.Add(new Muted("storage.protocol." + _protocol.ToString().ToLowerInvariant()));
-        if (_isNew) page.Add(KindLinks());
+        if (IsNew) page.Add(KindLinks());
 
         var local = _protocol == StorageProtocolType.Local;
         var children = new List<IComponent>();
@@ -222,7 +216,7 @@ public sealed class StorageEditPage(BaseSessionBridge bridge, ReadStorageMountV1
         }
 
         children.Add(new ActionBar(null, null, [.. bar]));
-        page.Add(new Form(_isNew ? NewAddress(_protocol) : Address(item!.Id), [.. children]));
+        page.Add(new Form(IsNew ? NewAddress(_protocol) : Address(item!.Id), [.. children]));
         if (_protocol != StorageProtocolType.Local) page.Add(new Muted("storageedit.creds_hint"));
         // paths on the connection, the Docker volume lines and the NAS's own administration stay on the old page
         if (item is not null) page.Add(new LinkButton(StoragePage.EditPage(item.Id), "storageedit.old", ButtonKind.Quiet) { IconName = Ic.Folder });

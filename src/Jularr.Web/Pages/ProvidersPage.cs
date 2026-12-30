@@ -17,7 +17,7 @@ namespace Jularr.Web.Pages;
 /// The media servers (Plex, Jellyfin, Emby) are not here (their tab is <see cref="MediaServersPage"/>); the Discover catalogue is <see cref="CatalogPage"/>. The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 16384), Budget(Trips = 8)]
-public sealed class ProvidersPage(BaseSessionBridge bridge, ReadProvidersV1 read, UpdateProviderV1 update, SaveProviderSecretV1 saveSecret) : Page
+public sealed class ProvidersPage(BaseSessionBridge bridge, ReadProvidersV1 read, UpdateProviderV1 update, SaveProviderSecretV1 saveSecret) : JularrPage(bridge)
 {
     public const string Path = "/admin/integrations";
     private const string FormId = "providers-form";
@@ -38,52 +38,51 @@ public sealed class ProvidersPage(BaseSessionBridge bridge, ReadProvidersV1 read
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _providers = await ReadAsync(c.Ct);
+        await Loading(c, async () => { _providers = await ReadAsync(c.Ct); });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var providers = await ReadAsync(c.Ct);
-
-        // what was typed, checked here; the backend checks again
-        var wrong = new Dictionary<string, string>();
-        foreach (var provider in providers)
+        return await Posting(c, async () =>
         {
-            var secret = form.Get(SecretField(provider.Key)).Trim();
-            var client = form.Get(ClientField(provider.Key)).Trim();
-            if (secret.Length > 500) wrong[SecretField(provider.Key)] = "too_long";
-            if (client.Length > 200) wrong[ClientField(provider.Key)] = "too_long";
-            // the service would remove the stored key when it gets no secret, and with none stored the id would be dropped, so the public id alone cannot be saved
-            if (client.Length > 0 && secret.Length == 0) wrong[SecretField(provider.Key)] = "required";
-            if (client.Length > 0 && !IdProviders.Contains(provider.Key)) wrong[ClientField(provider.Key)] = "invalid";
-            if (secret.Length > 0 && !KeyProviders.Contains(provider.Key)) wrong[SecretField(provider.Key)] = "invalid";
-        }
+            var providers = await ReadAsync(c.Ct);
 
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
-
-        try
-        {
+            // what was typed, checked here; the backend checks again
+            var wrong = new Dictionary<string, string>();
             foreach (var provider in providers)
             {
-                var on = form.Get(EnabledField(provider.Key)) == "1";
-                if (on != provider.IsEnabled)
-                    await update.ExecuteAsync<UpdateResult>(new UpdateProviderParametersV1(provider.Id), new UpdateProviderDataV1(on, provider.IsEnabled), c.Ct);
                 var secret = form.Get(SecretField(provider.Key)).Trim();
-                if (secret.Length == 0) continue;
                 var client = form.Get(ClientField(provider.Key)).Trim();
-                await saveSecret.ExecuteAsync<UpdateResult>(new UpdateProviderParametersV1(provider.Id), new SaveProviderSecretDataV1(secret, client.Length == 0 ? null : client), c.Ct);
+                if (secret.Length > 500) wrong[SecretField(provider.Key)] = "too_long";
+                if (client.Length > 200) wrong[ClientField(provider.Key)] = "too_long";
+                // the service would remove the stored key when it gets no secret, and with none stored the id would be dropped, so the public id alone cannot be saved
+                if (client.Length > 0 && secret.Length == 0) wrong[SecretField(provider.Key)] = "required";
+                if (client.Length > 0 && !IdProviders.Contains(provider.Key)) wrong[ClientField(provider.Key)] = "invalid";
+                if (secret.Length > 0 && !KeyProviders.Contains(provider.Key)) wrong[SecretField(provider.Key)] = "invalid";
             }
-        }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The providers could not be saved.", TextKey: "providers.err." + exception.Code));
-        }
 
-        return PageResult.Redirect(Path, "providers.hint.saved");
+            if (wrong.Count > 0) return WrongFields(wrong);
+
+            try
+            {
+                foreach (var provider in providers)
+                {
+                    var on = form.Get(EnabledField(provider.Key)) == "1";
+                    if (on != provider.IsEnabled)
+                        await update.ExecuteAsync<UpdateResult>(new UpdateProviderParametersV1(provider.Id), new UpdateProviderDataV1(on, provider.IsEnabled), c.Ct);
+                    var secret = form.Get(SecretField(provider.Key)).Trim();
+                    if (secret.Length == 0) continue;
+                    var client = form.Get(ClientField(provider.Key)).Trim();
+                    await saveSecret.ExecuteAsync<UpdateResult>(new UpdateProviderParametersV1(provider.Id), new SaveProviderSecretDataV1(secret, client.Length == 0 ? null : client), c.Ct);
+                }
+            }
+            catch (DataValidationException exception)
+            {
+                return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The providers could not be saved.", TextKey: "providers.err." + exception.Code));
+            }
+
+            return PageResult.Redirect(Path, "providers.hint.saved");
+        });
     }
 
     private static string EnabledField(string key) => "on-" + key;

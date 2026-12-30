@@ -35,7 +35,7 @@ namespace Jularr.Web.Pages;
 [Page(Path, Permissions.Session), Budget(Calls = 16, Trips = 32)]
 public sealed class ReaderPage(BaseSessionBridge bridge, ReadReadingSourceV1 readSource, OpenReadingV1 open, ReadReadingSectionV1 readSection, ReadReadingTocV1 readToc, ReadReadingSectionOffsetsV1 readOffsets,
     ReadReadingBookmarksV1 readBookmarks, ReadReadingAnnotationsV1 readNotes, ReadReadingSectionAnnotationsV1 readMarks, SearchReadingV1 search, ReadWorkUnitsV1 readUnits, ReadReadingPositionV1 readPosition, ReadReaderSettingsV1 readSettings,
-    ReadInstanceCapabilitiesV1 readCapabilities, ReadUiLocalesV1 readLocales, ReadLocalTranslationAvailabilityV1 readTranslation, ReadAuthenticationV1 readAccount, ReadSpeechPreferencesV1 readSpeech, IClientFiles? files = null) : Page
+    ReadInstanceCapabilitiesV1 readCapabilities, ReadUiLocalesV1 readLocales, ReadLocalTranslationAvailabilityV1 readTranslation, ReadAuthenticationV1 readAccount, ReadSpeechPreferencesV1 readSpeech, IClientFiles? files = null) : JularrPage(bridge)
 {
     public const string Path = "/reader/{mediaAssetId:long}";
     internal const string Program = "Modules/Reader/book.entry.ts";
@@ -49,36 +49,37 @@ public sealed class ReaderPage(BaseSessionBridge bridge, ReadReadingSourceV1 rea
     public override async ValueTask Load(PageContext c)
     {
         if (!TitlePage.TryId(c.Route("mediaAssetId"), out var id)) { c.Fail(Error.NotFound("media_not_found", "No such file.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await Loading(c, async () =>
         {
-            var asset = new ReadingAssetParametersV1(id);
-            var source = await readSource.ExecuteAsync<ReadingSourceV1>(asset, c.Ct);
-            _title = source.Title;
-            if (files is null) { _status = "reader.off"; return; }
-            // its original pages: by choice, or where the reading text of the PDF is not good enough
-            var wanted = c.Query("view") == "smart" ? ReadingView.Smart : source.ReadingViewTypeId;
-            if (source.HasPdf && wanted is ReadingView.Original or ReadingView.SmartPages) { c.Redirect(Original(id)); return; }
-            var book = await open.ExecuteAsync<ReadingDocumentV1>(asset, default, c.Ct);
-            if (source.HasPdf && book is { ReadingFormatTypeId: ReadingFormatType.Pdf, IsRecommended: false } && wanted != ReadingView.Smart) { c.Redirect(Original(id)); return; }
-            _view = new ReaderView(id, files)
+            try
             {
-                Source = source, Book = book,
-                Bookmarks = [.. await readBookmarks.ExecuteAsync<BaseDataList<ReadingBookmarkV1>>(asset, c.Ct)],
-                Page = c.QueryInt("p"),
-                Text = book.ReadingFormatTypeId == ReadingFormatType.Comic ? null : await TextAsync(c, id, source, book),
-            };
-            if (_view.Text is null) await ComicAsync(c, _view);
-        }
-        catch (KeyNotFoundException) { c.Fail(Error.NotFound("media_not_found", "No such file.")); }
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
-        catch (SecurityException) { _status = "reader.off"; }
-        catch (ServiceUnavailableException e)
-        {
-            // a PDF without text it could show opens as its pages; every other book says what is the matter
-            if (e.Code is "reading_pdf_without_text" or "reading_invalid_file" or "reading_pdf_recognizing" or "reading_pdf_unfit") c.Redirect(Original(id)); else _status = "reader.away";
-        }
+                var asset = new ReadingAssetParametersV1(id);
+                var source = await readSource.ExecuteAsync<ReadingSourceV1>(asset, c.Ct);
+                _title = source.Title;
+                if (files is null) { _status = "reader.off"; return; }
+                // its original pages: by choice, or where the reading text of the PDF is not good enough
+                var wanted = c.Query("view") == "smart" ? ReadingView.Smart : source.ReadingViewTypeId;
+                if (source.HasPdf && wanted is ReadingView.Original or ReadingView.SmartPages) { c.Redirect(Original(id)); return; }
+                var book = await open.ExecuteAsync<ReadingDocumentV1>(asset, default, c.Ct);
+                if (source.HasPdf && book is { ReadingFormatTypeId: ReadingFormatType.Pdf, IsRecommended: false } && wanted != ReadingView.Smart) { c.Redirect(Original(id)); return; }
+                _view = new ReaderView(id, files)
+                {
+                    Source = source, Book = book,
+                    Bookmarks = [.. await readBookmarks.ExecuteAsync<BaseDataList<ReadingBookmarkV1>>(asset, c.Ct)],
+                    Page = c.QueryInt("p"),
+                    Text = book.ReadingFormatTypeId == ReadingFormatType.Comic ? null : await TextAsync(c, id, source, book),
+                };
+                if (_view.Text is null) await ComicAsync(c, _view);
+            }
+            catch (KeyNotFoundException) { c.Fail(Error.NotFound("media_not_found", "No such file.")); }
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+            catch (SecurityException) { _status = "reader.off"; }
+            catch (ServiceUnavailableException e)
+            {
+                // a PDF without text it could show opens as its pages; every other book says what is the matter
+                if (e.Code is "reading_pdf_without_text" or "reading_invalid_file" or "reading_pdf_recognizing" or "reading_pdf_unfit") c.Redirect(Original(id)); else _status = "reader.away";
+            }
+        });
     }
 
     // A picture book has no text to search or mark: its contents are what the file names, and the other volumes of the series.

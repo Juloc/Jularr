@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// <see cref="ReadQualityDefinitionsV1"/>) as the account the base admin maps to (<see cref="BaseSessionBridge"/>); a failed save shows every typed value again with the wrong fields named and saves nothing. How releases are scored is not touched.
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 65536), Budget(Trips = 8)]
-public sealed class QualitySizesPage(BaseSessionBridge bridge, ReadQualityDefinitionsV1 read, SaveQualityDefinitionsV1 save) : Page
+public sealed class QualitySizesPage(BaseSessionBridge bridge, ReadQualityDefinitionsV1 read, SaveQualityDefinitionsV1 save) : JularrPage(bridge)
 {
     public const string Path = ProfileViews.Sizes;
 
@@ -50,10 +50,11 @@ public sealed class QualitySizesPage(BaseSessionBridge bridge, ReadQualityDefini
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { foreach (var (type, _) in Types) _rows[type] = await ReadAsync(type, c.Ct); }
-        catch (SecurityException) { _off = true; }
+        await Loading(c, async () =>
+        {
+            try { foreach (var (type, _) in Types) _rows[type] = await ReadAsync(type, c.Ct); }
+            catch (SecurityException) { _off = true; }
+        });
     }
 
     // a number of the post: empty is none, a comma counts as the decimal mark; null with ok false when it is not a number
@@ -69,52 +70,53 @@ public sealed class QualitySizesPage(BaseSessionBridge bridge, ReadQualityDefini
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var wrong = new Dictionary<string, string>();
-        var saves = new List<(MediaType Type, List<QualityDefinitionV1> Rows)>();
-        try
+        return await Posting(c, async () =>
         {
-            foreach (var (type, key) in Types)
+            var wrong = new Dictionary<string, string>();
+            var saves = new List<(MediaType Type, List<QualityDefinitionV1> Rows)>();
+            try
             {
-                var current = await ReadAsync(type, c.Ct);
-                if (current.Count == 0) continue;
-                var limit = Limit(current);
-                var books = type == MediaType.Book;
-                var rows = new List<QualityDefinitionV1>();
-                for (var i = 0; i < current.Count; i++)
+                foreach (var (type, key) in Types)
                 {
-                    var old = current[i];
-                    if (form.Get(Name(key, i, "q")) != old.Quality || !long.TryParse(form.Get(Name(key, i, "v")), NumberStyles.None, CultureInfo.InvariantCulture, out var version))
-                        return PageResult.Again(new Error(ErrorKind.Invalid, "changed", "The sizes changed meanwhile.", TextKey: "sizes.err.changed"));
-                    var (min, minOk) = Number(form.Get(Name(key, i, "min")));
-                    var (max, maxOk) = Number(form.Get(Name(key, i, "max")));
-                    var (preferred, preferredOk) = books ? (old.PreferredMbPerMinute, true) : Number(form.Get(Name(key, i, "pref")));
-                    if (!minOk || min is null) { wrong[Name(key, i, "min")] = "invalid"; continue; }
-                    if (!maxOk) { wrong[Name(key, i, "max")] = "invalid"; continue; }
-                    if (!preferredOk) { wrong[Name(key, i, "pref")] = "invalid"; continue; }
-                    var low = Keep(min, old.MinimumMbPerMinute) ?? 0;
-                    max = max is { } m && m >= limit ? null : Keep(max, old.MaximumMbPerMinute);
-                    if (!books) preferred = Keep(preferred, old.PreferredMbPerMinute);
-                    if (max is { } top && low > top) wrong[Name(key, i, "max")] = "sizes_order";
-                    else if (preferred is { } p && (p < low || (max is { } high && p > high))) wrong[Name(key, i, "pref")] = "sizes_preferred";
-                    rows.Add(new QualityDefinitionV1(old.Quality, low, preferred, max, version));
+                    var current = await ReadAsync(type, c.Ct);
+                    if (current.Count == 0) continue;
+                    var limit = Limit(current);
+                    var books = type == MediaType.Book;
+                    var rows = new List<QualityDefinitionV1>();
+                    for (var i = 0; i < current.Count; i++)
+                    {
+                        var old = current[i];
+                        if (form.Get(Name(key, i, "q")) != old.Quality || !long.TryParse(form.Get(Name(key, i, "v")), NumberStyles.None, CultureInfo.InvariantCulture, out var version))
+                            return PageResult.Again(new Error(ErrorKind.Invalid, "changed", "The sizes changed meanwhile.", TextKey: "sizes.err.changed"));
+                        var (min, minOk) = Number(form.Get(Name(key, i, "min")));
+                        var (max, maxOk) = Number(form.Get(Name(key, i, "max")));
+                        var (preferred, preferredOk) = books ? (old.PreferredMbPerMinute, true) : Number(form.Get(Name(key, i, "pref")));
+                        if (!minOk || min is null) { wrong[Name(key, i, "min")] = "invalid"; continue; }
+                        if (!maxOk) { wrong[Name(key, i, "max")] = "invalid"; continue; }
+                        if (!preferredOk) { wrong[Name(key, i, "pref")] = "invalid"; continue; }
+                        var low = Keep(min, old.MinimumMbPerMinute) ?? 0;
+                        max = max is { } m && m >= limit ? null : Keep(max, old.MaximumMbPerMinute);
+                        if (!books) preferred = Keep(preferred, old.PreferredMbPerMinute);
+                        if (max is { } top && low > top) wrong[Name(key, i, "max")] = "sizes_order";
+                        else if (preferred is { } p && (p < low || (max is { } high && p > high))) wrong[Name(key, i, "pref")] = "sizes_preferred";
+                        rows.Add(new QualityDefinitionV1(old.Quality, low, preferred, max, version));
+                    }
+
+                    saves.Add((type, rows));
                 }
 
-                saves.Add((type, rows));
+                if (wrong.Count > 0) return WrongFields(wrong);
+                foreach (var (type, rows) in saves)
+                    await save.ExecuteAsync<UpdateResult>(new QualityDefinitionsParametersV1(type), new SaveQualityDefinitionsDataV1(new(rows)), c.Ct);
             }
+            catch (DataValidationException exception)
+            {
+                return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The sizes could not be saved.", TextKey: "sizes.err.save"));
+            }
+            catch (SecurityException) { return PageResult.Fail(Error.Forbidden("forbidden")); }
 
-            if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
-            foreach (var (type, rows) in saves)
-                await save.ExecuteAsync<UpdateResult>(new QualityDefinitionsParametersV1(type), new SaveQualityDefinitionsDataV1(new(rows)), c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The sizes could not be saved.", TextKey: "sizes.err.save"));
-        }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden("forbidden")); }
-
-        return PageResult.Redirect(Path, "sizes.hint.saved");
+            return PageResult.Redirect(Path, "sizes.hint.saved");
+        });
     }
 
     public override void Define(PageBody page)

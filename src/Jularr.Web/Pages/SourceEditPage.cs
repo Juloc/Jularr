@@ -20,7 +20,7 @@ namespace Jularr.Web.Pages;
 /// SAVED, so the page says so and never saves behind the person's back. Delete asks first (<see cref="SourceDeletePage"/>). Download servers and clients are not here (they belong to the Downloads pages).
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 8192), Budget(Trips = 8)]
-public sealed class SourceEditPage(BaseSessionBridge bridge, ReadAcquisitionConnectionV1 read, CreateAcquisitionConnectionV1 create, UpdateAcquisitionConnectionV1 update, TestAcquisitionConnectionV1 test) : Page
+public sealed class SourceEditPage(BaseSessionBridge bridge, ReadAcquisitionConnectionV1 read, CreateAcquisitionConnectionV1 create, UpdateAcquisitionConnectionV1 update, TestAcquisitionConnectionV1 test) : EditPage<AcquisitionConnectionDetailsV1>(bridge)
 {
     public const string Path = SourcesPage.Path + "/{id}";
     internal const string New = SourcesPage.Path + "/new";
@@ -50,93 +50,91 @@ public sealed class SourceEditPage(BaseSessionBridge bridge, ReadAcquisitionConn
         ["MediaTypeIds"] = "media", ["SearchIntervalHours"] = "interval", ["QueryLimit"] = "query_limit", ["GrabLimit"] = "grab_limit"
     };
 
-    private bool _isNew;
     private AcquisitionConnectionType _type;
-    private AcquisitionConnectionDetailsV1? _item;
     private string _suggestedName = "", _suggestedUrl = "";
     private AcquisitionConnectionTestV1? _tested;
-
-    private static bool TryKey(string? key, out bool isNew, out long id)
-    {
-        id = 0;
-        isNew = key == "new";
-        return isNew || (long.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out id) && id > 0);
-    }
 
     private static bool TryType(string? text, out AcquisitionConnectionType type) =>
         Enum.TryParse(text, true, out type) && Enum.IsDefined(type) && Editable(type);
 
-    public override async ValueTask Load(PageContext c)
+    protected override Error NotThere => Error.NotFound("source_not_found", "No such source.");
+
+    protected override Refusals Reading => new();
+
+    protected override bool Addressed(PageContext c)
     {
-        if (!TryKey(c.Route("id"), out _isNew, out var id)) { c.Fail(Error.NotFound("source_not_found", "No such source.")); return; }
-        if (_isNew)
+        if (IsNew)
         {
-            if (!TryType(c.Query("type"), out _type)) { c.Fail(Error.NotFound("source_not_found", "No such kind of source.")); return; }
+            if (!TryType(c.Query("type"), out _type)) { c.Fail(Error.NotFound("source_not_found", "No such kind of source.")); return false; }
             _suggestedName = Cut(c.Query("name"), 128);
             _suggestedUrl = Cut(c.Query("url"), 500);
-            return;
+            return false;
         }
+        return true;
+    }
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _item = await read.ExecuteAsync<AcquisitionConnectionDetailsV1>(new AcquisitionConnectionParametersV1(id), c.Ct); }
+    protected override async ValueTask Read(PageContext c)
+    {
+        var id = Key;
+        try { Item = await read.ExecuteAsync<AcquisitionConnectionDetailsV1>(new AcquisitionConnectionParametersV1(id), c.Ct); }
         catch (KeyNotFoundException) { c.Fail(Error.NotFound("source_not_found", "No such source.")); return; }
         catch (SecurityException) { c.Fail(Error.Forbidden()); return; }
-        if (!Editable(_item.AcquisitionConnectionTypeId)) { c.Fail(Error.NotFound("source_not_found", "No such source.")); return; }
-        _type = _item.AcquisitionConnectionTypeId;
+        if (!Editable(Item.AcquisitionConnectionTypeId)) { c.Fail(Error.NotFound("source_not_found", "No such source.")); return; }
+        _type = Item.AcquisitionConnectionTypeId;
     }
 
     private static string Cut(string? text, int length) => text is null ? "" : text.Length > length ? text[..length] : text;
 
     // What the form posts, checked here; the backend checks again. A field the kind does not show keeps its stored value (or the default of a new source).
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    protected override async ValueTask<PageResult> Save(PageContext c, FormData form)
     {
-        if (!TryKey(c.Route("id"), out var isNew, out var id)) return PageResult.Fail(Error.NotFound("source_not_found", "No such source."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        AcquisitionConnectionDetailsV1? stored = null;
-        AcquisitionConnectionType type;
-        try
+        var (isNew, id) = (IsNew, Key);
+        return await Posting(c, async () =>
         {
-            if (isNew)
+            AcquisitionConnectionDetailsV1? stored = null;
+            AcquisitionConnectionType type;
+            try
             {
-                if (!TryType(c.Query("type"), out type)) return PageResult.Fail(Error.NotFound("source_not_found", "No such kind of source."));
+                if (isNew)
+                {
+                    if (!TryType(c.Query("type"), out type)) return PageResult.Fail(Error.NotFound("source_not_found", "No such kind of source."));
+                }
+                else
+                {
+                    stored = await read.ExecuteAsync<AcquisitionConnectionDetailsV1>(new AcquisitionConnectionParametersV1(id), c.Ct);
+                    type = stored.AcquisitionConnectionTypeId;
+                    if (!Editable(type)) return PageResult.Fail(Error.NotFound("source_not_found", "No such source."));
+                }
             }
-            else
+            catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("source_not_found", "No such source.")); }
+            catch (SecurityException) { return PageResult.Fail(Error.Forbidden()); }
+
+            try
             {
-                stored = await read.ExecuteAsync<AcquisitionConnectionDetailsV1>(new AcquisitionConnectionParametersV1(id), c.Ct);
-                type = stored.AcquisitionConnectionTypeId;
-                if (!Editable(type)) return PageResult.Fail(Error.NotFound("source_not_found", "No such source."));
-            }
-        }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("source_not_found", "No such source.")); }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden()); }
+                // the test belongs to a saved source and runs the backend's test of it as saved
+                if (!isNew && form.Get("do") == "test")
+                {
+                    _tested = await test.ExecuteAsync<AcquisitionConnectionTestV1>(new AcquisitionConnectionParametersV1(id), default(NoData), c.Ct);
+                    return PageResult.Again(new Error(ErrorKind.Invalid, "test", "The test ran.", TextKey: "sources.test.title"));
+                }
 
-        try
-        {
-            // the test belongs to a saved source and runs the backend's test of it as saved
-            if (!isNew && form.Get("do") == "test")
+                var wrong = new Dictionary<string, string>();
+                var data = Read(form, type, stored, wrong);
+                if (wrong.Count > 0) return WrongFields(wrong);
+                if (isNew) await create.ExecuteAsync<CreateAcquisitionConnectionResultV1>(data, c.Ct);
+                else await update.ExecuteAsync<UpdateResult>(new AcquisitionConnectionParametersV1(id), data, c.Ct);
+            }
+            catch (DataValidationException exception)
             {
-                _tested = await test.ExecuteAsync<AcquisitionConnectionTestV1>(new AcquisitionConnectionParametersV1(id), default(NoData), c.Ct);
-                return PageResult.Again(new Error(ErrorKind.Invalid, "test", "The test ran.", TextKey: "sources.test.title"));
+                return FieldNames.TryGetValue(exception.Field, out var field)
+                    ? PageResult.ShowAgain(new Error(ErrorKind.Invalid, exception.Code, "The source could not be saved.", new Dictionary<string, string> { [field] = exception.Code }))
+                    : PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The source could not be saved.", TextKey: "sources.err.other"));
             }
+            catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("source_not_found", "No such source.")); }
+            catch (SecurityException) { return PageResult.Fail(Error.Forbidden()); }
 
-            var wrong = new Dictionary<string, string>();
-            var data = Read(form, type, stored, wrong);
-            if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
-            if (isNew) await create.ExecuteAsync<CreateAcquisitionConnectionResultV1>(data, c.Ct);
-            else await update.ExecuteAsync<UpdateResult>(new AcquisitionConnectionParametersV1(id), data, c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            return FieldNames.TryGetValue(exception.Field, out var field)
-                ? PageResult.ShowAgain(new Error(ErrorKind.Invalid, exception.Code, "The source could not be saved.", new Dictionary<string, string> { [field] = exception.Code }))
-                : PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The source could not be saved.", TextKey: "sources.err.other"));
-        }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("source_not_found", "No such source.")); }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden()); }
-
-        return PageResult.Redirect(SourcesPage.Path, "sources.hint.saved");
+            return PageResult.Redirect(SourcesPage.Path, "sources.hint.saved");
+        });
     }
 
     private static SaveAcquisitionConnectionDataV1 Read(FormData form, AcquisitionConnectionType type, AcquisitionConnectionDetailsV1? stored, Dictionary<string, string> wrong)
@@ -196,8 +194,8 @@ public sealed class SourceEditPage(BaseSessionBridge bridge, ReadAcquisitionConn
 
     public override void Define(PageBody page)
     {
-        page.Title(_isNew ? "sources.new" : "sources.edit").Back(SourcesPage.Path).Layout("narrow stack");
-        var item = _item;
+        page.Title(IsNew ? "sources.new" : "sources.edit").Back(SourcesPage.Path).Layout("narrow stack");
+        var item = Item;
         // the result of a test (and any other problem that belongs to no field) is the page's own notice; the typed fields stay as they were typed
         if (Form.Problem is { } problem) page.Add(_tested is { } result ? TestNotice(result) : Notice.Danger(new ProblemText(problem)));
         page.Add(new Muted("sources.kind." + _type.ToString().ToLowerInvariant()));
@@ -254,7 +252,7 @@ public sealed class SourceEditPage(BaseSessionBridge bridge, ReadAcquisitionConn
         }
 
         children.Add(new ActionBar(null, null, [.. bar]));
-        page.Add(new Form(_isNew ? New + "?type=" + _type : Address(item!.Id), [.. children]));
+        page.Add(new Form(IsNew ? New + "?type=" + _type : Address(item!.Id), [.. children]));
     }
 
     // the backend's answer to the test: reachable (with the server's version and the search modes it names) or the reason; always with the words that it tested the SAVED source
@@ -282,54 +280,35 @@ public sealed class SourceEditPage(BaseSessionBridge bridge, ReadAcquisitionConn
 
 /// <summary>The question before a source is deleted (DIALOG-01): searches and subtitles stop using it; release history keeps its rows. The version of the source goes with the post, so a source that changed since the question is not deleted blindly.</summary>
 [Page(SourceEditPage.Path + "/delete", DownloadsPage.Permission, MaxBody = 1024), Budget(Trips = 4)]
-public sealed class SourceDeletePage(BaseSessionBridge bridge, ReadAcquisitionConnectionV1 read, DeleteAcquisitionConnectionV1 delete) : Page
+public sealed class SourceDeletePage(BaseSessionBridge bridge, ReadAcquisitionConnectionV1 read, DeleteAcquisitionConnectionV1 delete) : DeletePage<AcquisitionConnectionDetailsV1>(bridge)
 {
     internal static string Address(long id) => SourceEditPage.Address(id) + "/delete";
 
-    private AcquisitionConnectionDetailsV1? _item;
+    protected override Error NotThere => Error.NotFound("source_not_found", "No such source.");
 
-    public override async ValueTask Load(PageContext c)
+    protected override Refusals Reading => new() { Missing = NotThere, Off = Error.Forbidden() };
+
+    protected override Refusals Removing => new()
     {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) { c.Fail(Error.NotFound("source_not_found", "No such source.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _item = await read.ExecuteAsync<AcquisitionConnectionDetailsV1>(new AcquisitionConnectionParametersV1(id), c.Ct); }
-        catch (KeyNotFoundException) { c.Fail(Error.NotFound("source_not_found", "No such source.")); return; }
-        catch (SecurityException) { c.Fail(Error.Forbidden()); return; }
-        if (!SourceEditPage.Editable(_item.AcquisitionConnectionTypeId)) c.Fail(Error.NotFound("source_not_found", "No such source."));
+        Missing = NotThere,
+        Off = Error.Forbidden(),
+        Invalid = exception => PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The source could not be deleted.", TextKey: exception.Code is "outdated_version" or "in_use" ? "sources.err." + exception.Code : "sources.err.other")),
+    };
+
+    // only a source this page edits is deleted here (the download servers and clients are the Downloads pages')
+    protected override async ValueTask<AcquisitionConnectionDetailsV1?> Read(PageContext c, long id)
+    {
+        var item = await read.ExecuteAsync<AcquisitionConnectionDetailsV1>(new AcquisitionConnectionParametersV1(id), c.Ct);
+        return SourceEditPage.Editable(item.AcquisitionConnectionTypeId) ? item : null;
     }
 
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    protected override async ValueTask<PageResult> Remove(PageContext c, long id, long version)
     {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("source_not_found", "No such source."));
-        if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
-        {
-            // only a source this page edits is deleted here (the download servers and clients are the Downloads pages')
-            var item = await read.ExecuteAsync<AcquisitionConnectionDetailsV1>(new AcquisitionConnectionParametersV1(id), c.Ct);
-            if (!SourceEditPage.Editable(item.AcquisitionConnectionTypeId)) return PageResult.Fail(Error.NotFound("source_not_found", "No such source."));
-            await delete.ExecuteAsync<UpdateResult>(new DeleteAcquisitionConnectionParametersV1(id, version), default(NoData), c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The source could not be deleted.", TextKey: exception.Code is "outdated_version" or "in_use" ? "sources.err." + exception.Code : "sources.err.other"));
-        }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("source_not_found", "No such source.")); }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden()); }
-
+        if (await Read(c, id) is null) return PageResult.Fail(NotThere);
+        await delete.ExecuteAsync<UpdateResult>(new DeleteAcquisitionConnectionParametersV1(id, version), default(NoData), c.Ct);
         return PageResult.Redirect(SourcesPage.Path, "sources.hint.deleted");
     }
 
-    public override void Define(PageBody page)
-    {
-        var item = _item!;
-        page.Title("sources.delete").AddDialog(new ConfirmDialog("sources.delete_title", [new Muted(new Say("sources.delete_text", ("name", item.Name)))], "sources.delete",
-            Address(item.Id), SourceEditPage.Address(item.Id), icon: Ic.Trash, problem: Form.Problem)
-        {
-            Fields = [new HiddenField("version", item.Version.ToString(CultureInfo.InvariantCulture))],
-            TitleValues = [("name", item.Name)],
-        });
-    }
+    public override void Define(PageBody page) =>
+        Ask(page, "sources.delete", new Muted(new Say("sources.delete_text", ("name", Item.Name))), "sources.delete", Address(Item.Id), SourceEditPage.Address(Item.Id), Item.Version, Item.Name);
 }

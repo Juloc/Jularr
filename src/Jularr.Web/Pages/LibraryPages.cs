@@ -20,7 +20,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // two trips: the mapped account, the overview
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 4)]
-public sealed class LibraryPage(BaseSessionBridge bridge, ReadLibraryOverviewV1 readOverview) : Page
+public sealed class LibraryPage(BaseSessionBridge bridge, ReadLibraryOverviewV1 readOverview) : JularrPage(bridge)
 {
     public const string Path = "/admin/libraries";
     public const string AddPage = "/Admin/Library";
@@ -31,9 +31,7 @@ public sealed class LibraryPage(BaseSessionBridge bridge, ReadLibraryOverviewV1 
     public override async ValueTask Load(PageContext c)
     {
         _here = c.Here;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _roots = [.. await readOverview.ExecuteAsync<BaseDataList<LibraryOverviewV1>>(new ReadLibraryOverviewParametersV1(), c.Ct)];
+        await Loading(c, async () => { _roots = [.. await readOverview.ExecuteAsync<BaseDataList<LibraryOverviewV1>>(new ReadLibraryOverviewParametersV1(), c.Ct)]; });
     }
 
     public override void Define(PageBody page)
@@ -95,22 +93,19 @@ public sealed class LibraryPage(BaseSessionBridge bridge, ReadLibraryOverviewV1 
 
 /// <summary>The post door of Scan: the scan of one library is queued (it runs in the background and shows in Activity), back to <see cref="LibraryPage"/> with "Scan started".</summary>
 [Page(Start + "{id}", DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
-public sealed class LibraryScanPage(BaseSessionBridge bridge, QueueLibraryScanV1 queue) : Page
+public sealed class LibraryScanPage(BaseSessionBridge bridge, QueueLibraryScanV1 queue) : JularrPostPage(bridge)
 {
     public const string Start = "/admin/libraries/scan/";
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("library_not_found", "No such library."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        await queue.ExecuteAsync<QueueLibraryScanResultV1>(new LibraryRootParametersV1(id), default, c.Ct);
-        return PageResult.Redirect(Back(form.Get("next"), LibraryPage.Path), "library.hint.scan_started");
+        if (Id(c) is not { } id) return PageResult.Fail(Error.NotFound("library_not_found", "No such library."));
+        return await Posting(c, async () =>
+        {
+            await queue.ExecuteAsync<QueueLibraryScanResultV1>(new LibraryRootParametersV1(id), default, c.Ct);
+            return PageResult.Redirect(Back(form.Get("next"), LibraryPage.Path), "library.hint.scan_started");
+        });
     }
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>
@@ -119,7 +114,7 @@ public sealed class LibraryScanPage(BaseSessionBridge bridge, QueueLibraryScanV1
 /// </summary>
 // three trips: the mapped account, the libraries for the filter, the page of files
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 3)]
-public sealed class LibraryFilesPage(BaseSessionBridge bridge, ReadLibraryOverviewV1 readOverview, ReadLibraryFilesV1 readFiles) : Page
+public sealed class LibraryFilesPage(BaseSessionBridge bridge, ReadLibraryOverviewV1 readOverview, ReadLibraryFilesV1 readFiles) : JularrPage(bridge)
 {
     public const string Path = "/admin/libraries/files";
     private const int PageSize = 50;
@@ -144,14 +139,15 @@ public sealed class LibraryFilesPage(BaseSessionBridge bridge, ReadLibraryOvervi
         _q = (c.Query("q") ?? "").Trim();
         if (_q.Length > 100) _q = _q[..100];
         _number = Math.Clamp(c.QueryInt("page") ?? 1, 1, 1000);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _roots = [.. await readOverview.ExecuteAsync<BaseDataList<LibraryOverviewV1>>(new ReadLibraryOverviewParametersV1(), c.Ct)];
-        var chosen = ListFilters.Chosen(c, "root", _roots.Select(root => Number(root.Id)));
-        _chosenRoots = [.. _roots.Where(root => chosen.Contains(Number(root.Id))).Select(root => root.Id)];
-        var parameters = new ReadLibraryFilesParametersV1(null, false, _number, PageSize, _q.Length == 0 ? null : _q, libraryRootIds: _chosenRoots,
-            libraryFileStateTypeIds: [.. States.Where(x => _states.Contains(x.Key)).Select(x => x.State)]);
-        _files = (await readFiles.ExecuteAsync<PageResult<LibraryFileDetailsV1>>(parameters, c.Ct)).Items;
+        await Loading(c, async () =>
+        {
+            _roots = [.. await readOverview.ExecuteAsync<BaseDataList<LibraryOverviewV1>>(new ReadLibraryOverviewParametersV1(), c.Ct)];
+            var chosen = ListFilters.Chosen(c, "root", _roots.Select(root => Number(root.Id)));
+            _chosenRoots = [.. _roots.Where(root => chosen.Contains(Number(root.Id))).Select(root => root.Id)];
+            var parameters = new ReadLibraryFilesParametersV1(null, false, _number, PageSize, _q.Length == 0 ? null : _q, libraryRootIds: _chosenRoots,
+                libraryFileStateTypeIds: [.. States.Where(x => _states.Contains(x.Key)).Select(x => x.State)]);
+            _files = (await readFiles.ExecuteAsync<PageResult<LibraryFileDetailsV1>>(parameters, c.Ct)).Items;
+        });
     }
 
     public override void Define(PageBody page)

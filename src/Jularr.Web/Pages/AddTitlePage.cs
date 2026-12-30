@@ -25,7 +25,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 [Budget(Calls = 4, Trips = 40)]
 [Page(Path, WorkPage.Permission, MaxBody = 4096)]
-public sealed class AddTitlePage(BaseSessionBridge bridge, TitleSearch add, MetadataSearchRuns runs, ImportMetadataWorkV1 import, SettingsStore settings, IConfiguration configuration, ILogger<AddTitlePage> logger) : Page
+public sealed class AddTitlePage(BaseSessionBridge bridge, TitleSearch add, MetadataSearchRuns runs, ImportMetadataWorkV1 import, SettingsStore settings, IConfiguration configuration, ILogger<AddTitlePage> logger) : JularrPage(bridge)
 {
     public const string Path = "/works/add";
     public const string ActionField = "do", AddAction = "add";
@@ -79,7 +79,7 @@ public sealed class AddTitlePage(BaseSessionBridge bridge, TitleSearch add, Meta
             if (PreviewMode.IsOn(configuration)) problem = "works.add.preview";
             else
             {
-                await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+                await using var scope = await Bridge.EnterAsync(c.Request.HttpContext, c.Ct);
                 if (scope is null) problem = "works.add.not_allowed";
                 else
                 {
