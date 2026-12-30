@@ -185,6 +185,7 @@ downloads.reason.search_failed = Die Suche ist fehlgeschlagen; sie wird später 
 downloads.reason.acquisition_download_path_unconfigured = Download-Zwischenspeicher nicht eingerichtet oder nicht verfügbar
 downloads.reason.usenet_disk_budget = Download überschreitet das konfigurierte Größenlimit
 downloads.reason.usenet_incomplete = Artikel fehlen und es gibt keine Reparaturdaten
+downloads.reason.usenet_nzb_unreadable = Die NZB-Datei ist nicht verwendbar; ein anderes Release wird gesucht
 downloads.reason.usenet_repair_failed = Die Reparatur des Downloads ist fehlgeschlagen
 downloads.reason.usenet_extract_failed = Die Archive ließen sich nicht entpacken
 downloads.reason.import_no_media = Der Download enthält keine Videodatei

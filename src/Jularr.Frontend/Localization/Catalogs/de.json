@@ -6048,6 +6048,10 @@
    "Articles are missing and there is no repair data",
    "Artikel fehlen und es gibt keine Reparaturdaten"
   ],
+  "acquisition.outcome.usenet_nzb_unreadable": [
+   "The NZB file cannot be used",
+   "Die NZB-Datei ist nicht verwendbar"
+  ],
   "acquisition.outcome.usenet_repair_failed": [
    "The repair of the download failed",
    "Die Reparatur des Downloads ist fehlgeschlagen"

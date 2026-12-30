@@ -365,6 +365,27 @@ namespace Jularr.Backend.Tests
             Assert.IsFalse(Directory.EnumerateFiles(staging.Path, "*.mkv", SearchOption.AllDirectories).Any());
         }
 
+        // An NZB that names nothing to fetch is a fault of the release: it is excluded once, not fetched again and again.
+        [TestMethod]
+        [DataRow("empty")]
+        [DataRow("not-xml")]
+        public async Task Usenet_AnNzbThatCannotBeUsed_FailsTheRelease(string fault)
+        {
+            using var storage = new TemporaryDirectory();
+            using var staging = new TemporaryDirectory();
+            await using var news = new FakeNewsServer("reader", "news-secret");
+            news.Publish(Feature + ".mkv", new byte[100_000], 2);
+            var nzb = fault == "empty" ? "<nzb />" : "<nzb";
+            await using var host = await CreateHostAsync(storage.Path, staging.Path, new FakeIndexer(nzb), news.Port);
+            await CreateWantedMovieAsync(host);
+            await RunAsync<SearchDueWantedV1>(host);
+            await RunAsync<DownloadUsenetV1>(host);
+
+            Assert.AreEqual("usenet_nzb_unreadable", await host.ScalarAsync("SELECT \"ReasonKey\" FROM \"AcquisitionReleases\""));
+            Assert.AreEqual((short)3, await host.ScalarAsync("SELECT \"AcquisitionReleaseStatusTypeId\" FROM \"AcquisitionReleases\""));
+            Assert.AreEqual((short)4, await host.ScalarAsync("SELECT \"OperationStatusTypeId\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"));
+        }
+
         [TestMethod]
         public void NativeDownload_RejectsSymbolicWorkspaceAncestors()
         {
