@@ -232,7 +232,7 @@ public static class MediaCards
     }
 
     /// <summary>A started title: its cover with the key that goes on (<see cref="PlayHref"/>), the heart and a thin bar; how far the person is stands with the title.</summary>
-    public static MediaCard Started(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart, string? back = null)
+    public static MediaCard Started(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart, string? back = null, MenuItem? line = null)
     {
         var reading = x.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
         return new MediaCard(x.Title, detailsHref)
@@ -241,7 +241,7 @@ public static class MediaCards
             Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = true,
             Started = true, ProgressText = ContinueText(x, texts, brief: true),
             Progress = ContinuePercent(x), OverlayIcon = reading ? Ic.Book : "play", Heart = heart,
-            MenuItems = x.MediaTypeId == MediaType.Music && back is not null ? [MenuItem.Link("listen.add", PlaylistAddPage.Album(x.WorkId, back), Ic.Plus, dialog: true)] : null,
+            MenuItems = [.. x.MediaTypeId == MediaType.Music && back is not null ? [MenuItem.Link("listen.add", PlaylistAddPage.Album(x.WorkId, back), Ic.Plus, dialog: true)] : Array.Empty<MenuItem>(), .. line is { } more ? [more] : Array.Empty<MenuItem>()],
             CoverHref = PlayHref(x.MediaAssetTypeId, x.MediaAssetId),
         };
     }
@@ -321,14 +321,14 @@ public static class MediaCards
     private static string? Rating(LibraryItemV1 x, TextSet texts) => x.Rating is > 0 and { } rating ? OneDecimal(texts, rating) : null;
 
     /// <summary>A started title as a list item, with the same line and share as its card and the key that goes on.</summary>
-    public static MediaItem Item(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart = null)
+    public static MediaItem Item(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart = null, MenuItem? line = null)
     {
         var (percent, said) = (ContinuePercent(x), ContinueText(x, texts));
         return new(x.Title, detailsHref)
         {
             Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             // the next episode is not begun: it has no bar to stand beside
-            Progress = percent, ProgressText = said, Facts = percent is null && said is not null ? [said] : [], Primary = Key(x.MediaAssetTypeId, x.MediaAssetId, true), Heart = heart,
+            Progress = percent, ProgressText = said, Facts = percent is null && said is not null ? [said] : [], Primary = Key(x.MediaAssetTypeId, x.MediaAssetId, true), Heart = heart, MenuItems = line is { } more ? [more] : null,
         };
     }
 }

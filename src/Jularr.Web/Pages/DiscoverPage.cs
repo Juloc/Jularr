@@ -394,7 +394,9 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
         if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(x => MediaCards.Hero(x, _texts, MediaCards.DetailsHref(x.Id), _query.Query.Here))]) { Seconds = 8, Thin = true });
 
-        Row(page, StartedTitles.TextKey(kind), null, _started, (x, _) => StartedTitles.Card(x, _query.Query, _texts), (x, _) => StartedTitles.Item(x, _query.Query, _texts));
+        // the row stands in its own part, also when it is empty, so that taking a title out changes this part only
+        page.Add(new SwapPart(ContinueHidePage.Part, _started.Count == 0 ? [] : [RowOf(StartedTitles.TextKey(kind), null, _started, (x, _) => StartedTitles.Card(x, _query.Query, _texts), (x, _) => StartedTitles.Item(x, _query.Query, _texts))]));
+        if (_started.Count > 0) page.Add(ContinueHidePage.HiddenForm(_query.Query.Here));
         Because(0);
         Row(page, "explore.top10", _query.ListHref("top"), [.. _titles.Take(Top)], (x, at) => Card(x, mixed, at + 1), (x, at) => Item(x, mixed, at + 1));
         Row(page, "explore.watchlist", "/favorites", _watchlist, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
@@ -418,11 +420,16 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
     private void Row<T>(PageBody page, string? titleKey, string? allHref, IReadOnlyList<T> titles, Func<T, int, MediaCard> card, Func<T, int, MediaItem> item, string? title = null)
     {
-        if (titles.Count == 0) return;
+        if (titles.Count > 0) page.Add(RowOf(titleKey, allHref, titles, card, item, title));
+    }
+
+    private IComponent RowOf<T>(string? titleKey, string? allHref, IReadOnlyList<T> titles, Func<T, int, MediaCard> card, Func<T, int, MediaItem> item, string? title = null)
+    {
         // the row under the banner is seen when the page opens
         var first = _rows++ == 0 ? MediaListQuery.FirstSeen : 0;
-        if (_query.Query.List) page.Add(new MediaItemList([.. titles.Take(StartedTitles.Rows).Select(item)]) { TitleKey = titleKey, Title = title, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first });
-        else page.Add(new MediaRow([.. titles.Select(card)]) { TitleKey = titleKey, Title = title, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first });
+        return _query.Query.List
+            ? new MediaItemList([.. titles.Take(StartedTitles.Rows).Select(item)]) { TitleKey = titleKey, Title = title, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first }
+            : new MediaRow([.. titles.Select(card)]) { TitleKey = titleKey, Title = title, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first };
     }
 
     private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, _first, _second);

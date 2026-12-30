@@ -60,7 +60,7 @@ public sealed class MusicHome
     public void Add(PageBody page, MediaListQuery query, TextSet texts)
     {
         var resume = Resume(query, texts);
-        if (resume.Length > 0) page.Add(new MediaRow(resume) { TitleKey = "explore.continue.listen", EagerFirst = MediaListQuery.FirstSeen });
+        page.Add(new SwapPart(ContinueHidePage.Part, resume.Length == 0 ? [] : [new MediaRow(resume) { TitleKey = "explore.continue.listen", EagerFirst = MediaListQuery.FirstSeen }]));
         if (Releases.Count > 0) page.Add(new MediaRow([.. Releases.Select(x => New(x, query, texts))]) { TitleKey = "music.new" });
         else if (FollowsNone) page.Add(new Muted("music.follow_how"));
         page.Add(new MediaRow([Liking(query, texts), .. Playlists.Select(x => Playlist(x, query, texts)), NewCard(texts)]) { TitleKey = "music.playlists" });
