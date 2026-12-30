@@ -78,13 +78,14 @@ jobs:
           docker compose up --detach --wait --wait-timeout 120 postgres
           docker compose up --detach jularr
           for _ in $(seq 1 60); do
-            status=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8097/Setup || true)
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8097/setup || true)
             if [ "$status" = "200" ]; then break; fi
             sleep 2
           done
           docker compose logs jularr | tail -50
           test "$status" = "200"
-          curl --silent http://127.0.0.1:8097/Setup | grep -q 'name="PasswordConfirmation"'
+          # a fresh installation opens base's first setup, which asks for the code of the server log
+          curl --silent http://127.0.0.1:8097/setup | grep -q 'name="code"'
           docker compose exec -T jularr sh -c 'test -d /data/keys && ls /data'
       - name: Verify managed Chrome dependencies as the application user
         env:
