@@ -256,7 +256,7 @@ namespace Jularr.E2E.Tests
 
                 // The user asks for the novel; once approved, nobody searches by hand.
                 fakes.Offer(pdf);
-                await Steps.RequestFromCatalogAsync(user, "books", FakeServices.BookTitle);
+                await Steps.RequestFromCatalogAsync(user, "buecher", FakeServices.BookTitle);
                 await ApproveAsync(page, FakeServices.BookTitle);
                 await WaitForGrabsAsync(fakes, pdf);
 
