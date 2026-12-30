@@ -63,8 +63,9 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                     """
                     SELECT
                         candidate."Id" AS "OperationId",
+                        -- A download taken out of the queue may have been ignored with its files, which the ledger cannot tell apart: its folders are kept.
                         (operation."Id" IS NULL OR (operation."OperationTypeId" = 2 AND operation."OperationStatusTypeId" IN (3, 4)
-                            AND connection."AcquisitionConnectionTypeId" IN (3, 4, 5))) AS "IsFinished",
+                            AND operation."ErrorKey" IS DISTINCT FROM 'download_removed' AND connection."AcquisitionConnectionTypeId" IN (3, 4, 5))) AS "IsFinished",
                         operation."Id" IS NULL AS "IsMissing"
                     FROM unnest(@OperationIds::bigint[]) AS candidate("Id")
                     LEFT JOIN "Operations" AS operation ON operation."Id" = candidate."Id"
@@ -85,6 +86,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 if (!status.TryGetValue(candidate.OperationId, out var state)
                     || !DirectDownloadCleanup.CanRemove(candidate, state.IsFinished, state.IsMissing, now))
                 {
+                    _logger.LogDebug("Direct download cleanup keeps a folder of operation {OperationId}: it is not finished with.", candidate.OperationId);
                     skipped++;
                     continue;
                 }

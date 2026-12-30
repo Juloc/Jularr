@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Data.Admin.Storage.V1;
 using Jularr.Backend.Data.Enums.Storage;
 using Jularr.Backend.Data.Enums.Media;
@@ -252,6 +254,66 @@ namespace Jularr.Backend.Tests
             Assert.IsFalse(DirectDownloadCleanup.TryParseName("partial-123.txt", out _));
             Assert.IsFalse(DirectDownloadCleanup.TryParseName("../123", out _));
             Assert.IsFalse(DirectDownloadCleanup.TryParseName("-1", out _));
+        }
+
+        // Today's job folders lie below their media type; what Jularr did not name stays.
+        [TestMethod]
+        public void Cleanup_FindsTheJobFoldersBelowTheirMediaType()
+        {
+            using var folder = new TemporaryDirectory();
+            var paths = Paths(folder.Path);
+            var now = DateTime.UtcNow;
+            var job = Path.Combine(paths.IncompleteRoot, "movie", "j-101");
+            var pending = Path.Combine(paths.CompleteRoot, "tv", "partial-j-102");
+            string[] kept =
+            [
+                Path.Combine(paths.IncompleteRoot, "movie", "103"), Path.Combine(paths.IncompleteRoot, "movie", "my files"),
+                Path.Combine(paths.IncompleteRoot, "other", "j-104"), Path.Combine(paths.IncompleteRoot, "j-105")
+            ];
+            foreach (var path in kept.Append(job).Append(pending))
+            {
+                Directory.CreateDirectory(path);
+                Directory.SetLastWriteTimeUtc(path, now.AddDays(-8));
+            }
+
+            using var cleanup = new DirectDownloadCleanup();
+            var found = cleanup.Candidates(paths, now);
+            CollectionAssert.AreEquivalent(new long[] { 101, 102 }, found.Select(item => item.OperationId).ToArray());
+            foreach (var candidate in found) DirectDownloadCleanup.Remove(paths, candidate, now, isMissing: true);
+            Assert.IsFalse(Directory.Exists(job));
+            Assert.IsFalse(Directory.Exists(pending));
+            foreach (var path in kept) Assert.IsTrue(Directory.Exists(path), path);
+        }
+
+        // A finished or forgotten download's folder goes; one taken out of the queue may have been ignored with its files, and a running one is never touched.
+        [TestMethod]
+        public async Task Cleanup_RemovesFinishedJobs_AndKeepsRunningAndTakenOutOnes()
+        {
+            using var folder = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(folder.Path, settings: new Dictionary<string, string> { ["Storage:LocalPaths:2"] = downloads.Path });
+            await ConfigureAsync(host, downloads.Path, DownloadStorageArea.Direct);
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl") VALUES (960, 'Source', 3, 'https://source.example.test');
+                INSERT INTO "AcquisitionReleases" ("Id", "ReleaseIdentity", "Title", "AcquisitionReleaseStatusTypeId") SELECT n, 'release-' || n, 'Book ' || n, 1 FROM generate_series(1, 3) AS n;
+                INSERT INTO "Operations" ("Id", "OperationTypeId", "OperationStatusTypeId", "AcquisitionReleaseId", "AcquisitionConnectionId", "ErrorKey", "StartedAt", "FinishedAt")
+                VALUES (1, 2, 4, 1, 960, 'download_failed', now(), now()), (2, 2, 2, 2, 960, NULL, now(), NULL), (3, 2, 4, 3, 960, 'download_removed', now(), now());
+                """);
+            var area = Path.Combine(downloads.Path, "Incomplete", ".jularr-" + ((Guid)(await host.ScalarAsync("SELECT \"WorkspaceId\" FROM \"DownloadStorageSettings\" WHERE \"DownloadStorageAreaId\" = 2"))!).ToString("N"), "books");
+            string[] jobs = [Path.Combine(area, "j-1"), Path.Combine(area, "j-2"), Path.Combine(area, "j-3")];
+            foreach (var job in jobs)
+            {
+                Directory.CreateDirectory(job);
+                Directory.SetLastWriteTimeUtc(job, DateTime.UtcNow.AddDays(-8));
+            }
+
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<Jularr.Backend.Service.System.Acquisition.V1.ReconcileDirectDownloadFoldersV1>()
+                    .ExecuteAsync<Jularr.Backend.Data.Common.UpdateResult>(new Jularr.Backend.Data.System.Acquisition.V1.AcquisitionCycleParametersV1(), default);
+            }
+
+            CollectionAssert.AreEqual(new[] { false, true, true }, jobs.Select(Directory.Exists).ToArray());
         }
 
         [TestMethod]
