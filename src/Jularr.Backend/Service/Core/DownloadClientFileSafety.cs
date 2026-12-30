@@ -303,6 +303,7 @@ namespace Jularr.Backend.Service.Core
             }
 
             // A partially failed deletion never restores a damaged directory under its old name.
+            if (Directory.Exists(deleting)) Delete(root, Path.GetRelativePath(root, deleting));
             Directory.Move(quarantine, deleting);
             Delete(root, Path.GetRelativePath(root, deleting));
             return true;
