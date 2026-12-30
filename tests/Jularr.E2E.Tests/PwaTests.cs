@@ -30,7 +30,9 @@ namespace Jularr.E2E.Tests
                 Body = """{"build":"AAAAAAAAAAAAAAAA"}"""
             }));
 
-            await page.GotoAsync("/");
+            // The notice is the old administration's: base's pages show a new version with the next page load, without asking.
+            await Owner.SetUpAndSignInAsync(page);
+            await page.GotoAsync("/Admin/Jobs");
             var notice = page.Locator("[data-pwa-update]");
             await Assertions.Expect(notice).ToBeVisibleAsync();
             // The notification cannot force a reload; it leaves an active document marker intact.
@@ -71,15 +73,15 @@ namespace Jularr.E2E.Tests
             // The document is still running its old session when the browser loses the cookie.
             await browser.Context.ClearCookiesAsync();
             await paused.ClickAsync();
-            await page.WaitForURLAsync(url => url.Contains("/Account/Login?ReturnUrl=", StringComparison.Ordinal));
+            await page.WaitForURLAsync(url => url.Contains("/sign-in?next=", StringComparison.Ordinal));
 
             var query = new Uri(page.Url).Query.TrimStart('?');
-            var encodedReturn = query.Split('&').Single(part => part.StartsWith("ReturnUrl=", StringComparison.OrdinalIgnoreCase))["ReturnUrl=".Length..];
+            var encodedReturn = query.Split('&').Single(part => part.StartsWith("next=", StringComparison.Ordinal))["next=".Length..];
             Assert.AreEqual(requested, Uri.UnescapeDataString(encodedReturn), "The PWA login must preserve the destination of the interrupted GET.");
 
-            await page.FillAsync("[name=Username]", Owner.Username);
-            await page.FillAsync("[name=Password]", Owner.Password);
-            await page.Locator("main form button[type=submit]").First.ClickAsync();
+            await page.FillAsync("[name=user]", Owner.Username);
+            await page.FillAsync("[name=password]", Owner.Password);
+            await page.Locator("form button[type=submit]").First.ClickAsync();
             await page.WaitForURLAsync(url => new Uri(url).PathAndQuery == requested);
             Assert.AreEqual(requested, new Uri(page.Url).PathAndQuery);
             await Assertions.Expect(page.Locator("#app-content")).ToBeVisibleAsync();
