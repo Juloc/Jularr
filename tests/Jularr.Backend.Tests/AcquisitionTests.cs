@@ -883,7 +883,7 @@ namespace Jularr.Backend.Tests
             using var again = await host.SendAsync(HttpMethod.Post, $"/api/v1/admin/activity/{operation}/remove", new RemoveActivityDownloadDataV1(false));
             Assert.AreEqual(HttpStatusCode.NotFound, again.StatusCode);
 
-            await host.Fixture.RunSqlAsync($"UPDATE \"Operations\" SET \"OperationStatusTypeId\" = 2, \"DismissedAt\" = NULL, \"FinishedAt\" = NULL WHERE \"Id\" = {operation}; DELETE FROM \"ActivityEvents\"");
+            await host.Fixture.RunSqlAsync($"UPDATE \"Operations\" SET \"OperationStatusTypeId\" = 2, \"ErrorKey\" = NULL, \"DismissedAt\" = NULL, \"FinishedAt\" = NULL WHERE \"Id\" = {operation}; DELETE FROM \"ActivityEvents\"");
             var import = host.Services.GetRequiredService<Service.System.Acquisition.V1.DownloadImport>();
             await using var sql = new Jularr.Backend.Infrastructure.Sql.SqlContext(host.Fixture.Database);
             var context = new Jularr.Backend.Infrastructure.Sql.LogicContext(sql);
