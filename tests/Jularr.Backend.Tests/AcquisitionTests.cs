@@ -4110,6 +4110,32 @@ namespace Jularr.Backend.Tests
             Assert.IsTrue(Directory.Exists(running));
         }
 
+        // A reservation of Jularr's own torrent downloader that never got its magnet or .torrent is let go, so its target can be taken again.
+        [TestMethod]
+        public async Task Torrent_AReservationThatNeverGotItsFile_IsLetGo()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var usenet = new FakeUsenet();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, usenet);
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" IN ('Acquisition', 'Torrent');
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId") VALUES (953, 'Torrents', 12);
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") SELECT 820 + n, 1, 'Film ' || n FROM generate_series(1, 2) AS n;
+                INSERT INTO "WantedItems" ("Id", "WorkId") SELECT 820 + n, 820 + n FROM generate_series(1, 2) AS n;
+                INSERT INTO "AcquisitionReleases" ("Id", "WantedItemId", "ReleaseIdentity", "Title", "AcquisitionReleaseStatusTypeId") SELECT 20 + n, 820 + n, 'release-' || n, 'Film.' || n || '.1080p', 1 FROM generate_series(1, 2) AS n;
+                INSERT INTO "Operations" ("Id", "OperationTypeId", "OperationStatusTypeId", "AcquisitionReleaseId", "AcquisitionConnectionId", "StartedAt")
+                VALUES (21, 2, 1, 21, 953, now() - interval '1 hour'), (22, 2, 1, 22, 953, now());
+                """);
+
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<DownloadTorrentsV1>().ExecuteAsync<TorrentCycleResultV1>(new AcquisitionCycleParametersV1(), default);
+            }
+
+            Assert.AreEqual("4:download_interrupted,1:-", await host.ScalarAsync("SELECT string_agg(\"OperationStatusTypeId\" || ':' || coalesce(\"ErrorKey\", '-'), ',' ORDER BY \"Id\") FROM \"Operations\""));
+        }
+
         // The Activity entry's other views follow the type bar too: History lists the events of the chosen types, Blocked the blocked releases (by hand or by a fault) with the button that allows one again.
         [TestMethod]
         public async Task ActivityViews_HistoryAndBlocked_FollowTheTypeBar_AndBlockedUnblocks()
