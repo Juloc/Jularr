@@ -336,10 +336,11 @@ namespace Jularr.Backend.Tests
             using var folder = new TemporaryDirectory();
             var script = Path.Combine(folder.Path, "x");
             await File.WriteAllTextAsync(script, "import time\nwith open('payload', 'ab', buffering=0) as f:\n while True:\n  f.write(bytes(4096))\n  time.sleep(0.01)\n");
+            await File.WriteAllTextAsync(Path.Combine(folder.Path, "l"), "print('Path = payload\\nSize = 4096')\n");      // the listing comes first
             var payload = Path.Combine(folder.Path, "payload");
             var tools = new ArchiveTools { SevenZipPath = Environment.GetEnvironmentVariable("JULARR_TEST_PYTHON") ?? (OperatingSystem.IsWindows() ? "python" : "python3") };
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await Assert.ThrowsAsync<ServiceUnavailableException>(() => tools.ExtractAsync("unused", folder.Path, null, timeout.Token, () =>
+            await Assert.ThrowsAsync<ServiceUnavailableException>(() => tools.ExtractAsync(Path.Combine(folder.Path, "unused"), folder.Path, null, timeout.Token, () =>
             {
                 if (File.Exists(payload) && new FileInfo(payload).Length >= 4_096) throw new ServiceUnavailableException("usenet_disk_budget");
             }));

@@ -8,6 +8,7 @@ namespace Jularr.Backend.Logic.Reading
     {
         public const int AnalyzerVersion = 1;
         public const int MaximumPages = 5000;
+        public const int MaximumFiles = 4 * MaximumPages;
         public const long MaximumPageBytes = 64L * 1024 * 1024;
         public const long MaximumVolumeBytes = 4L * 1024 * 1024 * 1024;
 
