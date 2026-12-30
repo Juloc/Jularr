@@ -22,6 +22,9 @@ namespace Jularr.Integrations.Logic.Storage
         // The entry at the path, null when there is none.
         public Task<StorageEntry?> GetAsync(string path, CancellationToken ct) => PassAsync(token => GetCoreAsync(path, token), ct);
 
+        // Surely nothing at the path: the storage says so. A link or a refusal is not nothing.
+        public Task<bool> IsAbsentAsync(string path, CancellationToken ct) => PassAsync(token => IsAbsentCoreAsync(path, token), ct);
+
         // The entries of a folder that exists, without hidden or system entries and links.
         public Task<IReadOnlyList<StorageEntry>> ListAsync(string directory, CancellationToken ct) => PassAsync(token => ListCoreAsync(directory, token), ct);
 
@@ -63,6 +66,8 @@ namespace Jularr.Integrations.Logic.Storage
         }
 
         protected abstract Task<StorageEntry?> GetCoreAsync(string path, CancellationToken ct);
+
+        protected virtual async Task<bool> IsAbsentCoreAsync(string path, CancellationToken ct) => await GetCoreAsync(path, ct) is null;
 
         protected abstract Task<IReadOnlyList<StorageEntry>> ListCoreAsync(string directory, CancellationToken ct);
 

@@ -58,6 +58,21 @@ namespace Jularr.Integrations.Logic.Storage
             return IsInside(full) ? Entry(info) : null;
         }, ct);
 
+        // Asks for the attributes: unlike Exists it tells a missing file from a folder that may not be read.
+        protected override Task<bool> IsAbsentCoreAsync(string path, CancellationToken ct) => Run(() =>
+        {
+            try
+            {
+                File.GetAttributes(Full(path));
+                return false;
+            }
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+            {
+                RequireRoot();
+                return true;
+            }
+        }, ct);
+
         protected override Task<IReadOnlyList<StorageEntry>> ListCoreAsync(string directory, CancellationToken ct) => Run<IReadOnlyList<StorageEntry>>(() =>
         {
             var full = ResolveDirectory(directory);
