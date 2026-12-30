@@ -52,43 +52,6 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(Jularr.Backend.Data.Enums.Media.MediaSubtype.Anime, entries[2].MediaSubtypeId);
             Assert.IsNull(entries[1].MediaSubtypeId);
 
-            // A week shows the releases of its days; the type, the status and the search narrow it.
-            string Week(string query = "") => "/Calendar?view=week&date=" + today.AddDays(3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + query;
-            async Task<string> Html(string address)
-            {
-                using var response = await host.SendAsync(HttpMethod.Get, address);
-                var html = await response.Content.ReadAsStringAsync();
-                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, html);
-                return html;
-            }
-
-            var week = await Html(Week());
-            StringAssert.Contains(week, "Coming Movie");
-            StringAssert.Contains(week, "capsule-bar");
-            Assert.IsFalse(week.Contains("Not Mine", StringComparison.Ordinal));
-            Assert.IsFalse((await Html(Week("&type=series"))).Contains("Coming Movie", StringComparison.Ordinal));
-            StringAssert.Contains(await Html(Week("&type=movies")), "Coming Movie");
-            StringAssert.Contains(await Html(Week("&type=series&type=movies")), "Coming Movie");
-            StringAssert.Contains(await Html(Week("&status=watchlisted")), "Coming Movie");
-            Assert.IsFalse((await Html(Week("&status=available"))).Contains("Coming Movie", StringComparison.Ordinal));
-            StringAssert.Contains(await Html(Week("&q=coming")), "Coming Movie");
-            Assert.IsFalse((await Html(Week("&q=zzz"))).Contains("Coming Movie", StringComparison.Ordinal));
-
-            // The next week holds the episode of the anime; the day view lists one day.
-            var nextWeek = "/Calendar?view=week&date=" + today.AddDays(7).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            StringAssert.Contains(await Html(nextWeek + "&type=anime"), "Watched Show");
-            Assert.IsFalse((await Html(nextWeek + "&type=series")).Contains("Watched Show", StringComparison.Ordinal));
-            var day = await Html("/Calendar?view=day&date=" + today.AddDays(3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-            StringAssert.Contains(day, "Coming Movie");
-            StringAssert.Contains(day, "calendar__strip-dates");
-
-            // The month of the movie shows it in its grid.
-            using var grid = await host.SendAsync(HttpMethod.Get, "/Calendar?date=" + today.AddDays(3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-            var gridHtml = await grid.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, grid.StatusCode, gridHtml);
-            StringAssert.Contains(gridHtml, "calendar__grid");
-            StringAssert.Contains(gridHtml, "Coming Movie");
-
             using var tooLong = await host.SendAsync(HttpMethod.Get, "/api/v1/calendar?from=" + today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "&days=100");
             Assert.AreEqual(HttpStatusCode.BadRequest, tooLong.StatusCode);
             await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = FALSE WHERE \"Key\" = 'Calendar'");

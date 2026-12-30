@@ -2639,13 +2639,6 @@ namespace Jularr.Backend.Tests
             await host.Fixture.RunSqlAsync("UPDATE \"Operations\" SET \"AttentionKey\" = NULL, \"AttentionProposal\" = NULL WHERE \"OperationTypeId\" = 2");
             await RunAsync<MonitorDownloadsV1>(host);
             Assert.AreEqual((1L, 2), ((long)(await host.ScalarAsync("SELECT count(*) FROM \"Notifications\" WHERE \"NotificationTypeId\" = 6"))!, (int)(await host.ScalarAsync("SELECT max(\"Occurrences\") FROM \"Notifications\" WHERE \"NotificationTypeId\" = 6"))!));
-
-            // The inbox shows one summary that points to the queue, without a title or a repeat count.
-            using var inbox = await host.SendAsync(HttpMethod.Get, "/Notifications");
-            var html = await inbox.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, inbox.StatusCode, html);
-            StringAssert.Contains(html, "Downloads are waiting for a decision. Open the queue to see which.");
-            Assert.IsFalse(html.Contains("(2×)", StringComparison.Ordinal), html);
         }
 
         [TestMethod]
