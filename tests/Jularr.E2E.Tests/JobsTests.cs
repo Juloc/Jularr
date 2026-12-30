@@ -91,7 +91,14 @@ namespace Jularr.E2E.Tests
                 // Run now wakes the worker; the catalog's module is off, so its pass ends as Off.
                 await page.GotoAsync("/Admin/Jobs?q=catalog");
                 var catalog = Row(page, "Catalog sync");
-                await Steps.FollowAsync(page, catalog.GetByRole(AriaRole.Button, new() { Name = "Run now", Exact = true }));
+                var runCatalog = catalog.GetByRole(AriaRole.Button, new() { Name = "Run now", Exact = true });
+                // The job may be in a pass of its own right now; the key is locked until that one is over.
+                for (var attempt = 0; attempt < 60 && await runCatalog.IsDisabledAsync(); attempt++)
+                {
+                    await Task.Delay(500);
+                    await page.ReloadAsync();
+                }
+                await Steps.FollowAsync(page, runCatalog);
                 await page.GotoAsync("/Admin/Jobs?q=catalog");
                 for (var attempt = 0; attempt < 30 && !(await catalog.InnerTextAsync()).Contains("Off", StringComparison.Ordinal); attempt++)
                 {
