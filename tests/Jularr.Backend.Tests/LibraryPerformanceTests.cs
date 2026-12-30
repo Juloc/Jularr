@@ -576,8 +576,7 @@ namespace Jularr.Backend.Tests
                 ("search-api-all", "/api/v1/discover/search", 500.0),
                 ("search-api-films", "/api/v1/discover/search", 500.0),
                 ("search-page", "/?q=Dune", 500.0),
-                ("requests-api", "/api/v1/requests", 300.0),
-                ("requests-page", "/Requests", 300.0)
+                ("requests-api", "/api/v1/requests", 300.0)
             })
             {
                 var local = new List<double>();

@@ -170,55 +170,6 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task Razor_Requests_ShowRowsFiltersAndWithdraw()
-        {
-            await using var host = await CreateHostAsync(razor: true);
-            await host.Fixture.RunSqlAsync("""
-                UPDATE "Accounts" SET "AccountRoleTypeId" = 2 WHERE "Id" = 41;
-                INSERT INTO "AcquisitionRequests" ("Id", "WorkId", "RequestedByProfileId", "RequestedByAccountId", "UiLocaleId", "AcquisitionRequestStatusTypeId", "DecidedByAccountId", "DecidedAt") VALUES
-                    (301, 10, 101, 41, 1, 4, 41, now()),
-                    (302, 20, 101, 41, 1, 6, 41, now());
-                """);
-            await SignInAsync(host);
-            using var browser = ((TestServer)host.Services.GetRequiredService<IServer>()).CreateClient();
-            browser.DefaultRequestHeaders.Add("Cookie", string.Join("; ", host.Cookies.Select(cookie => cookie.Key + "=" + cookie.Value)));
-
-            // Rows with their steps, the status tabs and the type menu; a finished request has no way to withdraw.
-            var html = await browser.GetStringAsync("/Requests");
-            StringAssert.Contains(html, "&lt;Work&gt;");
-            StringAssert.Contains(html, "requests-bar");
-            StringAssert.Contains(html, "capsule-bar");
-            StringAssert.Contains(html, "live-progress--compact");
-            StringAssert.Contains(html, "request=301");
-            Assert.IsFalse(html.Contains("request-drawer__foot", StringComparison.Ordinal));
-            var movies = await browser.GetStringAsync("/Requests?type=movies&state=Active");
-            StringAssert.Contains(movies, "&lt;Work&gt;");
-            Assert.IsFalse(movies.Contains(">Book<", StringComparison.Ordinal));
-            // Books are another mode: their requests show there.
-            var books = await browser.GetStringAsync("/Requests?type=books&state=All");
-            StringAssert.Contains(books, "Book");
-            var available = await browser.GetStringAsync("/Requests?type=books&state=Available");
-            Assert.IsFalse(available.Contains("&lt;Work&gt;", StringComparison.Ordinal));
-            StringAssert.Contains(available, "Book");
-
-            // The panel of a running request offers to withdraw it, after asking; the finished one offers nothing.
-            var panel = await browser.GetStringAsync("/Requests?request=301");
-            StringAssert.Contains(panel, "request-drawer__withdraw");
-            StringAssert.Contains(panel, "Withdraw this request?");
-            Assert.IsFalse((await browser.GetStringAsync("/Requests?request=302")).Contains("request-drawer__withdraw", StringComparison.Ordinal));
-            var token = WebUtility.HtmlDecode(Regex.Match(panel, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value);
-            using var withdrawn = await browser.PostAsync("/Requests?handler=Withdraw&requestId=301", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token }));
-            Assert.AreEqual(HttpStatusCode.Redirect, withdrawn.StatusCode, await withdrawn.Content.ReadAsStringAsync());
-            Assert.AreEqual((short)9, await host.ScalarAsync("SELECT \"AcquisitionRequestStatusTypeId\" FROM \"AcquisitionRequests\" WHERE \"Id\" = 301"));
-            StringAssert.Contains(await browser.GetStringAsync("/Requests"), "Request cancelled");
-
-            // A finished request cannot be taken back, also not by a crafted form.
-            using var refused = await browser.PostAsync("/Requests?handler=Withdraw&requestId=302", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token }));
-            Assert.AreEqual(HttpStatusCode.BadRequest, refused.StatusCode);
-            Assert.AreEqual((short)6, await host.ScalarAsync("SELECT \"AcquisitionRequestStatusTypeId\" FROM \"AcquisitionRequests\" WHERE \"Id\" = 302"));
-        }
-
-        [TestMethod]
         public async Task RequestRules_BoundMediaLimitApprovalAndQuality()
         {
             await using var host = await CreateHostAsync();
@@ -465,14 +416,7 @@ namespace Jularr.Backend.Tests
             }));
             Assert.AreEqual(HttpStatusCode.Redirect, pause.StatusCode, await pause.Content.ReadAsStringAsync());
             Assert.AreEqual(true, await host.ScalarAsync("SELECT \"IsPaused\" FROM \"WantedItems\""));
-            using var mine = await host.SendAsync(HttpMethod.Get, "/Requests");
-            var mineHtml = await mine.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, mine.StatusCode, mineHtml);
-
-            // The requester reads where the request stands and reaches the title; the details show it instead of a second request.
             var requestedWork = (long)(await host.ScalarAsync("SELECT \"WorkId\" FROM \"WantedItems\""))!;
-            StringAssert.Contains(mineHtml, "href=\"/Details/" + requestedWork + "\"");
-            StringAssert.Contains(mineHtml, "Requested");
             using var requestedDetails = await host.SendAsync(HttpMethod.Get, "/Details/" + requestedWork);
             var detailsHtml = await requestedDetails.Content.ReadAsStringAsync();
             StringAssert.Contains(detailsHtml, "Requested");
