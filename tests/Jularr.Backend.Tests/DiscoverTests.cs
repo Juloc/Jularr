@@ -1075,16 +1075,6 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.Redirect, requested.StatusCode, await requested.Content.ReadAsStringAsync());
             Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionRequests\" WHERE \"WorkId\" = " + workId));
 
-            using var library = await host.SendAsync(HttpMethod.Get, "/Library?type=movies");
-            Assert.AreEqual(HttpStatusCode.OK, library.StatusCode);
-            using var empty = await host.SendAsync(HttpMethod.Get, "/Library?type=movies&p=2");
-            StringAssert.Contains(await empty.Content.ReadAsStringAsync(), "data-infinite-list=\".library-grid\"");
-            StringAssert.Contains(await empty.Content.ReadAsStringAsync(), "data-infinite-page=\"2\"");
-            StringAssert.Contains(await empty.Content.ReadAsStringAsync(), "href=\"/Library?type=movies\"");
-            using var invalid = await host.SendAsync(HttpMethod.Get, "/Library?p=2147483647");
-            Assert.AreEqual(HttpStatusCode.BadRequest, invalid.StatusCode);
-            StringAssert.Contains(await invalid.Content.ReadAsStringAsync(), "class=\"ui-page-error\"");
-            Assert.AreEqual(1, System.Text.RegularExpressions.Regex.Matches(await invalid.Content.ReadAsStringAsync(), "role=\"alert\"").Count);
             // A search of several types shows a row per type, each with See all for that type alone; a type's provider fills its own row from its own request.
             using var search = await host.SendAsync(HttpMethod.Get, "/?q=Matrix");
             html = await search.Content.ReadAsStringAsync();
@@ -1097,16 +1087,10 @@ namespace Jularr.Backend.Tests
             Assert.IsFalse(html.Contains("data-discover-next", StringComparison.Ordinal));
             StringAssert.Contains(html, "id=\"search-search-global\" value=\"Matrix\"");
 
-            // The header search shows only its own text: another page's filter stays in that page's field.
-            using var filtered = await host.SendAsync(HttpMethod.Get, "/Library?q=Matrix");
-            html = await filtered.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, filtered.StatusCode, html);
-            StringAssert.Contains(html, "id=\"search-search-global\" value=\"\"");
-            StringAssert.Contains(html, "value=\"Matrix\"");
         }
 
         [TestMethod]
-        public async Task Razor_Cards_OfferTheHoverPreview_AndLibraryShowsTheSharedBars()
+        public async Task Razor_Cards_OfferTheHoverPreview()
         {
             var tmdb = new FakeTmdb();
             await using var host = await CreateHostAsync(razor: true, fake: tmdb);
@@ -1152,19 +1136,6 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.NotFound, unknown.StatusCode);
             using var invalid = await host.SendAsync(HttpMethod.Get, "/MediaPreview");
             Assert.AreEqual(HttpStatusCode.BadRequest, invalid.StatusCode);
-
-            // Library, like Favorites and Discover, has the one media-type bar, a filter panel, the order and the layout.
-            using var library = await host.SendAsync(HttpMethod.Get, "/Library");
-            html = await library.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, library.StatusCode, html);
-            Assert.AreEqual(1, System.Text.RegularExpressions.Regex.Matches(html, "class=\"capsule-bar__areas\"").Count);
-            StringAssert.Contains(html, "id=\"library-filter\"");
-            StringAssert.Contains(html, "data-drawer-open=\"library-filter\"");
-            StringAssert.Contains(html, "data-layout-toggle");
-            StringAssert.Contains(html, "name=\"year\"");
-            StringAssert.Contains(html, "name=\"sort\"");
-            using var narrowed = await host.SendAsync(HttpMethod.Get, "/Library?type=movies,series&year=2020&sort=Year");
-            Assert.AreEqual(HttpStatusCode.OK, narrowed.StatusCode);
         }
 
         [TestMethod]

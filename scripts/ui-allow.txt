@@ -2515,15 +2515,6 @@ class	src/Jularr.Frontend/Pages/User/Game/Game.cshtml.cs	game__title
 class	src/Jularr.Frontend/Pages/User/Game/Game.cshtml.cs	game__title
 class	src/Jularr.Frontend/Pages/User/Game/Game.cshtml.cs	game__top
 class	src/Jularr.Frontend/Pages/User/Game/Game.cshtml.cs	game__top
-class	src/Jularr.Frontend/Pages/User/Library/Library.cshtml.cs	button
-class	src/Jularr.Frontend/Pages/User/Library/Library.cshtml.cs	button
-class	src/Jularr.Frontend/Pages/User/Library/Library.cshtml.cs	button--icon
-class	src/Jularr.Frontend/Pages/User/Library/Library.cshtml.cs	capsule-bar__badge
-class	src/Jularr.Frontend/Pages/User/Library/Library.cshtml.cs	capsule-bar__tool
-class	src/Jularr.Frontend/Pages/User/Library/Library.cshtml.cs	library-grid
-class	src/Jularr.Frontend/Pages/User/Library/Library.cshtml.cs	library-toolbar
-class	src/Jularr.Frontend/Pages/User/Library/Library.cshtml.cs	library-toolbar__settings
-class	src/Jularr.Frontend/Pages/User/Library/Library.cshtml.cs	media-grid
 class	src/Jularr.Frontend/Pages/User/Player/Player.cshtml.cs	button
 class	src/Jularr.Frontend/Pages/User/Player/Player.cshtml.cs	player__about-context
 class	src/Jularr.Frontend/Pages/User/Player/Player.cshtml.cs	player__about-heading
