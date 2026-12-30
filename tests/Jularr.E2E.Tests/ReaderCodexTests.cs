@@ -39,8 +39,8 @@ namespace Jularr.E2E.Tests
                 await ReaderTranslationTests.CheckMachinesAsync(page);
 
                 // The Owner reads the chapter in German (Ollama translates), and the language panel offers Codex.
-                await page.GotoAsync("/Read/1");
-                await page.Locator("[data-action=language]").ClickAsync();
+                await page.GotoAsync("/reader/1");
+                await OpenLanguageAsync(page);
                 await Assertions.Expect(page.Locator("[data-language-choice=de]")).ToBeVisibleAsync();
                 await page.Locator("[data-language-choice=de]").ClickAsync();
                 await Assertions.Expect(page.Locator("[data-role=content]")).ToContainTextAsync("Kapitel Eins", new() { Timeout = 60_000 });
@@ -65,13 +65,7 @@ namespace Jularr.E2E.Tests
                 // On a phone the same panel holds both models; then the whole book: every chapter in turn, both recorded for every reader.
                 await page.SetViewportSizeAsync(390, 844);
                 await page.WaitForTimeoutAsync(350);
-                var tool = page.Locator(".reader__top [data-action=language]");
-                if (!await tool.IsVisibleAsync())
-                {
-                    await page.Locator("[data-action=more]").ClickAsync();
-                    tool = page.Locator("[data-panel=more] [data-overflow-for=language]");
-                }
-                await tool.ClickAsync();
+                if (!await area.IsVisibleAsync()) await OpenLanguageAsync(page);
                 await Assertions.Expect(area).ToBeVisibleAsync();
                 await area.Locator("[data-retranslate-model='codex:gpt-one']").ClickAsync();
                 await Evidence.SaveAsync(page, "reader-retranslate-codex-menu-phone");
@@ -95,6 +89,23 @@ namespace Jularr.E2E.Tests
             finally
             {
                 Directory.Delete(codexFolder, true);
+            }
+        }
+
+        // the language panel of the reader: behind "More", in the bar that a key or a click in the middle brings
+        private static async Task OpenLanguageAsync(IPage page)
+        {
+            var more = page.Locator(".reader__tools [popovertarget=reader-more]");
+            await Assertions.Expect(page.Locator(".reader__content")).ToBeVisibleAsync();
+            if (!await page.Locator("#reader-language").IsVisibleAsync())
+            {
+                if (!await page.Locator("#reader-more").IsVisibleAsync())
+                {
+                    await more.FocusAsync();
+                    await more.PressAsync("Enter");
+                }
+
+                await page.Locator("#reader-more [popovertarget=reader-language]").ClickAsync();
             }
         }
 
@@ -159,8 +170,8 @@ namespace Jularr.E2E.Tests
                 await jularr.RunSqlAsync("UPDATE \"InstanceSettings\" SET \"CodexEffort\" = 'low' WHERE \"Id\" = 1");
 
                 // Choosing German shows the original text and the button; Codex is asked for nothing.
-                await page.GotoAsync("/Read/1");
-                await page.Locator("[data-action=language]").ClickAsync();
+                await page.GotoAsync("/reader/1");
+                await OpenLanguageAsync(page);
                 await Assertions.Expect(page.Locator("[data-language-choice=de]")).ToBeVisibleAsync();
                 await page.Locator("[data-language-choice=de]").ClickAsync();
                 var bar = page.Locator("[data-role=codex]");
@@ -170,7 +181,7 @@ namespace Jularr.E2E.Tests
                 await page.WaitForTimeoutAsync(1500);
                 Assert.AreEqual(0, asked(), "Codex must not be asked until the button is pressed.");
                 Assert.IsFalse((await page.Locator("[data-role=content]").InnerTextAsync()).Contains("Codex gpt-one:", StringComparison.Ordinal), "The original text shows until the button is pressed.");
-                await Assertions.Expect(page.Locator("[data-translation-provider]")).ToHaveTextAsync("Engine: ChatGPT account · codex · gpt-one");
+                await Assertions.Expect(page.Locator("[data-translation-provider]")).ToContainTextAsync("codex · gpt-one");
                 await Assertions.Expect(page.Locator("[data-role=translation-status]")).ToBeHiddenAsync();
                 await Evidence.SaveAsync(page, "reader-codex-button-desktop");
 
@@ -180,7 +191,6 @@ namespace Jularr.E2E.Tests
                 await Assertions.Expect(page.Locator("[data-role=content]")).ToContainTextAsync("Codex gpt-one:", new() { Timeout = 60_000 });
                 await Assertions.Expect(bar.Locator("[data-role=codex-text]")).ToContainTextAsync("Translating the chapter with Codex");
                 await Assertions.Expect(bar).ToHaveAttributeAsync("data-busy", "true");
-                await Assertions.Expect(bar.Locator(".reader__codex-icon--accent")).ToBeVisibleAsync();
                 Assert.IsTrue(asked() >= 1);
                 await Evidence.SaveAsync(page, "reader-codex-live-desktop");
                 await Assertions.Expect(bar.Locator("[data-role=codex-text]")).ToContainTextAsync("This chapter is translated.", new() { Timeout = 120_000 });
@@ -188,8 +198,6 @@ namespace Jularr.E2E.Tests
                 await Assertions.Expect(bar.Locator("[data-codex=next]")).ToBeVisibleAsync();
                 await Assertions.Expect(bar.Locator("[data-codex=start]")).ToBeHiddenAsync();
                 await Assertions.Expect(bar).ToHaveAttributeAsync("data-tone", "success");
-                await Assertions.Expect(bar.Locator(".reader__codex-icon--success")).ToBeVisibleAsync();
-                await Assertions.Expect(bar.Locator(".reader__codex-icon--accent")).ToBeHiddenAsync();
                 var text = await page.Locator("[data-role=content]").InnerTextAsync();
                 Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(text, "(^|\n)Paragraph \\d+"), "Every paragraph is translated: " + text);
                 Assert.IsTrue(text.Contains("Codex gpt-one: Paragraph 320", StringComparison.Ordinal), text);
@@ -203,6 +211,7 @@ namespace Jularr.E2E.Tests
                 await Assertions.Expect(bar.Locator("[data-role=codex-text]")).ToContainTextAsync("This chapter is translated.");
                 await page.WaitForTimeoutAsync(1500);
                 Assert.AreEqual(before, asked());
+                await OpenLanguageAsync(page);
 
                 // The next chapter only on its own button.
                 await bar.Locator("[data-codex=next]").ClickAsync();
@@ -216,6 +225,7 @@ namespace Jularr.E2E.Tests
                 {
                     await page.SetViewportSizeAsync(width, height);
                     await page.WaitForTimeoutAsync(400);
+                    if (!await bar.IsVisibleAsync()) await OpenLanguageAsync(page);
                     await Assertions.Expect(bar).ToBeVisibleAsync();
                     await Evidence.SaveAsync(page, "reader-codex-done-" + name);
                 }
@@ -250,8 +260,8 @@ namespace Jularr.E2E.Tests
                 await ReadingPathTests.AddBookAsync(page, folders, "Codex Fails");
                 await jularr.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'Translation'");
                 await ReaderTranslationTests.CheckMachinesAsync(page);
-                await page.GotoAsync("/Read/1");
-                await page.Locator("[data-action=language]").ClickAsync();
+                await page.GotoAsync("/reader/1");
+                await OpenLanguageAsync(page);
                 await page.Locator("[data-language-choice=de]").ClickAsync();
                 var bar = page.Locator("[data-role=codex]");
                 var line = bar.Locator("[data-role=codex-text]");
@@ -265,7 +275,6 @@ namespace Jularr.E2E.Tests
                 await Assertions.Expect(bar.Locator("[data-codex=retry]")).ToBeVisibleAsync();
                 await Assertions.Expect(line).Not.ToContainTextAsync("unavailable");
                 await Assertions.Expect(bar).ToHaveAttributeAsync("data-tone", "danger");
-                await Assertions.Expect(bar.Locator(".reader__codex-icon--danger")).ToBeVisibleAsync();
                 await Assertions.Expect(page.Locator("[data-role=content]")).ToContainTextAsync("Codex gpt-one:");
                 var finished = await page.Locator("[data-role=content]").InnerTextAsync();
                 await Evidence.SaveAsync(page, "reader-codex-error-desktop");
@@ -287,6 +296,7 @@ namespace Jularr.E2E.Tests
                 await Evidence.SaveAsync(page, "reader-codex-limit-desktop");
                 await page.SetViewportSizeAsync(375, 812);
                 await page.WaitForTimeoutAsync(400);
+                if (!await bar.IsVisibleAsync()) await OpenLanguageAsync(page);
                 await Assertions.Expect(bar).ToBeVisibleAsync();
                 Assert.IsTrue(await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth + 1"), "The Codex bar makes the page wider than the phone.");
                 await Evidence.SaveAsync(page, "reader-codex-limit-phone");

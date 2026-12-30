@@ -18,15 +18,17 @@ export interface Frame {
     noted(reader: HTMLElement): void;
     /** Another chapter has taken the place of the one before. */
     swapped(next: HTMLElement, previous: HTMLElement): void;
+    /** Translating again, where the language is chosen. */
+    retranslation(reader: HTMLElement, translation: Retranslator, place: () => HTMLElement | undefined): void;
+    /** The keys of Codex: what it translated of this chapter and what a press would start. */
+    codexShow(reader: HTMLElement, visible: boolean): void;
+    codexBar(reader: HTMLElement, view: CodexView): void;
     /** What only the markup of the old page can start (OldFrame.ts gives it), so the new page does not load it. */
     old?: {
         /** A PDF shown as its own pages. */
         originalPages(reader: HTMLElement): void;
-        /** The choice between text and pages of a PDF, and translating again. */
-        textExtras(reader: HTMLElement, translation: Retranslator | undefined, place: () => HTMLElement | undefined, pdfPage: () => number | null): void;
-        /** The bar of Codex under the book. */
-        codexShow(reader: HTMLElement, visible: boolean): void;
-        codexBar(reader: HTMLElement, view: CodexView): void;
+        /** The choice between text and pages of a PDF. */
+        viewChoice(reader: HTMLElement, pdfPage: () => number | null): void;
     };
 }
 

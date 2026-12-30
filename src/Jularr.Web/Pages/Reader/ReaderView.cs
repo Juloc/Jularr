@@ -446,8 +446,66 @@ internal sealed class ReaderView(long asset, IClientFiles files) : IComponent
         [
             .. offered.Prepend("original").Select(code => new OverAct("reader.language_original") { Text = code == "original" ? null : TitleHead.Language(texts, code), Pressed = code == chosen, Data = [("language-choice", code)] }),
             new Compose((ref Html h) => { h.Open(Tag.P); h.Class("reader__hint muted"u8); h.Set(Attr.Data("translation-provider"), ""); h.Set(Attr.Role, "status"); h.Close(Tag.P); }),
+            new Compose((ref Html h) => { if (text.Translation!.Model is not null) Retranslation(ref h, text.Section.SectionIndex); else Codex(ref h, text, chosen); }),
         ]) { Data = [("panel", "language")] }.Write(ref h);
     }
+
+    // Translating again with another model (Retranslate.ts fills the models in when the panel opens; the services decide who may): the paragraph at the top, the chapter or the book.
+    private void Retranslation(ref Html h, int section)
+    {
+        h.Open(Tag.Div); h.Set(Role, "retranslate"); h.Flag(Attr.Hidden);
+        Data(ref h, "models-url", "/api/v1/translation/local/models"); Data(ref h, "model-class", "btn");
+        Data(ref h, "codex-sections", N(Book.SectionCount)); Data(ref h, "codex-section", N(section)); Data(ref h, "codex-url", Document + "/sections/");
+        foreach (var (name, key) in new[] { ("codex-chapter-label", "codex.progress"), ("codex-done-label", "codex.done"), ("codex-failed-label", "codex.failed"), ("paragraph-label", "again.paragraph_model"),
+            ("done-label", "again.done"), ("book-label", "again.book_queued"), ("failed-label", "again.failed") })
+            Data(ref h, name, h.Plain("reader." + key));
+        new OverGroup("reader.again").Write(ref h);
+        h.Open(Tag.Div); h.Class("form-actions"u8); h.Set(Role, "retranslate-models"); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "reader.again.model"); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("form-actions"u8);
+        foreach (var (scope, key) in new[] { ("block", "reader.again.paragraph"), ("section", "reader.again.section"), ("book", "reader.again.book") }) Key(ref h, "retranslate", scope, key, false);
+        Key(ref h, "retranslate-stop", "", "reader.codex.stop", true);
+        h.Close(Tag.Div);
+        h.Open(Tag.P); h.Class("reader__hint muted"u8); h.Set(Role, "retranslate-status"); h.Set(Attr.Role, "status"); h.Close(Tag.P);
+        h.Close(Tag.Div);
+    }
+
+    // Without a local model a holder of the right translates a chapter with Codex by a press (CodexBar.ts shows the keys that fit); Codex never starts by itself.
+    private void Codex(ref Html h, ReaderText text, string chosen)
+    {
+        if (text.Translation is not { } translation || (translation.Codex ?? translation.CodexProblem) is null) return;
+        var source = (Book.Language ?? Book.OriginalLanguage ?? "").Split('-', '_')[0].ToLowerInvariant();
+        var next = text.Section.SectionIndex + 1 < Book.SectionCount;
+        var words = new Dictionary<string, string>();
+        foreach (var (name, key) in CodexWords) words["reader.codex." + name] = h.Plain("reader.codex." + key);
+        h.Open(Tag.Div); h.Set(Role, "codex"); Data(ref h, "texts", JsonSerializer.Serialize(words, Json)); Data(ref h, "problem", translation.CodexProblem ?? ""); Data(ref h, "has-next", next ? "true" : "false");
+        if (chosen == "original" || chosen == source) h.Flag(Attr.Hidden);
+        new OverGroup("reader.codex").Write(ref h);
+        h.Open(Tag.P); h.Class("reader__hint muted"u8); h.Set(Role, "codex-text"); h.Set(Attr.Role, "status");
+        h.T("reader.codex." + translation.CodexProblem switch { "limit" => "limit", "unavailable" => "unavailable", _ => "idle" });
+        h.Close(Tag.P);
+        h.Open(Tag.Div); h.Class("form-actions"u8);
+        Key(ref h, "codex", "start", "reader.codex.start", false);
+        if (next) Key(ref h, "codex", "next", "reader.codex.next", true);
+        Key(ref h, "codex", "stop", "reader.codex.stop", true);
+        Key(ref h, "codex", "retry", "reader.codex.retry", true);
+        h.Close(Tag.Div);
+        h.Close(Tag.Div);
+    }
+
+    // a key of the reader's program, found by its data attribute
+    private static void Key(ref Html h, string name, string value, string textKey, bool hidden)
+    {
+        h.Open(Tag.Button); h.Class("btn"u8); h.Set(Attr.Type, "button"); h.Set(Attr.Data(name), value); if (hidden) h.Flag(Attr.Hidden);
+        h.T(textKey); h.Close(Tag.Button);
+    }
+
+    // the names CodexBar.ts asks for, and their texts
+    private static readonly (string Name, string Key)[] CodexWords =
+    [
+        ("idle", "idle"), ("running", "running"), ("runningShort", "running_short"), ("runningStart", "running_start"), ("runningNext", "running_next"), ("runningNextShort", "running_next_short"),
+        ("runningNextStart", "running_next_start"), ("chapterDone", "chapter_done"), ("nextDone", "next_done"), ("skipped", "skipped"), ("stopped", "stopped"), ("limit", "limit"),
+        ("notConnected", "not_connected"), ("unavailable", "unavailable"), ("busy", "busy"), ("error", "error"), ("time.minute", "time.minute"), ("time.minutes", "time.minutes")
+    ];
 
     // ---- places and notes ----
 
