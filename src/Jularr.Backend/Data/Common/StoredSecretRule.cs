@@ -1,4 +1,4 @@
-namespace Jularr.Backend.Logic.Security
+namespace Jularr.Backend.Data.Common
 {
     // A stored key or password goes only to the server it was typed for. Another path on that server is the same server.
     public static class StoredSecretRule

@@ -6,7 +6,6 @@ using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.Logic.Provider;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Provider;
-using Jularr.Backend.Logic.Security;
 using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Data.MediaServer;
 

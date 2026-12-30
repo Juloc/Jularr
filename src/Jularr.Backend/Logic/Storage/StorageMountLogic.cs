@@ -3,7 +3,6 @@ using Jularr.Backend.Data.Enums.Storage;
 using Jularr.Backend.Data.Logic.Storage;
 using Jularr.Backend.Data;
 using Jularr.Backend.Infrastructure.Sql;
-using Jularr.Backend.Logic.Security;
 
 namespace Jularr.Backend.Logic.Storage
 {
