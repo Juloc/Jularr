@@ -36,28 +36,29 @@ public sealed class TitleMenu(BaseSessionBridge bridge, ReadWorkV1 read, ReadWor
         var back = RequestChecks.LocalOrNull(c.Query("back")) ?? TitlePage.AddressOf(id);
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         var admin = c.Caller is { Role: Base.Accounts.Roles.Admin };
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        var title = new WorkParametersV1(id);
-        try
+        await bridge.LoadingAsync(c, async () =>
         {
-            var work = await read.ExecuteAsync<WorkDetailsV1>(title, c.Ct);
-            _title = work.CanonicalTitle;
-            if (c.Query("season") is not null)
+            var title = new WorkParametersV1(id);
+            try
             {
-                IReadOnlyList<WorkSeasonV1> seasons = await readSeasons.ExecuteAsync<BaseDataList<WorkSeasonV1>>(title, c.Ct);
-                // the address of the season the page opens with does not name it
-                var number = c.QueryInt("season") ?? TitleHead.CurrentSeason(seasons);
-                if (seasons.FirstOrDefault(x => x.SeasonNumber == number) is { } season) Season(work, season, admin, back);
-                return;
+                var work = await read.ExecuteAsync<WorkDetailsV1>(title, c.Ct);
+                _title = work.CanonicalTitle;
+                if (c.Query("season") is not null)
+                {
+                    IReadOnlyList<WorkSeasonV1> seasons = await readSeasons.ExecuteAsync<BaseDataList<WorkSeasonV1>>(title, c.Ct);
+                    // the address of the season the page opens with does not name it
+                    var number = c.QueryInt("season") ?? TitleHead.CurrentSeason(seasons);
+                    if (seasons.FirstOrDefault(x => x.SeasonNumber == number) is { } season) Season(work, season, admin, back);
+                    return;
+                }
+                var stored = DiscoverQuery.ScopeOf(work.MediaTypeId, work.MediaSubtypeId) is { } kind
+                    ? (await readStored.ExecuteAsync<Jularr.Backend.Data.PageResult<DiscoverStoredItemV1>>(new ReadDiscoverStoredDataV1([kind], includeDetails: true, workIds: [id]), c.Ct)).Items.FirstOrDefault() : null;
+                Title(work, stored, admin, back);
+                await CollectionsAsync(work, back, c.Ct);
             }
-            var stored = DiscoverQuery.ScopeOf(work.MediaTypeId, work.MediaSubtypeId) is { } kind
-                ? (await readStored.ExecuteAsync<Jularr.Backend.Data.PageResult<DiscoverStoredItemV1>>(new ReadDiscoverStoredDataV1([kind], includeDetails: true, workIds: [id]), c.Ct)).Items.FirstOrDefault() : null;
-            Title(work, stored, admin, back);
-            await CollectionsAsync(work, back, c.Ct);
-        }
-        catch (Exception e) when (e is KeyNotFoundException or SecurityException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+            catch (Exception e) when (e is KeyNotFoundException or SecurityException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
     private void Title(WorkDetailsV1 work, LibraryItemV1? stored, bool admin, string back)

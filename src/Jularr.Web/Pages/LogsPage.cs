@@ -20,7 +20,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // four trips: the base session's account lookup, the mapped account, the modules, the page of messages
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 4)]
-public sealed class LogsPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadLogsV1 readLogs) : Page
+public sealed class LogsPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadLogsV1 readLogs) : JularrPage(bridge)
 {
     public const string Path = "/maintenance/logs";
     internal const int PageSize = 50;
@@ -55,12 +55,13 @@ public sealed class LogsPage(BaseSessionBridge bridge, ReadInstanceModulesV1 rea
     public override async ValueTask Load(PageContext c)
     {
         (_levels, _sources, _search, _number) = Read(c);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _diagnostics = (await readModules.ExecuteAsync<BaseDataList<InstanceModuleDetailsV1>>(new ReadInstanceModulesParametersV1(), c.Ct)).Any(m => m.Key == "Diagnostics" && m.IsEnabled);
-        // Application messages are only read with the Diagnostics module, as on the old page
-        if (!_diagnostics) _sources = [.. _sources.Where(x => x != "application")];
-        _items = await ReadAsync(readLogs, _levels, _sources, _search, _number, c.Ct);
+        await Loading(c, async () =>
+        {
+            _diagnostics = (await readModules.ExecuteAsync<BaseDataList<InstanceModuleDetailsV1>>(new ReadInstanceModulesParametersV1(), c.Ct)).Any(m => m.Key == "Diagnostics" && m.IsEnabled);
+            // Application messages are only read with the Diagnostics module, as on the old page
+            if (!_diagnostics) _sources = [.. _sources.Where(x => x != "application")];
+            _items = await ReadAsync(readLogs, _levels, _sources, _search, _number, c.Ct);
+        });
     }
 
     public override void Define(PageBody page)
@@ -161,9 +162,7 @@ public sealed class LogsMorePart(BaseSessionBridge bridge, ReadLogsV1 readLogs) 
     public override async ValueTask Load(PageContext c)
     {
         (_levels, _sources, _search, _number) = LogsPage.Read(c);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _items = await LogsPage.ReadAsync(readLogs, _levels, _sources, _search, _number, c.Ct);
+        await bridge.LoadingAsync(c, async () => { _items = await LogsPage.ReadAsync(readLogs, _levels, _sources, _search, _number, c.Ct); });
     }
 
     public override IComponent Define() => new El(Tag.Div, [.. _items.Select(LogsPage.Row), LogsPage.Next(_items.Count, _levels, _sources, _search, _number)]).Class("stack");

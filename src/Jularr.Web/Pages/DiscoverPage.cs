@@ -165,7 +165,7 @@ public static class DiscoverEntries
 /// It reads only what is stored and never asks a provider while the page loads. With <c>?view=liste</c> every row is its first four as list items.
 /// </summary>
 public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverStoredV1 readStored, ReadDiscoverStoredOptionsV1 readGenres,
-    ReadDiscoverTasteV1 readTaste, ReadDiscoverSeedsV1 readSeeds, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog) : Page
+    ReadDiscoverTasteV1 readTaste, ReadDiscoverSeedsV1 readSeeds, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog) : JularrPage(bridge)
 {
     public const string Route = DiscoverQuery.Route;
     private const int Heroes = 8, Top = 10, RowLength = 20, BannerPool = 10, FewestOfGenre = 4, SeedRows = 2, GenreRows = 4;
@@ -193,18 +193,19 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         _year = DateTime.UtcNow.Year;
         _online = c.Query(DiscoverOnline.Field) == "1";
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await Loading(c, async () =>
         {
-            var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
-            if (who.ProfileId is not { } id) { c.Fail(Error.Forbidden("no_account")); return; }
-            // the reads need nothing of each other and each has its own connection, so the page waits for the slowest one and not for all of them in a row
-            await Task.WhenAll(ReadLanguagesAsync(id, c.Ct), ReadTitlesAsync(c.Ct));
-            if (_hero.Count > 0) MediaCards.Preload(c.Request.HttpContext, [MediaCards.BannerPicture(_hero[0])]);
-        }
-        // an account without its one profile cannot use the user services: the same answer as no account
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+            try
+            {
+                var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
+                if (who.ProfileId is not { } id) { c.Fail(Error.Forbidden("no_account")); return; }
+                // the reads need nothing of each other and each has its own connection, so the page waits for the slowest one and not for all of them in a row
+                await Task.WhenAll(ReadLanguagesAsync(id, c.Ct), ReadTitlesAsync(c.Ct));
+                if (_hero.Count > 0) MediaCards.Preload(c.Request.HttpContext, [MediaCards.BannerPicture(_hero[0])]);
+            }
+            // an account without its one profile cannot use the user services: the same answer as no account
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
     private async Task ReadLanguagesAsync(long profileId, CancellationToken ct)
@@ -472,9 +473,7 @@ public sealed class DiscoverRows(BaseSessionBridge bridge, ReadAuthenticationV1 
         _query = DiscoverQuery.Read(c, LibraryKind.All.FirstOrDefault(k => k.Key == c.Query("kind")), MediaView.SizeOf(c));
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await bridge.LoadingAsync(c, async () =>
         {
             var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
             if (who.ProfileId is not { } id) { c.Fail(Error.Forbidden("no_account")); return; }
@@ -500,8 +499,7 @@ public sealed class DiscoverRows(BaseSessionBridge bridge, ReadAuthenticationV1 
                 }
                 catch (SecurityException) { /* the Library module is off or the right is missing: nothing comes */ }
             }
-        }
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        }, new() { SignedOut = true });
     }
 
     public override IComponent Define() =>

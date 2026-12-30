@@ -21,6 +21,7 @@ namespace Jularr.Backend.Infrastructure.Sql
         private int _shortBatchActive;
         private int _shortBatchVersion;
         private bool _readEnded;
+        private bool _commandFailed;
         private bool _disposed;
         private string? _borrowedPath;
         private List<long>? _notices;
@@ -294,10 +295,45 @@ namespace Jularr.Backend.Infrastructure.Sql
             {
                 if (connection is not null)
                 {
+                    if (_commandFailed)
+                    {
+                        _commandFailed = false;
+                        ForgetPrepared(connection);
+                    }
+
                     await connection.DisposeAsync();
                     _lane?.Release();
                 }
             }
+        }
+
+        // A statement that failed or was cancelled (somebody left the page) while Npgsql was preparing it stays behind on the connection as prepared, without the description of
+        // its rows, and the next request that runs it there fails with "unexpected backend message DataRow" (Npgsql 10.0.4 and 11.0.0: NpgsqlDataReader.NextResult marks it
+        // prepared before the description has come). So a connection forgets its statements after a failure, before it goes back.
+        private static void ForgetPrepared(NpgsqlConnection connection)
+        {
+            try
+            {
+                if (connection.State == ConnectionState.Open)
+                {
+                    connection.UnprepareAll();
+                }
+            }
+            catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException or ObjectDisposedException)
+            {
+                // The connection is broken: the pool throws it away with its statements.
+            }
+        }
+
+        // Always false, so it only takes note of what passes.
+        private bool NoteFailure(Exception exception)
+        {
+            if (exception is NpgsqlException or OperationCanceledException or TimeoutException)
+            {
+                _commandFailed = true;
+            }
+
+            return false;
         }
 
         public async ValueTask DisposeAsync()
@@ -417,28 +453,42 @@ namespace Jularr.Backend.Infrastructure.Sql
 
             public async Task<object?> ExecuteScalarAsync(SqlStatement sql, CancellationToken cancellationToken = default)
             {
-                await using var command = await _context.CreateCommandAsync(sql, _allowMutation, cancellationToken);
-                return await command.ExecuteScalarAsync(cancellationToken);
+                try
+                {
+                    await using var command = await _context.CreateCommandAsync(sql, _allowMutation, cancellationToken);
+                    return await command.ExecuteScalarAsync(cancellationToken);
+                }
+                catch (Exception exception) when (_context.NoteFailure(exception))
+                {
+                    throw;
+                }
             }
 
             public async Task<T?> ReadOptionalAsync<T>(SqlStatement sql, CancellationToken cancellationToken = default) where T : class
             {
-                await using var command = await _context.CreateCommandAsync(sql, _allowMutation, cancellationToken);
-                await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SingleResult, cancellationToken);
-
-                // Require zero or one row.
-                if (!await reader.ReadAsync(cancellationToken))
+                try
                 {
-                    return null;
-                }
+                    await using var command = await _context.CreateCommandAsync(sql, _allowMutation, cancellationToken);
+                    await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SingleResult, cancellationToken);
 
-                var result = SqlExecutor.MapRow<T>(reader);
-                if (await reader.ReadAsync(cancellationToken))
+                    // Require zero or one row.
+                    if (!await reader.ReadAsync(cancellationToken))
+                    {
+                        return null;
+                    }
+
+                    var result = SqlExecutor.MapRow<T>(reader);
+                    if (await reader.ReadAsync(cancellationToken))
+                    {
+                        throw new InvalidOperationException("A single-row query returned multiple results.");
+                    }
+
+                    return result;
+                }
+                catch (Exception exception) when (_context.NoteFailure(exception))
                 {
-                    throw new InvalidOperationException("A single-row query returned multiple results.");
+                    throw;
                 }
-
-                return result;
             }
 
             public async Task<T> ReadRequiredAsync<T>(SqlStatement sql, CancellationToken cancellationToken = default) where T : class
@@ -449,37 +499,51 @@ namespace Jularr.Backend.Infrastructure.Sql
 
             public async Task<IReadOnlyList<T>> ReadListAsync<T>(SqlStatement sql, CancellationToken cancellationToken = default)
             {
-                await using var command = await _context.CreateCommandAsync(sql, _allowMutation, cancellationToken);
-                await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SingleResult, cancellationToken);
-                var items = new List<T>();
-
-                while (await reader.ReadAsync(cancellationToken))
+                try
                 {
-                    items.Add(SqlExecutor.MapRow<T>(reader));
-                }
+                    await using var command = await _context.CreateCommandAsync(sql, _allowMutation, cancellationToken);
+                    await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SingleResult, cancellationToken);
+                    var items = new List<T>();
 
-                return items;
+                    while (await reader.ReadAsync(cancellationToken))
+                    {
+                        items.Add(SqlExecutor.MapRow<T>(reader));
+                    }
+
+                    return items;
+                }
+                catch (Exception exception) when (_context.NoteFailure(exception))
+                {
+                    throw;
+                }
             }
 
             public async Task<PageResult<T>> ReadPageAsync<T>(SqlStatement sql, CancellationToken cancellationToken = default)
             {
-                var request = sql.Page ?? throw new InvalidOperationException("Paged SQL requires an explicit PageRequest.");
-                await using var command = await _context.CreateCommandAsync(sql, _allowMutation, cancellationToken);
-                await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SingleResult, cancellationToken);
-                var items = new List<T>();
-
-                // Reject an unbounded page.
-                while (await reader.ReadAsync(cancellationToken))
+                try
                 {
-                    if (items.Count >= request.PageSize)
+                    var request = sql.Page ?? throw new InvalidOperationException("Paged SQL requires an explicit PageRequest.");
+                    await using var command = await _context.CreateCommandAsync(sql, _allowMutation, cancellationToken);
+                    await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SingleResult, cancellationToken);
+                    var items = new List<T>();
+
+                    // Reject an unbounded page.
+                    while (await reader.ReadAsync(cancellationToken))
                     {
-                        throw new InvalidOperationException("The paged SQL query exceeded its declared PageSize.");
+                        if (items.Count >= request.PageSize)
+                        {
+                            throw new InvalidOperationException("The paged SQL query exceeded its declared PageSize.");
+                        }
+
+                        items.Add(SqlExecutor.MapRow<T>(reader));
                     }
 
-                    items.Add(SqlExecutor.MapRow<T>(reader));
+                    return new PageResult<T>(items, request);
                 }
-
-                return new PageResult<T>(items, request);
+                catch (Exception exception) when (_context.NoteFailure(exception))
+                {
+                    throw;
+                }
             }
         }
 
@@ -494,8 +558,15 @@ namespace Jularr.Backend.Infrastructure.Sql
 
             public async Task<int> ExecuteAsync(SqlStatement sql, CancellationToken cancellationToken = default)
             {
-                await using var command = await _context.CreateCommandAsync(sql, allowMutation: true, cancellationToken);
-                return await command.ExecuteNonQueryAsync(cancellationToken);
+                try
+                {
+                    await using var command = await _context.CreateCommandAsync(sql, allowMutation: true, cancellationToken);
+                    return await command.ExecuteNonQueryAsync(cancellationToken);
+                }
+                catch (Exception exception) when (_context.NoteFailure(exception))
+                {
+                    throw;
+                }
             }
         }
     }

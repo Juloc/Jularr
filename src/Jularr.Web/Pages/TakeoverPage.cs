@@ -19,7 +19,7 @@ namespace Jularr.Web.Pages;
 /// written back: step 2 asks for it again (as the old page did), the field is empty after every answer. A failure of either run shows step 1 again with the error, the typed address kept and the key empty.
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 32768), Budget(Trips = 8)]
-public sealed class TakeoverPage(BaseSessionBridge bridge, RunTakeoverV1 run) : Page
+public sealed class TakeoverPage(BaseSessionBridge bridge, RunTakeoverV1 run) : JularrPage(bridge)
 {
     public const string Path = SourceViews.Takeover;
     private const int MaxFolders = 50, MaxSizes = 50;
@@ -45,8 +45,7 @@ public sealed class TakeoverPage(BaseSessionBridge bridge, RunTakeoverV1 run) : 
     // nothing is read when the page opens: the form is empty; only the person's account must map
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) c.Fail(Error.Forbidden("no_account"));
+        await Loading(c, () => ValueTask.CompletedTask);
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -79,29 +78,30 @@ public sealed class TakeoverPage(BaseSessionBridge bridge, RunTakeoverV1 run) : 
             }
         }
 
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
+        if (wrong.Count > 0) return WrongFields(wrong);
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var source = (TakeoverSourceType)number;
-        try
+        return await Posting(c, async () =>
         {
-            var data = new RunTakeoverDataV1(source, url.TrimEnd('/'), key, apply, apply ? [.. rootFolders] : null, null, null, apply && sizes.Count > 0 ? [.. sizes] : null);
-            IReadOnlyList<TakeoverItemV1> items = [.. await run.ExecuteAsync<BaseDataList<TakeoverItemV1>>(new TakeoverParametersV1(), data, c.Ct)];
-            if (apply)
+            var source = (TakeoverSourceType)number;
+            try
             {
-                var done = items.Count(x => x.OutcomeKey is "takeover_added" or "takeover_wanted");
-                return PageResult.Redirect(SourcesPage.Path, "takeover.hint.done", [("n", done)]);
-            }
+                var data = new RunTakeoverDataV1(source, url.TrimEnd('/'), key, apply, apply ? [.. rootFolders] : null, null, null, apply && sizes.Count > 0 ? [.. sizes] : null);
+                IReadOnlyList<TakeoverItemV1> items = [.. await run.ExecuteAsync<BaseDataList<TakeoverItemV1>>(new TakeoverParametersV1(), data, c.Ct)];
+                if (apply)
+                {
+                    var done = items.Count(x => x.OutcomeKey is "takeover_added" or "takeover_wanted");
+                    return PageResult.Redirect(SourcesPage.Path, "takeover.hint.done", [("n", done)]);
+                }
 
-            _items = items;
-            _source = source;
-            _url = url;
-            return PageResult.Render();
-        }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off")); }
-        catch (DataValidationException exception) { return PageResult.Again(Problem(exception.Code)); }
-        catch (ServiceUnavailableException exception) { return PageResult.Again(Problem(exception.Code)); }
+                _items = items;
+                _source = source;
+                _url = url;
+                return PageResult.Render();
+            }
+            catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off")); }
+            catch (DataValidationException exception) { return PageResult.Again(Problem(exception.Code)); }
+            catch (ServiceUnavailableException exception) { return PageResult.Again(Problem(exception.Code)); }
+        });
     }
 
     // the words of a refusal; a code without words says that it failed

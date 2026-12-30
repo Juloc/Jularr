@@ -17,7 +17,7 @@ namespace Jularr.Web.Pages;
 /// With the Playback module off the page says so.
 /// </summary>
 [Page(Path, Permissions.Session, MaxBody = 4096), Budget(Trips = 4)]
-public sealed class PlaybackSettingsPage(BaseSessionBridge bridge, ReadPlaybackPreferencesV1 read, SavePlaybackPreferencesV1 save) : Page
+public sealed class PlaybackSettingsPage(BaseSessionBridge bridge, ReadPlaybackPreferencesV1 read, SavePlaybackPreferencesV1 save) : JularrPage(bridge)
 {
     public const string Path = "/settings/playback";
 
@@ -37,12 +37,13 @@ public sealed class PlaybackSettingsPage(BaseSessionBridge bridge, ReadPlaybackP
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _preferences = await read.ExecuteAsync<PlaybackPreferencesV1>(new PlaybackPreferencesParametersV1(), c.Ct); }
-        catch (SecurityException) { _off = true; }
-        // an account without its one profile cannot use the user services: the same answer as no account
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        await Loading(c, async () =>
+        {
+            try { _preferences = await read.ExecuteAsync<PlaybackPreferencesV1>(new PlaybackPreferencesParametersV1(), c.Ct); }
+            catch (SecurityException) { _off = true; }
+            // an account without its one profile cannot use the user services: the same answer as no account
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -65,20 +66,21 @@ public sealed class PlaybackSettingsPage(BaseSessionBridge bridge, ReadPlaybackP
         var audio = Language("audio");
         var subtitles = Language("subtitles");
         var second = Language("subtitles2");
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
+        if (wrong.Count > 0) return WrongFields(wrong);
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var data = new SavePlaybackPreferencesDataV1(audio, subtitles, mode!.Value, speed, form.Get("autoplay") == "1", intro!.Value, outro!.Value, form.Get("previews") == "1", form.Get("screen") == "1", second);
-        try { await save.ExecuteAsync<UpdateResult>(new PlaybackPreferencesParametersV1(), data, c.Ct); }
-        catch (DataValidationException exception)
+        return await Posting(c, async () =>
         {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The settings could not be saved.", TextKey: "playback.err.save"));
-        }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off")); }
-        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
+            var data = new SavePlaybackPreferencesDataV1(audio, subtitles, mode!.Value, speed, form.Get("autoplay") == "1", intro!.Value, outro!.Value, form.Get("previews") == "1", form.Get("screen") == "1", second);
+            try { await save.ExecuteAsync<UpdateResult>(new PlaybackPreferencesParametersV1(), data, c.Ct); }
+            catch (DataValidationException exception)
+            {
+                return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The settings could not be saved.", TextKey: "playback.err.save"));
+            }
+            catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off")); }
+            catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
 
-        return PageResult.Redirect(Path, "playback.hint.saved");
+            return PageResult.Redirect(Path, "playback.hint.saved");
+        });
     }
 
     public override void Define(PageBody page)

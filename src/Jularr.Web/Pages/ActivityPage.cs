@@ -20,7 +20,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // four trips: the mapped account, the tasks, the download clients, the translation progress
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 4)]
-public sealed class ActivityPage(BaseSessionBridge bridge, ReadActivityV1 readActivity, ReadDownloadClientsV1 readClients, ReadBookTranslationProgressV1 readTranslation) : Page
+public sealed class ActivityPage(BaseSessionBridge bridge, ReadActivityV1 readActivity, ReadDownloadClientsV1 readClients, ReadBookTranslationProgressV1 readTranslation) : JularrPage(bridge)
 {
     public const string Path = "/activity";
     public const string SchedulePage = SystemViews.Schedule;
@@ -45,12 +45,13 @@ public sealed class ActivityPage(BaseSessionBridge bridge, ReadActivityV1 readAc
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _tasks = (await readActivity.ExecuteAsync<PageResult<ActivityItemV1>>(new ReadActivityParametersV1(pageSize: TaskSize, tasksOnly: true), c.Ct)).Items;
-        _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
-        try { _translation = await readTranslation.ExecuteAsync<BookTranslationProgressV1>(cancellationToken: c.Ct); }
-        catch (System.Security.SecurityException) { /* the Translation module is off: nothing is translated */ }
+        await Loading(c, async () =>
+        {
+            _tasks = (await readActivity.ExecuteAsync<PageResult<ActivityItemV1>>(new ReadActivityParametersV1(pageSize: TaskSize, tasksOnly: true), c.Ct)).Items;
+            _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
+            try { _translation = await readTranslation.ExecuteAsync<BookTranslationProgressV1>(cancellationToken: c.Ct); }
+            catch (System.Security.SecurityException) { /* the Translation module is off: nothing is translated */ }
+        });
     }
 
     public override void Define(PageBody page)
@@ -142,40 +143,34 @@ public sealed class ActivityPage(BaseSessionBridge bridge, ReadActivityV1 readAc
 
 /// <summary>The post door of Retry: the failed task runs again (a scan, backup, import or search is queued again), then back to <see cref="ActivityPage"/>.</summary>
 [Page(Start + "{id}", DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
-public sealed class ActivityRetryPage(BaseSessionBridge bridge, RetryActivityV1 retry) : Page
+public sealed class ActivityRetryPage(BaseSessionBridge bridge, RetryActivityV1 retry) : JularrPostPage(bridge)
 {
     public const string Start = "/activity/retry/";
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (!long.TryParse(c.Route("id"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("task_not_found", "No such task."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        await retry.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(id), default, c.Ct);
-        return PageResult.Redirect(ActivityPage.Path, "activity.hint.retried");
+        if (Id(c) is not { } id) return PageResult.Fail(Error.NotFound("task_not_found", "No such task."));
+        return await Posting(c, async () =>
+        {
+            await retry.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(id), default, c.Ct);
+            return PageResult.Redirect(ActivityPage.Path, "activity.hint.retried");
+        });
     }
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>The post door of Dismiss: a failure is put aside once seen, then back to <see cref="ActivityPage"/>.</summary>
 [Page(Start + "{id}", DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
-public sealed class ActivityDismissPage(BaseSessionBridge bridge, DismissActivityV1 dismiss) : Page
+public sealed class ActivityDismissPage(BaseSessionBridge bridge, DismissActivityV1 dismiss) : JularrPostPage(bridge)
 {
     public const string Start = "/activity/dismiss/";
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (!long.TryParse(c.Route("id"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("task_not_found", "No such task."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        await dismiss.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(id), default, c.Ct);
-        return PageResult.Redirect(ActivityPage.Path, "activity.hint.dismissed");
+        if (Id(c) is not { } id) return PageResult.Fail(Error.NotFound("task_not_found", "No such task."));
+        return await Posting(c, async () =>
+        {
+            await dismiss.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(id), default, c.Ct);
+            return PageResult.Redirect(ActivityPage.Path, "activity.hint.dismissed");
+        });
     }
-
-    public override void Define(PageBody page) { }
 }

@@ -16,7 +16,7 @@ namespace Jularr.Web.Pages;
 /// Every signed-in role may open it (<see cref="Permissions.Session"/>); the backend checks <c>profile.media.read</c> and the modules Library and Statistics for the mapped account, a person with no mapped account gets "no account",
 /// and with a module off the page says so. Data: <see cref="ReadProfileStatisticsV1"/> inside <see cref="BaseSessionBridge"/>.
 /// </summary>
-public abstract class StatisticsBase(BaseSessionBridge bridge, ReadProfileStatisticsV1 read, TextCatalog catalog) : Page
+public abstract class StatisticsBase(BaseSessionBridge bridge, ReadProfileStatisticsV1 read, TextCatalog catalog) : JularrPage(bridge)
 {
     public const int DefaultDays = 30;
     private static readonly int[] Periods = [7, DefaultDays, 365, 0];
@@ -47,13 +47,14 @@ public abstract class StatisticsBase(BaseSessionBridge bridge, ReadProfileStatis
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         _size = await MediaSizes.OfAsync(c);
         _days = DaysOf(c.QueryInt("days"));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        var (types, subtypes) = MediaPages.Filter(kind);
-        try { _statistics = await read.ExecuteAsync<ProfileStatisticsV1>(new ReadStatisticsParametersV1(_days, types, subtypes), c.Ct); }
-        catch (SecurityException) { _off = true; }
-        // an account without its one profile cannot use the user services: the same answer as no account
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        await Loading(c, async () =>
+        {
+            var (types, subtypes) = MediaPages.Filter(kind);
+            try { _statistics = await read.ExecuteAsync<ProfileStatisticsV1>(new ReadStatisticsParametersV1(_days, types, subtypes), c.Ct); }
+            catch (SecurityException) { _off = true; }
+            // an account without its one profile cannot use the user services: the same answer as no account
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
     public override void Define(PageBody page)

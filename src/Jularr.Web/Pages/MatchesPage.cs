@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // four trips: the mapped account, the module check and the page of matches (as Unidentified)
 [Page(Path, WorkPage.Permission), Budget(Trips = 4)]
-public sealed class MatchesPage(BaseSessionBridge bridge, ReadIdentityReviewsV1 read) : Page
+public sealed class MatchesPage(BaseSessionBridge bridge, ReadIdentityReviewsV1 read) : JularrPage(bridge)
 {
     public const string Path = "/works/matches";
 
@@ -34,10 +34,11 @@ public sealed class MatchesPage(BaseSessionBridge bridge, ReadIdentityReviewsV1 
     public override async ValueTask Load(PageContext c)
     {
         _number = Math.Clamp(c.QueryInt("page") ?? 1, 1, 1000);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _items = (await read.ExecuteAsync<PageResult<IdentityReviewV1>>(new ReadIdentityReviewsParametersV1(_number, PageSize), c.Ct)).Items; }
-        catch (System.Security.SecurityException) { _off = true; /* the Library module is off */ }
+        await Loading(c, async () =>
+        {
+            try { _items = (await read.ExecuteAsync<PageResult<IdentityReviewV1>>(new ReadIdentityReviewsParametersV1(_number, PageSize), c.Ct)).Items; }
+            catch (System.Security.SecurityException) { _off = true; /* the Library module is off */ }
+        });
     }
 
     public override void Define(PageBody page)
@@ -108,30 +109,25 @@ public sealed class MatchesOtherPage : Page
 
 /// <summary>The post door of "Use this entry" and "Other AniList number": the waiting match of the title is decided with that AniList entry, back to <see cref="MatchesPage"/>.</summary>
 [Page(Start + "{id}", WorkPage.Permission, MaxBody = 1024, PostOnly = true)]
-public sealed class MatchesUsePage(BaseSessionBridge bridge, ResolveIdentityReviewV1 resolve) : Page
+public sealed class MatchesUsePage(BaseSessionBridge bridge, ResolveIdentityReviewV1 resolve) : JularrPostPage(bridge)
 {
     public const string Start = "/works/matches/use/";
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("work_not_found", "No such title."));
+        if (Id(c) is not { } id) return PageResult.Fail(Error.NotFound("work_not_found", "No such title."));
         if (!int.TryParse(form.Get("anilist")?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number <= 0) return PageResult.Fail(Error.Invalid("invalid", "The AniList number could not be read."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await resolve.ExecuteAsync<UpdateResult>(new IdentityReviewParametersV1(id), new ResolveIdentityReviewDataV1(number), c.Ct); }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("match_not_found", "No match of this title waits for a decision.")); }
-        catch (DataValidationException) { return PageResult.Fail(Error.Invalid("invalid", "The AniList number could not be read.")); }
-        return PageResult.Redirect(MatchesPage.Path, "matches.hint.used");
+        return await Posting(c, async () =>
+        {
+            await resolve.ExecuteAsync<UpdateResult>(new IdentityReviewParametersV1(id), new ResolveIdentityReviewDataV1(number), c.Ct);
+            return PageResult.Redirect(MatchesPage.Path, "matches.hint.used");
+        }, new() { Missing = Error.NotFound("match_not_found", "No match of this title waits for a decision."), Invalid = _ => PageResult.Fail(Error.Invalid("invalid", "The AniList number could not be read.")) });
     }
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>The question before "No AniList entry": a get asks, a post records that the title has none (it is not tried again) and goes back to <see cref="MatchesPage"/>.</summary>
 [Page(Start + "{id}", WorkPage.Permission, MaxBody = 1024)]
-public sealed class MatchesNonePage(BaseSessionBridge bridge, ResolveIdentityReviewV1 resolve) : Page
+public sealed class MatchesNonePage(BaseSessionBridge bridge, ResolveIdentityReviewV1 resolve) : JularrPage(bridge)
 {
     public const string Start = "/works/matches/none/";
 
@@ -145,12 +141,12 @@ public sealed class MatchesNonePage(BaseSessionBridge bridge, ResolveIdentityRev
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("work_not_found", "No such title."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await resolve.ExecuteAsync<UpdateResult>(new IdentityReviewParametersV1(id), new ResolveIdentityReviewDataV1(null, true), c.Ct); }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("match_not_found", "No match of this title waits for a decision.")); }
-        return PageResult.Redirect(MatchesPage.Path, "matches.hint.none");
+        if (Id(c) is not { } id) return PageResult.Fail(Error.NotFound("work_not_found", "No such title."));
+        return await Posting(c, async () =>
+        {
+            await resolve.ExecuteAsync<UpdateResult>(new IdentityReviewParametersV1(id), new ResolveIdentityReviewDataV1(null, true), c.Ct);
+            return PageResult.Redirect(MatchesPage.Path, "matches.hint.none");
+        }, new() { Missing = Error.NotFound("match_not_found", "No match of this title waits for a decision.") });
     }
 
     public override void Define(PageBody page) =>

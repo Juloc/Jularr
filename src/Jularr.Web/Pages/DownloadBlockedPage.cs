@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// are freed together. The same services as the old Activity page (<see cref="ReadBlockedReleasesV1"/>, <see cref="MarkWantedReleaseV1"/>), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 [Page(DownloadViews.Blocked, DownloadsPage.Permission, MaxBody = 16384)]
-public sealed class DownloadBlockedPage(BaseSessionBridge bridge, ReadBlockedReleasesV1 read, MarkWantedReleaseV1 mark) : Page
+public sealed class DownloadBlockedPage(BaseSessionBridge bridge, ReadBlockedReleasesV1 read, MarkWantedReleaseV1 mark) : JularrPage(bridge)
 {
     private IReadOnlyList<BlockedReleaseV1> _items = [];
     private int _number = 1;
@@ -33,9 +33,7 @@ public sealed class DownloadBlockedPage(BaseSessionBridge bridge, ReadBlockedRel
     {
         _number = int.TryParse(c.Query("page"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 100000 ? n : 1;
         _here = c.Here;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _items = (await read.ExecuteAsync<PageResult<BlockedReleaseV1>>(new ReadBlockedReleasesParametersV1(_number, PageSize), c.Ct)).Items;
+        await Loading(c, async () => { _items = (await read.ExecuteAsync<PageResult<BlockedReleaseV1>>(new ReadBlockedReleasesParametersV1(_number, PageSize), c.Ct)).Items; });
     }
 
     // The icon of a row and the selection post here: the field "do" is "unblock", the ids are "target-release" pairs (PRG back to the list the person was on).
@@ -44,11 +42,12 @@ public sealed class DownloadBlockedPage(BaseSessionBridge bridge, ReadBlockedRel
         if (form.Get("do") != "unblock") return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
         var pairs = form.GetAll("id").Append(c.Query("id") ?? "").Select(Pair).Where(x => x is not null).Select(x => x!.Value).Distinct().Take(200).ToArray();
         if (pairs.Length == 0) return PageResult.Fail(Error.Invalid("invalid", "No release chosen."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        foreach (var (wanted, release) in pairs)
-            await mark.ExecuteAsync<UpdateResult>(new WantedReleaseParametersV1(wanted, release), new MarkWantedReleaseDataV1(AcquisitionReleaseStatusType.Allowed), c.Ct);
-        return PageResult.Redirect(Back(form.Get("next"), DownloadViews.Blocked), "downloads.hint.done");
+        return await Posting(c, async () =>
+        {
+            foreach (var (wanted, release) in pairs)
+                await mark.ExecuteAsync<UpdateResult>(new WantedReleaseParametersV1(wanted, release), new MarkWantedReleaseDataV1(AcquisitionReleaseStatusType.Allowed), c.Ct);
+            return PageResult.Redirect(Back(form.Get("next"), DownloadViews.Blocked), "downloads.hint.done");
+        });
     }
 
     private static (long Wanted, long Release)? Pair(string text)

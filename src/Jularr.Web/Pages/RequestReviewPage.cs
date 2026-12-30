@@ -19,7 +19,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // three trips: the mapped account, the counts, the page of requests
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 3)]
-public sealed class RequestReviewPage(BaseSessionBridge bridge, ReadRequestsV1 readRequests, ReadRequestsSummaryV1 readSummary) : Page
+public sealed class RequestReviewPage(BaseSessionBridge bridge, ReadRequestsV1 readRequests, ReadRequestsSummaryV1 readSummary) : JularrPage(bridge)
 {
     public const string Path = "/admin/requests";
     public const string WorkPage = "/works/";
@@ -57,16 +57,17 @@ public sealed class RequestReviewPage(BaseSessionBridge bridge, ReadRequestsV1 r
         if (_q.Length > 100) _q = _q[..100];
         _number = Math.Clamp(c.QueryInt("page") ?? 1, 1, 1000);
         _here = c.Here;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await Loading(c, async () =>
         {
-            var search = _q.Length == 0 ? null : _q;
-            _summary = await readSummary.ExecuteAsync<RequestsSummaryV1>(new ReadRequestsSummaryParametersV1(search: search), c.Ct);
-            _items = (await readRequests.ExecuteAsync<PageResult<RequestDetailsV1>>(new ReadRequestsParametersV1(_number, PageSize,
-                requestTabTypeIds: [.. States.Where(x => _states.Contains(x.Key)).Select(x => x.Tab)], search: search), c.Ct)).Items;
-        }
-        catch (System.Security.SecurityException) { _off = true; /* the Requests module is off */ }
+            try
+            {
+                var search = _q.Length == 0 ? null : _q;
+                _summary = await readSummary.ExecuteAsync<RequestsSummaryV1>(new ReadRequestsSummaryParametersV1(search: search), c.Ct);
+                _items = (await readRequests.ExecuteAsync<PageResult<RequestDetailsV1>>(new ReadRequestsParametersV1(_number, PageSize,
+                    requestTabTypeIds: [.. States.Where(x => _states.Contains(x.Key)).Select(x => x.Tab)], search: search), c.Ct)).Items;
+            }
+            catch (System.Security.SecurityException) { _off = true; /* the Requests module is off */ }
+        });
     }
 
     private int CountOf(string key) => _summary is not { } s ? 0 : key switch
@@ -157,29 +158,25 @@ public sealed class RequestReviewPage(BaseSessionBridge bridge, ReadRequestsV1 r
 
 /// <summary>The post door of Approve: the open request is approved (the backend then records its target and signals the search), back to <see cref="RequestReviewPage"/>.</summary>
 [Page(Start + "{id}", DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
-public sealed class RequestApprovePage(BaseSessionBridge bridge, UpdateRequestV1 update) : Page
+public sealed class RequestApprovePage(BaseSessionBridge bridge, UpdateRequestV1 update) : JularrPostPage(bridge)
 {
     public const string Start = "/admin/requests/approve/";
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (!long.TryParse(c.Route("id"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("request_not_found", "No such request."));
-        if (!RequestReviewPage.TryVersion(form.Get("version"), out var version)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await update.ExecuteAsync<UpdateResult>(new UpdateRequestParametersV1(id), new UpdateRequestDataV1(AcquisitionRequestStatusType.Approved, version), c.Ct); }
-        catch (DataValidationException) { return PageResult.Fail(Error.Invalid("request_changed", "The request was decided meanwhile.")); }
-        return PageResult.Redirect(Back(form.Get("next"), RequestReviewPage.Path), "review.hint.approved");
+        if (Id(c) is not { } id) return PageResult.Fail(Error.NotFound("request_not_found", "No such request."));
+        if (!RequestReviewPage.TryVersion(form.Get("version"), out var version)) return Unreadable();
+        return await Posting(c, async () =>
+        {
+            await update.ExecuteAsync<UpdateResult>(new UpdateRequestParametersV1(id), new UpdateRequestDataV1(AcquisitionRequestStatusType.Approved, version), c.Ct);
+            return PageResult.Redirect(Back(form.Get("next"), RequestReviewPage.Path), "review.hint.approved");
+        }, new() { Invalid = _ => PageResult.Fail(Error.Invalid("request_changed", "The request was decided meanwhile.")) });
     }
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>The question before a request is rejected (the service takes no reason): a get shows it, a post rejects and goes back to <see cref="RequestReviewPage"/>.</summary>
 [Page(Start + "{id}", DownloadsPage.Permission, MaxBody = 4096)]
-public sealed class RequestRejectPage(BaseSessionBridge bridge, UpdateRequestV1 update) : Page
+public sealed class RequestRejectPage(BaseSessionBridge bridge, UpdateRequestV1 update) : JularrPage(bridge)
 {
     public const string Start = "/admin/requests/reject/";
 
@@ -198,13 +195,13 @@ public sealed class RequestRejectPage(BaseSessionBridge bridge, UpdateRequestV1 
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (!long.TryParse(c.Route("id"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("request_not_found", "No such request."));
-        if (!RequestReviewPage.TryVersion(form.Get("version"), out var version)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await update.ExecuteAsync<UpdateResult>(new UpdateRequestParametersV1(id), new UpdateRequestDataV1(AcquisitionRequestStatusType.Rejected, version), c.Ct); }
-        catch (DataValidationException) { return PageResult.Fail(Error.Invalid("request_changed", "The request was decided meanwhile.")); }
-        return PageResult.Redirect(Back(form.Get("back"), RequestReviewPage.Path), "review.hint.rejected");
+        if (Id(c) is not { } id) return PageResult.Fail(Error.NotFound("request_not_found", "No such request."));
+        if (!RequestReviewPage.TryVersion(form.Get("version"), out var version)) return Unreadable();
+        return await Posting(c, async () =>
+        {
+            await update.ExecuteAsync<UpdateResult>(new UpdateRequestParametersV1(id), new UpdateRequestDataV1(AcquisitionRequestStatusType.Rejected, version), c.Ct);
+            return PageResult.Redirect(Back(form.Get("back"), RequestReviewPage.Path), "review.hint.rejected");
+        }, new() { Invalid = _ => PageResult.Fail(Error.Invalid("request_changed", "The request was decided meanwhile.")) });
     }
 
     public override void Define(PageBody page) =>

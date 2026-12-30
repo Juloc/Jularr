@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 [Page(DownloadViews.History, DownloadsPage.Permission, MaxBody = 8192)]
 public sealed class DownloadHistoryPage(BaseSessionBridge bridge, ReadDownloadClientsV1 readClients, ReadActivityV1 readActivity, RetryActivityV1 retry, RetryActivityImportV1 retryImport,
-    DeleteActivityHistoryV1 delete) : Page
+    DeleteActivityHistoryV1 delete) : JularrPage(bridge)
 {
     private const string Failed = "failed", Importing = "importing", Done = "done";
 
@@ -35,14 +35,15 @@ public sealed class DownloadHistoryPage(BaseSessionBridge bridge, ReadDownloadCl
         _category = CategoryOf(c.Query("category"));
         _status = c.Query("status") is { } named && named is Failed or Importing or Done ? named : null;
         _here = c.Here;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
-        var chosen = _clients.FirstOrDefault(x => string.Equals(ClientKey(x), c.Query("client"), StringComparison.OrdinalIgnoreCase));
-        _client = chosen is null ? null : ClientKey(chosen);
-        int? status = _status switch { Failed => ActivityHistoryStatus.Failed, Importing => ActivityHistoryStatus.Importing, Done => ActivityHistoryStatus.Done, _ => null };
-        _list = await ReadAsync(readActivity, ActivityFilterType.History, chosen, _category, _q, status, long.TryParse(c.Query("after"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var after) ? after : 0,
-            next => Address(DownloadViews.History, _client, _category, _q, _status, next), c.Ct);
+        await Loading(c, async () =>
+        {
+            _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
+            var chosen = _clients.FirstOrDefault(x => string.Equals(ClientKey(x), c.Query("client"), StringComparison.OrdinalIgnoreCase));
+            _client = chosen is null ? null : ClientKey(chosen);
+            int? status = _status switch { Failed => ActivityHistoryStatus.Failed, Importing => ActivityHistoryStatus.Importing, Done => ActivityHistoryStatus.Done, _ => null };
+            _list = await ReadAsync(readActivity, ActivityFilterType.History, chosen, _category, _q, status, long.TryParse(c.Query("after"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var after) ? after : 0,
+                next => Address(DownloadViews.History, _client, _category, _q, _status, next), c.Ct);
+        });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -50,15 +51,16 @@ public sealed class DownloadHistoryPage(BaseSessionBridge bridge, ReadDownloadCl
         var action = form.Get("do");
         var ids = Ids(c, form);
         if (action is not ("retry" or "retry_import" or "remove") || ids.Length == 0 || (action != "remove" && ids.Length != 1)) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        switch (action)
+        return await Posting(c, async () =>
         {
-            case "retry": await retry.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(ids[0]), default, c.Ct); break;
-            case "retry_import": await retryImport.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(ids[0]), default, c.Ct); break;
-            default: await delete.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new DeleteActivityHistoryDataV1(ids), c.Ct); break;
-        }
-        return PageResult.Redirect(Back(form.Get("next"), DownloadViews.History), "downloads.hint.done");
+            switch (action)
+            {
+                case "retry": await retry.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(ids[0]), default, c.Ct); break;
+                case "retry_import": await retryImport.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(ids[0]), default, c.Ct); break;
+                default: await delete.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new DeleteActivityHistoryDataV1(ids), c.Ct); break;
+            }
+            return PageResult.Redirect(Back(form.Get("next"), DownloadViews.History), "downloads.hint.done");
+        });
     }
 
     public override void Define(PageBody page)

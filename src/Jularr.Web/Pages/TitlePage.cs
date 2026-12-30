@@ -33,7 +33,7 @@ namespace Jularr.Web.Pages;
 [Page(Path + "{id}", Base.Service.Permissions.Session), Budget(Calls = 14, Trips = 46, Kb = 460)]
 public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWorkV1 read, ReadWorkSeasonsV1 readSeasons, ReadWorkEpisodesV1 readEpisodes, ReadWorkUnitsV1 readUnits, ReadWorkAvailabilityV1 readFiles,
     ReadWorkCreditsV1 readCredits, ReadWorkAniListV1 readAniList,
-    ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, TextCatalog catalog, IServiceProvider services) : Page
+    ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, TextCatalog catalog, IServiceProvider services) : JularrPage(bridge)
 {
     public const string Path = "/title/";
 
@@ -83,61 +83,62 @@ public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open,
         _block = c.QueryInt("part");
         _admin = c.Caller is { Role: Roles.Admin };
         _zone = services.GetService<Zones>()?.For(c.Caller) ?? TimeZoneInfo.Utc;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        var title = new WorkParametersV1(id);
-        try
+        await Loading(c, async () =>
         {
-            var work = await read.ExecuteAsync<WorkDetailsV1>(title, c.Ct);
-            // opening counts as viewed; a title that has only its catalog row takes its details here, so the page comes whole (when the catalog cannot give them it shows the row)
-            var opened = await open.ExecuteAsync<OpenedWorkV1>(title, default(NoData), c.Ct);
-            if (work.AwaitsDetails && !opened.AreDetailsUnavailable) work = await read.ExecuteAsync<WorkDetailsV1>(title, c.Ct);
-            if (work.MediaTypeId == MediaType.Series) await ReadEpisodesAsync(c, title);
-            else if (work.MediaTypeId is MediaType.Book or MediaType.Music)
+            var title = new WorkParametersV1(id);
+            try
             {
-                _units = await readUnits.ExecuteAsync<BaseDataList<WorkUnitItemV1>>(title, c.Ct);
-                // volumes before chapters; the address chooses the other
-                var kinds = _units.Select(unit => unit.WorkUnitTypeId).Distinct().ToArray();
-                _kind = kinds.Length == 0 ? null : c.Query("kind") == "chapter" && kinds.Contains(WorkUnitType.Chapter) ? WorkUnitType.Chapter : kinds[0];
-                _next = TitleUnits.Next([.. _units.Where(unit => unit.WorkUnitTypeId == kinds[0])]);
-            }
-            // a title that is one file; also a book whose file belongs to no volume
-            if (_next is null && _seasons.Count == 0 && work.AvailabilityStateId != MediaAvailabilityState.Missing)
-            {
-                _files = [.. (await readFiles.ExecuteAsync<PageResult<WorkAvailabilityV1>>(new ReadWorkAvailabilityParametersV1(id, page: 1, pageSize: 24), c.Ct)).Items];
-                _next = TitleHead.NextFile(_files);
-            }
-            // who made it stands under the name of a book and an album; with enough people they have a tab of their own
-            _credits = await readCredits.ExecuteAsync<BaseDataList<WorkCreditV1>>(title, c.Ct);
-            // stored state only: it asks AniList nothing
-            WorkAniListV1? aniList = null, shown = null;
-            if (TitleBody.HasAniList(work))
-            {
-                try
+                var work = await read.ExecuteAsync<WorkDetailsV1>(title, c.Ct);
+                // opening counts as viewed; a title that has only its catalog row takes its details here, so the page comes whole (when the catalog cannot give them it shows the row)
+                var opened = await open.ExecuteAsync<OpenedWorkV1>(title, default(NoData), c.Ct);
+                if (work.AwaitsDetails && !opened.AreDetailsUnavailable) work = await read.ExecuteAsync<WorkDetailsV1>(title, c.Ct);
+                if (work.MediaTypeId == MediaType.Series) await ReadEpisodesAsync(c, title);
+                else if (work.MediaTypeId is MediaType.Book or MediaType.Music)
                 {
-                    aniList = await readAniList.ExecuteAsync<WorkAniListV1>(new WorkAniListParametersV1(id), c.Ct);
-                    // the head speaks of the entry that is being followed; a season's episodes and the AniList tab of the one that is shown
-                    shown = c.Query("tab") switch
-                    {
-                        AniList when c.QueryInt(TitleAniList.Which) is { } asked && asked != aniList.MediaId && aniList.Parts.Any(x => x.MediaId == asked) => await readAniList.ExecuteAsync<WorkAniListV1>(new WorkAniListParametersV1(id, asked), c.Ct),
-                        Units when _season is { } season && aniList is { IsConnected: true, Parts.Count: > 0 } && TitleAniList.Covers(aniList, season) != true => await readAniList.ExecuteAsync<WorkAniListV1>(new WorkAniListParametersV1(id, seasonNumber: season), c.Ct),
-                        _ => aniList,
-                    };
+                    _units = await readUnits.ExecuteAsync<BaseDataList<WorkUnitItemV1>>(title, c.Ct);
+                    // volumes before chapters; the address chooses the other
+                    var kinds = _units.Select(unit => unit.WorkUnitTypeId).Distinct().ToArray();
+                    _kind = kinds.Length == 0 ? null : c.Query("kind") == "chapter" && kinds.Contains(WorkUnitType.Chapter) ? WorkUnitType.Chapter : kinds[0];
+                    _next = TitleUnits.Next([.. _units.Where(unit => unit.WorkUnitTypeId == kinds[0])]);
                 }
-                catch (SecurityException) { /* the AniList module is off: the tab has the link alone, the head no sign */ }
+                // a title that is one file; also a book whose file belongs to no volume
+                if (_next is null && _seasons.Count == 0 && work.AvailabilityStateId != MediaAvailabilityState.Missing)
+                {
+                    _files = [.. (await readFiles.ExecuteAsync<PageResult<WorkAvailabilityV1>>(new ReadWorkAvailabilityParametersV1(id, page: 1, pageSize: 24), c.Ct)).Items];
+                    _next = TitleHead.NextFile(_files);
+                }
+                // who made it stands under the name of a book and an album; with enough people they have a tab of their own
+                _credits = await readCredits.ExecuteAsync<BaseDataList<WorkCreditV1>>(title, c.Ct);
+                // stored state only: it asks AniList nothing
+                WorkAniListV1? aniList = null, shown = null;
+                if (TitleBody.HasAniList(work))
+                {
+                    try
+                    {
+                        aniList = await readAniList.ExecuteAsync<WorkAniListV1>(new WorkAniListParametersV1(id), c.Ct);
+                        // the head speaks of the entry that is being followed; a season's episodes and the AniList tab of the one that is shown
+                        shown = c.Query("tab") switch
+                        {
+                            AniList when c.QueryInt(TitleAniList.Which) is { } asked && asked != aniList.MediaId && aniList.Parts.Any(x => x.MediaId == asked) => await readAniList.ExecuteAsync<WorkAniListV1>(new WorkAniListParametersV1(id, asked), c.Ct),
+                            Units when _season is { } season && aniList is { IsConnected: true, Parts.Count: > 0 } && TitleAniList.Covers(aniList, season) != true => await readAniList.ExecuteAsync<WorkAniListV1>(new WorkAniListParametersV1(id, seasonNumber: season), c.Ct),
+                            _ => aniList,
+                        };
+                    }
+                    catch (SecurityException) { /* the AniList module is off: the tab has the link alone, the head no sign */ }
+                }
+                // what stands under the head: its tabs, and what the open one needs
+                _body = await TitleBody.ReadAsync(c, new TitleKnown(work, _seasons, _episodes, _units, _credits, _files, _next, aniList, shown), _texts, _from, _admin);
+                _tab = _body.Tab;
+                _work = work;
+                if (_seasons.Count > 0) await ReadLanguagesAsync(c);
+                if (_seasons.Count > 0 && _tab == Units) _size = await MediaSizes.OfEpisodesAsync(c);
             }
-            // what stands under the head: its tabs, and what the open one needs
-            _body = await TitleBody.ReadAsync(c, new TitleKnown(work, _seasons, _episodes, _units, _credits, _files, _next, aniList, shown), _texts, _from, _admin);
-            _tab = _body.Tab;
-            _work = work;
-            if (_seasons.Count > 0) await ReadLanguagesAsync(c);
-            if (_seasons.Count > 0 && _tab == Units) _size = await MediaSizes.OfEpisodesAsync(c);
-        }
-        catch (KeyNotFoundException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
-        // the Library module is off or the right is missing: the title is not there for this person
-        catch (SecurityException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
-        // an account without its one profile cannot use the user services: the same answer as no account
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+            catch (KeyNotFoundException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
+            // the Library module is off or the right is missing: the title is not there for this person
+            catch (SecurityException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
+            // an account without its one profile cannot use the user services: the same answer as no account
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
     // the person's own two languages: an episode shows the flags a card shows

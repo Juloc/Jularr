@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // the mapped account, the settings, the languages (a post: the account, the settings, the save)
 [Page(Path, DownloadsPage.Permission, MaxBody = 8192), Budget(Trips = 4)]
-public sealed class InstancePage(BaseSessionBridge bridge, ReadInstanceSettingsV1 read, UpdateInstanceSettingsV1 update, ReadUiLocalesV1 readLocales) : Page
+public sealed class InstancePage(BaseSessionBridge bridge, ReadInstanceSettingsV1 read, UpdateInstanceSettingsV1 update, ReadUiLocalesV1 readLocales) : JularrPage(bridge)
 {
     public const string Path = "/admin/settings";
 
@@ -45,10 +45,11 @@ public sealed class InstancePage(BaseSessionBridge bridge, ReadInstanceSettingsV
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _settings = await read.ExecuteAsync<InstanceSettingsDetailsV1>(new ReadInstanceSettingsParametersV1(), c.Ct);
-        _locales = [.. await readLocales.ExecuteAsync<BaseDataList<UiLocaleDetailsV1>>(cancellationToken: c.Ct)];
+        await Loading(c, async () =>
+        {
+            _settings = await read.ExecuteAsync<InstanceSettingsDetailsV1>(new ReadInstanceSettingsParametersV1(), c.Ct);
+            _locales = [.. await readLocales.ExecuteAsync<BaseDataList<UiLocaleDetailsV1>>(cancellationToken: c.Ct)];
+        });
     }
 
     // What the form posts, checked here; the backend checks again.
@@ -70,27 +71,28 @@ public sealed class InstancePage(BaseSessionBridge bridge, ReadInstanceSettingsV
             else numbers[field] = n;
         }
 
-        if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
+        if (Version(form) is not { } version) return Unreadable();
+        if (wrong.Count > 0) return WrongFields(wrong);
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
-            // the settings of other pages are not in the form: the public address is written back as it is stored, every other one is left out (null keeps it)
-            var current = await read.ExecuteAsync<InstanceSettingsDetailsV1>(new ReadInstanceSettingsParametersV1(), c.Ct);
-            var data = new UpdateInstanceSettingsDataV1(name, locale, version, numbers["cache_megabytes"], numbers["cache_works"], form.Get("confirm_sources") == "1",
-                null, numbers["history_days"], numbers["history_megabytes"], numbers["collection_limit"], numbers["unit_group_limit"], subtitles, current.PublicUrl);
-            await update.ExecuteAsync<UpdateResult>(new UpdateInstanceSettingsParametersV1(), data, c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            // a settings page changed meanwhile, or a value the backend refuses (at its field)
-            if (!Controls.TryGetValue(exception.Field, out var control)) return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The settings could not be saved.", TextKey: "instance.err.changed"));
-            return PageResult.ShowAgain(new Error(ErrorKind.Invalid, exception.Code, "The form has wrong fields.", new Dictionary<string, string> { [control] = "invalid" }));
-        }
+            try
+            {
+                // the settings of other pages are not in the form: the public address is written back as it is stored, every other one is left out (null keeps it)
+                var current = await read.ExecuteAsync<InstanceSettingsDetailsV1>(new ReadInstanceSettingsParametersV1(), c.Ct);
+                var data = new UpdateInstanceSettingsDataV1(name, locale, version, numbers["cache_megabytes"], numbers["cache_works"], form.Get("confirm_sources") == "1",
+                    null, numbers["history_days"], numbers["history_megabytes"], numbers["collection_limit"], numbers["unit_group_limit"], subtitles, current.PublicUrl);
+                await update.ExecuteAsync<UpdateResult>(new UpdateInstanceSettingsParametersV1(), data, c.Ct);
+            }
+            catch (DataValidationException exception)
+            {
+                // a settings page changed meanwhile, or a value the backend refuses (at its field)
+                if (!Controls.TryGetValue(exception.Field, out var control)) return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The settings could not be saved.", TextKey: "instance.err.changed"));
+                return PageResult.ShowAgain(new Error(ErrorKind.Invalid, exception.Code, "The form has wrong fields.", new Dictionary<string, string> { [control] = "invalid" }));
+            }
 
-        return PageResult.Redirect(Path, "instance.hint.saved");
+            return PageResult.Redirect(Path, "instance.hint.saved");
+        });
     }
 
     public override void Define(PageBody page)

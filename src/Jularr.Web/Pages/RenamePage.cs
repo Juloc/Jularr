@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // the mapped account, one page of the kept plan (four trips)
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 4)]
-public sealed class RenamePage(BaseSessionBridge bridge, ReadLibraryRenamesV1 read) : Page
+public sealed class RenamePage(BaseSessionBridge bridge, ReadLibraryRenamesV1 read) : JularrPage(bridge)
 {
     public const string Path = "/admin/libraries/rename";
     public const string NamingPage = Pages.NamingPage.Path;
@@ -29,9 +29,7 @@ public sealed class RenamePage(BaseSessionBridge bridge, ReadLibraryRenamesV1 re
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _plan = await read.ExecuteAsync<LibraryRenamePlanV1>(new ReadLibraryRenamesParametersV1(1, PageSize), c.Ct);
+        await Loading(c, async () => { _plan = await read.ExecuteAsync<LibraryRenamePlanV1>(new ReadLibraryRenamesParametersV1(1, PageSize), c.Ct); });
     }
 
     public override void Define(PageBody page)
@@ -88,9 +86,7 @@ public sealed class RenameMorePart(BaseSessionBridge bridge, ReadLibraryRenamesV
     public override async ValueTask Load(PageContext c)
     {
         _number = Math.Clamp(c.QueryInt("page") ?? 2, 2, 100000);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _plan = await read.ExecuteAsync<LibraryRenamePlanV1>(new ReadLibraryRenamesParametersV1(_number, RenamePage.PageSize), c.Ct);
+        await bridge.LoadingAsync(c, async () => { _plan = await read.ExecuteAsync<LibraryRenamePlanV1>(new ReadLibraryRenamesParametersV1(_number, RenamePage.PageSize), c.Ct); });
     }
 
     public override IComponent Define()
@@ -103,26 +99,23 @@ public sealed class RenameMorePart(BaseSessionBridge bridge, ReadLibraryRenamesV
 
 /// <summary>The post door of "Plan again": the plan of all libraries is built anew from the files as they are now, back to <see cref="RenamePage"/>.</summary>
 [Page(Start, DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
-public sealed class RenamePlanPage(BaseSessionBridge bridge, BuildLibraryRenamePlanV1 build) : Page
+public sealed class RenamePlanPage(BaseSessionBridge bridge, BuildLibraryRenamePlanV1 build) : JularrPostPage(bridge)
 {
     public const string Start = "/admin/libraries/rename/plan";
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var built = await build.ExecuteAsync<LibraryRenamePlanBuiltV1>(new LibraryRenamesParametersV1(), default, c.Ct);
-        return PageResult.Redirect(RenamePage.Path, "rename.hint.planned", [("count", (int)built.Total)]);
+        return await Posting(c, async () =>
+        {
+            var built = await build.ExecuteAsync<LibraryRenamePlanBuiltV1>(new LibraryRenamesParametersV1(), default, c.Ct);
+            return PageResult.Redirect(RenamePage.Path, "rename.hint.planned", [("count", (int)built.Total)]);
+        });
     }
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>The question before the plan is applied (files move on the storage): a get shows it with the plan's fingerprint and size from the address, a post from the tick form (step "ask") shows the question for the ticked rows, a post of the question applies that plan without the unticked ids (the service refuses it when the plan changed since) and goes back to <see cref="RenamePage"/>.</summary>
 [Page(Start, DownloadsPage.Permission, MaxBody = 262144)]
-public sealed class RenameApplyPage(BaseSessionBridge bridge, ApplyLibraryRenamesV1 apply) : Page
+public sealed class RenameApplyPage(BaseSessionBridge bridge, ApplyLibraryRenamesV1 apply) : JularrPage(bridge)
 {
     public const string Start = "/admin/libraries/rename/apply";
 
@@ -149,7 +142,7 @@ public sealed class RenameApplyPage(BaseSessionBridge bridge, ApplyLibraryRename
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var fingerprint = form.Get("fingerprint");
-        if (!Valid(fingerprint)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+        if (!Valid(fingerprint)) return Unreadable();
         if (form.Get("step") == "ask")
         {
             // the tick form: what is listed but not ticked stays; the rows not yet scrolled in are on
@@ -161,12 +154,13 @@ public sealed class RenameApplyPage(BaseSessionBridge bridge, ApplyLibraryRename
             return PageResult.Render();
         }
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        ApplyLibraryRenamesResultV1 result;
-        try { result = await apply.ExecuteAsync<ApplyLibraryRenamesResultV1>(new LibraryRenamesParametersV1(), new ApplyLibraryRenamesDataV1(fingerprint!, null, Ids(form.GetAll("skip")) is { Length: > 0 } left ? left : null), c.Ct); }
-        catch (DataValidationException) { return PageResult.Redirect(RenamePage.Path, "rename.hint.changed"); }
-        return PageResult.Redirect(RenamePage.Path, "rename.hint.applied", [("renamed", result.RenamedCount), ("skipped", result.SkippedCount)]);
+        return await Posting(c, async () =>
+        {
+            ApplyLibraryRenamesResultV1 result;
+            try { result = await apply.ExecuteAsync<ApplyLibraryRenamesResultV1>(new LibraryRenamesParametersV1(), new ApplyLibraryRenamesDataV1(fingerprint!, null, Ids(form.GetAll("skip")) is { Length: > 0 } left ? left : null), c.Ct); }
+            catch (DataValidationException) { return PageResult.Redirect(RenamePage.Path, "rename.hint.changed"); }
+            return PageResult.Redirect(RenamePage.Path, "rename.hint.applied", [("renamed", result.RenamedCount), ("skipped", result.SkippedCount)]);
+        });
     }
 
     public override void Define(PageBody page) =>

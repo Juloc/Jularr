@@ -14,7 +14,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // two trips: the mapped account, the two reads (they only copy memory)
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 2)]
-public sealed class PerformancePage(BaseSessionBridge bridge, ReadResourceSamplesV1 readResources, ReadServiceTimingsV1 readTimings) : Page
+public sealed class PerformancePage(BaseSessionBridge bridge, ReadResourceSamplesV1 readResources, ReadServiceTimingsV1 readTimings) : JularrPage(bridge)
 {
     public const string Path = SystemViews.Performance;
 
@@ -27,14 +27,15 @@ public sealed class PerformancePage(BaseSessionBridge bridge, ReadResourceSample
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await Loading(c, async () =>
         {
-            _resources = await readResources.ExecuteAsync<ResourceHistoryV1>(new ReadPerformanceParametersV1(), c.Ct);
-            _timings = await readTimings.ExecuteAsync<ServiceTimingsV1>(new ReadPerformanceParametersV1(), c.Ct);
-        }
-        catch (SecurityException) { _off = true; /* the Diagnostics module is off */ }
+            try
+            {
+                _resources = await readResources.ExecuteAsync<ResourceHistoryV1>(new ReadPerformanceParametersV1(), c.Ct);
+                _timings = await readTimings.ExecuteAsync<ServiceTimingsV1>(new ReadPerformanceParametersV1(), c.Ct);
+            }
+            catch (SecurityException) { _off = true; /* the Diagnostics module is off */ }
+        });
     }
 
     public override void Define(PageBody page)

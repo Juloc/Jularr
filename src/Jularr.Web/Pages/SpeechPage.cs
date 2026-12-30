@@ -22,7 +22,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // four trips: the mapped account, the modules, the voices, the voices of the next page
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 4)]
-public sealed class SpeechPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadSpeechModelsV1 read) : Page
+public sealed class SpeechPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadSpeechModelsV1 read) : JularrPage(bridge)
 {
     public const string Path = SystemViews.Speech;
     internal const string Module = "Reading";
@@ -53,16 +53,17 @@ public sealed class SpeechPage(BaseSessionBridge bridge, ReadInstanceModulesV1 r
         _language = (c.Query("language") ?? "").Trim();
         if (_language.Length > 20) _language = "";
         _number = Math.Clamp(c.QueryInt("page") ?? 1, 1, 1000);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _moduleOff = !await ModuleOnAsync(readModules, c.Ct);
-        if (_moduleOff) return;
-        try
+        await Loading(c, async () =>
         {
-            _catalog = await read.ExecuteAsync<SpeechModelCatalogV1>(Parameters(_number), c.Ct);
-            _more = _catalog.Models.Items.Count == PageSize && (await read.ExecuteAsync<SpeechModelCatalogV1>(Parameters(_number + 1), c.Ct)).Models.Items.Count > 0;
-        }
-        catch (ServiceUnavailableException) { c.Fail(new Error(ErrorKind.Unavailable, "speech_catalog_unavailable", "The voice list cannot be read.")); }
+            _moduleOff = !await ModuleOnAsync(readModules, c.Ct);
+            if (_moduleOff) return;
+            try
+            {
+                _catalog = await read.ExecuteAsync<SpeechModelCatalogV1>(Parameters(_number), c.Ct);
+                _more = _catalog.Models.Items.Count == PageSize && (await read.ExecuteAsync<SpeechModelCatalogV1>(Parameters(_number + 1), c.Ct)).Models.Items.Count > 0;
+            }
+            catch (ServiceUnavailableException) { c.Fail(new Error(ErrorKind.Unavailable, "speech_catalog_unavailable", "The voice list cannot be read.")); }
+        });
     }
 
     private SearchSpeechModelsParametersV1 Parameters(int page) => new(_q.Length == 0 ? null : _q, _language.Length == 0 ? null : _language, page, PageSize);
@@ -125,7 +126,7 @@ public sealed class SpeechPage(BaseSessionBridge bridge, ReadInstanceModulesV1 r
 /// The hash must be one of the catalogue's; the backend checks the licence and the version again.
 /// </summary>
 [Page(Start + "{hash}", DownloadsPage.Permission, MaxBody = 2048)]
-public sealed class SpeechSwitchPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadSpeechModelsV1 read, UpdateSpeechModelV1 update) : Page
+public sealed class SpeechSwitchPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadSpeechModelsV1 read, UpdateSpeechModelV1 update) : JularrPage(bridge)
 {
     public const string Start = SpeechPage.Path + "/switch/";
     private static readonly Regex HashRule = new("^[0-9a-f]{64}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
@@ -155,29 +156,31 @@ public sealed class SpeechSwitchPage(BaseSessionBridge bridge, ReadInstanceModul
     public override async ValueTask Load(PageContext c)
     {
         _next = Back(c.Query("next"));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _voice = await FindAsync(c.Route("hash"), c.Ct);
-        // the question is only for a voice that is off and has conditions
-        if (_voice is not { IsEnabled: false, RequiresLicenseAcceptance: true }) { c.Fail(Error.NotFound("voice_not_found", "No such voice.")); return; }
-        _version = _voice.Revision;
+        await Loading(c, async () =>
+        {
+            _voice = await FindAsync(c.Route("hash"), c.Ct);
+            // the question is only for a voice that is off and has conditions
+            if (_voice is not { IsEnabled: false, RequiresLicenseAcceptance: true }) { c.Fail(Error.NotFound("voice_not_found", "No such voice.")); return; }
+            _version = _voice.Revision;
+        });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var on = form.Get("on");
-        if (on is not ("0" or "1") || !long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var back = Back(form.Get("next"));
-        var voice = await FindAsync(c.Route("hash"), c.Ct);
-        if (voice is null) return PageResult.Fail(Error.NotFound("voice_not_found", "No such voice."));
-        if (!await SpeechPage.ModuleOnAsync(readModules, c.Ct)) return PageResult.Redirect(back);
-        var enable = on == "1";
-        try { await update.ExecuteAsync<UpdateResult>(new SpeechModelParametersV1(voice.Sha256), new UpdateSpeechModelDataV1(enable, version, form.Get("accept") == "1"), c.Ct); }
-        catch (DataValidationException exception) { return PageResult.Fail(new Error(ErrorKind.Invalid, exception.Code, "The voice could not be changed.", TextKey: "speech.err." + exception.Code)); }
-        catch (ServiceUnavailableException exception) { return PageResult.Fail(new Error(ErrorKind.Unavailable, exception.Code, "The voice could not be downloaded.", TextKey: "speech.err." + exception.Code)); }
-        return PageResult.Redirect(back, enable ? "speech.hint.on" : "speech.hint.off");
+        if (on is not ("0" or "1") || !long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version)) return Unreadable();
+        return await Posting(c, async () =>
+        {
+            var back = Back(form.Get("next"));
+            var voice = await FindAsync(c.Route("hash"), c.Ct);
+            if (voice is null) return PageResult.Fail(Error.NotFound("voice_not_found", "No such voice."));
+            if (!await SpeechPage.ModuleOnAsync(readModules, c.Ct)) return PageResult.Redirect(back);
+            var enable = on == "1";
+            try { await update.ExecuteAsync<UpdateResult>(new SpeechModelParametersV1(voice.Sha256), new UpdateSpeechModelDataV1(enable, version, form.Get("accept") == "1"), c.Ct); }
+            catch (DataValidationException exception) { return PageResult.Fail(new Error(ErrorKind.Invalid, exception.Code, "The voice could not be changed.", TextKey: "speech.err." + exception.Code)); }
+            catch (ServiceUnavailableException exception) { return PageResult.Fail(new Error(ErrorKind.Unavailable, exception.Code, "The voice could not be downloaded.", TextKey: "speech.err." + exception.Code)); }
+            return PageResult.Redirect(back, enable ? "speech.hint.on" : "speech.hint.off");
+        });
     }
 
     public override void Define(PageBody page)
@@ -193,21 +196,18 @@ public sealed class SpeechSwitchPage(BaseSessionBridge bridge, ReadInstanceModul
 
 /// <summary>The post door of "Refresh list": the catalogue looks for new voices (metadata only, no download), then back to <see cref="SpeechPage"/>. The service allows one refresh a minute.</summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
-public sealed class SpeechRefreshPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, RefreshSpeechModelsV1 refresh) : Page
+public sealed class SpeechRefreshPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, RefreshSpeechModelsV1 refresh) : JularrPostPage(bridge)
 {
     public const string Path = SpeechPage.Path + "/refresh";
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        if (!await SpeechPage.ModuleOnAsync(readModules, c.Ct)) return PageResult.Redirect(SpeechPage.Path);
-        try { await refresh.ExecuteAsync<UpdateResult>(new SpeechModelsParametersV1(), default(NoData), c.Ct); }
-        catch (ServiceUnavailableException exception) { return PageResult.Fail(new Error(ErrorKind.Unavailable, exception.Code, "The list could not be refreshed.", TextKey: "speech.err." + exception.Code)); }
-        return PageResult.Redirect(SpeechPage.Path, "speech.hint.refreshed");
+        return await Posting(c, async () =>
+        {
+            if (!await SpeechPage.ModuleOnAsync(readModules, c.Ct)) return PageResult.Redirect(SpeechPage.Path);
+            try { await refresh.ExecuteAsync<UpdateResult>(new SpeechModelsParametersV1(), default(NoData), c.Ct); }
+            catch (ServiceUnavailableException exception) { return PageResult.Fail(new Error(ErrorKind.Unavailable, exception.Code, "The list could not be refreshed.", TextKey: "speech.err." + exception.Code)); }
+            return PageResult.Redirect(SpeechPage.Path, "speech.hint.refreshed");
+        });
     }
-
-    public override void Define(PageBody page) { }
 }

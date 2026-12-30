@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // the mapped account (two trips through the session bridge) and the one read
 [Page(Path, Permissions.Session), Budget(Trips = 4)]
-public sealed class GameFilesPage(BaseSessionBridge bridge, ReadGameFilesV1 read) : Page
+public sealed class GameFilesPage(BaseSessionBridge bridge, ReadGameFilesV1 read) : JularrPage(bridge)
 {
     public const string Path = "/games/files";
     public const int PageSize = 100;
@@ -35,17 +35,18 @@ public sealed class GameFilesPage(BaseSessionBridge bridge, ReadGameFilesV1 read
     {
         var number = c.QueryInt("page") ?? 1;
         _number = number is >= 1 and <= 10000 ? number : 1;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await Loading(c, async () =>
         {
-            var result = await read.ExecuteAsync<PageResult<GameLibraryFileV1>>(new ReadGameFilesParametersV1(_number, PageSize), c.Ct);
-            _files = result.Items;
-            _more = result.Items.Count == PageSize;
-        }
-        catch (SecurityException) { _off = true; }
-        // an account without its one profile cannot use the user services: the same answer as no account
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+            try
+            {
+                var result = await read.ExecuteAsync<PageResult<GameLibraryFileV1>>(new ReadGameFilesParametersV1(_number, PageSize), c.Ct);
+                _files = result.Items;
+                _more = result.Items.Count == PageSize;
+            }
+            catch (SecurityException) { _off = true; }
+            // an account without its one profile cannot use the user services: the same answer as no account
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
     private static readonly Column<GameLibraryFileV1>[] Columns =

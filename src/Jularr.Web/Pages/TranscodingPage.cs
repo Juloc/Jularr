@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // three trips: the mapped account, the settings, the benchmark
 [Page(Path, DownloadsPage.Permission, MaxBody = 4096), Budget(Trips = 3)]
-public sealed class TranscodingPage(BaseSessionBridge bridge, ReadTranscodeSettingsV1 readSettings, ReadTranscodeBenchmarkV1 readBenchmark, UpdateTranscodeSettingsV1 update) : Page
+public sealed class TranscodingPage(BaseSessionBridge bridge, ReadTranscodeSettingsV1 readSettings, ReadTranscodeBenchmarkV1 readBenchmark, UpdateTranscodeSettingsV1 update) : JularrPage(bridge)
 {
     public const string Path = SystemViews.Transcoding;
     internal const string BenchmarkPath = Path + "/benchmark";
@@ -32,10 +32,11 @@ public sealed class TranscodingPage(BaseSessionBridge bridge, ReadTranscodeSetti
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _settings = await readSettings.ExecuteAsync<TranscodeSettingsV1>(new TranscodeSettingsParametersV1(), c.Ct);
-        _benchmark = await readBenchmark.ExecuteAsync<TranscodeBenchmarkV1>(new TranscodeBenchmarkParametersV1(), c.Ct);
+        await Loading(c, async () =>
+        {
+            _settings = await readSettings.ExecuteAsync<TranscodeSettingsV1>(new TranscodeSettingsParametersV1(), c.Ct);
+            _benchmark = await readBenchmark.ExecuteAsync<TranscodeBenchmarkV1>(new TranscodeBenchmarkParametersV1(), c.Ct);
+        });
     }
 
     // What the form posts, checked here; the backend checks again (known ladder heights, the version).
@@ -49,23 +50,16 @@ public sealed class TranscodingPage(BaseSessionBridge bridge, ReadTranscodeSetti
         var buffer = Number(form, "buffer", 30, 600, wrong);
         var reconnect = Number(form, "reconnect", 1, 30, wrong);
         if (!CheckList.TryRead(form, "ladder", [.. Ladder.Select(height => new CheckRow(Value(height), null))], out var ticked)) wrong["ladder"] = "invalid";
-        if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
+        if (Version(form) is not { } version) return Unreadable();
+        if (wrong.Count > 0) return WrongFields(wrong);
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
             // no ticked height offers no lower picture
             await update.ExecuteAsync<UpdateResult>(new TranscodeSettingsParametersV1(),
                 new UpdateTranscodeSettingsDataV1(acceleration, max, [.. ticked.Select(x => int.Parse(x, CultureInfo.InvariantCulture))], version, buffer, reconnect), c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The settings could not be saved.", TextKey: "transcoding.err." + exception.Code));
-        }
-
-        return PageResult.Redirect(Path, "transcoding.hint.saved");
+            return PageResult.Redirect(Path, "transcoding.hint.saved");
+        }, new() { Invalid = exception => PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The settings could not be saved.", TextKey: "transcoding.err." + exception.Code)) });
     }
 
     private static int Number(FormData form, string name, int min, int max, Dictionary<string, string> wrong)
@@ -146,45 +140,38 @@ public sealed class TranscodingPage(BaseSessionBridge bridge, ReadTranscodeSetti
 
 /// <summary>The post door of "Run benchmark": the run is queued (the background worker does it), then back to <see cref="TranscodingPage"/> with a hint. Without FFmpeg the backend refuses and the hint says so.</summary>
 [Page(TranscodingPage.BenchmarkPath, DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
-public sealed class TranscodingBenchmarkPage(BaseSessionBridge bridge, QueueTranscodeBenchmarkV1 queue) : Page
+public sealed class TranscodingBenchmarkPage(BaseSessionBridge bridge, QueueTranscodeBenchmarkV1 queue) : JularrPostPage(bridge)
 {
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await queue.ExecuteAsync<UpdateResult>(new TranscodeBenchmarkParametersV1(), default(NoData), c.Ct); }
-        catch (ServiceUnavailableException) { return PageResult.Redirect(TranscodingPage.Path, "transcoding.hint.unavailable"); }
-        return PageResult.Redirect(TranscodingPage.Path, "transcoding.hint.queued");
+        return await Posting(c, async () =>
+        {
+            await queue.ExecuteAsync<UpdateResult>(new TranscodeBenchmarkParametersV1(), default(NoData), c.Ct);
+            return PageResult.Redirect(TranscodingPage.Path, "transcoding.hint.queued");
+        }, new() { Unavailable = _ => PageResult.Redirect(TranscodingPage.Path, "transcoding.hint.unavailable") });
     }
-
-    public override void Define(PageBody page) { }
 }
 
 /// <summary>
 /// The post door of "Use proposal": the last benchmark's acceleration and maximum are saved through <see cref="UpdateTranscodeSettingsV1"/>, every other setting kept as it is. Without a stored result nothing changes.
 /// </summary>
 [Page(TranscodingPage.ProposalPath, DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
-public sealed class TranscodingProposalPage(BaseSessionBridge bridge, ReadTranscodeSettingsV1 readSettings, ReadTranscodeBenchmarkV1 readBenchmark, UpdateTranscodeSettingsV1 update) : Page
+public sealed class TranscodingProposalPage(BaseSessionBridge bridge, ReadTranscodeSettingsV1 readSettings, ReadTranscodeBenchmarkV1 readBenchmark, UpdateTranscodeSettingsV1 update) : JularrPostPage(bridge)
 {
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var benchmark = await readBenchmark.ExecuteAsync<TranscodeBenchmarkV1>(new TranscodeBenchmarkParametersV1(), c.Ct);
-        if (benchmark is not { RanAt: not null, BestTranscodeAccelerationTypeId: { } best, RecommendedMaxTranscodes: { } maximum }) return PageResult.Redirect(TranscodingPage.Path, "transcoding.hint.no_result");
-        var settings = await readSettings.ExecuteAsync<TranscodeSettingsV1>(new TranscodeSettingsParametersV1(), c.Ct);
-        try
+        return await Posting(c, async () =>
         {
-            await update.ExecuteAsync<UpdateResult>(new TranscodeSettingsParametersV1(),
-                new UpdateTranscodeSettingsDataV1(best, maximum, settings.LadderHeights, settings.Version, settings.BufferSeconds, settings.ReconnectSeconds), c.Ct);
-        }
-        catch (DataValidationException) { return PageResult.Redirect(TranscodingPage.Path, "transcoding.hint.outdated"); }
-        return PageResult.Redirect(TranscodingPage.Path, "transcoding.hint.proposal_used");
+            var benchmark = await readBenchmark.ExecuteAsync<TranscodeBenchmarkV1>(new TranscodeBenchmarkParametersV1(), c.Ct);
+            if (benchmark is not { RanAt: not null, BestTranscodeAccelerationTypeId: { } best, RecommendedMaxTranscodes: { } maximum }) return PageResult.Redirect(TranscodingPage.Path, "transcoding.hint.no_result");
+            var settings = await readSettings.ExecuteAsync<TranscodeSettingsV1>(new TranscodeSettingsParametersV1(), c.Ct);
+            try
+            {
+                await update.ExecuteAsync<UpdateResult>(new TranscodeSettingsParametersV1(),
+                    new UpdateTranscodeSettingsDataV1(best, maximum, settings.LadderHeights, settings.Version, settings.BufferSeconds, settings.ReconnectSeconds), c.Ct);
+            }
+            catch (DataValidationException) { return PageResult.Redirect(TranscodingPage.Path, "transcoding.hint.outdated"); }
+            return PageResult.Redirect(TranscodingPage.Path, "transcoding.hint.proposal_used");
+        });
     }
-
-    public override void Define(PageBody page) { }
 }

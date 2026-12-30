@@ -16,7 +16,7 @@ namespace Jularr.Web.Pages;
 /// Quality profiles, first tab (<c>/admin/profiles</c>): every profile with the media types it applies to (a star at the media types it is the default of), the first of its allowed qualities and whether upgrades are allowed. A row leads to the editor (<see cref="ProfileEditPage"/>), "New profile" to its question for the media type. The data comes from <see cref="ReadAcquisitionProfilesV1"/> as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 [Page(Path, DownloadsPage.Permission)]
-public sealed class ProfilesPage(BaseSessionBridge bridge, ReadAcquisitionProfilesV1 read) : Page
+public sealed class ProfilesPage(BaseSessionBridge bridge, ReadAcquisitionProfilesV1 read) : JularrPage(bridge)
 {
     public const string Path = ProfileViews.Profiles;
 
@@ -24,11 +24,12 @@ public sealed class ProfilesPage(BaseSessionBridge bridge, ReadAcquisitionProfil
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        // without the Acquisition module there are no profiles
-        try { _profiles = [.. await read.ExecuteAsync<BaseDataList<AcquisitionProfileDetailsV1>>(new ReadAcquisitionProfilesParametersV1(), c.Ct)]; }
-        catch (SecurityException) { _profiles = []; }
+        await Loading(c, async () =>
+        {
+            // without the Acquisition module there are no profiles
+            try { _profiles = [.. await read.ExecuteAsync<BaseDataList<AcquisitionProfileDetailsV1>>(new ReadAcquisitionProfilesParametersV1(), c.Ct)]; }
+            catch (SecurityException) { _profiles = []; }
+        });
     }
 
     internal static void MediaName(ref Html h, AcquisitionMediaKind kind)
@@ -75,7 +76,7 @@ public sealed class ProfilesPage(BaseSessionBridge bridge, ReadAcquisitionProfil
 /// <see cref="SaveMonitoredLanguagesV1"/>; a failed save shows the choice again.
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 4096), Budget(Trips = 4)]
-public sealed class ProfileLanguagesPage(BaseSessionBridge bridge, ReadMonitoredLanguagesV1 read, SaveMonitoredLanguagesV1 save) : Page
+public sealed class ProfileLanguagesPage(BaseSessionBridge bridge, ReadMonitoredLanguagesV1 read, SaveMonitoredLanguagesV1 save) : JularrPage(bridge)
 {
     public const string Path = ProfileViews.Languages;
 
@@ -83,10 +84,11 @@ public sealed class ProfileLanguagesPage(BaseSessionBridge bridge, ReadMonitored
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try { _current = await read.ExecuteAsync<MonitoredLanguagesV1>(new MonitoredLanguagesParametersV1(), c.Ct); }
-        catch (SecurityException) { _current = null; }
+        await Loading(c, async () =>
+        {
+            try { _current = await read.ExecuteAsync<MonitoredLanguagesV1>(new MonitoredLanguagesParametersV1(), c.Ct); }
+            catch (SecurityException) { _current = null; }
+        });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -103,20 +105,13 @@ public sealed class ProfileLanguagesPage(BaseSessionBridge bridge, ReadMonitored
         var second = Language("second");
         var mode = form.Get("mode") switch { "1" => MonitoredLanguageMode.AllProfiles, "2" => MonitoredLanguageMode.FixedChain, _ => (MonitoredLanguageMode?)null };
         if (mode is null) wrong["mode"] = "invalid";
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
+        if (wrong.Count > 0) return WrongFields(wrong);
 
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
             await save.ExecuteAsync<UpdateResult>(new MonitoredLanguagesParametersV1(), new SaveMonitoredLanguagesDataV1(mode!.Value, first, second, form.Get("original") == "1"), c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The languages could not be saved.", TextKey: "profiles.lang.err.save"));
-        }
-
-        return PageResult.Redirect(Path, "profiles.lang.hint.saved");
+            return PageResult.Redirect(Path, "profiles.lang.hint.saved");
+        }, new() { Invalid = exception => PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The languages could not be saved.", TextKey: "profiles.lang.err.save")) });
     }
 
     public override void Define(PageBody page)

@@ -13,7 +13,7 @@ namespace Jularr.Web.Pages;
 /// Where the player and the reader stand while this host has none of its own: one friendly page that says so and leads back to the title, instead of an error for every "Play" and "Read". In a process that also serves the old host its pages answer first
 /// (their address takes a number only, which is the closer match), so there nobody sees this one.
 /// </summary>
-public abstract class PlayerPlace(BaseSessionBridge bridge, ReadPlaybackItemV1 read) : Page
+public abstract class PlayerPlace(BaseSessionBridge bridge, ReadPlaybackItemV1 read) : JularrPage(bridge)
 {
     private PlaybackItemV1? _item;
 
@@ -23,7 +23,7 @@ public abstract class PlayerPlace(BaseSessionBridge bridge, ReadPlaybackItemV1 r
     {
         // nothing of the title is told to somebody who may not see it: then the page says its one sentence and leads to the library
         if (!TitlePage.TryId(c.Route("id"), out var id)) return;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+        await using var scope = await Bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return;
         try { _item = await read.ExecuteAsync<PlaybackItemV1>(new MediaAssetParametersV1(id), c.Ct); }
         catch (Exception e) when (e is KeyNotFoundException or SecurityException or UnauthorizedAccessException) { }

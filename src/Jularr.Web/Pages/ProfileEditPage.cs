@@ -20,25 +20,15 @@ namespace Jularr.Web.Pages;
 /// What the form does not show (size limits, quality groups, the cut-off and upgrade scores, languages, the switches for sources, codec and size) stays as the profile has it. Called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 [Page(ProfileViews.Profiles + "/{id}", DownloadsPage.Permission, MaxBody = 32768), Budget(Trips = 8)]
-public sealed class ProfileEditPage(BaseSessionBridge bridge, ReadAcquisitionProfilesV1 read, ReadInstanceMediaV1 readMedia, ReadCustomFormatsV1 readFormats, CreateAcquisitionProfileV1 create, UpdateAcquisitionProfileV1 update) : Page
+public sealed class ProfileEditPage(BaseSessionBridge bridge, ReadAcquisitionProfilesV1 read, ReadInstanceMediaV1 readMedia, ReadCustomFormatsV1 readFormats, CreateAcquisitionProfileV1 create, UpdateAcquisitionProfileV1 update) : EditPage<AcquisitionProfileDetailsV1>(bridge)
 {
     // the backend's points of a good and a bad release group for a new profile (its constants are internal)
     private const int GoodGroupScore = 50, BadGroupScore = -50;
 
-    private bool _isNew;
     private AcquisitionMediaKind? _newKind;
-    private AcquisitionProfileDetailsV1? _profile;
     private HashSet<string> _enabled = [];
     private List<CustomFormatDetailsV1> _formats = [];
     private SortableList.Result? _sort; // the order and ticks of the last post, shown again
-
-    // "new" or a positive id
-    private static bool TryKey(string? key, out bool isNew, out long id)
-    {
-        id = 0;
-        isNew = key == "new";
-        return isNew || (long.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out id) && id > 0);
-    }
 
     internal static AcquisitionMediaKind? ParseKind(string? text) =>
         Enum.TryParse<AcquisitionMediaKind>(text, false, out var kind) && Enum.IsDefined(kind) && !byte.TryParse(text, out _) ? kind : null;
@@ -86,132 +76,131 @@ public sealed class ProfileEditPage(BaseSessionBridge bridge, ReadAcquisitionPro
         catch (SecurityException) { return null; }
     }
 
-    public override async ValueTask Load(PageContext c)
-    {
-        if (!TryKey(c.Route("id"), out _isNew, out var id)) { c.Fail(Error.NotFound("profile_not_found", "No such profile.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
-        {
-            _enabled = await EnabledAsync(c.Ct);
-            if (_isNew) _newKind = ParseKind(c.Query("kind"));
-            else
-            {
-                _profile = await ProfileAsync(id, c.Ct);
-                if (_profile is null) { c.Fail(Error.NotFound("profile_not_found", "No such profile.")); return; }
-            }
+    protected override Error NotThere => Error.NotFound("profile_not_found", "No such profile.");
 
-            if (_isNew && _newKind is not null && !_enabled.Contains(_newKind.Value.ToString())) _newKind = null;
-            if (_isNew && _newKind is null) return;
-            _formats = await FormatsAsync(c.Ct);
+    protected override Refusals Reading => new() { Off = Error.NotFound("profile_not_found", "No such profile.") };
+
+    protected override async ValueTask Read(PageContext c)
+    {
+        var id = Key;
+        _enabled = await EnabledAsync(c.Ct);
+        if (IsNew) _newKind = ParseKind(c.Query("kind"));
+        else
+        {
+            Item = await ProfileAsync(id, c.Ct);
+            if (Item is null) { c.Fail(Error.NotFound("profile_not_found", "No such profile.")); return; }
         }
-        catch (SecurityException) { c.Fail(Error.NotFound("profile_not_found", "No such profile.")); }
+
+        if (IsNew && _newKind is not null && !_enabled.Contains(_newKind.Value.ToString())) _newKind = null;
+        if (IsNew && _newKind is null) return;
+        _formats = await FormatsAsync(c.Ct);
     }
 
     // what the form posts, checked here; the backend checks again (a taken name, a media type with titles, the default of a type)
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    protected override async ValueTask<PageResult> Save(PageContext c, FormData form)
     {
-        if (!TryKey(c.Route("id"), out var isNew, out var id)) return PageResult.Fail(Error.NotFound("profile_not_found", "No such profile."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        AcquisitionProfileDetailsV1? profile = null;
-        AcquisitionMediaKind[] own = [];
-        List<CustomFormatDetailsV1> formats;
-        HashSet<string> enabled;
-        QualityFamily family;
-        try
+        var (isNew, id) = (IsNew, Key);
+        return await Posting(c, async () =>
         {
-            enabled = await EnabledAsync(c.Ct);
-            if (isNew)
+            AcquisitionProfileDetailsV1? profile = null;
+            AcquisitionMediaKind[] own = [];
+            List<CustomFormatDetailsV1> formats;
+            HashSet<string> enabled;
+            QualityFamily family;
+            try
             {
-                if (ParseKind(c.Query("kind")) is not { } kind) return PageResult.Fail(Error.NotFound("profile_not_found", "No such media type."));
-                family = AcquisitionMediaKinds.Family(kind);
+                enabled = await EnabledAsync(c.Ct);
+                if (isNew)
+                {
+                    if (ParseKind(c.Query("kind")) is not { } kind) return PageResult.Fail(Error.NotFound("profile_not_found", "No such media type."));
+                    family = AcquisitionMediaKinds.Family(kind);
+                }
+                else
+                {
+                    profile = await ProfileAsync(id, c.Ct);
+                    if (profile is null) return PageResult.Fail(Error.NotFound("profile_not_found", "No such profile."));
+                    family = profile.QualityFamily;
+                    own = profile.MediaKinds;
+                }
+
+                formats = await FormatsAsync(c.Ct);
             }
-            else
+            catch (SecurityException) { return PageResult.Fail(Error.NotFound("profile_not_found", "No such profile.")); }
+
+            var wrong = new Dictionary<string, string>();
+            var name = form.Get("name").Trim();
+            if (name.Length == 0) wrong["name"] = "required"; else if (name.Length > 100) wrong["name"] = "too_long";
+
+            var kindRows = KindsOf(family, enabled, own).Select(kind => new CheckRow(kind.ToString(), KindKey(kind))).ToArray();
+            if (!CheckList.TryRead(form, "kinds", kindRows, out var kindValues)) wrong["kinds"] = "invalid";
+            else if (kindValues.Count == 0) wrong["kinds"] = "required";
+            if (!CheckList.TryRead(form, "default", kindRows, out var defaultValues) || defaultValues.Any(value => !kindValues.Contains(value))) wrong["default"] = "invalid";
+
+            var order = QualityOrder(profile, family);
+            var sort = SortableList.Read(form, "qorder", "qshown", "qmove", order);
+            _sort = sort;
+            var allowed = sort.Shown;
+            if (sort.Moved) return PageResult.Again(new Error(ErrorKind.Invalid, "moved", "The order changed.", TextKey: "pedit.moved"));
+            if (allowed.Count == 0) return PageResult.Again(new Error(ErrorKind.Invalid, "required", "No quality is allowed.", TextKey: "pedit.err.no_quality"));
+
+            var upgrade = form.Get("upgrade") == "1";
+            var cutoff = form.Get("cutoff");
+            if (upgrade)
             {
-                profile = await ProfileAsync(id, c.Ct);
-                if (profile is null) return PageResult.Fail(Error.NotFound("profile_not_found", "No such profile."));
-                family = profile.QualityFamily;
-                own = profile.MediaKinds;
+                if (cutoff.Length == 0) wrong["cutoff"] = "required";
+                else if (!allowed.Contains(cutoff)) wrong["cutoff"] = "invalid";
             }
 
-            formats = await FormatsAsync(c.Ct);
-        }
-        catch (SecurityException) { return PageResult.Fail(Error.NotFound("profile_not_found", "No such profile.")); }
+            bool Score(string field, out int value)
+            {
+                var text = form.Get(field).Trim();
+                value = 0;
+                if (text.Length == 0) return true;
+                if (!int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value)) { wrong[field] = "invalid"; return false; }
+                if (value is < -1000000 or > 1000000) { wrong[field] = "out_of_range"; return false; }
+                return true;
+            }
 
-        var wrong = new Dictionary<string, string>();
-        var name = form.Get("name").Trim();
-        if (name.Length == 0) wrong["name"] = "required"; else if (name.Length > 100) wrong["name"] = "too_long";
+            Score("minscore", out var minimumScore);
+            var scores = new List<CustomFormatScoreV1>();
+            foreach (var format in formats)
+            {
+                if (Score("score" + Number(format.Id), out var points) && points != 0) scores.Add(new CustomFormatScoreV1(format.Id, points));
+            }
 
-        var kindRows = KindsOf(family, enabled, own).Select(kind => new CheckRow(kind.ToString(), KindKey(kind))).ToArray();
-        if (!CheckList.TryRead(form, "kinds", kindRows, out var kindValues)) wrong["kinds"] = "invalid";
-        else if (kindValues.Count == 0) wrong["kinds"] = "required";
-        if (!CheckList.TryRead(form, "default", kindRows, out var defaultValues) || defaultValues.Any(value => !kindValues.Contains(value))) wrong["default"] = "invalid";
+            long? version = null;
+            if (!isNew)
+            {
+                if (Version(form) is not { } v) return Unreadable();
+                version = v;
+            }
 
-        var order = QualityOrder(profile, family);
-        var sort = SortableList.Read(form, "qorder", "qshown", "qmove", order);
-        _sort = sort;
-        var allowed = sort.Shown;
-        if (sort.Moved) return PageResult.Again(new Error(ErrorKind.Invalid, "moved", "The order changed.", TextKey: "pedit.moved"));
-        if (allowed.Count == 0) return PageResult.Again(new Error(ErrorKind.Invalid, "required", "No quality is allowed.", TextKey: "pedit.err.no_quality"));
+            if (wrong.Count > 0) return WrongFields(wrong);
 
-        var upgrade = form.Get("upgrade") == "1";
-        var cutoff = form.Get("cutoff");
-        if (upgrade)
-        {
-            if (cutoff.Length == 0) wrong["cutoff"] = "required";
-            else if (!allowed.Contains(cutoff)) wrong["cutoff"] = "invalid";
-        }
+            AcquisitionMediaKind[] Kinds(IReadOnlyList<string> values) => [.. values.Select(value => Enum.Parse<AcquisitionMediaKind>(value))];
+            var data = new SaveAcquisitionProfileDataV1(name, Kinds(kindValues), Kinds(defaultValues), [.. allowed], upgrade, upgrade ? cutoff : null, profile?.MinimumSizeMb, profile?.MaximumSizeMb, version,
+                [.. sort.Order], profile?.QualityGroups, new BaseDataList<CustomFormatScoreV1>(scores), minimumScore, profile?.CutoffFormatScore ?? 0, profile?.MinimumUpgradeFormatScore ?? 1, profile?.LanguageOrder,
+                profile?.LanguageFallback ?? LanguageFallbackType.Any, profile?.GoodGroupScore ?? GoodGroupScore,
+                profile?.BadGroupScore ?? BadGroupScore, profile?.BlockBadSources ?? true,
+                profile?.CodecPreference ?? CodecPreference.Any, profile?.SizePreference ?? SizePreference.Any);
+            try
+            {
+                if (isNew) await create.ExecuteAsync<CreateAcquisitionProfileResultV1>(new CreateAcquisitionProfileParametersV1(), data, c.Ct);
+                else await update.ExecuteAsync<UpdateResult>(new AcquisitionProfileParametersV1(id), data, c.Ct);
+            }
+            catch (DataValidationException exception)
+            {
+                return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The profile could not be saved.", TextKey: ProfileViews.ErrorKey(exception.Code)));
+            }
 
-        bool Score(string field, out int value)
-        {
-            var text = form.Get(field).Trim();
-            value = 0;
-            if (text.Length == 0) return true;
-            if (!int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value)) { wrong[field] = "invalid"; return false; }
-            if (value is < -1000000 or > 1000000) { wrong[field] = "out_of_range"; return false; }
-            return true;
-        }
-
-        Score("minscore", out var minimumScore);
-        var scores = new List<CustomFormatScoreV1>();
-        foreach (var format in formats)
-        {
-            if (Score("score" + Number(format.Id), out var points) && points != 0) scores.Add(new CustomFormatScoreV1(format.Id, points));
-        }
-
-        long? version = null;
-        if (!isNew)
-        {
-            if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var v) || v <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-            version = v;
-        }
-
-        if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
-
-        AcquisitionMediaKind[] Kinds(IReadOnlyList<string> values) => [.. values.Select(value => Enum.Parse<AcquisitionMediaKind>(value))];
-        var data = new SaveAcquisitionProfileDataV1(name, Kinds(kindValues), Kinds(defaultValues), [.. allowed], upgrade, upgrade ? cutoff : null, profile?.MinimumSizeMb, profile?.MaximumSizeMb, version,
-            [.. sort.Order], profile?.QualityGroups, new BaseDataList<CustomFormatScoreV1>(scores), minimumScore, profile?.CutoffFormatScore ?? 0, profile?.MinimumUpgradeFormatScore ?? 1, profile?.LanguageOrder,
-            profile?.LanguageFallback ?? LanguageFallbackType.Any, profile?.GoodGroupScore ?? GoodGroupScore,
-            profile?.BadGroupScore ?? BadGroupScore, profile?.BlockBadSources ?? true,
-            profile?.CodecPreference ?? CodecPreference.Any, profile?.SizePreference ?? SizePreference.Any);
-        try
-        {
-            if (isNew) await create.ExecuteAsync<CreateAcquisitionProfileResultV1>(new CreateAcquisitionProfileParametersV1(), data, c.Ct);
-            else await update.ExecuteAsync<UpdateResult>(new AcquisitionProfileParametersV1(id), data, c.Ct);
-        }
-        catch (DataValidationException exception)
-        {
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The profile could not be saved.", TextKey: ProfileViews.ErrorKey(exception.Code)));
-        }
-
-        return PageResult.Redirect(ProfilesPage.Path, "pedit.hint.saved");
+            return PageResult.Redirect(ProfilesPage.Path, "pedit.hint.saved");
+        });
     }
 
     public override void Define(PageBody page)
     {
-        page.Title(_isNew ? "pedit.new" : "pedit.edit").Back(ProfilesPage.Path).Layout("narrow stack");
-        if (_isNew && _newKind is null)
+        page.Title(IsNew ? "pedit.new" : "pedit.edit").Back(ProfilesPage.Path).Layout("narrow stack");
+        if (IsNew && _newKind is null)
         {
             // the media type first: it decides the list of qualities
             page.Add(new Muted(new Say("pedit.kind_info")));
@@ -221,7 +210,7 @@ public sealed class ProfileEditPage(BaseSessionBridge bridge, ReadAcquisitionPro
             return;
         }
 
-        var profile = _profile;
+        var profile = Item;
         var family = profile?.QualityFamily ?? AcquisitionMediaKinds.Family(_newKind!.Value);
         var own = profile?.MediaKinds ?? [_newKind!.Value];
         var kindRows = KindsOf(family, _enabled, own).Select(kind => new CheckRow(kind.ToString(), KindKey(kind), own.Contains(kind))).ToArray();
@@ -235,7 +224,7 @@ public sealed class ProfileEditPage(BaseSessionBridge bridge, ReadAcquisitionPro
         var scores = profile?.FormatScores.ToDictionary(score => score.FormatId, score => score.Score) ?? [];
 
         var children = new List<IComponent>();
-        var action = _isNew ? ProfileViews.NewFor(_newKind!.Value) : ProfileViews.Edit(profile!.Id);
+        var action = IsNew ? ProfileViews.NewFor(_newKind!.Value) : ProfileViews.Edit(profile!.Id);
         if (profile is not null) children.Add(new HiddenField("version", Number(profile.Version)));
         children.Add(new FormControl("name", "pedit.name", Form, ControlKind.Text, 100, profile?.Name ?? "").Required());
         children.Add(new CheckList("kinds", "pedit.kinds", Form, kindRows));
@@ -266,55 +255,37 @@ public sealed class ProfileEditPage(BaseSessionBridge bridge, ReadAcquisitionPro
 
 /// <summary>The question before a profile is deleted (DIALOG-01). It says what uses the profile: titles or open requests keep it from being deleted (no button then), request rules lose it, a profile that is the default of a media type stays. The backend decides again.</summary>
 [Page(ProfileViews.Profiles + "/{id}/delete", DownloadsPage.Permission, MaxBody = 1024), Budget(Trips = 5)]
-public sealed class ProfileDeletePage(BaseSessionBridge bridge, ReadAcquisitionProfilesV1 read, DeleteAcquisitionProfileV1 delete) : Page
+public sealed class ProfileDeletePage(BaseSessionBridge bridge, ReadAcquisitionProfilesV1 read, DeleteAcquisitionProfileV1 delete) : DeletePage<AcquisitionProfileDetailsV1>(bridge)
 {
     internal static string Address(long id) => ProfileViews.Edit(id) + "/delete";
 
-    private AcquisitionProfileDetailsV1? _profile;
+    protected override Error NotThere => Error.NotFound("profile_not_found", "No such profile.");
 
-    private async Task<AcquisitionProfileDetailsV1?> ProfileAsync(long id, CancellationToken ct)
+    protected override Refusals Reading => new();
+
+    // titles or open requests use it, it is a default, or it changed since the question was shown
+    protected override Refusals Removing => new() { Invalid = exception => PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The profile could not be deleted.", TextKey: ProfileViews.ErrorKey(exception.Code))) };
+
+    protected override async ValueTask<AcquisitionProfileDetailsV1?> Read(PageContext c, long id)
     {
-        try { return (await read.ExecuteAsync<BaseDataList<AcquisitionProfileDetailsV1>>(new ReadAcquisitionProfilesParametersV1(), ct)).FirstOrDefault(item => item.Id == id); }
+        try { return (await read.ExecuteAsync<BaseDataList<AcquisitionProfileDetailsV1>>(new ReadAcquisitionProfilesParametersV1(), c.Ct)).FirstOrDefault(item => item.Id == id); }
         catch (SecurityException) { return null; }
     }
 
-    public override async ValueTask Load(PageContext c)
+    protected override async ValueTask<PageResult> Remove(PageContext c, long id, long version)
     {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) { c.Fail(Error.NotFound("profile_not_found", "No such profile.")); return; }
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        _profile = await ProfileAsync(id, c.Ct);
-        if (_profile is null) c.Fail(Error.NotFound("profile_not_found", "No such profile."));
-    }
-
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
-    {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("profile_not_found", "No such profile."));
-        if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { await delete.ExecuteAsync<UpdateResult>(new DeleteAcquisitionProfileParametersV1(id, version), default(NoData), c.Ct); }
-        catch (DataValidationException exception)
-        {
-            // titles or open requests use it, it is a default, or it changed since the question was shown
-            return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The profile could not be deleted.", TextKey: ProfileViews.ErrorKey(exception.Code)));
-        }
-
+        await delete.ExecuteAsync<UpdateResult>(new DeleteAcquisitionProfileParametersV1(id, version), default(NoData), c.Ct);
         return PageResult.Redirect(ProfilesPage.Path, "pedit.hint.deleted");
     }
 
     public override void Define(PageBody page)
     {
-        var profile = _profile!;
+        var profile = Item;
         var back = ProfileViews.Edit(profile.Id);
         page.Title("pedit.delete").Back(back);
         var reason = profile.WantedCount > 0 ? "pedit.err.profile_has_titles" : profile.OpenRequestCount > 0 ? "pedit.err.profile_has_requests" : profile.DefaultFor.Length > 0 ? "pedit.err.default_required" : null;
         if (reason is not null) { page.Add(new Muted(new Say(reason))); return; }
-        IComponent[] question = [new Muted(new Say(profile.RuleCount > 0 ? "pedit.delete_text_rules" : "pedit.delete_text", ("name", profile.Name), ("count", DownloadViews.Number(profile.RuleCount))))];
-        page.Title("pedit.delete").AddDialog(new ConfirmDialog("pedit.delete_title", question, "pedit.delete", ProfileDeletePage.Address(profile.Id), back, icon: Ic.Trash, problem: Form.Problem)
-        {
-            Fields = [new HiddenField("version", profile.Version.ToString(CultureInfo.InvariantCulture))],
-            TitleValues = [("name", profile.Name)],
-        });
+        var question = new Muted(new Say(profile.RuleCount > 0 ? "pedit.delete_text_rules" : "pedit.delete_text", ("name", profile.Name), ("count", DownloadViews.Number(profile.RuleCount))));
+        Ask(page, "pedit.delete", question, "pedit.delete", Address(profile.Id), back, profile.Version, profile.Name);
     }
 }

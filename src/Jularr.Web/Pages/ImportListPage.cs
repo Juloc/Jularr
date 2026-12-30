@@ -22,7 +22,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // the mapped account, then a preview or a queue or a job read, and the latest job
 [Page(Path, WorkPage.Permission, MaxBody = 4 * 1024 * 1024), Budget(Calls = 8, Trips = 8)]
-public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV1 preview, QueueMediaImportJobV1 queue, ReadMediaImportJobV1 readJob, LatestMediaImportJobV1 latest) : Page
+public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV1 preview, QueueMediaImportJobV1 queue, ReadMediaImportJobV1 readJob, LatestMediaImportJobV1 latest) : JularrPage(bridge)
 {
     public const string Path = "/works/import";
     private const int MaxChars = 1_000_000;
@@ -37,17 +37,18 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        if (c.QueryGuid("job") is { } id)
+        await Loading(c, async () =>
         {
-            try { _job = await readJob.ExecuteAsync<MediaImportJobStatusV1>(new MediaImportJobParametersV1(id), c.Ct); }
-            catch (KeyNotFoundException) { c.Fail(Error.NotFound("job_not_found", "No such import.")); }
-            return;
-        }
+            if (c.QueryGuid("job") is { } id)
+            {
+                try { _job = await readJob.ExecuteAsync<MediaImportJobStatusV1>(new MediaImportJobParametersV1(id), c.Ct); }
+                catch (KeyNotFoundException) { c.Fail(Error.NotFound("job_not_found", "No such import.")); }
+                return;
+            }
 
-        try { _latest = (await latest.ExecuteAsync<MediaImportLatestJobV1>(new MediaImportParametersV1(), c.Ct)).JobId; }
-        catch (System.Security.SecurityException) { _off = true; }     // the Library or Requests module is off: no form that cannot work
+            try { _latest = (await latest.ExecuteAsync<MediaImportLatestJobV1>(new MediaImportParametersV1(), c.Ct)).JobId; }
+            catch (System.Security.SecurityException) { _off = true; }     // the Library or Requests module is off: no form that cannot work
+        });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -68,7 +69,7 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
             case "queue":
                 return await Queue(c, form);
             default:
-                return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+                return Unreadable();
         }
     }
 
@@ -91,32 +92,30 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
     {
         _text = text;
         _format = ImportListText.Detect(text, _kind).Format;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try { _preview = await preview.ExecuteAsync<MediaImportPreviewV1>(new MediaImportParametersV1(), new MediaImportDataV1(null, json, ActionOf(_action)), c.Ct); }
-        catch (DataValidationException e) { return PageResult.Again(Err(e.Code)); }
-        return PageResult.Render();
+        return await Posting(c, async () =>
+        {
+            try { _preview = await preview.ExecuteAsync<MediaImportPreviewV1>(new MediaImportParametersV1(), new MediaImportDataV1(null, json, ActionOf(_action)), c.Ct); }
+            catch (DataValidationException e) { return PageResult.Again(Err(e.Code)); }
+            return PageResult.Render();
+        });
     }
 
     private async ValueTask<PageResult> Queue(PageContext c, FormData form)
     {
         var json = form.Get("list");
-        if (json.Length is 0 or > MaxChars || !int.TryParse(form.Get("count"), NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count is < 1 or > 2000) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+        if (json.Length is 0 or > MaxChars || !int.TryParse(form.Get("count"), NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count is < 1 or > 2000) return Unreadable();
         var picked = form.GetAll("pick").Select(x => int.TryParse(x, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : -1).ToHashSet();
-        if (picked.Any(n => n < 0 || n >= count)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+        if (picked.Any(n => n < 0 || n >= count)) return Unreadable();
         // nothing ticked: the preview is shown again, with the words
         if (picked.Count == 0) { _none = true; return await Preview(c, json, json); }
 
         var action = ActionOf(_action);
         var choices = Enumerable.Range(0, count).Select(i => new MediaImportChoiceV1(i, picked.Contains(i), null, null, null, null, null));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
             var made = await queue.ExecuteAsync<MediaImportJobCreatedV1>(new MediaImportParametersV1(), new MediaImportDataV1(null, json, action, null, new BaseDataList<MediaImportChoiceV1>(choices)), c.Ct);
             return PageResult.Redirect(Path + "?job=" + made.JobId.ToString("D"), "import.hint.queued");
-        }
-        catch (DataValidationException e) { return PageResult.Again(Err(e.Code)); }
+        }, new() { Invalid = e => PageResult.Again(Err(e.Code)) });
     }
 
     private static MediaImportActionType ActionOf(string value) => (MediaImportActionType)byte.Parse(value, CultureInfo.InvariantCulture);

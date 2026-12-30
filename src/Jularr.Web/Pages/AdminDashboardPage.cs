@@ -31,7 +31,7 @@ namespace Jularr.Web.Pages;
 // "run all again" starts each job with a trip of its own (at most the hundred tasks read, in fact a handful)
 [Page(Path, DownloadsPage.Permission, MaxBody = 1024), Budget(Trips = 60, Calls = 60)]
 public sealed class AdminDashboardPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadDashboardV1 readDashboard, ReadHealthV1 readHealth, ReadActivityV1 readActivity,
-    ReadDownloadClientsV1 readClients, ReadStreamsNowV1 readStreams, ReadResourceSamplesV1 readResources, ReadWorkerJobsV1 readJobs, RunWorkerJobV1 runJob, RetryActivityV1 retry, DismissActivityV1 dismiss, WorkerJobs workers) : Page
+    ReadDownloadClientsV1 readClients, ReadStreamsNowV1 readStreams, ReadResourceSamplesV1 readResources, ReadWorkerJobsV1 readJobs, RunWorkerJobV1 runJob, RetryActivityV1 retry, DismissActivityV1 dismiss, WorkerJobs workers) : JularrPage(bridge)
 {
     public const string Path = "/admin";
 
@@ -51,23 +51,24 @@ public sealed class AdminDashboardPage(BaseSessionBridge bridge, ReadInstanceMod
 
     public override async ValueTask Load(PageContext c)
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        var on = (await readModules.ExecuteAsync<BaseDataList<InstanceModuleDetailsV1>>(new ReadInstanceModulesParametersV1(), c.Ct)).Where(m => m.IsEnabled).Select(m => m.Key).ToHashSet(StringComparer.Ordinal);
-        _requestsOn = on.Contains("Requests");
-        _dashboard = await readDashboard.ExecuteAsync<DashboardV1>(new ReadDashboardParametersV1(), c.Ct);
-        _health = await readHealth.ExecuteAsync<HealthV1>(new ReadHealthParametersV1(), c.Ct);
-        var tasks = (await readActivity.ExecuteAsync<PageResult<ActivityItemV1>>(new ReadActivityParametersV1(pageSize: 100, tasksOnly: true), c.Ct)).Items;
-        _help = [.. tasks.Where(ActivityPage.NeedsHelp)];
-        if (_help.Any(item => item.OperationTypeId == OperationType.Job)) _jobs = await JobsAsync(c.Ct);
-        _running = [.. tasks.Where(ActivityPage.IsRunning).Take(6)];
-        if (on.Contains("Acquisition")) _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
-        if (on.Contains("Playback")) _streams = await readStreams.ExecuteAsync<StreamsNowV1>(new ReadStreamsNowParametersV1(), c.Ct);
-        if (on.Contains("Diagnostics"))
+        await Loading(c, async () =>
         {
-            try { _resources = await readResources.ExecuteAsync<ResourceHistoryV1>(new ReadPerformanceParametersV1(), c.Ct); }
-            catch (SecurityException) { /* the backend refuses without the module: no chart */ }
-        }
+            var on = (await readModules.ExecuteAsync<BaseDataList<InstanceModuleDetailsV1>>(new ReadInstanceModulesParametersV1(), c.Ct)).Where(m => m.IsEnabled).Select(m => m.Key).ToHashSet(StringComparer.Ordinal);
+            _requestsOn = on.Contains("Requests");
+            _dashboard = await readDashboard.ExecuteAsync<DashboardV1>(new ReadDashboardParametersV1(), c.Ct);
+            _health = await readHealth.ExecuteAsync<HealthV1>(new ReadHealthParametersV1(), c.Ct);
+            var tasks = (await readActivity.ExecuteAsync<PageResult<ActivityItemV1>>(new ReadActivityParametersV1(pageSize: 100, tasksOnly: true), c.Ct)).Items;
+            _help = [.. tasks.Where(ActivityPage.NeedsHelp)];
+            if (_help.Any(item => item.OperationTypeId == OperationType.Job)) _jobs = await JobsAsync(c.Ct);
+            _running = [.. tasks.Where(ActivityPage.IsRunning).Take(6)];
+            if (on.Contains("Acquisition")) _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
+            if (on.Contains("Playback")) _streams = await readStreams.ExecuteAsync<StreamsNowV1>(new ReadStreamsNowParametersV1(), c.Ct);
+            if (on.Contains("Diagnostics"))
+            {
+                try { _resources = await readResources.ExecuteAsync<ResourceHistoryV1>(new ReadPerformanceParametersV1(), c.Ct); }
+                catch (SecurityException) { /* the backend refuses without the module: no chart */ }
+            }
+        });
     }
 
     public override void Define(PageBody page)
@@ -197,29 +198,30 @@ public sealed class AdminDashboardPage(BaseSessionBridge bridge, ReadInstanceMod
     {
         var action = form.Get("do");
         if (action is not ("run" or "run_all" or "dismiss")) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var open = (await readActivity.ExecuteAsync<PageResult<ActivityItemV1>>(new ReadActivityParametersV1(pageSize: 100, tasksOnly: true), c.Ct)).Items.Where(ActivityPage.NeedsHelp).Where(item => item.CanRetry).ToArray();
-        // only ids that need help now: anything else in the form is ignored
-        var ids = (form.Get("ids") ?? "").Split(',').ToHashSet(StringComparer.Ordinal);
-        var chosen = action == "run_all" ? open : [.. open.Where(item => ids.Contains(Number(item.Id)))];
-        if (action == "dismiss")
+        return await Posting(c, async () =>
         {
-            foreach (var item in chosen) await dismiss.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(item.Id), default, c.Ct);
-            return chosen.Length == 0 ? PageResult.Fail(Error.NotFound("task_not_found", "No such task.")) : PageResult.Redirect(Path, "activity.hint.dismissed");
-        }
+            var open = (await readActivity.ExecuteAsync<PageResult<ActivityItemV1>>(new ReadActivityParametersV1(pageSize: 100, tasksOnly: true), c.Ct)).Items.Where(ActivityPage.NeedsHelp).Where(item => item.CanRetry).ToArray();
+            // only ids that need help now: anything else in the form is ignored
+            var ids = (form.Get("ids") ?? "").Split(',').ToHashSet(StringComparer.Ordinal);
+            var chosen = action == "run_all" ? open : [.. open.Where(item => ids.Contains(Number(item.Id)))];
+            if (action == "dismiss")
+            {
+                foreach (var item in chosen) await dismiss.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(item.Id), default, c.Ct);
+                return chosen.Length == 0 ? PageResult.Fail(Error.NotFound("task_not_found", "No such task.")) : PageResult.Redirect(Path, "activity.hint.dismissed");
+            }
 
-        _jobs = await JobsAsync(c.Ct);
-        var again = chosen.Where(item => WayOf(item) == Way.RunAgain).ToArray();
-        // never "it runs" when nothing was started
-        if (again.Length == 0) return PageResult.Fail(Error.Invalid("invalid", "None of these tasks can run now."));
-        foreach (var item in again)
-        {
-            if (item.OperationTypeId == OperationType.Job) await runJob.ExecuteAsync<UpdateResult>(new JobParametersV1(item.Title), default, c.Ct);
-            else await retry.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(item.Id), default, c.Ct);
-        }
+            _jobs = await JobsAsync(c.Ct);
+            var again = chosen.Where(item => WayOf(item) == Way.RunAgain).ToArray();
+            // never "it runs" when nothing was started
+            if (again.Length == 0) return PageResult.Fail(Error.Invalid("invalid", "None of these tasks can run now."));
+            foreach (var item in again)
+            {
+                if (item.OperationTypeId == OperationType.Job) await runJob.ExecuteAsync<UpdateResult>(new JobParametersV1(item.Title), default, c.Ct);
+                else await retry.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(item.Id), default, c.Ct);
+            }
 
-        return PageResult.Redirect(Path, "activity.hint.retried");
+            return PageResult.Redirect(Path, "activity.hint.retried");
+        });
     }
 
     private static double Percent(DashboardStorageV1 mount) => mount is { TotalBytes: > 0 and var total, FreeBytes: { } free } ? Math.Round((total - free) * 100.0 / total) : 0;

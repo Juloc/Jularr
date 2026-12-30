@@ -143,7 +143,7 @@ internal static class TitleBook
 
 /// <summary>The request of a book: as e-book, as audiobook or both (base's dialog over the title's page). Every place that asks for a book leads here, with the form it stands for chosen already.</summary>
 [Page(Start + "{id}" + End, Base.Service.Permissions.Session, MaxBody = 2048), Budget(Calls = 3, Trips = 40)]
-public sealed class TitleBookRequestPage(BaseSessionBridge bridge, ReadWorkV1 read, ReadAuthenticationV1 authentication, CreateRequestV1 create) : Page
+public sealed class TitleBookRequestPage(BaseSessionBridge bridge, ReadWorkV1 read, ReadAuthenticationV1 authentication, CreateRequestV1 create) : JularrPage(bridge)
 {
     private const string Start = TitlePage.Path, End = "/book-request", Field = "want";
 
@@ -161,37 +161,39 @@ public sealed class TitleBookRequestPage(BaseSessionBridge bridge, ReadWorkV1 re
     {
         if (!TitlePage.TryId(c.Route("id"), out _id)) { c.Fail(Error.NotFound("title_not_found", "No such title.")); return; }
         _want = Read(c.Query(Field)) ?? BookWantType.Ebook;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
-        try
+        await Loading(c, async () =>
         {
-            var work = await read.ExecuteAsync<WorkDetailsV1>(new WorkParametersV1(_id), c.Ct);
-            if (work.MediaTypeId != MediaType.Book) c.Fail(Error.NotFound("title_not_found", "No such book."));
-            _title = work.CanonicalTitle;
-        }
-        catch (Exception e) when (e is KeyNotFoundException or SecurityException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+            try
+            {
+                var work = await read.ExecuteAsync<WorkDetailsV1>(new WorkParametersV1(_id), c.Ct);
+                if (work.MediaTypeId != MediaType.Book) c.Fail(Error.NotFound("title_not_found", "No such book."));
+                _title = work.CanonicalTitle;
+            }
+            catch (Exception e) when (e is KeyNotFoundException or SecurityException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
+            catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (!TitlePage.TryId(c.Route("id"), out var id)) return PageResult.Fail(Error.NotFound("title_not_found", "No such title."));
-        if (Read(form.Get(Field)) is not { } want) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", new Dictionary<string, string> { [Field] = "required" }));
+        if (Read(form.Get(Field)) is not { } want) return WrongFields(new Dictionary<string, string> { [Field] = "required" });
         var back = TitlePage.AddressOf(id);
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        return await Posting(c, async () =>
         {
-            var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
-            if (who.UiLocaleId is not { } locale) return PageResult.Fail(Error.Forbidden("no_account"));
-            var made = await create.ExecuteAsync<CreateRequestResultV1>(new CreateRequestParametersV1(id), new CreateRequestDataV1(locale, bookWantTypeId: want), c.Ct);
-            return PageResult.Redirect(back, "request.sent", null, new HintAction(TitleRequest.UndoAddress(id, made.Id, back), "request.undo", Post: true));
-        }
-        catch (DataValidationException e) when (e.Code is "request_limit" or "request_media_blocked") { return PageResult.Redirect(back, "request.refused." + e.Code); }
-        catch (DataValidationException) { return PageResult.Redirect(back, "title.hint.request_none"); }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("title_not_found", "No such title.")); }
-        catch (SecurityException) { return PageResult.Redirect(back, "request.refused.off"); }
-        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
+            try
+            {
+                var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
+                if (who.UiLocaleId is not { } locale) return PageResult.Fail(Error.Forbidden("no_account"));
+                var made = await create.ExecuteAsync<CreateRequestResultV1>(new CreateRequestParametersV1(id), new CreateRequestDataV1(locale, bookWantTypeId: want), c.Ct);
+                return PageResult.Redirect(back, "request.sent", null, new HintAction(TitleRequest.UndoAddress(id, made.Id, back), "request.undo", Post: true));
+            }
+            catch (DataValidationException e) when (e.Code is "request_limit" or "request_media_blocked") { return PageResult.Redirect(back, "request.refused." + e.Code); }
+            catch (DataValidationException) { return PageResult.Redirect(back, "title.hint.request_none"); }
+            catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("title_not_found", "No such title.")); }
+            catch (SecurityException) { return PageResult.Redirect(back, "request.refused.off"); }
+            catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
+        });
     }
 
     public override void Define(PageBody page)
