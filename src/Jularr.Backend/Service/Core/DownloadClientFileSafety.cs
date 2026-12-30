@@ -147,7 +147,7 @@ namespace Jularr.Backend.Service.Core
         internal static DownloadClientDeletionPreviewV1 Preview(string area, string root, string relative, SabnzbdConsoleSnapshot snapshot)
         {
             if (DownloadFileOwnershipLogic.Assignment(area, relative, snapshot) != "orphan"
-                || area != "incomplete" || relative.Contains("/") || relative.Contains("\\"))
+                || !DownloadFileOwnershipLogic.IsDeletionLeftover(relative) && (area != "incomplete" || relative.Contains("/") || relative.Contains("\\")))
                 throw new DataValidationException(nameof(relative), "invalid_transition");
 
             var full = SafePath(root, relative);
@@ -255,8 +255,14 @@ namespace Jularr.Backend.Service.Core
             var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             if (!targetPath.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison))
                 throw new DataValidationException(nameof(relative), "invalid_path");
+            // Only a tree that passed every check below gets this name, one per folder and content: what a broken deletion left is finished under it.
+            var deleting = Path.Combine(Path.GetDirectoryName(targetPath)!, ".jularr-deleting-"
+                + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFileName(targetPath) + "\n" + expectedFingerprint)))[..32]);
             if (!Directory.Exists(targetPath))
+            {
+                if (Directory.Exists(deleting)) Delete(root, Path.GetRelativePath(root, deleting));
                 return !File.Exists(targetPath); // A move-mode import may already have removed the directory.
+            }
 
             var target = SafePath(root, relative);
             if (!MatchesFingerprint(DownloadSourceInventory.Scan(target), expectedFingerprint))
@@ -297,7 +303,8 @@ namespace Jularr.Backend.Service.Core
             }
 
             // A partially failed deletion never restores a damaged directory under its old name.
-            Delete(root, Path.GetRelativePath(root, quarantine));
+            Directory.Move(quarantine, deleting);
+            Delete(root, Path.GetRelativePath(root, deleting));
             return true;
         }
 

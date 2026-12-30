@@ -192,6 +192,58 @@ namespace Jularr.Backend.Tests
             finally { Directory.Delete(root, recursive: true); }
         }
 
+        // A deletion that breaks off midway is finished by the next attempt, not reported as done with files left behind.
+        [TestMethod]
+        public void AutomaticCleanup_AHalfDeletedFolder_IsFinishedByTheNextAttempt()
+        {
+            if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess) Assert.Inconclusive("Needs a folder that refuses deletion.");
+            var root = Directory.CreateTempSubdirectory("jularr-half-deleted-").FullName;
+            try
+            {
+                var locked = Directory.CreateDirectory(Path.Combine(root, "movies", "Finished", "locked")).FullName;
+                File.WriteAllText(Path.Combine(locked, "movie.mkv"), "payload");
+                var manifest = Jularr.Backend.Logic.Acquisition.DownloadSourceInventory.Scan(Path.Combine(root, "movies", "Finished"));
+                File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                Assert.ThrowsExactly<UnauthorizedAccessException>(() => DownloadClientFileSafety.DeleteVerifiedCompleted(root, "movies/Finished", manifest));
+                var left = Directory.EnumerateDirectories(Path.Combine(root, "movies")).Single();
+                File.SetUnixFileMode(Path.Combine(left, "locked"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+                Assert.IsTrue(DownloadClientFileSafety.DeleteVerifiedCompleted(root, "movies/Finished", manifest));
+                Assert.IsFalse(Directory.EnumerateFileSystemEntries(Path.Combine(root, "movies")).Any());
+            }
+            finally
+            {
+                foreach (var directory in Directory.EnumerateDirectories(root, "locked", SearchOption.AllDirectories))
+                    File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        // What a broken deletion left behind can be taken away by hand, in either area and below a category; every other folder keeps the old rule.
+        [TestMethod]
+        public void ManualDeletion_TakesALeftoverOfABrokenDeletion()
+        {
+            var root = Directory.CreateTempSubdirectory("jularr-leftover-").FullName;
+            try
+            {
+                var leftover = "movies/.jularr-delete-0123456789abcdef0123456789abcdef";
+                Directory.CreateDirectory(Path.Combine(root, "movies", ".jularr-delete-0123456789abcdef0123456789abcdef"));
+                Directory.CreateDirectory(Path.Combine(root, "movies", "Keep.Job"));
+                File.WriteAllText(Path.Combine(root, leftover, "movie.mkv"), "payload");
+                var snapshot = new SabnzbdConsoleSnapshot([], [], null, null, false, null, null, null, null, [], null, null);
+                Assert.ThrowsExactly<DataValidationException>(() => DownloadClientFileSafety.Preview("complete", root, "movies/Keep.Job", snapshot));
+
+                var preview = DownloadClientFileSafety.Preview("complete", root, leftover, snapshot);
+                DownloadClientFileSafety.DeleteConfirmed("complete", root, leftover, preview.Fingerprint, snapshot);
+
+                CollectionAssert.AreEqual(new[] { "Keep.Job" }, Directory.EnumerateFileSystemEntries(Path.Combine(root, "movies")).Select(Path.GetFileName).ToArray());
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
         [TestMethod]
         public void ManualDeletion_RequiresProviderReportedTopLevelIncompleteOrphan()
         {
