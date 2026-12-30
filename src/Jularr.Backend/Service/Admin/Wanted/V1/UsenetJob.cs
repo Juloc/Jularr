@@ -108,7 +108,13 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             {
                 foreach (var segment in file.Segments)
                 {
-                    if (maximumJobBytes <= 0 || segment.Bytes <= 0 || segment.Bytes > maximumJobBytes - announced)
+                    // A part without its size is a fault of the NZB; waiting would not change it.
+                    if (segment.Bytes <= 0)
+                    {
+                        return new UsenetPassResult(UsenetPassState.Failed, 0, 0, 0, UnreadableNzbKey);
+                    }
+
+                    if (maximumJobBytes <= 0 || segment.Bytes > maximumJobBytes - announced)
                     {
                         return new UsenetPassResult(UsenetPassState.Waiting, 0, 0, 0, "usenet_disk_budget", progressed: false);
                     }

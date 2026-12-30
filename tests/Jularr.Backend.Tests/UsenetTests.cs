@@ -368,17 +368,23 @@ namespace Jularr.Backend.Tests
             Assert.IsFalse(Directory.EnumerateFiles(staging.Path, "*.mkv", SearchOption.AllDirectories).Any());
         }
 
-        // An NZB that names nothing to fetch is a fault of the release: it is excluded once, not fetched again and again.
+        // An NZB that names nothing to fetch, or a part without its size, is a fault of the release: it is excluded once, not fetched again and again or left waiting for ever.
         [TestMethod]
         [DataRow("empty")]
         [DataRow("not-xml")]
+        [DataRow("no-size")]
         public async Task Usenet_AnNzbThatCannotBeUsed_FailsTheRelease(string fault)
         {
             using var storage = new TemporaryDirectory();
             using var staging = new TemporaryDirectory();
             await using var news = new FakeNewsServer("reader", "news-secret");
             news.Publish(Feature + ".mkv", new byte[100_000], 2);
-            var nzb = fault == "empty" ? "<nzb />" : "<nzb";
+            var nzb = fault switch
+            {
+                "empty" => "<nzb />",
+                "not-xml" => "<nzb",
+                _ => System.Text.RegularExpressions.Regex.Replace(news.Nzb(Feature + ".mkv"), " bytes=\"[0-9]+\"", "")
+            };
             await using var host = await CreateHostAsync(storage.Path, staging.Path, new FakeIndexer(nzb), news.Port);
             await CreateWantedMovieAsync(host);
             await RunAsync<SearchDueWantedV1>(host);
