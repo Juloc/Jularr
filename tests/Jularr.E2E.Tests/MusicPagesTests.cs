@@ -83,6 +83,9 @@ namespace Jularr.E2E.Tests
                 await page.Locator(".listen-dock [data-act=add]").ClickAsync();
                 await Assertions.Expect(page.Locator("dialog[open]")).ToContainTextAsync("Example Mix");
                 await page.Keyboard.PressAsync("Escape");
+                // the window has an address of its own: the next page is asked for when the way back from it is done
+                await Assertions.Expect(page.Locator("dialog[open]")).ToHaveCountAsync(0);
+                await page.WaitForURLAsync("**/listen");
 
                 // A cover lies over the sign that stands there without one.
                 Assert.AreEqual("IMG", await page.EvaluateAsync<string>("""
