@@ -16,34 +16,58 @@ namespace Jularr.Integrations.Logic.Usenet
         public bool CanRepair => !string.IsNullOrWhiteSpace(Par2Path);
         public bool CanExtract => !string.IsNullOrWhiteSpace(SevenZipPath);
 
-        public async Task<long?> ReadExtractionSizeAsync(string archive, string? password, CancellationToken ct)
+        public async Task<long?> ReadExtractionSizeAsync(string archive, string? password, CancellationToken ct) =>
+            await ListAsync(archive, password, ct) is { IsSafe: true } listing ? listing.Bytes : null;
+
+        // What an archive says it holds, read before anything is unpacked; null when it cannot be listed.
+        public async Task<ArchiveListing?> ListAsync(string archive, string? password, CancellationToken ct)
         {
             if (!CanExtract) return null;
             long bytes = 0;
-            var hasSize = false;
+            var files = 0;
+            var isSafe = true;
             var exit = await RunAsync(SevenZipPath!, ["l", "-slt", "-ba", "-p" + (password ?? PlaceholderPassword), "--", archive], Path.GetDirectoryName(archive)!, ct, null, async (stream, token) =>
             {
                 using var reader = new StreamReader(stream);
                 while (await reader.ReadLineAsync(token) is { } line)
                 {
+                    if (LeadsOut(line)) isSafe = false;
                     if (!line.StartsWith("Size = ", StringComparison.Ordinal)) continue;
+                    files++;
                     if (!long.TryParse(line.AsSpan(7), NumberStyles.None, CultureInfo.InvariantCulture, out var size) || size > long.MaxValue - bytes)
                     {
                         throw new IOException("The archive contains an invalid expanded size.");
                     }
 
-                    hasSize = true;
                     bytes += size;
                 }
             });
-            return exit == 0 && hasSize ? bytes : null;
+            return exit == 0 && files > 0 ? new ArchiveListing(bytes, files, isSafe) : null;
+        }
+
+        // A link of any kind, or a name outside the folder it is unpacked to: with a link an archive can write through it to any place Jularr may write.
+        internal static bool LeadsOut(string line)
+        {
+            var at = line.IndexOf(" = ", StringComparison.Ordinal);
+            if (at < 0) return false;
+            var value = line[(at + 3)..];
+            return line[..at] switch
+            {
+                "Path" => value.StartsWith('/') || value.StartsWith('\\') || value is [_, ':', ..] || value.Split('/', '\\').Contains(".."),
+                "Symbolic Link" or "Hard Link" => value.Length > 0,
+                // the letters of Windows (L: a reparse point), then the mode of Unix (l: a symbolic link)
+                "Attributes" => value.Split(' ') is var parts && (parts[0].Contains('L') || parts.Skip(1).Any(mode => mode.StartsWith('l'))),
+                "Mode" => value.StartsWith('l'),
+                _ => false
+            };
         }
 
         public async Task<bool> RepairAsync(string par2File, CancellationToken ct, Action? checkStorage = null) =>
             CanRepair && await RunAsync(Par2Path!, ["r", "-q", "--", par2File], Path.GetDirectoryName(par2File)!, ct, checkStorage) == 0;
 
+        // An archive with a link or a name that leads out of the folder is not unpacked at all: what it writes meanwhile cannot be taken back.
         public async Task<bool> ExtractAsync(string archive, string destination, string? password, CancellationToken ct, Action? checkStorage = null) =>
-            CanExtract && await RunAsync(SevenZipPath!, ["x", "-y", "-p" + (password ?? PlaceholderPassword), "-o" + destination, "--", archive], destination, ct, checkStorage) == 0;
+            await ListAsync(archive, password, ct) is { IsSafe: true } && await RunAsync(SevenZipPath!, ["x", "-y", "-p" + (password ?? PlaceholderPassword), "-o" + destination, "--", archive], destination, ct, checkStorage) == 0;
 
         private static async Task<int> RunAsync(string executable, IReadOnlyList<string> arguments, string directory, CancellationToken ct, Action? checkStorage,
             Func<Stream, CancellationToken, Task>? readOutput = null)
@@ -125,4 +149,6 @@ namespace Jularr.Integrations.Logic.Usenet
             }
         }
     }
+
+    internal sealed record ArchiveListing(long Bytes, int Files, bool IsSafe);
 }
