@@ -145,14 +145,20 @@ namespace Jularr.Backend.Logic.Acquisition
         // The failures that are the release's own fault, as DownloadLogic.ReleaseFaultSql names them for the release.
         private const string ReleaseFaultKeysSql = "(operation.\"ErrorKey\" IN ('download_failed', 'download_not_a_file') OR operation.\"ErrorKey\" LIKE 'import\\_%' OR operation.\"ErrorKey\" LIKE 'usenet\\_%')";
 
+        // SABnzbd and qBittorrent name each job; Jularr's own downloaders name every job alike, so their ledger rows are keyed by the download.
+        private const string CleanupKeySql = "CASE WHEN connection.\"AcquisitionConnectionTypeId\" IN (6, 12) THEN 'operation-' || operation.\"Id\" ELSE operation.\"ExternalId\" END";
+
+        // A retried download keeps its key: when it fails again, its finished row is due again.
+        private const string RearmCleanupSql = "DO UPDATE SET \"CompletedAt\" = NULL, \"LeaseUntil\" = NULL, \"LastError\" = NULL, \"AttemptCount\" = 0, \"RetryAt\" = now() WHERE cleanup.\"CompletedAt\" IS NOT NULL AND cleanup.\"ExternalId\" LIKE 'operation-%'";
+
         // Rebuild missing ledger rows from finished Operations, but never touch attention/waiting imports.
         public static Task QueueMissedDownloadCleanupsAsync(this LogicContext ctx, CancellationToken ct)
         {
             var sql = new SqlStatement();
             sql.Statement =
                 $"""
-                INSERT INTO "DownloadClientCleanups" ("AcquisitionConnectionId", "ExternalId", "Reason", "OperationId")
-                SELECT operation."AcquisitionConnectionId", coalesce(operation."ExternalId", 'operation-' || operation."Id"), 'failed', operation."Id"
+                INSERT INTO "DownloadClientCleanups" AS cleanup ("AcquisitionConnectionId", "ExternalId", "Reason", "OperationId")
+                SELECT operation."AcquisitionConnectionId", {CleanupKeySql}, 'failed', operation."Id"
                 FROM "Operations" AS operation
                 JOIN "AcquisitionConnections" AS connection ON connection."Id" = operation."AcquisitionConnectionId"
                 WHERE operation."OperationTypeId" = 2
@@ -164,13 +170,15 @@ namespace Jularr.Backend.Logic.Acquisition
                   AND {ReleaseFaultKeysSql}
                   AND connection."RemovesFailed"
                   AND NOT EXISTS (
-                    SELECT 1 FROM "DownloadClientCleanups" AS cleanup
-                    WHERE cleanup."AcquisitionConnectionId" = operation."AcquisitionConnectionId"
-                      AND cleanup."ExternalId" = coalesce(operation."ExternalId", 'operation-' || operation."Id")
+                    SELECT 1 FROM "DownloadClientCleanups" AS done
+                    WHERE done."AcquisitionConnectionId" = operation."AcquisitionConnectionId"
+                      AND done."ExternalId" = {CleanupKeySql}
+                      -- A row finished before this failure belongs to an earlier try of the same download.
+                      AND (connection."AcquisitionConnectionTypeId" NOT IN (6, 12) OR done."CompletedAt" IS NULL OR done."CompletedAt" >= operation."FinishedAt")
                   )
                 ORDER BY operation."Id" DESC
                 LIMIT 100
-                ON CONFLICT ("AcquisitionConnectionId", "ExternalId") DO NOTHING;
+                ON CONFLICT ("AcquisitionConnectionId", "ExternalId") {RearmCleanupSql};
                 """;
             return ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
@@ -200,8 +208,8 @@ namespace Jularr.Backend.Logic.Acquisition
             var sql = new SqlStatement();
             sql.Statement =
                 $"""
-                INSERT INTO "DownloadClientCleanups" ("AcquisitionConnectionId", "ExternalId", "Reason", "OperationId")
-                SELECT connection."Id", coalesce(operation."ExternalId", 'operation-' || operation."Id"), 'failed', operation."Id"
+                INSERT INTO "DownloadClientCleanups" AS cleanup ("AcquisitionConnectionId", "ExternalId", "Reason", "OperationId")
+                SELECT connection."Id", {CleanupKeySql}, 'failed', operation."Id"
                 FROM "Operations" AS operation
                 JOIN "AcquisitionConnections" AS connection ON connection."Id" = operation."AcquisitionConnectionId"
                 WHERE operation."Id" = @OperationId
@@ -212,7 +220,7 @@ namespace Jularr.Backend.Logic.Acquisition
                   AND {ReleaseFaultKeysSql}
                   AND (connection."AcquisitionConnectionTypeId" IN (2, 9) AND operation."ExternalId" IS NOT NULL OR connection."AcquisitionConnectionTypeId" IN (6, 12))
                   AND connection."RemovesFailed"
-                ON CONFLICT ("AcquisitionConnectionId", "ExternalId") DO NOTHING;
+                ON CONFLICT ("AcquisitionConnectionId", "ExternalId") {RearmCleanupSql};
                 """;
             sql.Parameters.Add(data);
             return ctx.ExecuteAsyncForAffectedRows(sql, ct);
@@ -242,7 +250,15 @@ namespace Jularr.Backend.Logic.Acquisition
                 UPDATE "DownloadClientCleanups"
                 SET "LeaseUntil" = now() + interval '2 minutes', "AttemptCount" = "AttemptCount" + 1
                 WHERE "Id" = @Id AND "CompletedAt" IS NULL
-                  AND "RetryAt" <= now() AND ("LeaseUntil" IS NULL OR "LeaseUntil" < now());
+                  AND "RetryAt" <= now() AND ("LeaseUntil" IS NULL OR "LeaseUntil" < now())
+                  -- Jularr's own downloaders clear by the download: not while it runs again.
+                  AND NOT EXISTS (
+                    SELECT 1 FROM "Operations" AS operation
+                    JOIN "AcquisitionConnections" AS connection ON connection."Id" = operation."AcquisitionConnectionId"
+                    WHERE operation."Id" = "DownloadClientCleanups"."OperationId"
+                      AND operation."OperationStatusTypeId" IN (1, 2)
+                      AND connection."AcquisitionConnectionTypeId" IN (6, 12)
+                  );
                 """;
             sql.Parameters.Add(data);
             return ClaimedAsync(ctx, sql, ct);
