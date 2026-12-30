@@ -42,6 +42,9 @@ namespace Jularr.Backend.Service.User.Reading.V1
         private static readonly SemaphoreSlim RedrawGate = new(1, 1);
 
         private readonly StorageAccess _storage;
+        // What stays free on the server's disk while a comic is unpacked.
+        private const long UnpackReserveBytes = 1024L * 1024 * 1024;
+        private static readonly SemaphoreSlim Unpacking = new(1, 1);
         private readonly ArchiveTools _archives;
         private readonly DjvuTools _djvu;
         private readonly ReadingFiles _files;
@@ -460,6 +463,20 @@ namespace Jularr.Backend.Service.User.Reading.V1
                 throw new ServiceUnavailableException("reading_unsupported");
             }
 
+            // One comic is unpacked at a time: each takes its whole size on the server's disk.
+            await Unpacking.WaitAsync(ct);
+            try
+            {
+                await UnpackComicAsync(relativePath, file, use, ct);
+            }
+            finally
+            {
+                Unpacking.Release();
+            }
+        }
+
+        private async Task UnpackComicAsync(string relativePath, Stream file, Func<ComicPage[], bool, Task> use, CancellationToken ct)
+        {
             // 7-Zip reads a file on this host; an archive on a direct share is copied aside first.
             var folder = Directory.CreateTempSubdirectory("jularr-comic-").FullName;
             var copy = file is FileStream ? null : folder + Path.GetExtension(relativePath);
@@ -471,7 +488,33 @@ namespace Jularr.Backend.Service.User.Reading.V1
                     await file.CopyToAsync(target, ct);
                 }
 
-                if (!await _archives.ExtractAsync(copy ?? ((FileStream)file).Name, folder, null, ct))
+                // What it says it holds has to be a comic's size and fit on the disk; the disk is watched while it is unpacked, for one that says less than it holds.
+                var archive = copy ?? ((FileStream)file).Name;
+                ArchiveListing? listing;
+                try
+                {
+                    listing = await _archives.ListAsync(archive, null, ct);
+                }
+                catch (IOException)
+                {
+                    listing = null;
+                }
+
+                if (listing is not { IsSafe: true, Bytes: <= ComicPages.MaximumVolumeBytes, Files: <= ComicPages.MaximumFiles })
+                {
+                    throw new ServiceUnavailableException("reading_invalid_file");
+                }
+
+                void CheckRoom(long bytes)
+                {
+                    if (StorageFileSystem.AvailableFreeSpace(folder) is { } available && bytes > available - UnpackReserveBytes)
+                    {
+                        throw new ServiceUnavailableException("reading_unavailable");
+                    }
+                }
+
+                CheckRoom(listing.Bytes);
+                if (!await _archives.ExtractAsync(archive, folder, null, ct, () => CheckRoom(0)))
                 {
                     throw new ServiceUnavailableException("reading_invalid_file");
                 }

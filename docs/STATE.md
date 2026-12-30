@@ -42,7 +42,7 @@ A short hand-over page. History is in git and the GitHub releases.
 
 ## Known faults
 
-- The release run's deploy step ends in 403 since 0.2.90: Caddy's country rule (Germany only) sits before every route, so GitHub's runners abroad never reach Dockhand's webhook of the `jularr` stack; the secret is not the cause. The image and the release are still made; deploy by hand until Caddy lets that one signed path through. The owner chose that (14 Dec, option A): the caddy chat builds the path exemption, the coordinator applies it live; the next release shows whether it deploys by itself.
+- The release run makes the image and the release; the step that tells the server may fail. Then the version is brought up by hand.
 
 ## Only on the old PC (names only)
 
