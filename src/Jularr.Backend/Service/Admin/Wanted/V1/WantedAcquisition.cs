@@ -601,55 +601,64 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             string? externalId = null;
             NewznabException? rateLimited = null;
             var tunnelDown = false;
-            if (client.AcquisitionConnectionTypeId is AcquisitionConnectionType.Usenet or AcquisitionConnectionType.Torrent)
+            try
             {
-                (externalId, failure, rateLimited, tunnelDown) = await FetchReleaseFileAsync(context, client.AcquisitionConnectionTypeId, nativePaths!, operationId, offer.DownloadUri, offer.ConnectionId,
-                    useVpn, mediaType, subtype, ct);
-            }
-            else if (client.AcquisitionConnectionTypeId == AcquisitionConnectionType.Qbittorrent)
-            {
-                // New torrents receive the same media-scoped, operation-owned folder as native jobs.
-                // The client retains ownership while seeding; importing never moves its payload.
-                var connection = new QbittorrentConnection(client.HttpAddress, client.Username, AcquisitionConnectionInput.Unprotect(_protector, client.ProtectedPassword));
-                try
+                if (client.AcquisitionConnectionTypeId is AcquisitionConnectionType.Usenet or AcquisitionConnectionType.Torrent)
                 {
-                    var savePath = DownloadWorkspaceLayout.ExternalJobDirectory(client.RemotePath!, operationId, mediaType, subtype);
-                    var result = await _qbittorrent.GrabAsync(connection,
-                        new QbittorrentGrabRequest(offer.DownloadUri, savePath, offer.Title), ct);
-                    if (result.Success && result.Hash is { } hash)
+                    (externalId, failure, rateLimited, tunnelDown) = await FetchReleaseFileAsync(context, client.AcquisitionConnectionTypeId, nativePaths!, operationId, offer.DownloadUri, offer.ConnectionId,
+                        useVpn, mediaType, subtype, ct);
+                }
+                else if (client.AcquisitionConnectionTypeId == AcquisitionConnectionType.Qbittorrent)
+                {
+                    // New torrents receive the same media-scoped, operation-owned folder as native jobs.
+                    // The client retains ownership while seeding; importing never moves its payload.
+                    var connection = new QbittorrentConnection(client.HttpAddress, client.Username, AcquisitionConnectionInput.Unprotect(_protector, client.ProtectedPassword));
+                    try
                     {
-                        externalId = hash;
+                        var savePath = DownloadWorkspaceLayout.ExternalJobDirectory(client.RemotePath!, operationId, mediaType, subtype);
+                        var result = await _qbittorrent.GrabAsync(connection,
+                            new QbittorrentGrabRequest(offer.DownloadUri, savePath, offer.Title), ct);
+                        if (result.Success && result.Hash is { } hash)
+                        {
+                            externalId = hash;
+                        }
+                        else
+                        {
+                            failure = result.ReasonKey ?? "acquisition_grab_failed";
+                        }
                     }
-                    else
+                    catch (Exception exception) when (exception is HttpRequestException or QbittorrentException or JsonException
+                        || exception is TaskCanceledException && !ct.IsCancellationRequested)
                     {
-                        failure = result.ReasonKey ?? "acquisition_grab_failed";
+                        failure = "acquisition_unavailable";
                     }
                 }
-                catch (Exception exception) when (exception is HttpRequestException or QbittorrentException or JsonException
-                    || exception is TaskCanceledException && !ct.IsCancellationRequested)
+                else
                 {
-                    failure = "acquisition_unavailable";
-                }
-            }
-            else
-            {
-                SabnzbdGrabResult? result = null;
-                try
-                {
-                    var connection = new SabnzbdConnection(client.HttpAddress, AcquisitionConnectionInput.Unprotect(_protector, client.ProtectedApiKey));
-                    result = await _sabnzbd.GrabAsync(connection, new SabnzbdGrabRequest(offer.DownloadUri, offer.Title, client.DownloadCategory), ct);
-                }
-                catch (Exception exception) when (exception is HttpRequestException || exception is TaskCanceledException && !ct.IsCancellationRequested)
-                {
-                    failure = "acquisition_unavailable";
-                }
-                catch (SabnzbdException)
-                {
-                    failure = "acquisition_grab_failed";
-                }
+                    SabnzbdGrabResult? result = null;
+                    try
+                    {
+                        var connection = new SabnzbdConnection(client.HttpAddress, AcquisitionConnectionInput.Unprotect(_protector, client.ProtectedApiKey));
+                        result = await _sabnzbd.GrabAsync(connection, new SabnzbdGrabRequest(offer.DownloadUri, offer.Title, client.DownloadCategory), ct);
+                    }
+                    catch (Exception exception) when (exception is HttpRequestException || exception is TaskCanceledException && !ct.IsCancellationRequested)
+                    {
+                        failure = "acquisition_unavailable";
+                    }
+                    catch (SabnzbdException)
+                    {
+                        failure = "acquisition_grab_failed";
+                    }
 
-                externalId = result is { Success: true, NzoIds.Count: > 0 } ? result.NzoIds[0] : null;
-                failure ??= externalId is null ? "acquisition_grab_failed" : null;
+                    externalId = result is { Success: true, NzoIds.Count: > 0 } ? result.NzoIds[0] : null;
+                    failure ??= externalId is null ? "acquisition_grab_failed" : null;
+                }
+            }
+            catch
+            {
+                // Whatever else goes wrong before the download has started: the reservation must not keep its target taken.
+                await ReleaseReservationAsync(context, operationId, manual, offer.ConnectionId);
+                throw;
             }
 
             // A limit of the indexer is no failure: the grab waits in the queue for the indexer's pause and is fetched again then (Sonarr's pending release).
@@ -694,6 +703,24 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             _signals.Downloads.Notify();
             if (client.AcquisitionConnectionTypeId == AcquisitionConnectionType.Torrent) _signals.Torrents.Notify();
             return startsNow && await PrioritizeAsync(context, operationId, ct);
+        }
+
+        // Also when the request was cancelled; a failure here must not hide the one that led to it.
+        private async Task ReleaseReservationAsync(LogicContext context, long operationId, bool manual, long indexerId)
+        {
+            try
+            {
+                await context.ExecuteBatchAsync(async (ctx, token) =>
+                {
+                    if (!manual) await ctx.ReturnIndexerGrabAsync(new AcquisitionConnectionParameters(indexerId), token);
+                    await ctx.FailDownloadAsync(new DownloadFailureData(operationId, "acquisition_grab_failed", _time.GetUtcNow().UtcDateTime + FailedGrabRetry), token);
+                    return true;
+                }, CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(exception, "The reservation of operation {OperationId} could not be released.", operationId);
+            }
         }
 
         // The NZB or the torrent of a release into the staging folder of a job of Jularr's own Usenet or torrent downloader; a limit of the indexer comes back on its own.

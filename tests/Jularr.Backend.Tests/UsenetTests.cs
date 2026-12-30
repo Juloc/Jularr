@@ -178,6 +178,9 @@ namespace Jularr.Backend.Tests
 
             var exception = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => RunAsync<SearchDueWantedV1>(host));
             Assert.AreSame(denied, exception);
+            // The reservation and the indexer's grab are given back; nothing keeps the target taken.
+            Assert.AreEqual((short)4, await host.ScalarAsync("SELECT \"OperationStatusTypeId\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT coalesce(sum(\"GrabCount\"), 0)::bigint FROM \"AcquisitionConnections\""));
 
             var log = host.Services.GetRequiredService<RecentLogs>().Read(100)
                 .Single(entry => entry.Category == typeof(WantedAcquisition).FullName);
