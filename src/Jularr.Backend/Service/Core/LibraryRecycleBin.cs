@@ -34,6 +34,23 @@ namespace Jularr.Backend.Service.Core
             return await PrepareAsync(await open(mountId), mountId, path, ct);
         }
 
+        // Whether there is nothing left to remove. An absent path counts only when the storage answers and its library folder still holds something (a dropped
+        // mount leaves it empty); otherwise the storage is not reachable.
+        public static async Task<bool> IsGoneAsync(StorageFiles library, string rootPath, string path, CancellationToken ct)
+        {
+            if (!await library.IsAbsentAsync(path, ct))
+            {
+                return false;
+            }
+
+            if (!(await library.ProbeAsync(ct)).IsReadable || (await library.ListAsync(rootPath, ct)).Count == 0)
+            {
+                throw new NasMountException("storage_unavailable");
+            }
+
+            return true;
+        }
+
         // The relative path of the moved file inside the folder, "" when deleted; a file that stays says why, in the result and in the log.
         public static async Task<Recycled> RecycleAsync(StorageFiles library, long storageMountId, string source, RecycleFolder? folder, string relativeTarget, ILogger logger,
             CancellationToken ct)
@@ -42,7 +59,8 @@ namespace Jularr.Backend.Service.Core
             {
                 if (folder is null)
                 {
-                    await library.DeleteFileAsync(source, ct);
+                    // Once it starts it is finished, so what went is known.
+                    await library.DeleteFileAsync(source, CancellationToken.None);
                     return new Recycled("", null);
                 }
 
@@ -57,25 +75,13 @@ namespace Jularr.Backend.Service.Core
 
                 if (folder.StorageMountId == storageMountId)
                 {
-                    if (!await library.MoveAsync(source, target, ct)) throw new IOException("The recycle folder already holds that name.");
+                    if (!await library.MoveAsync(source, target, CancellationToken.None)) throw new IOException("The recycle folder already holds that name.");
                 }
                 else
                 {
-                    // Another connection gets a copy; the original goes once the copy is complete.
-                    await using (var from = await library.OpenReadAsync(source, ct))
-                    await using (var to = await folder.Files.CreateAsync(target, ct) ?? throw new IOException("The recycle folder already holds that name."))
-                    {
-                        await from.CopyToAsync(to, 1024 * 1024, ct);
-                    }
-
-                    var length = (await library.GetAsync(source, ct))?.Length;
-                    if (length is null || (await folder.Files.GetAsync(target, ct))?.Length != length)
-                    {
-                        await folder.Files.DeleteFileAsync(target, ct);
-                        throw new IOException("The copy in the recycle folder is not complete.");
-                    }
-
-                    await library.DeleteFileAsync(source, ct);
+                    // Another connection gets a copy, published only when complete; the original goes after it.
+                    await StorageFileTransfer.PlaceAsync(library, source, folder.Files, target, ct, allowLink: false);
+                    await library.DeleteFileAsync(source, CancellationToken.None);
                 }
 
                 return new Recycled(target[(folder.FolderPath.Length == 0 ? 0 : folder.FolderPath.Length + 1)..], null);
@@ -108,15 +114,20 @@ namespace Jularr.Backend.Service.Core
             _ => FileKeptReason.Other
         };
 
-        // A recycled file leaves with the folders it leaves empty, up to the recycle folder; false when it has to wait.
-        public static async Task<bool> DeleteAsync(StorageFiles files, string folderPath, string relativePath, CancellationToken ct)
+        // A recycled file leaves with the folders it leaves empty, up to the recycle folder; false when it has to wait, and the log says why.
+        // One already gone counts only while its recycle folder is still there.
+        public static async Task<bool> DeleteAsync(StorageFiles files, string folderPath, string relativePath, ILogger logger, CancellationToken ct)
         {
+            var path = StoragePath.Combine(folderPath, relativePath);
             try
             {
-                var path = StoragePath.Combine(folderPath, relativePath);
-                if (await files.ExistsAsync(path, ct))
+                if (!await files.IsAbsentAsync(path, ct))
                 {
-                    await files.DeleteFileAsync(path, ct);
+                    await files.DeleteFileAsync(path, CancellationToken.None);
+                }
+                else if (!(await files.ProbeAsync(ct)).IsReadable || await files.GetAsync(folderPath, ct) is not { IsDirectory: true })
+                {
+                    throw new NasMountException("storage_unavailable");
                 }
 
                 await files.DeleteEmptyFoldersAsync(StoragePath.Parent(path), folderPath, ct);
@@ -124,6 +135,7 @@ namespace Jularr.Backend.Service.Core
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NasMountException)
             {
+                Kept(logger, path, exception);
                 return false;
             }
         }

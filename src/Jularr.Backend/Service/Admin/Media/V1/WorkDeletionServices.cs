@@ -71,22 +71,14 @@ namespace Jularr.Backend.Service.Admin.Media.V1
         // One title as Sonarr's dialog deletes it; the mass editor does the same for each chosen title.
         internal static async Task DeleteAsync(LogicContext context, LibraryReplacements replacements, CoverStore covers, ReadingFiles readingFiles, WorkDownloadClients clients, long workId, bool deletesFiles, bool addsExclusion, long accountId, CancellationToken ct)
         {
-            // A running download would be left in its client: deleting with its data discards it first, deleting only the title refuses.
+            // A running download would be left in its client: deleting with its data discards it, deleting only the title refuses.
             var facts = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadWorkDeletionFactsAsync(new WorkParametersV1(workId), token), ct);
-            if (facts.ActiveDownloadIds.Length > 0)
+            if (facts.ActiveDownloadIds.Length > 0 && !deletesFiles)
             {
-                if (!deletesFiles)
-                {
-                    throw new DataValidationException(nameof(DeleteWorkDataV1.DeletesFiles), "download_active");
-                }
-
-                foreach (var operationId in facts.ActiveDownloadIds)
-                {
-                    await clients.DiscardAsync(context, operationId, ct);
-                }
+                throw new DataValidationException(nameof(DeleteWorkDataV1.DeletesFiles), "download_active");
             }
 
-            // A file that cannot be removed, on a library that is not reachable, keeps the title: it never counts as deleted.
+            // The files go first. One that cannot be removed, on a library that is not reachable, keeps the title and leaves its downloads alone.
             if (deletesFiles && facts.StoredFileIds.Length > 0)
             {
                 var deleted = await replacements.DeleteAsync(context, facts.StoredFileIds, accountId, ct);
@@ -94,6 +86,11 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                 {
                     throw new DataValidationException(nameof(DeleteWorkDataV1.DeletesFiles), "files_stay");
                 }
+            }
+
+            foreach (var operationId in facts.ActiveDownloadIds)
+            {
+                await clients.DiscardAsync(context, operationId, ct);
             }
 
             await context.ExecuteBatchAsync(async (ctx, token) =>

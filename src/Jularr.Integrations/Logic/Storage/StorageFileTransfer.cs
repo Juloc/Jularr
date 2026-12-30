@@ -13,10 +13,10 @@ namespace Jularr.Integrations.Logic.Storage
             Func<long, IDisposable>? reserveWrite = null, bool allowLink = true)
         {
             await target.CreateDirectoryAsync(StoragePath.Parent(targetPath), ct);
-            if (reserveWrite is null && sourceFiles is LocalStorageFiles localSource && target is LocalStorageFiles local)
+            if (reserveWrite is null && allowLink && sourceFiles is LocalStorageFiles localSource && target is LocalStorageFiles local)
             {
                 var destination = Path.Combine(local.ResolveDirectory(StoragePath.Parent(targetPath)), StoragePath.Name(targetPath));
-                await Task.Run(() => HardlinkOrCopy(localSource.ResolveFile(sourcePath), destination, allowLink), ct);
+                await Task.Run(() => HardlinkOrCopy(localSource.ResolveFile(sourcePath), destination), ct);
             }
             else
             {
