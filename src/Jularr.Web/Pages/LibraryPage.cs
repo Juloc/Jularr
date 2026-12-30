@@ -153,7 +153,6 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
                 : new MediaRow([.. titles.Started.Select(x => StartedTitles.Card(x, _query, _texts))]) { TitleKey = titleKey, Size = _query.Size, EagerFirst = MediaListQuery.FirstSeen }));
         }
         else if (_music is null && _query.Search.Length == 0 && _query.Filter.Count == 0 && _query.Number == 1) page.Add(new SwapPart(ContinueHidePage.Part));
-        if (started || _music?.Begun.Count > 0) page.Add(ContinueHidePage.HiddenForm(_query.Here));
 
         // the titles have a name only under another row
         var name = started || _music is not null ? "mylibrary.all" : null;
@@ -161,6 +160,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         page.Add(_query.List
             ? new MediaItemList(titles.Rows(_texts, _query)) { ListId = LibraryRows.ListId, TitleKey = name, Size = _query.Size, EagerFirst = first }
             : new MediaRow(titles.Cards(_texts, _query)) { Wrap = true, ListId = LibraryRows.ListId, TitleKey = name, Size = _query.Size, EagerFirst = first });
+        if (started || _music?.Begun.Count > 0) page.Add(ContinueHidePage.HiddenForm(_query.Here));
         page.Add(FavoriteHearts.Script);
         page.Add(_query.Next(titles.Items.Count, LibraryRows.Route, LibraryRows.ListId));
     }

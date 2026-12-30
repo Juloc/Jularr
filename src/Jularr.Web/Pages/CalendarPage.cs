@@ -224,7 +224,8 @@ public sealed class CalendarBoard
         if (Query.View == CalendarView.Day) return CalendarDayView.Of(this);
         var (from, days) = CalendarStep.Read(Query.View, Chosen);
         ReleaseDate[] dates = [.. Enumerable.Range(0, days).Select(i => Date(from.AddDays(i)))];
-        return Query.View == CalendarView.Month ? new ReleaseMonthBoard(dates, Today, Chosen) : new ReleaseHours(dates, Today, Chosen);
+        var searched = Query.Search.Length > 0;     // a phone then begins at the top: the search stays in view and no hit lies above it
+        return Query.View == CalendarView.Month ? new ReleaseMonthBoard(dates, Today, Chosen) { FromTop = searched } : new ReleaseHours(dates, Today, Chosen) { FromTop = searched };
     }
 }
 

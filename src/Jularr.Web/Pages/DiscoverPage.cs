@@ -478,7 +478,6 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
         // the row stands in its own part, also when it is empty, so that taking a title out changes this part only
         page.Add(new SwapPart(ContinueHidePage.Part, _started.Count == 0 ? [] : [RowOf(StartedTitles.TextKey(kind), null, _started, (x, _) => StartedTitles.Card(x, _query.Query, _texts), (x, _) => StartedTitles.Item(x, _query.Query, _texts))]));
-        if (_started.Count > 0) page.Add(ContinueHidePage.HiddenForm(_query.Query.Here));
         Because(0);
         Row(page, "explore.top10", _query.ListHref("top"), [.. _titles.Take(Top)], (x, at) => Card(x, mixed, at + 1), (x, at) => Item(x, mixed, at + 1));
         Row(page, "explore.watchlist", "/favorites", _watchlist, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
@@ -487,6 +486,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         Row(page, "explore.trending", _query.ListHref("trend"), [.. _titles.Take(RowLength)], (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
         foreach (var (genre, titles) in _genreRows)
             Row(page, null, _query.Query.FilterHref(_query.Query.Filter.Cleared with { Genres = [genre] }), titles, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed), GenreWords.Shown(_texts, genre));
+        if (_started.Count > 0) page.Add(ContinueHidePage.HiddenForm(_query.Query.Here));
 
         // what goes with a title the person finished; all of them are on its own page
         void Because(int at)

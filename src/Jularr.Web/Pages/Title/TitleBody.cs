@@ -241,7 +241,9 @@ internal sealed class TitleBody
     {
         Units => TitleVolumes.Shelf(this),
         People => [TitlePeople.All(this)],
-        Similar => [new EpisodeHead(null, new Capsule("title.view", new NavLink(Href(list: false), "title.view.tiles", !List, "grid"), new NavLink(Href(list: true), "title.view.list", List, Ic.List)) { IconsOnly = true }) { Sizer = new MediaSizer(Size) { SaveTo = MediaSizePage.Path } }, .. Related.Count > 0 ? new[] { TitleRelated.Row(Work.Id, Related, Texts, Profile, Href(), List, Size, MayRelate) } : [], TitleSimilar.Of(Work.Id, List, Related.Count > 0)],
+        Similar => [new EpisodeHead(null, new Capsule("title.view", new NavLink(Href(list: false), "title.view.tiles", !List, "grid"), new NavLink(Href(list: true), "title.view.list", List, Ic.List)) { IconsOnly = true }) { Sizer = new MediaSizer(Size) { SaveTo = MediaSizePage.Path } },
+            .. MayRelate ? new IComponent[] { new El(Tag.Div, new LinkButton(TitleRelated.AddAddress(Work.Id), "title.related.add", ButtonKind.Neutral) { IconName = Ic.Plus, Dialog = true }) } : [],
+            .. Related.Count > 0 ? new[] { TitleRelated.Row(Work.Id, Related, Texts, Profile, Href(), List, Size, MayRelate) } : [], TitleSimilar.Of(Work.Id, List, Related.Count > 0)],
         AniList => TitleAniList.Show(this),
         Series => [Shelf(SeriesTitles)],
         Saves => TitleGame.Saves(this),
