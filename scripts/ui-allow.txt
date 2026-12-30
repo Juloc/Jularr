@@ -2598,12 +2598,6 @@ class	src/Jularr.Frontend/Pages/User/Game/Game.cshtml.cs	game__title
 class	src/Jularr.Frontend/Pages/User/Game/Game.cshtml.cs	game__title
 class	src/Jularr.Frontend/Pages/User/Game/Game.cshtml.cs	game__top
 class	src/Jularr.Frontend/Pages/User/Game/Game.cshtml.cs	game__top
-class	src/Jularr.Frontend/Pages/User/GameFiles/GameFiles.cshtml.cs	button
-class	src/Jularr.Frontend/Pages/User/GameFiles/GameFiles.cshtml.cs	button--compact
-class	src/Jularr.Frontend/Pages/User/GameFiles/GameFiles.cshtml.cs	game-files__name
-class	src/Jularr.Frontend/Pages/User/GameFiles/GameFiles.cshtml.cs	game-files__name
-class	src/Jularr.Frontend/Pages/User/GameFiles/GameFiles.cshtml.cs	game-files__note
-class	src/Jularr.Frontend/Pages/User/GameFiles/GameFiles.cshtml.cs	game-files__work
 class	src/Jularr.Frontend/Pages/User/Library/Library.cshtml.cs	button
 class	src/Jularr.Frontend/Pages/User/Library/Library.cshtml.cs	button
 class	src/Jularr.Frontend/Pages/User/Library/Library.cshtml.cs	button--icon
