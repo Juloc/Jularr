@@ -119,12 +119,6 @@ namespace Jularr.Backend.Tests
             var closing = (await last.Content.ReadFromJsonAsync<Jularr.Backend.Data.User.Playback.V1.PlaybackItemV1>())!;
             Assert.AreEqual(1L, closing.PreviousMediaAssetId);
             Assert.IsNull(closing.NextMediaAssetId);
-            using var player = await host.SendAsync(HttpMethod.Get, "/Player/1");
-            var html = await player.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, player.StatusCode, html);
-            StringAssert.Contains(html, "data-href=\"/Player/3\"");
-            // A song shows its own title, with the artist and the album beneath.
-            StringAssert.Contains(html, "player__title\">One<");
 
             // Each artist or author is one person, whatever their name contains, and leads to everything credited to them.
             using var credited = await host.SendAsync(HttpMethod.Get, "/api/v1/people/1/works");

@@ -35,8 +35,7 @@ test("shared asset and page/module entries have separate manifests", () => {
         "Pages/User/Discover/Index.entry.scss",
         "Pages/User/Discover/Index.entry.ts",
         "Pages/Account/Login/Login.entry.scss",
-        "Framework/Components/MediaPreview.entry.ts",
-        "Modules/Player/player.entry.ts"
+        "Framework/Components/MediaPreview.entry.ts"
     ]) assert.ok(manifest[key], "missing entry " + key);
     assert.notEqual(manifest["Pages/User/Discover/Index.entry.scss"].file, manifest["Assets/Shared/shell.entry.scss"].file);
 });

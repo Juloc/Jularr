@@ -304,7 +304,7 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task Razor_DetailsAndPlayer_OfferCanonicalPlayback()
+        public async Task Razor_Details_OffersCanonicalPlayback()
         {
             using var storage = new LibraryTests.TemporaryDirectory();
             await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true);
@@ -314,19 +314,11 @@ namespace Jularr.Backend.Tests
             var html = await details.Content.ReadAsStringAsync();
             Assert.AreEqual(HttpStatusCode.OK, details.StatusCode, html);
             StringAssert.Contains(html, "href=\"/Player/" + assetId + "\"");
-
-            // The page carries identity, never a file path.
-            using var player = await host.SendAsync(HttpMethod.Get, "/Player/" + assetId);
-            html = await player.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, player.StatusCode, html);
-            StringAssert.Contains(html, "data-start-url=\"/api/v1/playback/assets/" + assetId + "/sessions\"");
-            StringAssert.Contains(html, ">Film</h1>");
-            Assert.IsFalse(html.Contains("Film.mp4", StringComparison.Ordinal));
         }
 
-        // A song has no picture: the album's cover and the song's title stand in the player, the way out is a Close button, and an album with many tracks lists them all.
+        // An album with many tracks lists them all.
         [TestMethod]
-        public async Task Razor_PlayerForASong_ShowsTheAlbumCover_AndCloseInsteadOfBack()
+        public async Task Razor_AlbumPage_ListsEveryTrackOfALongAlbum()
         {
             using var storage = new LibraryTests.TemporaryDirectory();
             await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true);
@@ -340,65 +332,11 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "MediaAssets" ("WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") SELECT unit."WorkId", version."Id", unit."Id", 2 FROM "WorkUnits" AS unit JOIN "WorkVersions" AS version ON version."WorkId" = unit."WorkId";
                 INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") SELECT {{rootId}}, asset."Id" || '.flac', 100, now(), now(), asset."Id" FROM "MediaAssets" AS asset;
                 """);
-            var second = (long)(await host.ScalarAsync("SELECT asset.\"Id\" FROM \"MediaAssets\" AS asset JOIN \"WorkUnits\" AS unit ON unit.\"Id\" = asset.\"WorkUnitId\" WHERE unit.\"Number\" = 2"))!;
-
-            using var player = await host.SendAsync(HttpMethod.Get, "/Player/" + second);
-            var html = await player.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, player.StatusCode, html);
-            StringAssert.Contains(html, "class=\"player player--audio\"");
-            StringAssert.Contains(html, "data-address=\"/Player/" + second + "\"");
-            StringAssert.Contains(html, "class=\"player__cover\"");
-            // The cover is the album's, through Jularr's own cover address, and a stand-in with a music note replaces it where it cannot be loaded.
-            StringAssert.Contains(html, "src=\"/api/v1/covers/external?u=https%3A%2F%2Fcoverartarchive.org%2Frelease-group%2Fcover.jpg");
-            StringAssert.Contains(html, "data-no-cover=\"music\"");
-            StringAssert.Contains(html, ">Song 2</h1>");
-            StringAssert.Contains(html, "data-action=\"close\" aria-label=\"Close\"");
-            Assert.IsFalse(html.Contains("aria-label=\"Back\"", StringComparison.Ordinal), "Closing the player is an X, not a back arrow.");
-
             // Every one of the 60 tracks is listed, in one page, and each plays on from its own file.
             using var details = await host.SendAsync(HttpMethod.Get, "/Details/9301?tab=tracks");
             var list = await details.Content.ReadAsStringAsync();
             Assert.AreEqual(HttpStatusCode.OK, details.StatusCode, list);
             Assert.AreEqual(60, Regex.Matches(list, "<a [^>]*href=\"/Player/\\d+\"[^>]*aria-label=\"Play\"").Count, "The tracks of a long album are not cut after the first page.");
-        }
-
-        // A phone held upright shows title, the episode line, a short summary and the following episodes under the small picture; the page carries them for every layout and the style hides them elsewhere.
-        [TestMethod]
-        public async Task Razor_PlayerForAnEpisode_CarriesTitleSummaryAndUpNextForPhonePortrait()
-        {
-            using var storage = new LibraryTests.TemporaryDirectory();
-            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true);
-            var rootId = await LibraryTests.CreateRootAsync(host, await LibraryTests.CreateMountAsync(host), "Series", MediaType.Series);
-            await host.Fixture.RunSqlAsync($$"""
-                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (9401, 2, 'Example Show');
-                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number") VALUES (9410, 9401, 1, 1);
-                INSERT INTO "WorkUnits" ("WorkId", "ParentWorkUnitId", "WorkUnitTypeId", "Number", "Title", "Overview")
-                SELECT 9401, 9410, 2, number, 'Chapter ' || number, 'Summary of episode ' || number FROM generate_series(1, 4) AS number;
-                INSERT INTO "WorkEditions" ("WorkId") VALUES (9401);
-                INSERT INTO "WorkVersions" ("WorkId", "WorkEditionId") SELECT "WorkId", "Id" FROM "WorkEditions";
-                INSERT INTO "MediaAssets" ("WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") SELECT unit."WorkId", version."Id", unit."Id", 1 FROM "WorkUnits" AS unit JOIN "WorkVersions" AS version ON version."WorkId" = unit."WorkId" WHERE unit."WorkUnitTypeId" = 2;
-                INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") SELECT {{rootId}}, asset."Id" || '.mp4', 100, now(), now(), asset."Id" FROM "MediaAssets" AS asset;
-                """);
-            var assets = (long[])(await host.ScalarAsync("SELECT array_agg(asset.\"Id\" ORDER BY unit.\"Number\") FROM \"MediaAssets\" AS asset JOIN \"WorkUnits\" AS unit ON unit.\"Id\" = asset.\"WorkUnitId\""))!;
-
-            using var player = await host.SendAsync(HttpMethod.Get, "/Player/" + assets[1]);
-            var html = await player.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, player.StatusCode, html);
-            var about = html[html.IndexOf("class=\"player__about\"", StringComparison.Ordinal)..];
-            StringAssert.Contains(about, ">Example Show</h2>");
-            StringAssert.Contains(about, "player__about-context");
-            StringAssert.Contains(about, "Summary of episode 2");
-
-            // The episodes after this one follow, nearest first; earlier ones and this one do not.
-            StringAssert.Contains(about, "Up next");
-            Assert.AreEqual(1, Regex.Matches(about, "class=\"player__upnext\"").Count);
-            Assert.IsTrue(about.IndexOf("/Player/" + assets[2], StringComparison.Ordinal) < about.IndexOf("/Player/" + assets[3], StringComparison.Ordinal));
-            Assert.IsFalse(about.Contains("href=\"/Player/" + assets[0] + "\"", StringComparison.Ordinal), about);
-            Assert.IsFalse(about.Contains("href=\"/Player/" + assets[1] + "\"", StringComparison.Ordinal));
-
-            // The last episode has nothing after it, so no list.
-            using var last = await host.SendAsync(HttpMethod.Get, "/Player/" + assets[3]);
-            Assert.IsFalse((await last.Content.ReadAsStringAsync()).Contains("Up next", StringComparison.Ordinal));
         }
 
         [TestMethod]
@@ -563,19 +501,6 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(PlaybackModeType.Remux, (await commentary.Content.ReadFromJsonAsync<PlaybackPlanV1>())!.PlaybackModeTypeId);
             using var unknown = await host.SendAsync(HttpMethod.Post, "/api/v1/playback/assets/" + assetId + "/sessions", new StartPlaybackDataV1(Hls.Containers, Hls.VideoCodecs, Hls.AudioCodecs, 0));
             Assert.AreEqual(HttpStatusCode.BadRequest, unknown.StatusCode);
-
-            // The player offers both choices with readable languages.
-            using var page = await host.SendAsync(HttpMethod.Get, "/Player/" + assetId);
-            var html = await page.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, page.StatusCode, html);
-            StringAssert.Contains(html, "data-action=\"settings\"");
-            StringAssert.Contains(html, "data-panel=\"audio\"");
-            StringAssert.Contains(html, "data-setting=\"audio\"");
-            StringAssert.Contains(html, "<option value=\"1\"");
-            StringAssert.Contains(html, "<option value=\"2\"");
-            StringAssert.Contains(html, "data-action=\"minimize\" aria-label=\"Minimize\" hidden=\"hidden\"");
-            StringAssert.Contains(html, "Deutsch &#xB7; Kommentar &#xB7; Stereo");
-            StringAssert.Contains(html, "<option value=\"" + sidecar.Key + "\"");
         }
 
         [TestMethod]
@@ -1261,8 +1186,6 @@ namespace Jularr.Backend.Tests
             CollectionAssert.AreEqual(new byte[] { 0xFF, 0xD8, 0xFF }, await sheet.Content.ReadAsByteArrayAsync());
             using var missing = await host.SendAsync(HttpMethod.Get, route + "/2");
             Assert.AreEqual(HttpStatusCode.NotFound, missing.StatusCode);
-            using var player = await host.SendAsync(HttpMethod.Get, "/Player/" + assetId);
-            StringAssert.Contains(await player.Content.ReadAsStringAsync(), "data-trickplay-url=\"" + route + "\"");
 
             // Without FFmpeg nothing is rendered and the file waits.
             await host.Fixture.RunSqlAsync($"UPDATE \"StoredFiles\" SET \"TrickplayFrames\" = NULL, \"TrickplayCheckedAt\" = NULL, \"ProbedAt\" = now(), \"DurationMs\" = 60000 WHERE \"Id\" = {fileId}");

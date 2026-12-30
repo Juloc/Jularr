@@ -1,8 +1,4 @@
 using System.Globalization;
-using System.Security;
-using Jularr.Backend.Data.Enums.Media;
-using Jularr.Backend.Data.User.Playback.V1;
-using Jularr.Backend.Service.User.Playback.V1;
 using Jularr.Web.Pages;
 
 namespace Jularr.Frontend.OneProgram;
@@ -13,7 +9,7 @@ namespace Jularr.Frontend.OneProgram;
 public static class OldPageAddresses
 {
     // Every old address with its new one; "{id}" is a number. What is not here keeps its old page: /Devices/Link, /Account/Sessions and
-    // /Game/Files/{file} have no new one. /Player/{id} is not here because its new address depends on the file (PlayerAsync).
+    // /Game/Files/{file} have no new one. /Player/{id} is not here because its new address depends on the file: base's page of it leads on.
     private static readonly (string Old, Func<long, IQueryCollection, string?> New)[] Table =
     [
         ("/", Discover),
@@ -60,7 +56,7 @@ public static class OldPageAddresses
     {
         var request = context.Request;
         if (IsRead(request)
-            && (Target(request.Path.Value ?? "", request.Query) ?? await PlayerAsync(context)) is { } target
+            && Target(request.Path.Value ?? "", request.Query) is { } target
             // never to the very address that was asked: should a new page be missing there, the old one answers instead of going round in circles
             && !string.Equals(target.Split('?')[0], request.Path.Value, StringComparison.Ordinal))
         {
@@ -105,38 +101,6 @@ public static class OldPageAddresses
         }
 
         return true;
-    }
-
-    // The old player opened any file: a film in the video player, music and audiobooks in the bar, a book in the reader. A visitor is not asked about a
-    // file here: the old page sends to the sign-in first and the address is asked again after it.
-    private static async Task<string?> PlayerAsync(HttpContext context)
-    {
-        var parts = (context.Request.Path.Value ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (!Matches("/Player/{id}", parts, out var id) || context.User.Identity?.IsAuthenticated is not true)
-        {
-            return null;
-        }
-
-        var services = context.RequestServices;
-        var ct = context.RequestAborted;
-        try
-        {
-            var item = await services.GetRequiredService<ReadPlaybackItemV1>().ExecuteAsync<PlaybackItemV1>(new MediaAssetParametersV1(id), ct);
-            switch (item.MediaAssetTypeId)
-            {
-                case MediaAssetType.Video: return "/watch/" + Number(id);
-                case MediaAssetType.Game: return "/play/" + Number(id);
-                case MediaAssetType.Ebook or MediaAssetType.Comic: return "/reader/" + Number(id);
-            }
-
-            // the big player starts it: a song in the queue of its album, an audiobook by its file
-            return With("/listen", ("file", Number(id)), ("t", First(context.Request.Query, "t")));
-        }
-        // a file that is not there or not this person's: the old page says so
-        catch (Exception exception) when (exception is KeyNotFoundException or SecurityException or UnauthorizedAccessException)
-        {
-            return null;
-        }
     }
 
     private static string Discover(long id, IQueryCollection query)

@@ -227,19 +227,6 @@ namespace Jularr.Backend.Tests
             using var foreign = await host.SendAsync(HttpMethod.Put, Route, new SavePlaybackPreferencesDataV1("en", "de", SubtitleMode.WhenForeign, 1.5m, true, SkipMode.Button, SkipMode.Button));
             Assert.AreEqual(HttpStatusCode.OK, foreign.StatusCode);
             CollectionAssert.AreEqual(new[] { "s1", "s5" }, Selected(await ReadTracksAsync(host, assetId)));
-
-            // The player starts with them: the chosen audio and subtitle pressed, the remembered speed and the device's quality.
-            using var page = await host.SendAsync(HttpMethod.Get, "/Player/" + assetId);
-            var html = await page.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, page.StatusCode, html);
-            Assert.IsTrue(Regex.IsMatch(html, "<select id=\"player-audio-basic\"[^>]*>(<option[^>]*>[^<]*</option>)*?<option value=\"1\" selected=\"selected\" data-chosen=\"true\""), html);
-            Assert.IsTrue(Regex.IsMatch(html, "<select id=\"player-subtitle-basic\"[^>]*>(<option[^>]*>[^<]*</option>)*?<option value=\"s5\" selected=\"selected\" data-chosen=\"true\""), html);
-            StringAssert.Contains(html, "data-preferred-speed=\"1.5\"");
-            StringAssert.Contains(html, "data-autoplay=\"true\"");
-            var quality = Regex.Match(html, "<select id=\"player-quality-basic\".*?</select>", RegexOptions.Singleline).Value;
-            Assert.AreEqual(1, Regex.Matches(quality, "<option value=\"1\" selected=\"selected\" data-chosen=\"true\"").Count, html);
-            Assert.AreEqual(4, Regex.Matches(quality, "<option\\b").Count);
-            Assert.AreEqual(1, Regex.Matches(quality, "selected=\"selected\"").Count);
         }
 
         [TestMethod]
@@ -273,13 +260,6 @@ namespace Jularr.Backend.Tests
             plan = await StartAsync(host, assetId, new StartPlaybackDataV1(Hls.Containers, Hls.VideoCodecs, Hls.AudioCodecs, null, PlaybackQuality.Original));
             Assert.AreEqual((PlaybackModeType.DirectPlay, PlaybackQuality.Original), (plan.PlaybackModeTypeId, plan.Quality));
             Assert.AreEqual((short)4, await host.ScalarAsync("SELECT \"PlaybackQuality\" FROM \"AccountSessions\" WHERE \"PublicId\" = '" + session + "'"));
-
-            // The player's menu offers all four.
-            using var page = await host.SendAsync(HttpMethod.Get, "/Player/" + assetId);
-            var html = await page.Content.ReadAsStringAsync();
-            var saverField = Regex.Match(html, "<select id=\"player-quality-basic\".*?</select>", RegexOptions.Singleline).Value;
-            Assert.IsTrue(Regex.IsMatch(saverField, "<option value=\"4\" selected=\"selected\" data-chosen=\"true\""), html);
-            Assert.AreEqual(4, Regex.Matches(saverField, "<option\\b").Count);
 
             // Without a converter nothing can be capped; the player says so instead of playing something too large.
             using var plain = await host.SendAsync(HttpMethod.Post, "/api/v1/playback/assets/" + assetId + "/sessions", Browser);

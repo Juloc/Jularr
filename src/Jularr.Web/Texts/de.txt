@@ -1619,7 +1619,6 @@ title.role.developer = Entwicklung
 title.role.narrator = Gelesen von
 title.role.translator = Übersetzung
 player_place.plays = Hier startet der Player
-player_place.listens = Hier startet die Wiedergabe
 player_place.reads = Hier öffnet sich das Buch
 player_place.text = In dieser neuen Oberfläche ist das noch nicht eingebaut. Dein Stand bleibt, wie er ist.
 player_place.back = Zurück zum Titel

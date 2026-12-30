@@ -168,8 +168,19 @@ public sealed class OneProgramAddressTests
 
         var browser = await program.SignedInAsync("olivia", Install.OwnerPassword);
         Assert.Equal("/watch/501", (await browser.GetAsync("/Player/501")).Location);
-        // a handler of an old page is not led away: what casting reads
-        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/Player/501?handler=Queue&count=1")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync("/Player/999999")).Status);
+        // a visitor signs in on the way and comes back: to the address asked for, which then leads to the new one, in any spelling
+        foreach (var asked in new[] { "/Player/501", "/player/501" })
+        {
+            var turned = await program.Browser().GetAsync(asked);
+            Assert.StartsWith("/sign-in?next=", turned.Location);
+            var next = Uri.UnescapeDataString(turned.Location!["/sign-in?next=".Length..]);
+            Assert.Equal(asked, next);
+            var coming = program.Browser();
+            using var signedIn = await coming.PostBaseAsync("/sign-in", ("user", "olivia"), ("password", Install.OwnerPassword), ("next", next));
+            Assert.Equal(asked, signedIn.Headers.Location?.OriginalString);
+            Assert.Equal("/watch/501", (await coming.GetAsync(asked)).Location);
+        }
         // what the new player reads while casting, and a file of the big player: an audiobook or a film stays on its address
         var (queued, _, queue) = await browser.GetAsync("/watch/501/queue?count=1");
         Assert.Equal(HttpStatusCode.OK, queued);

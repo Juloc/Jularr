@@ -391,13 +391,15 @@ public sealed class TitlePageTests
         Assert.Contains("Example Press · 2018", book);
 
         // where the player and the reader are to stand: a page that says so and leads back to the title
-        foreach (var (path, words, back) in new[] { ("/Read/84", "Hier öffnet sich das Buch", "/title/603"), ("/Player/72", "Hier startet der Player", "/title/501"), ("/Player/999999", "Hier startet der Player", "/library") })
+        foreach (var (path, words, back) in new[] { ("/Read/84", "Hier öffnet sich das Buch", "/title/603") })
         {
             var (status, body) = await DownloadsPageTests.GetAsync(app, path, member);
             Assert.Equal(HttpStatusCode.OK, status);
             Assert.Contains(words, WebUtility.HtmlDecode(body));
             Assert.Contains("href=\"" + back + "\"", body);
         }
+        // the old player's address leads to where the file is now
+        Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/Player/999999", member)).Status);
         // a title this person may not see is not named there
         await db.ExecAsync("""
             INSERT INTO "ProfileMediaRules" ("ProfileId", "MediaTypeId", "IsBlocked")

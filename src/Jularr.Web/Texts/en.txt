@@ -1619,7 +1619,6 @@ title.role.developer = Developer
 title.role.narrator = Read by
 title.role.translator = Translation
 player_place.plays = The player starts here
-player_place.listens = Listening starts here
 player_place.reads = The book opens here
 player_place.text = It is not built into this new interface yet. Your place stays as it is.
 player_place.back = Back to the title

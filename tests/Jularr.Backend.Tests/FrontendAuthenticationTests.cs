@@ -243,11 +243,6 @@ namespace Jularr.Backend.Tests
                 }
             }
 
-
-            // Player routes take canonical asset identities.
-            using var player = await host.SendAsync(HttpMethod.Get, "/Player/101");
-            Assert.AreEqual(HttpStatusCode.NotFound, player.StatusCode);
-
         }
 
         [TestMethod]

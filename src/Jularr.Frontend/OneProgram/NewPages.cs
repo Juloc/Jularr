@@ -58,8 +58,8 @@ public sealed class NewPages
     }
 
     // Base's host on its own stands in for these old addresses; in the one program they are the old host's (the sign-in ones lead on from there, the
-    // player and the reader lead to the new pages).
-    private static readonly IReadOnlySet<string> OldAddresses = new HashSet<string>(StringComparer.Ordinal) { "/Account/{name}", "/Error/{code?}", "/Player/{id}", "/Read/{id}" };
+    // old reader still shows the original pages of a PDF). The old player is gone, so base's page of its address serves.
+    private static readonly IReadOnlySet<string> OldAddresses = new HashSet<string>(StringComparer.Ordinal) { "/Account/{name}", "/Error/{code?}", "/Read/{id}" };
 
     public bool Serves(string route) => !OldAddresses.Contains(route) && (Administration || !IsAdministration(route));
 

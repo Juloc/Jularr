@@ -43,7 +43,7 @@ public sealed class NewPagesTests
             .OfType<string>().ToList();
         var missing = routes.Where(route => !off.Serves(route)).ToList();
 
-        Assert.All(missing, route => Assert.True(NewPages.IsAdministration(route) || route is "/Account/{name}" or "/Error/{code?}" or "/Player/{id}" or "/Read/{id}", route));
+        Assert.All(missing, route => Assert.True(NewPages.IsAdministration(route) || route is "/Account/{name}" or "/Error/{code?}" or "/Read/{id}", route));
         foreach (var route in new[] { "/discover", "/library", "/title/{id}", "/series/{id}", "/person/{id}", "/watch/{mediaAssetId:long}", "/listen", "/settings/remote", "/admin/people/{id:guid}/jularr" })
         {
             Assert.True(off.Serves(route), route);

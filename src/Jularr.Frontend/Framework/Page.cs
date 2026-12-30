@@ -193,7 +193,6 @@ namespace Jularr.Frontend.Framework
     public sealed class Page
     {
         public bool Shell { get; set; } = true;
-        public bool IsPlayer { get; set; }
         public bool IsReader { get; set; }
         public string? TitleKey { get; private set; }
         public string? DocumentTitle { get; private set; }
@@ -233,7 +232,6 @@ namespace Jularr.Frontend.Framework
         {
             Shell = definition.Shell;
             SuppressPageRow = definition.SuppressPageRow;
-            IsPlayer = definition.IsPlayer;
             IsReader = definition.IsReader;
             TitleKey = definition.TitleKey;
             DocumentTitle = definition.DocumentTitle;
