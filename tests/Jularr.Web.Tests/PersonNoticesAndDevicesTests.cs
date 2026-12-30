@@ -40,7 +40,13 @@ public sealed class PersonNoticesAndDevicesTests
 
         await RequestAsync(install, 500, 900);
         await ApproveAsync(owner, 900);
+        // the bell is told after the write, so the answer of the approval may come first
         var told = await install.ScalarAsync(mine);
+        for (var waited = 0; told.Length == 0 && waited < 100; waited++)
+        {
+            await Task.Delay(100);
+            told = await install.ScalarAsync(mine);
+        }
         Assert.Matches("^jularr\\.approved\\|work-500\\|[^|]+\\|Made-up film 500\\|/title/500$", told);
 
         // the person mutes the kind on the new page: what was muted stays muted, for the bell and for Jularr's own list
@@ -67,6 +73,13 @@ public sealed class PersonNoticesAndDevicesTests
             INSERT INTO "AccountSessions" ("AccountId", "ActiveProfileId", "TokenHash", "ExpiresAt", "DeviceName", "DevicePlatform")
             SELECT "AccountId", "ProfileId", sha256('made-up'), now() + interval '30 days', 'Living room', 'Android TV' FROM "AccountProfiles" WHERE "AccountId" = {install.Member}
             RETURNING "PublicId"::text
+            """);
+
+        // more browser sign-ins after it than one page of sessions holds: the paired device is still found
+        await install.Db.ExecAsync($"""
+            INSERT INTO "AccountSessions" ("AccountId", "ActiveProfileId", "TokenHash", "CreatedAt", "ExpiresAt")
+            SELECT "AccountId", "ProfileId", sha256(('browser-' || n)::bytea), now() + interval '1 minute', now() + interval '30 days'
+            FROM "AccountProfiles", generate_series(1, 130) AS n WHERE "AccountId" = {install.Member}
             """);
 
         Assert.Contains("Living room", (await member.GetAsync("/settings/devices")).Body);

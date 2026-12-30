@@ -16,8 +16,18 @@ namespace Jularr.Web.Pages;
 /// </summary>
 internal static class PairedDevices
 {
-    public static async Task<IReadOnlyList<SessionDetailsV1>> ReadAsync(ReadSessionsV1 read, CancellationToken ct) =>
-        [.. (await read.ExecuteAsync<Jularr.Backend.Data.PageResult<SessionDetailsV1>>(new ReadSessionsParametersV1(1, 100), ct)).Items.Where(session => session.DevicePlatform is not null)];
+    // every page of the sessions: browsers are among them, so a paired device may stand behind any number of those
+    public static async Task<IReadOnlyList<SessionDetailsV1>> ReadAsync(ReadSessionsV1 read, CancellationToken ct)
+    {
+        const int PageSize = 100;
+        var paired = new List<SessionDetailsV1>();
+        for (var page = 1; ; page++)
+        {
+            var sessions = (await read.ExecuteAsync<Jularr.Backend.Data.PageResult<SessionDetailsV1>>(new ReadSessionsParametersV1(page, PageSize), ct)).Items;
+            paired.AddRange(sessions.Where(session => session.DevicePlatform is not null));
+            if (sessions.Count < PageSize) return paired;
+        }
+    }
 
     public static string Address(Guid id) => DevicePairPage.Path + "/" + id.ToString("D", CultureInfo.InvariantCulture);
 
@@ -29,7 +39,7 @@ internal static class PairedDevices
             new Lead(device.DevicePlatform!.Contains("TV", StringComparison.OrdinalIgnoreCase) ? Ic.Monitor : Ic.Phone),
             Name(device),
             new Compose((ref Html h) => h.T("devices.paired_since", ("platform", device.DevicePlatform!), ("date", h.StampText(new DateTimeOffset(DateTime.SpecifyKind(device.CreatedAt, DateTimeKind.Utc)))))),
-            new RowKeys(device.DeviceName, MenuItem.Link("devices.edit", Address(device.Id), Ic.Edit), MenuItem.Link("devices.remove", Address(device.Id) + "/remove", Ic.Trash, danger: true))))
+            new RowKeys(device.DeviceName, MenuItem.Link("common.edit", Address(device.Id), Ic.Edit), MenuItem.Link("devices.remove", Address(device.Id) + "/remove", Ic.Trash, danger: true))))
     ])) { Flush = true };
 
     // the person's own paired device of the address, else the error the page answers with
@@ -42,32 +52,31 @@ internal static class PairedDevices
 }
 
 [Page(DevicePairPage.Path + "/{id:guid}", Permissions.Session, MaxBody = 2048), Budget(Trips = 8)]
-public sealed class PairedDevicePage(BaseSessionBridge bridge, ReadSessionsV1 read, RenameSessionDeviceV1 rename, UpdateSessionPlaybackQualityV1 quality) : Page
+public sealed class PairedDevicePage(BaseSessionBridge bridge, ReadSessionsV1 read, RenameSessionDeviceV1 rename, UpdateSessionPlaybackQualityV1 quality) : JularrPage(bridge)
 {
     private SessionDetailsV1? _device;
 
-    public override async ValueTask Load(PageContext c)
+    public override ValueTask Load(PageContext c) => Loading(c, async () =>
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         var (device, failed) = await PairedDevices.FindAsync(c, read);
         if (failed is not null) c.Fail(failed);
         _device = device;
-    }
+    });
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var name = form.Get("name").Trim();
         if (name.Length > 100 || !Enum.TryParse<PlaybackQuality>(form.Get("quality"), out var chosen) || !Enum.IsDefined(chosen))
             return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        var (device, failed) = await PairedDevices.FindAsync(c, read);
-        if (failed is not null) return PageResult.Fail(failed);
-        var parameters = new SessionDeviceParametersV1(device!.Id);
-        await rename.ExecuteAsync<UpdateResult>(parameters, new RenameSessionDeviceDataV1(name.Length == 0 ? null : name), c.Ct);
-        await quality.ExecuteAsync<UpdateResult>(parameters, new SessionPlaybackQualityDataV1(chosen), c.Ct);
-        return PageResult.Redirect(DevicePairPage.Path, "settings.saved");
+        return await Posting(c, async () =>
+        {
+            var (device, failed) = await PairedDevices.FindAsync(c, read);
+            if (failed is not null) return PageResult.Fail(failed);
+            var parameters = new SessionDeviceParametersV1(device!.Id);
+            await rename.ExecuteAsync<UpdateResult>(parameters, new RenameSessionDeviceDataV1(name.Length == 0 ? null : name), c.Ct);
+            await quality.ExecuteAsync<UpdateResult>(parameters, new SessionPlaybackQualityDataV1(chosen), c.Ct);
+            return PageResult.Redirect(DevicePairPage.Path, "settings.saved");
+        });
     }
 
     public override void Define(PageBody page)
@@ -83,28 +92,24 @@ public sealed class PairedDevicePage(BaseSessionBridge bridge, ReadSessionsV1 re
 }
 
 [Page(DevicePairPage.Path + "/{id:guid}/remove", Permissions.Session, MaxBody = 1024), Budget(Trips = 8)]
-public sealed class PairedDeviceRemovePage(BaseSessionBridge bridge, ReadSessionsV1 read, RevokeSessionV1 revoke) : Page
+public sealed class PairedDeviceRemovePage(BaseSessionBridge bridge, ReadSessionsV1 read, RevokeSessionV1 revoke) : JularrPage(bridge)
 {
     private SessionDetailsV1? _device;
 
-    public override async ValueTask Load(PageContext c)
+    public override ValueTask Load(PageContext c) => Loading(c, async () =>
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         var (device, failed) = await PairedDevices.FindAsync(c, read);
         if (failed is not null) c.Fail(failed);
         _device = device;
-    }
+    });
 
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form) => await Posting(c, async () =>
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
         var (device, failed) = await PairedDevices.FindAsync(c, read);
         if (failed is not null) return PageResult.Fail(failed);
         await revoke.ExecuteAsync<RevokeSessionResultV1>(new RevokeSessionParametersV1(device!.Id), default(NoData), c.Ct);
         return PageResult.Onward(DevicePairPage.Path, "devices.removed");
-    }
+    });
 
     public override void Define(PageBody page)
     {

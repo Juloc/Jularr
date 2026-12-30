@@ -84,7 +84,7 @@ public sealed class DevicePairPage(BaseSessionBridge bridge, ReadInstanceCapabil
 
     public override void Define(PageBody page)
     {
-        page.Title("devices.pair.title").Back("/account").Layout("narrow stack");
+        page.Title("devices.area").Back("/account").Layout("narrow stack");
         if (_problem is not null) page.Add(Notice.Danger(new Compose((ref Html h) => h.T(KnownProblems.Contains(_problem) ? "devices.err." + _problem : "err.failed"))));
         if (_device is { } device)
         {
@@ -100,12 +100,12 @@ public sealed class DevicePairPage(BaseSessionBridge bridge, ReadInstanceCapabil
             return;
         }
 
-        page.Add(new Card(null,
+        if (_paired.Count > 0) page.Add(PairedDevices.ListCard(_paired));
+        page.Add(new Card("devices.pair.title",
             new Form(Path,
                 new HiddenField("do", "show"),
                 new FormControl("code", "devices.pair.code", Form, ControlKind.Text, CodeLength).Required().Hints("one-time-code", "numeric"),
-                new ActionBar(null, null, new Button("devices.pair.show", ButtonKind.Primary)))));
-        if (_paired.Count > 0) page.Add(PairedDevices.ListCard(_paired));
+                new Button("devices.pair.show", ButtonKind.Primary))));
     }
 
     private static readonly HashSet<string> KnownProblems = ["invalid_code", "pairing_expired", "device_pairing_busy", "device_pairing_attempts"];

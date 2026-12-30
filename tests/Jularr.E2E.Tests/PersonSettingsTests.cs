@@ -30,11 +30,11 @@ namespace Jularr.E2E.Tests
             await Assertions.Expect(rejected).Not.ToBeCheckedAsync();
 
             await page.GotoAsync("/settings/devices");
-            await page.GetByRole(AriaRole.Link, new() { Name = "Edit device" }).ClickAsync();
+            await page.GetByRole(AriaRole.Link, new() { Name = "Edit" }).ClickAsync();
             await page.GetByLabel("Device name").FillAsync("Kitchen");
             await page.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
             await Assertions.Expect(page.GetByText("Kitchen").First).ToBeVisibleAsync();
-            await page.GetByRole(AriaRole.Link, new() { Name = "Edit device" }).ClickAsync();
+            await page.GetByRole(AriaRole.Link, new() { Name = "Edit" }).ClickAsync();
             await page.GetByRole(AriaRole.Link, new() { Name = "Remove device" }).ClickAsync();
             await Assertions.Expect(page.GetByText("has to be paired again")).ToBeVisibleAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Remove device" }).ClickAsync();

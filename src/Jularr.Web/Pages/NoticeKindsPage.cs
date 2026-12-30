@@ -16,7 +16,7 @@ namespace Jularr.Web.Pages;
 /// The quiet hours are base's own page.
 /// </summary>
 [Page(Path, Permissions.Session, MaxBody = 2048), Budget(Trips = 10)]
-public sealed class NoticeKindsPage(BaseSessionBridge bridge, ReadNotificationSettingsV1 read, UpdateNotificationSettingV1 update) : Page
+public sealed class NoticeKindsPage(BaseSessionBridge bridge, ReadNotificationSettingsV1 read, UpdateNotificationSettingV1 update) : JularrPage(bridge)
 {
     public const string Path = "/settings/notices";
 
@@ -25,32 +25,22 @@ public sealed class NoticeKindsPage(BaseSessionBridge bridge, ReadNotificationSe
 
     private static string Name(NotificationSettingV1 setting) => "kind" + ((byte)setting.NotificationTypeId).ToString(CultureInfo.InvariantCulture);
 
-    public override async ValueTask Load(PageContext c)
+    public override ValueTask Load(PageContext c) => Loading(c, async () =>
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         try { _settings = [.. await read.ExecuteAsync<BaseDataList<NotificationSettingV1>>(new NotificationsParametersV1(), c.Ct)]; }
         catch (SecurityException) { _off = true; }
-        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
-    }
+    }, new() { SignedOut = true });
 
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form) => await Posting(c, async () =>
     {
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
+        foreach (var setting in await read.ExecuteAsync<BaseDataList<NotificationSettingV1>>(new NotificationsParametersV1(), c.Ct))
         {
-            foreach (var setting in await read.ExecuteAsync<BaseDataList<NotificationSettingV1>>(new NotificationsParametersV1(), c.Ct))
-            {
-                var muted = form.Get(Name(setting)) != "1";
-                if (muted != setting.IsMuted) await update.ExecuteAsync<UpdateResult>(new NotificationsParametersV1(), new UpdateNotificationSettingDataV1(setting.NotificationTypeId, muted), c.Ct);
-            }
+            var muted = form.Get(Name(setting)) != "1";
+            if (muted != setting.IsMuted) await update.ExecuteAsync<UpdateResult>(new NotificationsParametersV1(), new UpdateNotificationSettingDataV1(setting.NotificationTypeId, muted), c.Ct);
         }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off")); }
-        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
 
         return PageResult.Redirect(Path, "settings.saved");
-    }
+    }, new() { Off = Error.Forbidden("module_off"), SignedOut = true });
 
     public override void Define(PageBody page)
     {
