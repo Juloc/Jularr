@@ -1169,20 +1169,27 @@ namespace Jularr.Backend.Logic.Acquisition
                     WHERE
                         release."Id" = failed."AcquisitionReleaseId"
                     RETURNING
-                        release."WantedItemId"
+                        release."WantedItemId",
+                        release."Title"
+                ), searched AS (
+                    UPDATE
+                        "WantedItems" AS wanted
+                    SET
+                        "NextSearchAt" = @NextSearchAt,
+                        "LastOutcomeKey" = @ReasonKey
+                    FROM
+                        released
+                    WHERE
+                        wanted."Id" = released."WantedItemId"
                 )
-                UPDATE
-                    "WantedItems" AS wanted
-                SET
-                    "NextSearchAt" = @NextSearchAt,
-                    "LastOutcomeKey" = @ReasonKey
+                -- A download sent without a work has no target to search; its failure is told under the release's name.
+                SELECT
+                    wanted."WorkId",
+                    coalesce(work."CanonicalTitle", released."Title") AS "Title"
                 FROM
                     released
-                WHERE
-                    wanted."Id" = released."WantedItemId"
-                RETURNING
-                    wanted."WorkId",
-                    (SELECT work."CanonicalTitle" FROM "Works" AS work WHERE work."Id" = wanted."WorkId") AS "Title";
+                    LEFT JOIN "WantedItems" AS wanted ON wanted."Id" = released."WantedItemId"
+                    LEFT JOIN "Works" AS work ON work."Id" = wanted."WorkId";
                 """;
             sql.Parameters.Add(data);
             if (await ctx.ReadOptionalAsync<FailedWorkData>(sql, ct) is { } failed && data.ReasonKey != RateLimitedReasonKey)
@@ -1516,6 +1523,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         AND operation."OperationTypeId" = 2
                         AND operation."OperationStatusTypeId" IN (1, 2)
                     RETURNING
+                        operation."Id",
                         operation."AcquisitionReleaseId"
                 ), released AS (
                     UPDATE
@@ -1530,19 +1538,25 @@ namespace Jularr.Backend.Logic.Acquisition
                         release."Id" = removed."AcquisitionReleaseId"
                     RETURNING
                         release."WantedItemId"
+                ), searched AS (
+                    UPDATE
+                        "WantedItems" AS wanted
+                    SET
+                        "NextSearchAt" = @NextSearchAt,
+                        "LastOutcomeKey" = 'download_removed'
+                    FROM
+                        released
+                    WHERE
+                        wanted."Id" = released."WantedItemId"
                 )
-                UPDATE
-                    "WantedItems" AS wanted
-                SET
-                    "NextSearchAt" = @NextSearchAt,
-                    "LastOutcomeKey" = 'download_removed'
+                -- A download sent without a work has no target to search; it is removed all the same.
+                SELECT
+                    removed."Id" AS "OperationId"
                 FROM
-                    released
-                WHERE
-                    wanted."Id" = released."WantedItemId";
+                    removed;
                 """;
             sql.Parameters.Add(data);
-            if (await ctx.ExecuteAsyncForAffectedRows(sql, ct) == 0)
+            if (await ctx.ReadOptionalAsync<OperationIdData>(sql, ct) is null)
             {
                 throw new KeyNotFoundException("The download is not in the queue.");
             }

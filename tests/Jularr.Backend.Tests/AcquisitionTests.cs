@@ -865,6 +865,33 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"ActivityEvents\" WHERE \"ActivityEventTypeId\" = 2 AND \"ReasonKey\" = 'download_removed' AND \"ReleaseTitle\" IS NOT NULL"));
         }
 
+        // A download sent without a work (Prowlarr's download) is taken out like any other, and its failure is told like any other.
+        [TestMethod]
+        public async Task QueueAction_ADownloadWithoutAWork_CanBeRemoved_AndItsFailureIsTold()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var usenet = new FakeUsenet();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, usenet);
+            var operation = await GrabbedOperationAsync(host, usenet);
+            await host.Fixture.RunSqlAsync("UPDATE \"AcquisitionReleases\" SET \"WantedItemId\" = NULL");
+
+            using var removed = await host.SendAsync(HttpMethod.Post, $"/api/v1/admin/activity/{operation}/remove", new RemoveActivityDownloadDataV1(false));
+            Assert.AreEqual(HttpStatusCode.OK, removed.StatusCode, await removed.Content.ReadAsStringAsync());
+            Assert.AreEqual((short)4, await host.ScalarAsync($"SELECT \"OperationStatusTypeId\" FROM \"Operations\" WHERE \"Id\" = {operation}"));
+            Assert.AreEqual((short)5, await host.ScalarAsync("SELECT \"AcquisitionReleaseStatusTypeId\" FROM \"AcquisitionReleases\""));
+            using var again = await host.SendAsync(HttpMethod.Post, $"/api/v1/admin/activity/{operation}/remove", new RemoveActivityDownloadDataV1(false));
+            Assert.AreEqual(HttpStatusCode.NotFound, again.StatusCode);
+
+            await host.Fixture.RunSqlAsync($"UPDATE \"Operations\" SET \"OperationStatusTypeId\" = 2, \"DismissedAt\" = NULL, \"FinishedAt\" = NULL WHERE \"Id\" = {operation}; DELETE FROM \"ActivityEvents\"");
+            var import = host.Services.GetRequiredService<Service.System.Acquisition.V1.DownloadImport>();
+            await using var sql = new Jularr.Backend.Infrastructure.Sql.SqlContext(host.Fixture.Database);
+            var context = new Jularr.Backend.Infrastructure.Sql.LogicContext(sql);
+            context.SetTransactionalAccessCheck((_, _, _) => Task.CompletedTask);
+            await import.FailAsync(context, operation, "download_failed", DateTime.UtcNow, CancellationToken.None);
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"ActivityEvents\" WHERE \"ActivityEventTypeId\" = 2 AND \"ReasonKey\" = 'download_failed'"));
+        }
+
         [TestMethod]
         public async Task QueueAction_PauseAndResume_AreForSabnzbdAndShowAtOnce()
         {
