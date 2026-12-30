@@ -21,6 +21,7 @@ internal static class JularrMenu
         .. Group(StatisticsPage.Path, "statistics.title", Ic.Clock, phoneBar: false),
         .. Administration,
         // settings areas of a person: the same data as the old Settings page
+        Area(NameSettingsPage.Path, "namesign.title", Ic.User, "namesign.sub"),
         Area(PlaybackSettingsPage.Path, "playback.title", Ic.Video, "playback.sub"),
         Area(LanguageSettingsPage.Path, "languages.title", Ic.Globe, "languages.sub"),
         Area(AniListSettingsPage.Path, "anilist.title", Ic.Link, "anilist.sub"),
