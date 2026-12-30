@@ -316,6 +316,40 @@ namespace Jularr.Backend.Tests
             CollectionAssert.AreEqual(new[] { false, true, true }, jobs.Select(Directory.Exists).ToArray());
         }
 
+        // Publishing to another filesystem replaces the job's bytes: they count once, and their filesystem needs no room for the copy.
+        [TestMethod]
+        [DataRow("limit")]
+        [DataRow("reserve")]
+        public async Task Complete_AcrossFilesystems_CountsTheJobOnce(string bound)
+        {
+            if (!OperatingSystem.IsLinux() || !Directory.Exists("/dev/shm")) Assert.Inconclusive("Needs a second filesystem.");
+            const int size = 8 * 1024 * 1024;
+            using var folder = new TemporaryDirectory();
+            var incomplete = Directory.CreateDirectory(Path.Combine("/dev/shm", "jularr-test-" + Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                var complete = Directory.CreateDirectory(Path.Combine(folder.Path, "Complete")).FullName;
+                var job = Directory.CreateDirectory(Path.Combine(incomplete, "workspace", "1")).FullName;
+                File.WriteAllBytes(Path.Combine(job, "book.epub"), new byte[size]);
+                // Half the job's size is left above the reserve on the Incomplete filesystem.
+                var reserve = bound == "reserve" ? StorageFileSystem.AvailableFreeSpace(incomplete)!.Value - size / 2 : 0;
+                long? limit = bound == "limit" ? size + size / 2 : null;
+                var paths = new DownloadStoragePaths(new DownloadStorageSettingsData(DownloadStorageArea.Direct, 1, "Incomplete", StorageFileSystem.DownloadFilesystemIdentity(incomplete),
+                    1, "Complete", StorageFileSystem.DownloadFilesystemIdentity(complete), reserve, null, limit, 2, 1, Guid.NewGuid()),
+                    Path.Combine(incomplete, "workspace"), Path.Combine(complete, "workspace"), new DownloadStorageReservations());
+
+                var target = await paths.CompleteAsync(1, job, null, CancellationToken.None);
+
+                Assert.AreEqual(size, new FileInfo(Path.Combine(target, "book.epub")).Length);
+                Assert.IsFalse(File.Exists(Path.Combine(job, "book.epub")), "What is published is no longer held twice.");
+                paths.CheckCapacity();
+            }
+            finally
+            {
+                Directory.Delete(incomplete, recursive: true);
+            }
+        }
+
         [TestMethod]
         public void ParallelJobs_EnforcesConfiguredLimitAndRejectsDuplicateExecution()
         {

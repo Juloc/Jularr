@@ -146,7 +146,8 @@ namespace Jularr.Backend.Service.Core
             Directory.Exists(Complete(operationId, mediaType, subtype));
         public IDisposable? TryStartJob(long operationId) => reservations.TryStart(Settings.WorkspaceId, operationId, Settings.MaxParallelJobs);
 
-        public IDisposable ReserveWrite(long operationId, string directory, long bytes)
+        // replacedBytes: what the write is a copy of and takes the place of; the workspace limit counts it once.
+        public IDisposable ReserveWrite(long operationId, string directory, long bytes, long replacedBytes = 0)
         {
             var volume = StorageFileSystem.DownloadFilesystemIdentity(directory, includeDirectory: false)
                 ?? throw new ServiceUnavailableException("download_storage_unavailable");
@@ -159,7 +160,7 @@ namespace Jularr.Backend.Service.Core
                     throw new ServiceUnavailableException("download_storage_reserve");
                 }
 
-                if (Settings.MaxWorkspaceBytes is { } workspaceLimit && bytes > workspaceLimit - UsedBytes(IncompleteRoot) - UsedBytes(CompleteRoot) - workspacePending)
+                if (Settings.MaxWorkspaceBytes is { } workspaceLimit && bytes > workspaceLimit - UsedBytes(IncompleteRoot) - UsedBytes(CompleteRoot) - workspacePending + replacedBytes)
                 {
                     throw new ServiceUnavailableException("download_workspace_limit");
                 }
@@ -257,7 +258,7 @@ namespace Jularr.Backend.Service.Core
             // Publishing a job directory is atomic on the Complete filesystem.
             var pending = Pending(operationId, mediaType, subtype);
             if (Directory.Exists(pending)) Directory.Delete(StorageFileSystem.ResolveDirectory(CompleteRoot, Path.GetRelativePath(CompleteRoot, pending)), recursive: true);
-            CheckCapacity(bytes);
+            // Only the Complete filesystem receives the copy, and in the workspace it replaces the files of Incomplete.
             var root = Path.GetDirectoryName(CompleteRoot)!;
             if (StorageFileSystem.AvailableFreeSpace(root) is not { } available || bytes > available - Settings.FreeSpaceReserveBytes!.Value)
             {
@@ -271,7 +272,7 @@ namespace Jularr.Backend.Service.Core
                 var origin = new LocalStorageFiles(source);
                 foreach (var file in files)
                 {
-                    await StorageFileTransfer.PlaceAsync(origin, file.RelativePath, destination, file.RelativePath, ct, count => ReserveWrite(operationId, pending, count));
+                    await StorageFileTransfer.PlaceAsync(origin, file.RelativePath, destination, file.RelativePath, ct, count => ReserveWrite(operationId, pending, count, bytes));
                 }
 
                 Directory.Move(pending, target);
@@ -279,6 +280,19 @@ namespace Jularr.Backend.Service.Core
             finally
             {
                 if (Directory.Exists(pending)) Directory.Delete(pending, recursive: true);
+            }
+
+            // Published and verified: as with a move on one filesystem, the copied files leave Incomplete, so they are not held twice.
+            foreach (var file in files)
+            {
+                try
+                {
+                    File.Delete(Path.Combine(source, file.RelativePath));
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    // It goes with the job's folder after the import.
+                }
             }
 
             return target;
