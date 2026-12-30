@@ -58,6 +58,7 @@ public sealed partial class TitlePage
                 [.. TitleMarkPage.Fields(here, null, word), (EpisodeSeen.Field, done ? "false" : "true")]));
         }
         if (ask is null) direct.AddRange(asks);
+        if (_body!.Tab == TitleBody.Similar && _body.MayRelate) direct.Add(MenuItem.Link("title.related.add", TitleRelated.AddAddress(work.Id), Ic.Plus, dialog: true));
         if (_admin) direct.Add(MenuItem.Link("title.manage", WorkPage.Path + work.Id.ToString(CultureInfo.InvariantCulture), Ic.Sliders));      // always the last one
         // the artists of an album are links of their own
         MediaTag[] artists = work.MediaTypeId == MediaType.Music ? [.. _body!.Artists.Select(x => new MediaTag(x.Name, Href: TitleAlbum.ArtistHref(x.PersonId, here)))] : [];

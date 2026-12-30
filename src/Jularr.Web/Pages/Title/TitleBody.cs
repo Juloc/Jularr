@@ -4,7 +4,9 @@ using Base.Ui;
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.AniList.V1;
+using Jularr.Backend.Data.User.Discover.V1;
 using Jularr.Backend.Data.User.Game.V1;
 using Jularr.Backend.Data.User.Library.V1;
 using Jularr.Backend.Data.User.Listening.V1;
@@ -15,6 +17,8 @@ using Jularr.Backend.Data.User.Profile.V1;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.Public.Authentication.V1;
 using Jularr.Backend.Service.User.AniList.V1;
+using Jularr.Backend.Service.User.Discover.V1;
+using Jularr.Backend.Service.User.Library.V1;
 using Jularr.Backend.Service.User.Game.V1;
 using Jularr.Backend.Service.User.Listening.V1;
 using Jularr.Backend.Service.User.Media.V1;
@@ -70,6 +74,10 @@ internal sealed class TitleBody
     /// <summary>What a game's own page knows of each platform that plays here: its file's name (the region stands in it) and the play time.</summary>
     public IReadOnlyDictionary<long, GameV1> Games { get; private set; } = new Dictionary<long, GameV1>();
     public ReadProfileResultV1? Profile { get; private set; }
+    /// <summary>What belongs to the title (sequel, source, adaptation...), on the tab of similar titles; not what the tab of the series shows.</summary>
+    public IReadOnlyList<RelatedTitle> Related { get; private set; } = [];
+    /// <summary>The person may link and unlink titles.</summary>
+    public bool MayRelate { get; private set; }
     /// <summary>The entry the open tab is about: the season's that is shown.</summary>
     public TitleAniListState? AniListState { get; private set; }
 
@@ -169,6 +177,26 @@ internal sealed class TitleBody
             await Try(async () => SeriesTitles = [.. (await Of<ReadFranchiseWorksV1>().ExecuteAsync<PageResult<LibraryItemV1>>(new FranchiseWorksParametersV1(series), c.Ct)).Items]);
             Profile = await TitleShelf.ProfileAsync(Of<ReadAuthenticationV1>(), Of<ReadProfileV1>(), c.Ct);
         }
+        async Task ReadRelated()
+        {
+            var who = await Of<ReadAuthenticationV1>().ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
+            MayRelate = who.Permissions.Contains(TitleRelated.Permission, StringComparer.Ordinal);
+            await Try(async () =>
+            {
+                IReadOnlyList<WorkRelationV1> found = await Of<ReadWorkRelationsV1>().ExecuteAsync<BaseDataList<WorkRelationV1>>(title, c.Ct);
+                // the tab of the series shows its titles already
+                if (found.Count > 0 && IsBook && Work.FranchiseId is { } series)
+                {
+                    var shown = (await Of<ReadFranchiseWorksV1>().ExecuteAsync<PageResult<LibraryItemV1>>(new FranchiseWorksParametersV1(series), c.Ct)).Items.Select(x => x.Id).ToHashSet();
+                    found = [.. found.Where(x => !shown.Contains(x.RelatedWorkId))];
+                }
+                if (found.Count == 0) return;
+                var ids = found.Select(x => x.RelatedWorkId).Distinct().Take(MediaListQuery.PageSize).ToArray();
+                var cards = (await Of<ReadDiscoverStoredV1>().ExecuteAsync<PageResult<DiscoverStoredItemV1>>(new ReadDiscoverStoredDataV1(includeDetails: true, workIds: ids), c.Ct)).Items.ToDictionary(x => x.Id);
+                Related = [.. found.Select(x => new RelatedTitle(x, cards.GetValueOrDefault(x.RelatedWorkId)))];
+                Profile = await TitleShelf.ProfileAsync(Of<ReadAuthenticationV1>(), Of<ReadProfileV1>(), c.Ct);
+            });
+        }
         // a game is here for a few platforms: one read of each, no more than eight
         async Task ReadSaves()
         {
@@ -200,6 +228,7 @@ internal sealed class TitleBody
                 if (Work.MediaTypeId == MediaType.Game) await ReadSaves();
                 break;
             case Series: await ReadSeries(); break;
+            case Similar: await ReadRelated(); break;
             case Saves:
                 await ReadFiles();
                 await ReadSaves();
@@ -212,7 +241,7 @@ internal sealed class TitleBody
     {
         Units => TitleVolumes.Shelf(this),
         People => [TitlePeople.All(this)],
-        Similar => [new EpisodeHead(null, new Capsule("title.view", new NavLink(Href(list: false), "title.view.tiles", !List, "grid"), new NavLink(Href(list: true), "title.view.list", List, Ic.List)) { IconsOnly = true }) { Sizer = new MediaSizer(Size) { SaveTo = MediaSizePage.Path } }, TitleSimilar.Of(Work.Id, List)],
+        Similar => [new EpisodeHead(null, new Capsule("title.view", new NavLink(Href(list: false), "title.view.tiles", !List, "grid"), new NavLink(Href(list: true), "title.view.list", List, Ic.List)) { IconsOnly = true }) { Sizer = new MediaSizer(Size) { SaveTo = MediaSizePage.Path } }, .. Related.Count > 0 ? new[] { TitleRelated.Row(Work.Id, Related, Texts, Profile, Href(), List, Size, MayRelate) } : [], TitleSimilar.Of(Work.Id, List, Related.Count > 0)],
         AniList => TitleAniList.Show(this),
         Series => [Shelf(SeriesTitles)],
         Saves => TitleGame.Saves(this),
