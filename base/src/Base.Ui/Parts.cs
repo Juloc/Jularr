@@ -379,6 +379,9 @@ public readonly record struct NavLink(string Href, string TextKey, bool Current 
 
     /// <summary>In <see cref="Tabs"/>: a quiet number after the words; null (the default): none.</summary>
     public int? Count { get; init; }
+
+    /// <summary>In <see cref="Tabs"/> inside a <see cref="ReportPanels"/> with a third panel: this tab's list stands beside it on a very wide window, where the tab is left out.</summary>
+    public bool Spare { get; init; }
 }
 
 /// <summary>
@@ -418,13 +421,17 @@ public sealed class Tabs(string labelKey, params NavLink[] items) : IComponent
     /// <summary>The tabs wrap onto a second line on a phone instead of swiping sideways, and a tab is never wider than the row (class <c>wraps</c>, no swipe class, no script). false (the default): the row swipes, as before.</summary>
     public bool Wrap { get; init; }
 
+    /// <summary>The bar is as wide as its tabs need, not as the page, and has no margin.</summary>
+    public bool Fit { get; init; }
+
     public void Write(ref Html h)
     {
         if (!Wrap) h.Use("c/Swipe.js");
-        h.Open(Tag.Nav); h.Class("tabbar"u8); h.Class(Wrap ? "wraps"u8 : "swipe"u8); if (Small) h.Class("s"u8); h.AttrT(Attr.AriaLabel, labelKey);
+        if (Fit) h.Use("c/TabsFit.css");
+        h.Open(Tag.Nav); h.Class("tabbar"u8); if (Fit) h.Class("fit"u8); h.Class(Wrap ? "wraps"u8 : "swipe"u8); if (Small) h.Class("s"u8); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var i in items)
         {
-            h.Open(Tag.A); h.Class("tabbar-item"u8); h.Set(Attr.Href, i.Href);
+            h.Open(Tag.A); h.Class("tabbar-item"u8); if (i.Spare) h.Class("spare"u8); h.Set(Attr.Href, i.Href);
             if (i.Current) h.Set(Attr.AriaCurrent, "page");
             if (i.Mark is { } mark) { h.Use("c/TabFill.css"); mark.Write(ref h); }
             else if (i.IconName is not null) Icon.Write(ref h, i.IconName);
@@ -659,6 +666,9 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
     /// <summary>The link opens in a new tab (<c>target="_blank"</c> with <c>rel="noopener noreferrer"</c>): for a page of another place the person comes back from (a help page, a document). The address is checked as every address is.</summary>
     public bool NewTab { get; init; }
 
+    /// <summary>The link loads the whole page, also from a window of the desk (<c>target="_top"</c>): for a page that must never stand in a frame (the switch of the account, decision 1156).</summary>
+    public bool WholePage { get; init; }
+
     /// <summary>
     /// The link opens a window of this app that may talk to the page it came from (<c>target="_blank"</c> with <c>rel="opener"</c>): a sign-in or a connect window that ends by handing its answer back and closing itself. Only for an address of
     /// this server (<c>/path</c>): another place never gets a handle on the page, it opens with <see cref="NewTab"/>. The answer of that address must keep its opener (<c>SecurityHeaders.KeepOpener</c>). Not together with <see cref="NewTab"/>.
@@ -703,7 +713,7 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
             return;
         }
         h.Open(Tag.A); if (Id is not null) h.Set(Attr.Id, Id);
-        if (menu) { ButtonLook.MenuClasses(ref h, kind); if (extra is not null) h.Class(extra); } else { ButtonLook.Classes(ref h, as_ ?? kind, iconOnly, Wide); if (!Wide) ButtonLook.SizeClass(ref h, Size); if (extra is not null) h.Class(extra); if (Mini) h.Class("sm"u8); if (PhoneRound) { h.Class("phone-round"u8); h.Use("c/RowKeys.css"); } } Under(ref h); if (NativeApp) h.SetHandBack(Attr.Href, href); else h.Set(Attr.Href, href); if (NewTab) h.NewTab();
+        if (menu) { ButtonLook.MenuClasses(ref h, kind); if (extra is not null) h.Class(extra); } else { ButtonLook.Classes(ref h, as_ ?? kind, iconOnly, Wide); if (!Wide) ButtonLook.SizeClass(ref h, Size); if (extra is not null) h.Class(extra); if (Mini) h.Class("sm"u8); if (PhoneRound) { h.Class("phone-round"u8); h.Use("c/RowKeys.css"); } } Under(ref h); if (NativeApp) h.SetHandBack(Attr.Href, href); else h.Set(Attr.Href, href); if (NewTab) h.NewTab(); else if (WholePage) { h.Set(Attr.Target, "_top"); h.Use("c/Accounts.js"); }
         if (OwnWindow)
         {
             if (NewTab || !href.StartsWith('/') || href.StartsWith("//", StringComparison.Ordinal) || href.StartsWith("/\\", StringComparison.Ordinal)) throw new ArgumentException("A window that keeps its opener is an address of this server (/path), and not a NewTab.", nameof(OwnWindow));
@@ -855,9 +865,13 @@ public sealed class PageHead(string? titleKey, string? titleText, string? subKey
     /// <summary>The page's tabs, right beside the title (<see cref="PageBody.HeadTabs"/>).</summary>
     internal IComponent? Tabs { get; init; }
 
+    /// <summary><see cref="PageBody.CompactHead"/>.</summary>
+    internal bool Compact { get; init; }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("page-head"u8); if (keepOnPhone) h.Class("keep-title"u8); if (Tabs is not null) h.Class("with-tabs"u8);
+        if (Compact) { h.Use("c/CompactHead.css"); h.Class("compact-head"u8); }
         if (back is not null)
         {
             h.Open(Tag.Span); h.Class("page-back"u8); if (BackIsList) h.Class("page-back-list"u8);
