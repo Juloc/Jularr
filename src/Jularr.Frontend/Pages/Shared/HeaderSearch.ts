@@ -1,6 +1,6 @@
 import { inserted } from "../../Modules/Navigation/PageSwap";
 
-// The header search on every page: from two letters, titles Discover keeps open under the field grouped by type (Pages/HeaderSearch, handler Suggestions),
+// The header search on every page: from two letters, titles Discover keeps open under the field grouped by type (Pages/Account/HeaderSearch, handler Suggestions),
 // asked once typing pauses and only the latest answer shown. Each group shows as many titles as the room allows, from six down to two. Arrow keys walk them,
 // Escape and leaving close them, Enter searches every type. The shell is swapped with every page, so the handlers are delegated.
 const pause = 150;

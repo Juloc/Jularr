@@ -7,7 +7,7 @@ using Jularr.Backend.Service.User.Discover.V1;
 using Jularr.Frontend.Framework;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Jularr.Frontend.Pages.HeaderSearch
+namespace Jularr.Frontend.Pages.Account.HeaderSearch
 {
     // What opens under the header search of the pages that stay here while typing (Pages/Shared/HeaderSearch.ts): the titles Discover keeps, grouped by type in the
     // service's order, each opening its title page, then all results on base's Discover. Only the handler answers; the search itself is Discover's.
