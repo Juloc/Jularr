@@ -474,34 +474,28 @@ public sealed class FavoriteCollectionDeletePage(BaseSessionBridge bridge, ReadC
 
     public static string Door(long id) => FavoritesPageBase.Path + "/collections/" + id.ToString(CultureInfo.InvariantCulture) + "/delete";
 
-    public override async ValueTask Load(PageContext c)
+    private static Error NotThere => Error.NotFound("collection_not_found", "No such collection.");
+
+    private static readonly Refusals Asked = new() { Off = Error.Forbidden("module_off", "Collections are off."), Missing = NotThere };
+
+    public override ValueTask Load(PageContext c) => Loading(c, async () =>
     {
-        if (await Find(c) is { } failed) c.Fail(failed);
+        if (!await Find(c)) c.Fail(NotThere);
+    }, Asked);
+
+    private async Task<bool> Find(PageContext c)
+    {
+        if (Id(c) is { } id)
+            _collection = (await read.ExecuteAsync<BaseDataList<CollectionV1>>(new CollectionsParametersV1(), c.Ct)).FirstOrDefault(x => x.Id == id && !x.IsSmart);
+        return _collection is not null;
     }
 
-    private async Task<Error?> Find(PageContext c)
+    public override ValueTask<PageResult> Post(PageContext c, FormData form) => Posting(c, async () =>
     {
-        await using var scope = await Bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return Error.Forbidden("no_account");
-        try
-        {
-            if (long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
-                _collection = (await read.ExecuteAsync<BaseDataList<CollectionV1>>(new CollectionsParametersV1(), c.Ct)).FirstOrDefault(x => x.Id == id && !x.IsSmart);
-        }
-        catch (SecurityException) { return Error.Forbidden("module_off", "Collections are off."); }
-        return _collection is null ? Error.NotFound("collection_not_found", "No such collection.") : null;
-    }
-
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
-    {
-        if (await Find(c) is { } failed) return PageResult.Fail(failed);
-        return await Posting(c, async () =>
-        {
-            try { await delete.ExecuteAsync<UpdateResult>(new CollectionParametersV1(_collection!.Id), default(NoData), c.Ct); }
-            catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("collection_not_found", "No such collection.")); }
-            return PageResult.Onward(FavoritesPageBase.Path, "favorites.collection.deleted");      // the page the person came from was the collection; it is gone, and the favourites are the place above it
-        });
-    }
+        if (!await Find(c)) return PageResult.Fail(NotThere);
+        await delete.ExecuteAsync<UpdateResult>(new CollectionParametersV1(_collection!.Id), default(NoData), c.Ct);
+        return PageResult.Onward(FavoritesPageBase.Path, "favorites.collection.deleted");      // the page the person came from was the collection; it is gone, and the favourites are the place above it
+    }, Asked);
 
     public override void Define(PageBody page)
     {

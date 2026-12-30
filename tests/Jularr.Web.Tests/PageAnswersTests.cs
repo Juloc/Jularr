@@ -69,6 +69,33 @@ public sealed class PageAnswersTests
         await app.StopAsync();
     }
 
+    /// <summary>What a page has no word of its own for is still no fault of the server: these addresses answered 500 for something that is gone.</summary>
+    [Fact]
+    public async Task WhatIsGoneIsNeverAServerError()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+
+        foreach (var path in new[] { "/activity/retry/999999", "/activity/dismiss/999999", "/admin/libraries/scan/999999", "/downloads/remove/999999", "/favorites/collections/999999/delete",
+                     "/admin/requests/rules/999999/delete", "/admin/profiles/999999/delete" })
+        {
+            var (status, _, body) = await PostAsync(app, path, admin, ("version", "1"));
+            Assert.True(status is HttpStatusCode.NotFound or HttpStatusCode.Forbidden, path + " answered " + (int)status + " " + body[..Math.Min(200, body.Length)]);
+        }
+
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public void OnlyARefusalOfTheBackendIsAnswered_AFaultOfThePageStaysAnError()
+    {
+        Assert.Null(Pages.Frame.Plain(Assert.Throws<KeyNotFoundException>(() => new Dictionary<string, string>()["made-up"])));
+        Assert.Null(Pages.Frame.Plain(Assert.Throws<UnauthorizedAccessException>(static void () => throw new UnauthorizedAccessException())));
+    }
+
     [Fact]
     public async Task AModuleThatIsOffAndAServiceThatCannotRunAnswerAsBefore()
     {
