@@ -210,7 +210,7 @@ public static class MediaCards
     /// <paramref name="selected"/> not null is the select mode: the card has a check box <c>id</c> with the work's id (ticked when true) in place of the availability tag.
     /// With <paramref name="back"/> (the page's own address) the cover does what its round key says: it plays or reads what is here and requests what can be requested; the title leads to the details.
     /// <paramref name="library"/>: the page only holds what is there, so only a title that is there in part says so.</summary>
-    public static MediaCard Card(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, bool? selected = null, int? rank = null, string? back = null, bool library = false)
+    public static MediaCard Card(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, bool? selected = null, int? rank = null, string? back = null, bool library = false, string? when = null, MenuItem? line = null)
     {
         var (availability, percent, count) = selected is null ? Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits) : (MediaAvailability.None, null, null);
         var play = back is not null && selected is null && (availability is MediaAvailability.Have or MediaAvailability.Partial) && x.PlayAssetId is { } asset && x.PlayAssetTypeId is { } type ? PlayHref(type, asset) : null;
@@ -219,7 +219,7 @@ public static class MediaCards
         var album = x.MediaTypeId == MediaType.Music && play is not null;
         return new MediaCard(x.Title, detailsHref)
         {
-            MenuItems = album ? [MenuItem.Link("listen.add", PlaylistAddPage.Album(x.Id, back!), Ic.Plus, dialog: true)] : null,
+            MenuItems = [.. album ? [MenuItem.Link("listen.add", PlaylistAddPage.Album(x.Id, back!), Ic.Plus, dialog: true)] : Array.Empty<MenuItem>(), .. line is { } more ? [more] : Array.Empty<MenuItem>()], When = when,
             Shape = Shape(x.MediaTypeId, mixed),
             Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Availability = availability, HaveUnsaid = library, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
@@ -232,7 +232,7 @@ public static class MediaCards
     }
 
     /// <summary>A started title: its cover with the key that goes on (<see cref="PlayHref"/>), the heart and a thin bar; how far the person is stands with the title.</summary>
-    public static MediaCard Started(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart, string? back = null)
+    public static MediaCard Started(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart, string? back = null, MenuItem? line = null)
     {
         var reading = x.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
         return new MediaCard(x.Title, detailsHref)
@@ -241,7 +241,7 @@ public static class MediaCards
             Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = true,
             Started = true, ProgressText = ContinueText(x, texts, brief: true),
             Progress = ContinuePercent(x), OverlayIcon = reading ? Ic.Book : "play", Heart = heart,
-            MenuItems = x.MediaTypeId == MediaType.Music && back is not null ? [MenuItem.Link("listen.add", PlaylistAddPage.Album(x.WorkId, back), Ic.Plus, dialog: true)] : null,
+            MenuItems = [.. x.MediaTypeId == MediaType.Music && back is not null ? [MenuItem.Link("listen.add", PlaylistAddPage.Album(x.WorkId, back), Ic.Plus, dialog: true)] : Array.Empty<MenuItem>(), .. line is { } more ? [more] : Array.Empty<MenuItem>()],
             CoverHref = PlayHref(x.MediaAssetTypeId, x.MediaAssetId),
         };
     }
@@ -255,7 +255,7 @@ public static class MediaCards
 
     /// <summary>The same title as a list item with everything known about it: rating (scale 10, one decimal in the language's form), at most two genres, description, its length or how much there is of it, how far the person is and the key that goes on.
     /// The title needs its details (<c>includeDetails</c>) for more than the rating and the monitored units. With <paramref name="back"/> (the page's own address) a title that is not here has the key that requests it.</summary>
-    public static MediaItem Item(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, int? rank = null, string[]? genres = null, string? back = null, bool? selected = null, bool library = false)
+    public static MediaItem Item(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, int? rank = null, string[]? genres = null, string? back = null, bool? selected = null, bool library = false, string? when = null, MenuItem? line = null)
     {
         var (availability, percent, count) = Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits);
         var started = x.ProgressStateId == ProgressStateType.InProgress;
@@ -276,7 +276,7 @@ public static class MediaCards
             Availability = library && availability == MediaAvailability.Have ? MediaAvailability.None : availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = started ? Math.Clamp(x.ProgressPercent, 0, 100) : null,
             ProgressText = started && x.PlayAssetTypeId is { } asset ? ContinueText(texts, asset, x.PlayUnitTypeId, x.PlayUnitNumber, x.PlayParentUnitNumber, x.PositionMs ?? 0, x.DurationMs, x.Progression) : null,
-            Heart = heart, SelectName = selected is null ? null : "id", Value = x.Id.ToString(CultureInfo.InvariantCulture), Selecting = selected is not null, Selected = selected == true,
+            Heart = heart, When = when, MenuItems = line is { } more ? [more] : null, SelectName = selected is null ? null : "id", Value = x.Id.ToString(CultureInfo.InvariantCulture), Selecting = selected is not null, Selected = selected == true,
         };
     }
 
@@ -321,14 +321,14 @@ public static class MediaCards
     private static string? Rating(LibraryItemV1 x, TextSet texts) => x.Rating is > 0 and { } rating ? OneDecimal(texts, rating) : null;
 
     /// <summary>A started title as a list item, with the same line and share as its card and the key that goes on.</summary>
-    public static MediaItem Item(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart = null)
+    public static MediaItem Item(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart = null, MenuItem? line = null)
     {
         var (percent, said) = (ContinuePercent(x), ContinueText(x, texts));
         return new(x.Title, detailsHref)
         {
             Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             // the next episode is not begun: it has no bar to stand beside
-            Progress = percent, ProgressText = said, Facts = percent is null && said is not null ? [said] : [], Primary = Key(x.MediaAssetTypeId, x.MediaAssetId, true), Heart = heart,
+            Progress = percent, ProgressText = said, Facts = percent is null && said is not null ? [said] : [], Primary = Key(x.MediaAssetTypeId, x.MediaAssetId, true), Heart = heart, MenuItems = line is { } more ? [more] : null,
         };
     }
 }

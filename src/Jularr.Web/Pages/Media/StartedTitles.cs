@@ -17,7 +17,7 @@ public static class StartedTitles
 
     public static string TextKey(LibraryKind? kind) => "explore.continue." + kind?.Key switch { null => "all", "manga" or "lightnovels" or "buecher" => "read", "musik" => "listen", "spiele" => "play", _ => "watch" };
 
-    public static MediaCard Card(ContinueItemV1 x, MediaListQuery query, TextSet texts) => MediaCards.Started(x, texts, query.Kind is null, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, query.Here), query.Here);
+    public static MediaCard Card(ContinueItemV1 x, MediaListQuery query, TextSet texts) => MediaCards.Started(x, texts, query.Kind is null, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, query.Here), query.Here, ContinueHidePage.Line(x.WorkId));
 
-    public static MediaItem Item(ContinueItemV1 x, MediaListQuery query, TextSet texts) => MediaCards.Item(x, texts, query.Kind is null, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, query.Here));
+    public static MediaItem Item(ContinueItemV1 x, MediaListQuery query, TextSet texts) => MediaCards.Item(x, texts, query.Kind is null, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, query.Here), ContinueHidePage.Line(x.WorkId));
 }

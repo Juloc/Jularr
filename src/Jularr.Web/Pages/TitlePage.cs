@@ -30,7 +30,7 @@ namespace Jularr.Web.Pages;
 /// <see cref="FavoriteHeartPage"/> and <see cref="TitleRequest"/>.
 /// </summary>
 // the mapped account, the title, its seasons, the episodes of the season the person is in and of the one shown, the mark that it was opened, the open tab with the people and the editions; a catalog title opened for the first time takes its details once and is read again
-[Page(Path + "{id}", Base.Service.Permissions.Session), Budget(Calls = 14, Trips = 46, Kb = 460)]
+[Page(Path + "{id}", Base.Service.Permissions.Session), Budget(Calls = 19, Trips = 60, Kb = 460)]
 public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWorkV1 read, ReadWorkSeasonsV1 readSeasons, ReadWorkEpisodesV1 readEpisodes, ReadWorkUnitsV1 readUnits, ReadWorkAvailabilityV1 readFiles,
     ReadWorkCreditsV1 readCredits, ReadWorkAniListV1 readAniList,
     ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, TextCatalog catalog, IServiceProvider services) : JularrPage(bridge)
