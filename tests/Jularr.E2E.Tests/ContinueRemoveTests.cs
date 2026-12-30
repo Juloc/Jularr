@@ -30,6 +30,12 @@ namespace Jularr.E2E.Tests
             var row = page.Locator("[data-swap=continue]");
             await Assertions.Expect(row.Locator(".media-card")).ToHaveCountAsync(2);
             var card = row.Locator(".media-card", new() { HasText = "Example Walk One" });
+            // a right click has the card's own line and the title's whole menu under it
+            await card.ClickAsync(new() { Button = MouseButton.Right });
+            var menu = page.Locator(".context-place .menu");
+            await Assertions.Expect(menu.Locator("button[form=continue-hide]")).ToHaveCountAsync(1);
+            await Assertions.Expect(menu.Locator("a[href='/title/9301']").First).ToBeVisibleAsync();
+            await page.Keyboard.PressAsync("Escape");
             await card.Locator(".media-tools summary").ClickAsync();
             await card.Locator("button[form=continue-hide]").ClickAsync();
 
