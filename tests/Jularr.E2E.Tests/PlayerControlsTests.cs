@@ -99,9 +99,7 @@ namespace Jularr.E2E.Tests
                 await page.SetViewportSizeAsync(1400, 900);
                 await page.GotoAsync("/watch/" + asset);
                 // the new pages have a sign-in of their own
-                await page.GetByLabel("User name").FillAsync(Owner.Username);
-                await page.GetByLabel("Password", new() { Exact = true }).FillAsync(Owner.Password);
-                await page.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
+                await Steps.SignInAsync(page, Owner.Username, Owner.Password);
                 await page.WaitForURLAsync("**/watch/*");
                 await page.WaitForFunctionAsync("() => document.querySelector('video').currentTime > 0.5");
 

@@ -13,13 +13,13 @@ namespace Jularr.E2E.Tests
             await using var jularr = await JularrInstance.StartAsync();
             using var playwright = await Playwright.CreateAsync();
             await using var browser = await playwright.Chromium.LaunchAsync();
-            var phoneContext = await browser.NewContextAsync(new BrowserNewContextOptions { BaseURL = jularr.Address.ToString() });
+            var phoneContext = await browser.NewContextAsync(new BrowserNewContextOptions { BaseURL = jularr.Address.ToString(), Locale = "en-US" });
             var phone = await phoneContext.NewPageAsync();
             await Owner.SetUpAndSignInAsync(phone);
             await jularr.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'Devices'");
 
             // The TV asks for a code and shows it with a QR code.
-            var tvContext = await browser.NewContextAsync(new BrowserNewContextOptions { BaseURL = jularr.Address.ToString() });
+            var tvContext = await browser.NewContextAsync(new BrowserNewContextOptions { BaseURL = jularr.Address.ToString(), Locale = "en-US" });
             var tv = await tvContext.NewPageAsync();
             await tv.GotoAsync("/Devices/Link");
             await tv.Locator("form button[type=submit]").Last.ClickAsync();
@@ -36,7 +36,7 @@ namespace Jularr.E2E.Tests
             await Assertions.Expect(phone.Locator("main")).ToContainTextAsync("The device is paired");
 
             // The TV looks again by itself and is signed in.
-            await tv.WaitForURLAsync(url => new Uri(url).AbsolutePath == "/", new PageWaitForURLOptions { Timeout = 30_000 });
+            await tv.WaitForURLAsync(url => new Uri(url).AbsolutePath == "/discover", new PageWaitForURLOptions { Timeout = 30_000 });
             Assert.AreEqual(1, await tv.Locator("main").CountAsync());
         }
 
@@ -47,7 +47,7 @@ namespace Jularr.E2E.Tests
             await using var jularr = await JularrInstance.StartAsync();
             using var playwright = await Playwright.CreateAsync();
             await using var browser = await playwright.Chromium.LaunchAsync();
-            var phoneContext = await browser.NewContextAsync(new BrowserNewContextOptions { BaseURL = jularr.Address.ToString() });
+            var phoneContext = await browser.NewContextAsync(new BrowserNewContextOptions { BaseURL = jularr.Address.ToString(), Locale = "en-US" });
             var phone = await phoneContext.NewPageAsync();
             await Owner.SetUpAndSignInAsync(phone);
             await jularr.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'Devices'");

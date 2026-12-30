@@ -101,7 +101,7 @@ namespace Jularr.E2E.Tests
 
             // The first page (setup) already offers the manifest and the worker takes over before anyone signs in.
             await page.GotoAsync("/");
-            await page.WaitForURLAsync("**/Setup**");
+            await page.WaitForURLAsync("**/setup**");
             await Assertions.Expect(page.Locator("link[rel=manifest]")).ToHaveAttributeAsync("href", "/manifest.webmanifest");
             await Assertions.Expect(page.Locator("meta[name=apple-mobile-web-app-capable]")).ToHaveAttributeAsync("content", "yes");
             await Assertions.Expect(page.Locator("meta[name=theme-color]")).ToHaveCountAsync(1);
@@ -116,15 +116,10 @@ namespace Jularr.E2E.Tests
 
             // Setup and sign-in work with the worker registered, and the signed-out sign-in page carries the same tags.
             await Owner.SetUpAndSignInAsync(page);
-            await page.GotoAsync("/Account/Logout");
-            await Steps.SubmitAsync(page, Steps.FormWith(page, "Sign out"));
-            await page.GotoAsync("/Account/Login");
+            await Steps.SignOutAsync(page);
             await Assertions.Expect(page.Locator("link[rel=manifest]")).ToHaveAttributeAsync("href", "/manifest.webmanifest");
             await Assertions.Expect(page.Locator("link[rel=apple-touch-icon]")).ToHaveCountAsync(1);
-            await page.FillAsync("[name=Username]", Owner.Username);
-            await page.FillAsync("[name=Password]", Owner.Password);
-            await page.Locator("form button[type=submit]").First.ClickAsync();
-            await page.WaitForURLAsync(url => !url.Contains("/Account/Login", StringComparison.Ordinal));
+            await Steps.SignInAsync(page, Owner.Username, Owner.Password);
 
             // The manifest names the app and every icon it lists resolves to an image.
             var manifest = await page.EvaluateAsync<System.Text.Json.JsonElement>("""

@@ -57,14 +57,14 @@ namespace Jularr.E2E.Tests
 
                 // The second person asks for an account; the Owner enables it.
                 await Steps.SetModuleAsync(page, "Let visitors ask for an account", true);
-                await SignOutAsync(page);
+                await Steps.SignOutAsync(page);
                 await page.GotoAsync("/Account/Register");
                 var form = Steps.FormWith(page, "Create account & request access");
                 await form.Locator("[name=Username]").FillAsync(Username);
                 await form.Locator("[name=Password]").FillAsync(Password);
                 await form.Locator("[name=PasswordConfirmation]").FillAsync(Password);
                 await Steps.SubmitAsync(page, form);
-                await SignInAsync(page, Owner.Username, Owner.Password);
+                await Steps.SignInAsync(page, Owner.Username, Owner.Password);
                 await page.GotoAsync("/Admin/Accounts");
                 await Steps.FollowAsync(page, page.Locator("tr", new() { HasText = Username }).GetByRole(AriaRole.Link, new() { Name = "Edit" }));
                 var account = page.Locator("main form", new() { Has = page.Locator("[name=IsEnabled]") });
@@ -90,8 +90,8 @@ namespace Jularr.E2E.Tests
                 await page.EvaluateAsync("() => new Promise(done => window.EJS_emulator.gameManager.FS.syncfs(false, done))");
 
                 // The second person, in the same browser, finds nothing of the first and uploads nothing.
-                await SignOutAsync(page);
-                await SignInAsync(page, Username, Password);
+                await Steps.SignOutAsync(page);
+                await Steps.SignInAsync(page, Username, Password);
                 await page.GotoAsync(game);
                 await GamePathTests.StartAsync(page, tap: false);
                 Assert.AreEqual("", await page.EvaluateAsync<string>(ReadMemory), "The second person got the save of the first.");
@@ -101,8 +101,8 @@ namespace Jularr.E2E.Tests
                     DO $$ BEGIN IF (SELECT count(*) FROM "GameSaves") <> 1 THEN RAISE EXCEPTION 'The second person has a save.'; END IF; END $$
                     """);
 
-                await SignOutAsync(page);
-                await SignInAsync(page, Owner.Username, Owner.Password);
+                await Steps.SignOutAsync(page);
+                await Steps.SignInAsync(page, Owner.Username, Owner.Password);
                 await page.GotoAsync(game);
                 await GamePathTests.StartAsync(page, tap: false);
                 Assert.AreEqual(Memory, await page.EvaluateAsync<string>(ReadMemory), "The first person lost the save.");
@@ -112,21 +112,6 @@ namespace Jularr.E2E.Tests
                 await Evidence.SaveAsync(page, "game-saves");
                 throw;
             }
-        }
-
-        private static async Task SignOutAsync(IPage page)
-        {
-            await page.GotoAsync("/Account/Logout");
-            await Steps.SubmitAsync(page, Steps.FormWith(page, "Sign out"));
-        }
-
-        private static async Task SignInAsync(IPage page, string username, string password)
-        {
-            await page.GotoAsync("/Account/Login");
-            await page.FillAsync("[name=Username]", username);
-            await page.FillAsync("[name=Password]", password);
-            await page.Locator("form button[type=submit]").First.ClickAsync();
-            await page.WaitForURLAsync(url => !url.Contains("/Account/Login", StringComparison.Ordinal));
         }
     }
 }

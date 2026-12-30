@@ -31,7 +31,7 @@ namespace Jularr.E2E.Tests
             await Assertions.Expect(page.Locator(".error-state")).ToHaveCountAsync(0);
 
             // A link inside the application that leads nowhere swaps the error page in place and keeps the shell.
-            await page.EvaluateAsync("document.querySelector('#app-content').insertAdjacentHTML('beforeend', '<a id=\"dead\" href=\"/dead-link\">x</a>')");
+            await page.EvaluateAsync("document.querySelector('main').insertAdjacentHTML('beforeend', '<a id=\"dead\" href=\"/dead-link\">x</a>')");
             await page.Locator("#dead").ClickAsync();
             await Assertions.Expect(page.Locator(".app-layout .error-state__title")).ToHaveTextAsync("404 Not Found");
 
@@ -67,13 +67,17 @@ namespace Jularr.E2E.Tests
             var page = browser.Page;
             await Owner.SetUpAndSignInAsync(page);
 
-            // Every page that reads one entity by its id answers with the same styled page as an unknown address.
-            foreach (var address in new[]
+            // Every page that reads one entity by its id answers with the same styled page as an unknown address: the administration with that page, a
+            // person's address (also one as the old pages wrote it) with the error card of the pages on base.
+            foreach (var address in new[] { "/Details/99999999", "/Player/99999999", "/Read/99999999", "/Game/99999999", "/People/99999999", "/Franchise/99999999", "/Collections/99999999" })
             {
-                "/Details/99999999", "/Player/99999999", "/Read/99999999", "/Game/99999999", "/People/99999999", "/Franchise/99999999", "/Collections/99999999",
-                "/Admin/Works/99999999", "/Admin/Works/99999999/Markers", "/Admin/Wanted/99999999", "/Admin/Wanted/99999999/Search",
-                "/Admin/Acquisition/Profiles/99999999"
-            })
+                var response = await page.GotoAsync(address);
+                Assert.AreEqual(404, response!.Status, address);
+                await Assertions.Expect(page.Locator(".auth-card h1")).ToHaveTextAsync("Page not found");
+                await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Back to the start", Exact = true })).ToHaveCountAsync(1);
+            }
+
+            foreach (var address in new[] { "/Admin/Works/99999999", "/Admin/Works/99999999/Markers", "/Admin/Wanted/99999999", "/Admin/Wanted/99999999/Search", "/Admin/Acquisition/Profiles/99999999" })
             {
                 var response = await page.GotoAsync(address);
                 Assert.AreEqual(404, response!.Status, address);
@@ -134,14 +138,18 @@ namespace Jularr.E2E.Tests
             var cards = page.Locator(".media-card");
             await Assertions.Expect(cards).ToHaveCountAsync(2);
 
-            // The title without any poster renders the placeholder from the server; the one whose image does not load swaps to it in the browser.
-            await Assertions.Expect(page.Locator(".media-card__art .no-cover")).ToHaveCountAsync(2);
-            await Assertions.Expect(page.Locator(".media-card__art img.media-image")).ToHaveCountAsync(0);
-            await Assertions.Expect(page.Locator(".media-card__art .no-cover svg")).ToHaveCountAsync(2);
-            var art = await cards.First.Locator(".media-card__art").BoundingBoxAsync();
-            var cover = await cards.First.Locator(".no-cover").BoundingBoxAsync();
-            Assert.AreEqual(art!.Width, cover!.Width, 1);
-            Assert.AreEqual(art.Height, cover.Height, 1);
+            // The title without any poster renders the sign of its kind from the server; the one whose image does not load swaps to it in the browser.
+            await Assertions.Expect(page.Locator(".media-card .media-pic .pic-sign")).ToHaveCountAsync(2);
+            await Assertions.Expect(page.Locator(".media-card .media-pic img")).ToHaveCountAsync(0);
+
+            // Both keep the shape of a cover, with the sign inside it.
+            var first = await cards.First.Locator(".media-pic").BoundingBoxAsync();
+            var second = await cards.Last.Locator(".media-pic").BoundingBoxAsync();
+            var sign = await cards.First.Locator(".pic-sign").BoundingBoxAsync();
+            Assert.AreEqual(first!.Width, second!.Width, 1);
+            Assert.AreEqual(first.Height, second.Height, 1);
+            Assert.AreEqual(1.5, first.Height / first.Width, 0.05);
+            Assert.IsTrue(sign!.X >= first.X && sign.Y >= first.Y && sign.X + sign.Width <= first.X + first.Width && sign.Y + sign.Height <= first.Y + first.Height);
         }
     }
 }
