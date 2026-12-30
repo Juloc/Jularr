@@ -61,8 +61,15 @@ namespace Jularr.Backend.Service.Admin.Provider.V1
             var baseUrl = ProviderLogic.ServerAddress(Data.BaseUrl, nameof(SaveMediaServerDataV1.BaseUrl));
 
             var type = Parameters.MediaServerTypeId;
-            var apiKey = Data.ApiKey ?? (await _servers.ConnectAsync(Context, type, CancellationToken))?.ApiKey
-                ?? throw new DataValidationException(nameof(SaveMediaServerDataV1.ApiKey), "required");
+            var apiKey = Data.ApiKey;
+            if (apiKey is null)
+            {
+                var stored = await _servers.ConnectAsync(Context, type, CancellationToken);
+                apiKey = stored is not null && StoredSecretRule.SameServer(baseUrl.AbsoluteUri, stored.BaseUrl.AbsoluteUri)
+                    ? stored.ApiKey
+                    : throw new DataValidationException(nameof(SaveMediaServerDataV1.ApiKey), "required");
+            }
+
             var connection = new MediaServerConnection(baseUrl, apiKey, MediaServers.Dialect(type));
             var server = await _servers.ReadServerAsync(connection, CancellationToken);
             if (!MediaServerLogic.IsSupported(type, server.Version))

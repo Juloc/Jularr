@@ -233,16 +233,12 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
                 return null;
             }
 
-            // Only a SAB connection with a stored secret needs its previous protected key.
-            AcquisitionConnectionData? stored = null;
-            if (Data.AcquisitionConnectionTypeId == AcquisitionConnectionType.Sabnzbd && Data.ApiKey is null)
+            // An omitted secret is the stored one, and it is only sent to its own server.
+            var stored = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadSql.ReadRequiredAsync<AcquisitionConnectionData>(
+                AcquisitionConnectionLogic.ReadAcquisitionConnectionStatement(Parameters.AcquisitionConnectionId), ct), CancellationToken, SqlAccessMode.ReadOnly);
+            if (stored.AcquisitionConnectionTypeId == Data.AcquisitionConnectionTypeId)
             {
-                stored = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadSql.ReadRequiredAsync<AcquisitionConnectionData>(
-                    AcquisitionConnectionLogic.ReadAcquisitionConnectionStatement(Parameters.AcquisitionConnectionId), ct), CancellationToken, SqlAccessMode.ReadOnly);
-            }
-            else
-            {
-                await Context.ExecuteBatchAsync((_, _) => Task.FromResult(true), CancellationToken, SqlAccessMode.ReadOnly);
+                AcquisitionConnectionLogic.RequireSecretsForServer(stored, Data.BaseUrl, Data.Host, Data.Port, Data.UseSsl, Data.ApiKey is not null, Data.Password is not null);
             }
 
             return await AcquisitionConnectionInput.DiscoverCompleteFolderAsync(Data, stored, _protector, _sabnzbd, _qbittorrent, CancellationToken);
