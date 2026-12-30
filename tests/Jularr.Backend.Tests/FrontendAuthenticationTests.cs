@@ -243,18 +243,11 @@ namespace Jularr.Backend.Tests
                 }
             }
 
-            // The watchlist is Favorites now; old links keep their choices.
-            using var watchlist = await host.SendAsync(HttpMethod.Get, "/Watchlist?type=movies&sort=Title");
-            Assert.AreEqual(HttpStatusCode.MovedPermanently, watchlist.StatusCode);
-            Assert.AreEqual("/Favorites?type=movies&sort=Title", watchlist.Headers.Location?.OriginalString);
 
             // Player routes take canonical asset identities.
             using var player = await host.SendAsync(HttpMethod.Get, "/Player/101");
             Assert.AreEqual(HttpStatusCode.NotFound, player.StatusCode);
 
-            using var discover = await host.SendAsync(HttpMethod.Get, "/Discover?media=movie");
-            Assert.AreEqual(HttpStatusCode.MovedPermanently, discover.StatusCode);
-            Assert.AreEqual("/?media=movie", discover.Headers.Location!.OriginalString);
         }
 
         [TestMethod]

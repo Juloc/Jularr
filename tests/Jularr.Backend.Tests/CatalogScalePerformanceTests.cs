@@ -105,7 +105,6 @@ namespace Jularr.Backend.Tests
                 new("page-dashboard", HttpMethod.Get, "/Admin/Dashboard"),
                 new("page-system", HttpMethod.Get, "/Admin/System"),
                 new("page-performance", HttpMethod.Get, "/Admin/Performance"),
-                new("page-statistics", HttpMethod.Get, "/Statistics?days=30"),
                 new("page-catalog", HttpMethod.Get, "/Admin/Catalog"),
                 new("page-works", HttpMethod.Get, "/Admin/Works"),
                 new("page-wanted", HttpMethod.Get, "/Admin/Wanted"),

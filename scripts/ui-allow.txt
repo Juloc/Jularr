@@ -2312,14 +2312,6 @@ class	src/Jularr.Frontend/Pages/User/Collection/Collection.cshtml.cs	button
 class	src/Jularr.Frontend/Pages/User/Collection/Collection.cshtml.cs	collection-grid
 class	src/Jularr.Frontend/Pages/User/Collection/Collection.cshtml.cs	media-grid
 class	src/Jularr.Frontend/Pages/User/Collection/Collection.cshtml.cs	media-grid__entry
-class	src/Jularr.Frontend/Pages/User/Companion/Companion.cshtml.cs	companion
-class	src/Jularr.Frontend/Pages/User/Companion/Companion.cshtml.cs	companion__actions
-class	src/Jularr.Frontend/Pages/User/Companion/Companion.cshtml.cs	companion__claim
-class	src/Jularr.Frontend/Pages/User/Companion/Companion.cshtml.cs	companion__controls
-class	src/Jularr.Frontend/Pages/User/Companion/Companion.cshtml.cs	companion__hint
-class	src/Jularr.Frontend/Pages/User/Companion/Companion.cshtml.cs	companion__intro
-class	src/Jularr.Frontend/Pages/User/Companion/Companion.cshtml.cs	companion__pair
-class	src/Jularr.Frontend/Pages/User/Companion/Companion.cshtml.cs	companion__seek
 class	src/Jularr.Frontend/Pages/User/Details/Details.Blocks.cs	details-block
 class	src/Jularr.Frontend/Pages/User/Details/Details.Blocks.cs	details-block__all
 class	src/Jularr.Frontend/Pages/User/Details/Details.Blocks.cs	details-block__heading
@@ -2653,8 +2645,6 @@ class	src/Jularr.Frontend/Pages/User/Favorites/Favorites.Parts.cs	favorites-tool
 class	src/Jularr.Frontend/Pages/User/Favorites/Favorites.Parts.cs	media-grid
 class	src/Jularr.Frontend/Pages/User/Favorites/Favorites.Parts.cs	media-grid
 class	src/Jularr.Frontend/Pages/User/Favorites/Favorites.Parts.cs	ui-page-error
-class	src/Jularr.Frontend/Pages/User/Franchise/Franchise.cshtml.cs	franchise-grid
-class	src/Jularr.Frontend/Pages/User/Franchise/Franchise.cshtml.cs	media-grid
 class	src/Jularr.Frontend/Pages/User/Game/Game.cshtml.cs	button
 class	src/Jularr.Frontend/Pages/User/Game/Game.cshtml.cs	button
 class	src/Jularr.Frontend/Pages/User/Game/Game.cshtml.cs	button
@@ -2690,8 +2680,6 @@ class	src/Jularr.Frontend/Pages/User/Library/Library.cshtml.cs	media-grid
 class	src/Jularr.Frontend/Pages/User/Notifications/Notifications.cshtml.cs	(expression)
 class	src/Jularr.Frontend/Pages/User/Notifications/Notifications.cshtml.cs	notifications
 class	src/Jularr.Frontend/Pages/User/Notifications/Notifications.cshtml.cs	notifications__time
-class	src/Jularr.Frontend/Pages/User/Person/Person.cshtml.cs	media-grid
-class	src/Jularr.Frontend/Pages/User/Person/Person.cshtml.cs	person-grid
 class	src/Jularr.Frontend/Pages/User/Player/Player.cshtml.cs	button
 class	src/Jularr.Frontend/Pages/User/Player/Player.cshtml.cs	player__about-context
 class	src/Jularr.Frontend/Pages/User/Player/Player.cshtml.cs	player__about-heading

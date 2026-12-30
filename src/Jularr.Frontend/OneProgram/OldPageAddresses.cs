@@ -46,10 +46,20 @@ public static class OldPageAddresses
         ["movies"] = "filme", ["series"] = "serien", ["anime"] = "anime", ["manga"] = "manga", ["lightnovels"] = "lightnovels", ["books"] = "buecher", ["music"] = "musik", ["games"] = "spiele"
     };
 
+    private static bool IsRead(HttpRequest request) => (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)) && !request.Query.ContainsKey("handler");
+
+    // Whether a read asks for an old address of the table, written as the old pages wrote it (with a capital, or "/"). Routing ignores letter case, so
+    // "/Library" also matches the new "/library": such a request must not leave for base's pages before it is led on.
+    public static bool Leads(HttpRequest request)
+    {
+        var path = request.Path.Value ?? "";
+        return IsRead(request) && (path == "/" || path.Any(char.IsUpper)) && Target(path, request.Query) is { } target && !string.Equals(target.Split('?')[0], path, StringComparison.Ordinal);
+    }
+
     public static void UseOldPageAddresses(this WebApplication app) => app.Use(async (context, next) =>
     {
         var request = context.Request;
-        if ((HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)) && !request.Query.ContainsKey("handler")
+        if (IsRead(request)
             && (Target(request.Path.Value ?? "", request.Query) ?? await PlayerAsync(context)) is { } target
             // never to the very address that was asked: should a new page be missing there, the old one answers instead of going round in circles
             && !string.Equals(target.Split('?')[0], request.Path.Value, StringComparison.Ordinal))

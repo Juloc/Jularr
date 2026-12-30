@@ -15,12 +15,13 @@ namespace Jularr.Frontend.OneProgram;
 // - compression, static files, error pages: base has its own; no page with a form token is compressed over HTTPS.
 // - rate limiter, cookie sign-in, authorization: base's pages have their own session, rights, form tokens and limits.
 // - setup gate, page timings, texts of the old pages: for Razor pages only.
+// An old address that only differs in letter case from a new one stays here, so it is led on (OldPageAddresses) before base's page would answer.
 public static class BaseRequests
 {
     public static void UseBaseRequests(this WebApplication app)
     {
         app.UseRouting();
-        app.MapWhen(BaseApp.IsBaseRequest, branch =>
+        app.MapWhen(context => BaseApp.IsBaseRequest(context) && !OldPageAddresses.Leads(context.Request), branch =>
         {
             branch.Use((context, next) =>
             {

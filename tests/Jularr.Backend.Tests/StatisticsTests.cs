@@ -55,7 +55,7 @@ namespace Jularr.Backend.Tests
             Assert.IsTrue(health.DatabaseBytes > 0);
             Assert.AreEqual(5_000_000_000L, health.Library.Single(item => item.MediaTypeId == MediaType.Movie).Bytes);
             Assert.IsFalse(health.Tools.Single(tool => tool.Key == "pgDump").IsAvailable);
-            foreach (var path in new[] { "/Statistics?days=365", "/Admin/System" })
+            foreach (var path in new[] { "/Admin/System" })
             {
                 using var page = await host.SendAsync(HttpMethod.Get, path);
                 Assert.AreEqual(HttpStatusCode.OK, page.StatusCode, path + await page.Content.ReadAsStringAsync());

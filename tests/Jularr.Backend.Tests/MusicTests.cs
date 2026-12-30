@@ -127,17 +127,9 @@ namespace Jularr.Backend.Tests
             StringAssert.Contains(html, "player__title\">One<");
 
             // Each artist or author is one person, whatever their name contains, and leads to everything credited to them.
-            using var details = await host.SendAsync(HttpMethod.Get, "/Details/10");
-            StringAssert.Contains(await details.Content.ReadAsStringAsync(), "href=\"/People/1\">Earth, Wind &amp; Fire<");
-            using var book = await host.SendAsync(HttpMethod.Get, "/Details/30");
-            StringAssert.Contains(await book.Content.ReadAsStringAsync(), "href=\"/People/3\">Bo Ray<");
             using var credited = await host.SendAsync(HttpMethod.Get, "/api/v1/people/1/works");
             Assert.AreEqual(HttpStatusCode.OK, credited.StatusCode, await credited.Content.ReadAsStringAsync());
             CollectionAssert.AreEquivalent(new[] { 10L, 20L }, (await credited.Content.ReadFromJsonAsync<PageResult<Jularr.Backend.Data.User.Library.V1.LibraryItemV1>>())!.Items.Select(item => item.Id).ToArray());
-            using var personPage = await host.SendAsync(HttpMethod.Get, "/People/1");
-            var personHtml = await personPage.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, personPage.StatusCode, personHtml);
-            StringAssert.Contains(personHtml, "Other Album");
             using var nobody = await host.SendAsync(HttpMethod.Get, "/api/v1/people/99");
             Assert.AreEqual(HttpStatusCode.NotFound, nobody.StatusCode);
         }

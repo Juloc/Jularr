@@ -767,28 +767,15 @@ namespace Jularr.Backend.Tests
             var franchiseId = (long)(await host.ScalarAsync("SELECT \"FranchiseId\" FROM \"Works\" WHERE \"Id\" = " + workId))!;
             Assert.AreEqual("The Matrix Collection", await host.ScalarAsync("SELECT franchise.\"Name\" FROM \"Franchises\" AS franchise JOIN \"FranchiseExternalIdentities\" AS identity ON identity.\"FranchiseId\" = franchise.\"Id\" WHERE identity.\"Namespace\" = 'tmdb' AND identity.\"Value\" = '2344'"));
 
-            // The series lists its titles and the details link to it.
+            // The series lists its titles.
             using var series = await host.SendAsync(HttpMethod.Get, "/api/v1/franchises/" + franchiseId + "/works");
             Assert.AreEqual(HttpStatusCode.OK, series.StatusCode, await series.Content.ReadAsStringAsync());
             Assert.AreEqual(workId, (await series.Content.ReadFromJsonAsync<PageResult<LibraryItemV1>>())!.Items.Single().Id);
-            using var page = await host.SendAsync(HttpMethod.Get, "/Franchise/" + franchiseId);
-            StringAssert.Contains(await page.Content.ReadAsStringAsync(), "The Matrix Collection");
-            using var details = await host.SendAsync(HttpMethod.Get, "/Details/" + workId);
-            StringAssert.Contains(await details.Content.ReadAsStringAsync(), "/Franchise/" + franchiseId);
 
-            // With another title in the series, the details show the series as related works.
-            await host.Fixture.RunSqlAsync("INSERT INTO \"Works\" (\"MediaTypeId\", \"CanonicalTitle\", \"ReleaseYear\", \"FranchiseId\") VALUES (1, 'The Matrix Revolutions', 2003, " + franchiseId + ")");
-            using var related = await host.SendAsync(HttpMethod.Get, "/Details/" + workId);
-            var relatedHtml = await related.Content.ReadAsStringAsync();
-            StringAssert.Contains(relatedHtml, "The Matrix Revolutions");
-            StringAssert.Contains(relatedHtml, "href=\"/Franchise/" + franchiseId + "\"");
-
-            // Switched off, neither the series nor the link remain.
+            // Switched off, the series is not there.
             await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = FALSE WHERE \"Key\" = 'Franchises'");
             using var off = await host.SendAsync(HttpMethod.Get, "/api/v1/franchises/" + franchiseId);
             Assert.AreEqual(HttpStatusCode.Forbidden, off.StatusCode);
-            using var plain = await host.SendAsync(HttpMethod.Get, "/Details/" + workId);
-            Assert.IsFalse((await plain.Content.ReadAsStringAsync()).Contains("/Franchise/", StringComparison.Ordinal));
         }
 
         [TestMethod]
