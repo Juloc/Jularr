@@ -93,6 +93,25 @@ jobs:
         run: |
           docker compose cp "${RUNNER_TEMP}/jularr-chrome/chrome-linux64" jularr:/tmp/chrome-runtime-check
           docker compose exec -T jularr sh -c 'test "$(id -u)" -ne 0 && /tmp/chrome-runtime-check/chrome --version'
+      # Jularr refuses an archive with a link by what the pinned 7-Zip lists (ArchiveTools.LeadsOut): these are the lines it looks for.
+      - name: The pinned 7-Zip names a link in an archive
+        env:
+          JULARR_VERSION: ci
+          JULARR_DB_PASSWORD: ci-only-database-password
+        run: |
+          docker compose exec -T jularr sh -c '
+            set -eu
+            test "$(command -v 7zz)" = /usr/local/bin/7zz
+            cd "$(mktemp -d)"
+            echo page > page.txt
+            ln -s /data way
+            for type in 7z zip; do
+              7zz a -snl "links.$type" page.txt way > /dev/null
+              7zz l -slt -ba -- "links.$type" | tee list.txt
+              grep -qE "^(Attributes = .* l|Symbolic Link = .)" list.txt
+              grep -qx "Path = page.txt" list.txt
+              test "$(grep -c "^Path = /" list.txt)" = 0
+            done'
       - name: Healthy only once it serves, tini as PID 1, and a clean stop within the budget
         env:
           JULARR_VERSION: ci
