@@ -345,14 +345,6 @@ namespace Jularr.Frontend.Pages.User.Discover
                 tools.Add(Drawer.Opener(new Button([.. filter]).IconOnly(texts["discover.filter.open"]).Class("button button--icon discover-bar__tool"), "discover-panel", "filter"));
             }
 
-            // The vertical feed of the chosen types, one title at a time with its trailer.
-            if (!searching)
-            {
-                var feedTypes = TypeParameter([.. Chosen.Select(scope => scope.Slug)]);
-                tools.Add(new A(new Icon("play", assets, 16), new Span(new Text("discover.explore.title"))).Class("button discover-bar__explore")
-                    .Attribute("href", "/Discover/Feed" + (feedTypes is null ? "" : "?type=" + Uri.EscapeDataString(feedTypes).Replace("%2C", ","))));
-            }
-
             tools.Add(Drawer.Opener(new Button(new Icon("settings", assets, 16)).IconOnly(texts["discover.view.open"]).Class("button button--icon discover-bar__tool"), "discover-panel", "view"));
             top.Add(new Div([.. tools]).Class("discover-bar__tools"));
 

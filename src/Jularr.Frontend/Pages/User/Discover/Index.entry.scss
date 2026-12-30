@@ -331,21 +331,9 @@
     .discover-genres { margin-top: 10px; }
 }
 
-// The entry to the Explore feed: a button of the bar's tools, as high as the filter button.
-.discover-bar__explore.button {
-    gap: 7px;
-    min-height: 40px;
-    padding: 0 14px 0 12px;
-    font-size: 14px;
-    font-weight: 650;
-
-    @media (max-width: 640px) { min-height: 38px; padding: 0 12px 0 10px; }
-}
-
-// A phone keeps the types and the bar's buttons on one line: Filter and Explore become round icons, the filter count stays on its icon.
+// A phone keeps the types and the bar's buttons on one line: Filter becomes a round icon, the filter count stays on its icon.
 @media (max-width: 640px) {
-    .discover-bar__filters.button,
-    .discover-bar__explore.button {
+    .discover-bar__filters.button {
         position: relative;
         justify-content: center;
         width: 38px;
