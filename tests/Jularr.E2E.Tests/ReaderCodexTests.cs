@@ -96,7 +96,7 @@ namespace Jularr.E2E.Tests
         private static async Task OpenLanguageAsync(IPage page)
         {
             var more = page.Locator(".reader__tools [popovertarget=reader-more]");
-            await Assertions.Expect(page.Locator(".reader__content")).ToBeVisibleAsync();
+            await Assertions.Expect(page.Locator(".reader[data-antiforgery]")).ToBeAttachedAsync();
             if (!await page.Locator("#reader-language").IsVisibleAsync())
             {
                 if (!await page.Locator("#reader-more").IsVisibleAsync())

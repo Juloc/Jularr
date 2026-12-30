@@ -13,6 +13,7 @@ namespace Jularr.E2E.Tests
             await using var jularr = await JularrInstance.StartAsync(new Dictionary<string, string>());
             await using var session = await BrowserSession.StartAsync(jularr);
             var page = session.Page;
+            await Owner.SetUpAndSignInAsync(page);
             await jularr.RunSqlAsync("""
                 UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" IN ('Notifications', 'Devices');
                 INSERT INTO "AccountSessions" ("AccountId", "ActiveProfileId", "TokenHash", "ExpiresAt", "DeviceName", "DevicePlatform")
@@ -32,7 +33,7 @@ namespace Jularr.E2E.Tests
             await page.GetByRole(AriaRole.Link, new() { Name = "Edit device" }).ClickAsync();
             await page.GetByLabel("Device name").FillAsync("Kitchen");
             await page.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
-            await Assertions.Expect(page.GetByText("Kitchen")).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByText("Kitchen").First).ToBeVisibleAsync();
             await page.GetByRole(AriaRole.Link, new() { Name = "Edit device" }).ClickAsync();
             await page.GetByRole(AriaRole.Link, new() { Name = "Remove device" }).ClickAsync();
             await Assertions.Expect(page.GetByText("has to be paired again")).ToBeVisibleAsync();
