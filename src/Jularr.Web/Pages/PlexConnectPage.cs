@@ -2,6 +2,7 @@ using System.Globalization;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Jularr.Backend.Logic.Security;
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Admin.Provider.V1;
 using Jularr.Backend.Data.Common;
@@ -70,7 +71,7 @@ public sealed class PlexConnectPage(BaseSessionBridge bridge, ReadPlexServerV1 r
                     {
                         // the stored token is never sent to another server: a changed server needs the token typed again
                         var stored = await readPlex.ExecuteAsync<PlexServerDetailsV1>(new PlexServerParametersV1(), c.Ct);
-                        if (token.Length == 0 && !string.IsNullOrEmpty(stored.BaseUrl) && !MediaServersPage.SameServer(url, stored.BaseUrl)) return Wrong("token", "required");
+                        if (token.Length == 0 && !string.IsNullOrEmpty(stored.BaseUrl) && !StoredSecretRule.SameServer(url, stored.BaseUrl)) return Wrong("token", "required");
                         var test = await savePlex.ExecuteAsync<PlexServerTestV1>(new PlexServerParametersV1(), new SavePlexServerDataV1(url, token.Length == 0 ? null : token), c.Ct);
                         return PageResult.Redirect(Path + "?step=2", "plexconnect.hint.connected", [("libraries", test.Sections.Length)]);
                     }

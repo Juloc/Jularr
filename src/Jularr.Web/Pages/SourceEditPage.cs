@@ -8,6 +8,7 @@ using Jularr.Backend.Data.Admin.Acquisition.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Logic.Security;
 using Jularr.Backend.Service.Admin.Acquisition.V1;
 using Jularr.Backend.Service.Core;
 
@@ -120,6 +121,13 @@ public sealed class SourceEditPage(BaseSessionBridge bridge, ReadAcquisitionConn
 
                 var wrong = new Dictionary<string, string>();
                 var data = Read(form, type, stored, wrong);
+                // another server needs the stored key and password typed again; both are named at once
+                if (stored is not null && data.BaseUrl is { Length: > 0 } && !StoredSecretRule.SameServer(data.BaseUrl, stored.BaseUrl))
+                {
+                    if (stored.HasApiKey && data.ApiKey is null) wrong["key"] = "required";
+                    if (type == AcquisitionConnectionType.OpenSubtitles && data.Password is null) wrong["password"] = "required";
+                }
+
                 if (wrong.Count > 0) return WrongFields(wrong);
                 if (isNew) await create.ExecuteAsync<CreateAcquisitionConnectionResultV1>(data, c.Ct);
                 else await update.ExecuteAsync<UpdateResult>(new AcquisitionConnectionParametersV1(id), data, c.Ct);
