@@ -86,7 +86,7 @@ public sealed class NewPages
             "title-menu" or "page-menu" or "continue" => Covers,
             "admin" or "works" or "works-more" or "downloads" or "activity" or "maintenance" or "vpn" => NewPageAreas.Admin,
             "calendar" or "calendar-days" => NewPageAreas.Calendar,
-            "discover" or "discover-rows" or "discover-online" => NewPageAreas.Discover,
+            "discover" or "discover-rows" or "discover-online" or "discover-found" => NewPageAreas.Discover,
             "library" or "library-rows" or "games" => NewPageAreas.Library,
             // the play screen is reached from the game files and from a title
             "play" => NewPageAreas.Library | NewPageAreas.Title,
