@@ -1,7 +1,9 @@
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Storage;
 using Jularr.Backend.Data.Logic.Storage;
 using Jularr.Backend.Data;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Security;
 
 namespace Jularr.Backend.Logic.Storage
 {
@@ -70,6 +72,14 @@ namespace Jularr.Backend.Logic.Storage
 
         public static async Task UpdateStorageMountAsync(this LogicContext ctx, StorageMountSaveData data, CancellationToken ct)
         {
+            // A stored password stays with its host and account.
+            if (data.StorageProtocolTypeId == StorageProtocolType.Smb && data.ProtectedPassword is null
+                && await ctx.ReadStorageMountAsync(data.Id!.Value, ct) is var stored && stored.ProtectedPassword is not null
+                && !StoredSecretRule.SameShareAccount(data.Host, data.Username, data.Domain, stored.Host, stored.Username, stored.Domain))
+            {
+                throw new DataValidationException("Password", "required");
+            }
+
             // Preserve omitted SMB credentials.
             var sql = new SqlStatement();
             sql.Statement =
@@ -124,7 +134,7 @@ namespace Jularr.Backend.Logic.Storage
             sql.Parameters.Add(new StorageMountParameters(data.StorageMountId));
             var current = await ctx.ReadRequiredAsync<StorageSynologyData>(sql, ct);
             if (data.SynologyUrl is not null && data.SynologyProtectedPassword is null
-                && (current.SynologyProtectedPassword is null || current.SynologyUrl != data.SynologyUrl || current.SynologyUsername != data.SynologyUsername))
+                && (current.SynologyProtectedPassword is null || !StoredSecretRule.SameServer(data.SynologyUrl, current.SynologyUrl) || current.SynologyUsername != data.SynologyUsername))
             {
                 throw new DataValidationException(nameof(StorageSynologyData.SynologyProtectedPassword), "required");
             }
