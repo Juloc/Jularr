@@ -83,17 +83,17 @@ public sealed class NewPages
             // the heart, the request and the menu of a cover, and taking them back, belong to every page that shows them
             "favorites" when segments is [_, "heart" or "undo", ..] => Covers,
             "title" when segments is [_, _, "request"] => Covers,
-            "title-menu" or "page-menu" => Covers,
+            "title-menu" or "page-menu" or "continue" => Covers,
             "admin" or "works" or "works-more" or "downloads" or "activity" or "maintenance" or "vpn" => NewPageAreas.Admin,
             "calendar" or "calendar-days" => NewPageAreas.Calendar,
-            "discover" or "discover-rows" or "discover-online" => NewPageAreas.Discover,
+            "discover" or "discover-rows" or "discover-online" or "discover-found" => NewPageAreas.Discover,
             "library" or "library-rows" or "games" => NewPageAreas.Library,
             // the play screen is reached from the game files and from a title
             "play" => NewPageAreas.Library | NewPageAreas.Title,
             "favorites" or "favorites-rows" => NewPageAreas.Favorites,
             "requests" or "requests-rows" => NewPageAreas.Requests,
             "statistics" => NewPageAreas.Statistics,
-            "title" or "title-similar" or "person" or "person-part" or "release-part" or "song-heart" => NewPageAreas.Title,
+            "title" or "title-similar" or "title-relation" or "person" or "person-part" or "release-part" or "song-heart" => NewPageAreas.Title,
             "watch" or "reader" or "listen" or "playlist-add" or "playlist" or "playlist-edit" or "music-release" => NewPageAreas.All & ~NewPageAreas.Admin,
             // the size of the covers, for every page that shows some
             "media-size" => NewPageAreas.All & ~NewPageAreas.Admin,

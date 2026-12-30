@@ -55,17 +55,18 @@ public sealed class TitleSimilar(BaseSessionBridge bridge, IHttpContextAccessor 
     private TextSet _texts = TextSet.Empty;
     private string _back = "/";
     private int _size;
-    private bool _list;
+    private bool _list, _under;      // under: other titles stand above, so these need their own name
 
     public static string AddressOf(long id) => Route + id.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The tab: the grid or the list, written with the page.</summary>
-    public static Deferred Of(long id, bool list = false) => new(AddressOf(id) + (list ? "?view=list" : ""), 560, 520) { Uses = ["c/MediaBack.js", "c/MediaRow.js", "c/MediaHeart.css"] };
+    public static Deferred Of(long id, bool list = false, bool under = false) => new(AddressOf(id) + (list ? "?view=list" : "") + (under ? (list ? "&" : "?") + "under=1" : ""), 560, 520) { Uses = ["c/MediaBack.js", "c/MediaRow.js", "c/MediaHeart.css"] };
 
     public override async ValueTask Load(PageContext c)
     {
         if (!TitlePage.TryId(c.Route("id"), out var id)) { c.Fail(Error.NotFound("title_not_found", "No such title.")); return; }
         _list = c.Query("view") == "list";
+        _under = c.Query("under") == "1";
         _back = TitlePage.AddressOf(id) + "?tab=" + TitleBody.Similar + (_list ? "&view=list" : "");
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         _size = await MediaSizes.OfAsync(c);      // as the person set the covers on Discover
@@ -100,6 +101,6 @@ public sealed class TitleSimilar(BaseSessionBridge bridge, IHttpContextAccessor 
     }
 
     public override IComponent Define() => _titles.Count == 0 ? new EmptyState(Ic.Spark, "title.similar_none") { Compact = true }
-        : _list ? new MediaItemList([.. _titles.Select(x => TitleShelf.Row(x, _texts, _profile, _back))]) { Size = _size, EagerFirst = 8 }
-        : new MediaRow([.. _titles.Select(x => TitleShelf.Card(x, _texts, _profile, _back))]) { Wrap = true, Size = _size, EagerFirst = 8 };
+        : _list ? new MediaItemList([.. _titles.Select(x => TitleShelf.Row(x, _texts, _profile, _back))]) { TitleKey = _under ? "title.similar" : null, Size = _size, EagerFirst = 8 }
+        : new MediaRow([.. _titles.Select(x => TitleShelf.Card(x, _texts, _profile, _back))]) { TitleKey = _under ? "title.similar" : null, Wrap = true, Size = _size, EagerFirst = 8 };
 }

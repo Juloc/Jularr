@@ -53,12 +53,61 @@ public sealed record DiscoverQuery(MediaListQuery Query)
     // the last page the service answers
     private const int LastNumber = 500;
 
+    /// <summary>The filters only the medium's provider answers, once <see cref="Narrow"/> read them; null where every medium is mixed.</summary>
+    public CatalogChoice? Catalog { get; init; }
+
+    /// <summary>Something of the address is not asked for, because the provider does not know it (or a search is on).</summary>
+    public bool Dropped { get; init; }
+
+    public bool Narrowed => Catalog is { Count: > 0 };
+
+    /// <summary>
+    /// The address read against what the medium's provider can answer. With one of its filters chosen the provider alone finds the titles, so what it does not know (a list, the library's own filters,
+    /// a genre or an order it lacks) is left out of the address and no chip claims it.
+    /// </summary>
+    public DiscoverQuery Narrow(DiscoverFilterOptionsV1? offered)
+    {
+        var others = Query.Extra.Where(x => !CatalogChoice.Names.Contains(x.Name)).ToArray();
+        var asked = Query.Extra.Length > others.Length;
+        var without = this with { Query = Query with { Extra = others } };
+        if (offered is null) return without;
+        var isGame = Query.Kind?.Type == MediaType.Game;
+        var choice = CatalogChoice.Read(Query.Extra, offered, isGame);
+        if (choice.Count == 0 || Search is not null) return without with { Catalog = new CatalogChoice(offered, isGame), Dropped = asked && choice.Count > 0 };
+
+        var f = Query.Filter;
+        string[] Known(string[] words) => [.. words.Where(word => GenreWords.Parse([word]) is { Length: > 0 } genres && genres.All(offered.GenreIds.Contains))];
+        // books, games and albums carry no rating
+        var rates = Query.Kind?.Type is not (MediaType.Book or MediaType.Game or MediaType.Music);
+        var filter = f with { Have = "", Sound = [], Subtitles = [], Progress = "", Genres = Known(f.Genres), NotGenres = Known(f.NotGenres), RatingFrom = rates ? f.RatingFrom : null };
+        var sorted = Sorts.First(x => x.Word == Sort).Sort is not { } sort || offered.Sorts.Contains(sort);
+        (string, string)[] extra = [.. choice.Pairs(), .. others.Where(x => x.Name == "sort" && sorted)];
+        var dropped = List.Length > 0 || Reversed || !sorted || f.Have.Length > 0 || f.Sound.Length > 0 || f.Subtitles.Length > 0 || f.Progress.Length > 0 || filter.Genres.Length != f.Genres.Length
+            || filter.NotGenres.Length != f.NotGenres.Length || filter.RatingFrom != f.RatingFrom;
+        return this with { Query = Query with { Extra = extra, Filter = filter }, Catalog = choice, Dropped = dropped };
+    }
+
+    /// <summary>What the provider is asked: the medium, its filters and the page.</summary>
+    public ReadDiscoverFilteredDataV1 Filtered()
+    {
+        var f = Query.Filter;
+        var choice = Catalog!;
+        return new(ScopesOf(false)[0], Query.Number, Sorts.First(x => x.Word == Sort).Sort, GenreWords.Parse(f.Genres), choice.Tags, choice.Format, choice.Status, choice.Source, choice.Platforms,
+            choice.Country, season: choice.Season, yearFrom: f.YearFrom, yearTo: f.YearTo, excludedGenreIds: GenreWords.Parse(f.NotGenres), minimumRating: f.MinimumRating);
+    }
+
+    /// <summary>The same list without any filter, also without the provider's.</summary>
+    public string UnfilteredHref => (Query with { Extra = [.. Query.Extra.Where(x => !CatalogChoice.Names.Contains(x.Name))], Filter = Query.Filter.Cleared, Number = 1 }).Href;
+
     public static DiscoverQuery Read(PageContext c, LibraryKind? kind, int size)
     {
-        var query = MediaListQuery.Read(c, Route, kind, MediaFilterParts.All, size, keep: ["list", "sort", "dir"]);
+        var query = MediaListQuery.Read(c, Route, kind, MediaFilterParts.All, size, keep: ["list", "sort", "dir", .. CatalogChoice.Names]);
         // only known words of Discover's own fields stay in its addresses
         var found = new DiscoverQuery(query);
-        return new(found.With(found.List, found.Sort, found.Reversed).Query with { Number = Math.Min(query.Number, LastNumber) });
+        var known = found.With(found.List, found.Sort, found.Reversed).Query with { Number = Math.Min(query.Number, LastNumber) };
+        // the provider's filters stay as they came until Narrow read them
+        var others = known.Extra.Where(x => !CatalogChoice.Names.Contains(x.Name));
+        return new(known with { Extra = kind is null ? [.. others] : [.. others, .. query.Extra.Where(x => CatalogChoice.Names.Contains(x.Name))] });
     }
 
     private string? Extra(string name) => Query.Extra.FirstOrDefault(x => x.Name == name).Value;
@@ -70,7 +119,7 @@ public sealed record DiscoverQuery(MediaListQuery Query)
     public string? Search => Query.Search.Length >= 2 ? Query.Search : null;
 
     /// <summary>Whether the page is one grid or list: a list, an order, a filter or a search is chosen. Without any it is the start page with its rows.</summary>
-    public bool IsGrid => List.Length > 0 || Sort.Length > 0 || Query.Filter.Count > 0 || Search is not null;
+    public bool IsGrid => List.Length > 0 || Sort.Length > 0 || Query.Filter.Count > 0 || Search is not null || Narrowed;
 
     /// <summary>Whether the search also asks the net: then the library's own titles stand first and everything else follows. A filter only the library's titles can match, or a list, needs no other machine.</summary>
     public bool AsksOnline => Search is not null && List.Length == 0 && Query.Filter is { Have.Length: 0, Sound.Length: 0, Subtitles.Length: 0, ProgressStateId: null };
@@ -99,7 +148,7 @@ public sealed record DiscoverQuery(MediaListQuery Query)
     /// <summary>The same address with this list, order and direction, at the first page.</summary>
     public DiscoverQuery With(string list, string sort, bool reversed)
     {
-        var extra = new List<(string, string)>(3);
+        var extra = new List<(string, string)>(Query.Extra.Where(x => CatalogChoice.Names.Contains(x.Name)));
         if (list.Length > 0) extra.Add(("list", list));
         if (sort.Length > 0) extra.Add(("sort", sort));
         if (sort.Length > 0 && reversed) extra.Add(("dir", "up"));
@@ -107,7 +156,11 @@ public sealed record DiscoverQuery(MediaListQuery Query)
     }
 
     /// <summary>A tab: that list alone, without search, order and filter.</summary>
-    public string ListHref(string list) => (With(list, "", false).Query with { Search = "", Filter = Query.Filter.Cleared }).Href;
+    public string ListHref(string list)
+    {
+        var alone = With(list, "", false).Query;
+        return (alone with { Search = "", Filter = Query.Filter.Cleared, Extra = [.. alone.Extra.Where(x => !CatalogChoice.Names.Contains(x.Name))] }).Href;
+    }
 
     public string SortHref(string sort) => With(List, sort, Reversed).Query.Href;
 
@@ -162,10 +215,11 @@ public static class DiscoverEntries
 /// <summary>
 /// The person's start page: <c>/discover</c> (every medium mixed) and <c>/discover/{kind}</c>: a hero, then "continue", the top ten of today, the watchlist, the newest titles of the library and what is trending.
 /// With a list (<c>?list=trend|top|neu</c>), an order, a filter or a search the page is one grid or list of the stored titles, the next pages added in place (<see cref="DiscoverRows"/>); "Top 100" ends at a hundred.
-/// It reads only what is stored and never asks a provider while the page loads. With <c>?view=liste</c> every row is its first four as list items.
+/// It reads only what is stored; the one question to a provider while the page loads is for the tag names of anime, manga and light novels, kept a day. With <c>?view=liste</c> every row is its first four as list items.
+/// A filter only the provider knows (<see cref="CatalogChoice"/>) brings the titles after the page, by <see cref="DiscoverFound"/>.
 /// </summary>
 public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverStoredV1 readStored, ReadDiscoverStoredOptionsV1 readGenres,
-    ReadDiscoverTasteV1 readTaste, ReadDiscoverSeedsV1 readSeeds, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog) : JularrPage(bridge)
+    ReadDiscoverTasteV1 readTaste, ReadDiscoverSeedsV1 readSeeds, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, ReadDiscoverFilterOptionsV1 readOptions, TextCatalog catalog) : JularrPage(bridge)
 {
     public const string Route = DiscoverQuery.Route;
     private const int Heroes = 8, Top = 10, RowLength = 20, BannerPool = 10, FewestOfGenre = 4, SeedRows = 2, GenreRows = 4;
@@ -200,12 +254,24 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
                 var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
                 if (who.ProfileId is not { } id) { c.Fail(Error.Forbidden("no_account")); return; }
                 // the reads need nothing of each other and each has its own connection, so the page waits for the slowest one and not for all of them in a row
+                await ReadOptionsAsync(c.Ct);
                 await Task.WhenAll(ReadLanguagesAsync(id, c.Ct), ReadTitlesAsync(c.Ct));
                 if (_hero.Count > 0) MediaCards.Preload(c.Request.HttpContext, [MediaCards.BannerPicture(_hero[0])]);
             }
             // an account without its one profile cannot use the user services: the same answer as no account
             catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
         });
+    }
+
+    // what one medium's provider can filter by; anime, manga and light novels also name their tags, which the service keeps for a day
+    private async Task ReadOptionsAsync(CancellationToken ct)
+    {
+        if (_query.Query.Kind is not { } kind) return;
+        try
+        {
+            _query = _query.Narrow(await readOptions.ExecuteAsync<DiscoverFilterOptionsV1>(new ReadDiscoverFilterOptionsDataV1(_query.ScopesOf(false)[0], includesNames: kind.Subtype is not null), ct));
+        }
+        catch (SecurityException) { _query = _query.Narrow(null); }
     }
 
     private async Task ReadLanguagesAsync(long profileId, CancellationToken ct)
@@ -220,7 +286,8 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
     private async Task ReadTitlesAsync(CancellationToken ct)
     {
-        try { await Task.WhenAll(_query.IsGrid ? ReadGridAsync(ct) : ReadStartAsync(ct), ReadChoicesAsync(ct)); }
+        // what the provider filters comes after the page, by its pager
+        try { await Task.WhenAll(_query.Narrowed ? Task.CompletedTask : _query.IsGrid ? ReadGridAsync(ct) : ReadStartAsync(ct), ReadChoicesAsync(ct)); }
         catch (SecurityException) { /* the Library module is off or the right is missing: nothing comes */ }
     }
 
@@ -340,23 +407,38 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             [new NavLink(_query.ListHref(""), "explore.list.foryou", _query.List.Length == 0), .. DiscoverQuery.Lists.Select(l => new NavLink(_query.ListHref(l.Word), l.TextKey, _query.List == l.Word))])
         {
             Query = query.Search.Length > 0 ? query.Search : null, Keep = query.Keep,
-            FilterHref = FilterSheet.Opener(SheetId), FilterCount = query.Filter.Count,
-            SortFields = [.. DiscoverQuery.Sorts.Select(s => new MediaSortField("explore.sort." + (s.Word.Length == 0 ? "recommended" : s.Word), _query.SortHref(s.Word), s.Word == _query.Sort))],
-            DirectionHref = _query.DirectionHref, Descending = !_query.Reversed,
+            FilterHref = FilterSheet.Opener(SheetId), FilterCount = query.Filter.Count + (_query.Catalog?.Count ?? 0),
+            SortFields = [.. DiscoverQuery.Sorts.Where(s => !_query.Narrowed || s.Sort is not { } sort || _query.Catalog!.Offered.Sorts.Contains(sort))
+                .Select(s => new MediaSortField("explore.sort." + (s.Word.Length == 0 ? "recommended" : s.Word), _query.SortHref(s.Word), s.Word == _query.Sort))],
+            DirectionHref = _query.Narrowed ? null : _query.DirectionHref, Descending = !_query.Reversed,
             View = new MediaView(query.List ? MediaViewMode.List : MediaViewMode.Tiles, query.Size, query.ViewHref(false), query.ViewHref(true)) { SaveTo = MediaSizePage.Path },
         });
         page.Add(new FilterSheet(SheetId, "mediafilter.title", query.Path)
         {
-            Keep = query.SheetKeep, ResetHref = query.FilterHref(query.Filter.Cleared),
-            Sections = query.Filter.Sections(_texts, _genres, _sound, _subtitles, [_first, _second], _year, query.FilterHref),
+            // the sheet sends the provider's filters itself
+            Keep = [.. query.SheetKeep.Where(x => !CatalogChoice.Names.Contains(x.Name))], ResetHref = _query.UnfilteredHref,
+            Sections = query.Filter.Sections(_texts, _genres, _sound, _subtitles, [_first, _second], _year, query.FilterHref, _query.Catalog?.Sections() ?? []),
         });
         var chips = query.Filter.Chips(_texts, query.FilterHref);
+        if (_query.Narrowed)
+        {
+            // the last chip takes all off
+            chips = [.. chips.SkipLast(1), .. _query.Catalog!.Chips(_texts, pair => (query with { Extra = [.. query.Extra.Where(x => x != pair)], Number = 1 }).Href),
+                new Chip(_query.UnfilteredHref, "mediafilter.reset")];
+        }
         if (chips.Length > 0) page.Add(new Chips("mediafilter.set", chips));
+        if (_query.Dropped) page.Add(new Muted(_query.Narrowed ? "dfilter.dropped" : "dfilter.dropped-search"));
     }
 
     private void AddGrid(PageBody page)
     {
         var query = _query.Query;
+        if (_query.Narrowed)
+        {
+            Titles([], null, DiscoverEntries.Id, null);
+            page.Add(_online ? new Deferred(DiscoverFound.PartHref(_query), 320) : DiscoverFound.Next(_query, query.Number));
+            return;
+        }
         if (_query.AsksOnline)
         {
             // the answers of the net come last, so nothing that stands already moves
@@ -394,7 +476,8 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
         if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(x => MediaCards.Hero(x, _texts, MediaCards.DetailsHref(x.Id), _query.Query.Here))]) { Seconds = 8, Thin = true });
 
-        Row(page, StartedTitles.TextKey(kind), null, _started, (x, _) => StartedTitles.Card(x, _query.Query, _texts), (x, _) => StartedTitles.Item(x, _query.Query, _texts));
+        // the row stands in its own part, also when it is empty, so that taking a title out changes this part only
+        page.Add(new SwapPart(ContinueHidePage.Part, _started.Count == 0 ? [] : [RowOf(StartedTitles.TextKey(kind), null, _started, (x, _) => StartedTitles.Card(x, _query.Query, _texts), (x, _) => StartedTitles.Item(x, _query.Query, _texts))]));
         Because(0);
         Row(page, "explore.top10", _query.ListHref("top"), [.. _titles.Take(Top)], (x, at) => Card(x, mixed, at + 1), (x, at) => Item(x, mixed, at + 1));
         Row(page, "explore.watchlist", "/favorites", _watchlist, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
@@ -403,6 +486,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         Row(page, "explore.trending", _query.ListHref("trend"), [.. _titles.Take(RowLength)], (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
         foreach (var (genre, titles) in _genreRows)
             Row(page, null, _query.Query.FilterHref(_query.Query.Filter.Cleared with { Genres = [genre] }), titles, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed), GenreWords.Shown(_texts, genre));
+        if (_started.Count > 0) page.Add(ContinueHidePage.HiddenForm(_query.Query.Here));
 
         // what goes with a title the person finished; all of them are on its own page
         void Because(int at)
@@ -418,11 +502,16 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
     private void Row<T>(PageBody page, string? titleKey, string? allHref, IReadOnlyList<T> titles, Func<T, int, MediaCard> card, Func<T, int, MediaItem> item, string? title = null)
     {
-        if (titles.Count == 0) return;
+        if (titles.Count > 0) page.Add(RowOf(titleKey, allHref, titles, card, item, title));
+    }
+
+    private IComponent RowOf<T>(string? titleKey, string? allHref, IReadOnlyList<T> titles, Func<T, int, MediaCard> card, Func<T, int, MediaItem> item, string? title = null)
+    {
         // the row under the banner is seen when the page opens
         var first = _rows++ == 0 ? MediaListQuery.FirstSeen : 0;
-        if (_query.Query.List) page.Add(new MediaItemList([.. titles.Take(StartedTitles.Rows).Select(item)]) { TitleKey = titleKey, Title = title, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first });
-        else page.Add(new MediaRow([.. titles.Select(card)]) { TitleKey = titleKey, Title = title, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first });
+        return _query.Query.List
+            ? new MediaItemList([.. titles.Take(StartedTitles.Rows).Select(item)]) { TitleKey = titleKey, Title = title, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first }
+            : new MediaRow([.. titles.Select(card)]) { TitleKey = titleKey, Title = title, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first };
     }
 
     private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, _first, _second);
@@ -434,20 +523,20 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 }
 
 // the account, who it is, its profile; on the start page the trending titles, the taste, the finished titles, the banner's missing titles, what is started, the watchlist and the library; the filter's genres and languages
-[Budget(Calls = 11, Trips = 44, Kb = 450)]
+[Budget(Calls = 12, Trips = 48, Kb = 450)]
 [Page(Route, Base.Service.Permissions.Session)]
 public sealed class DiscoverPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverStoredV1 readStored, ReadDiscoverStoredOptionsV1 readGenres,
-    ReadDiscoverTasteV1 readTaste, ReadDiscoverSeedsV1 readSeeds, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog)
-    : DiscoverBase(bridge, authentication, readProfile, readStored, readGenres, readTaste, readSeeds, readContinue, readWatchlist, readLibrary, readLanguages, catalog)
+    ReadDiscoverTasteV1 readTaste, ReadDiscoverSeedsV1 readSeeds, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, ReadDiscoverFilterOptionsV1 readOptions, TextCatalog catalog)
+    : DiscoverBase(bridge, authentication, readProfile, readStored, readGenres, readTaste, readSeeds, readContinue, readWatchlist, readLibrary, readLanguages, readOptions, catalog)
 {
     public override ValueTask Load(PageContext c) => LoadKind(c, null);
 }
 
-[Budget(Calls = 11, Trips = 44, Kb = 450)]
+[Budget(Calls = 12, Trips = 48, Kb = 450)]
 [Page(DiscoverBase.Route + "/{kind}", Base.Service.Permissions.Session)]
 public sealed class DiscoverKindPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverStoredV1 readStored, ReadDiscoverStoredOptionsV1 readGenres,
-    ReadDiscoverTasteV1 readTaste, ReadDiscoverSeedsV1 readSeeds, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog)
-    : DiscoverBase(bridge, authentication, readProfile, readStored, readGenres, readTaste, readSeeds, readContinue, readWatchlist, readLibrary, readLanguages, catalog)
+    ReadDiscoverTasteV1 readTaste, ReadDiscoverSeedsV1 readSeeds, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, ReadDiscoverFilterOptionsV1 readOptions, TextCatalog catalog)
+    : DiscoverBase(bridge, authentication, readProfile, readStored, readGenres, readTaste, readSeeds, readContinue, readWatchlist, readLibrary, readLanguages, readOptions, catalog)
 {
     public override ValueTask Load(PageContext c)
     {

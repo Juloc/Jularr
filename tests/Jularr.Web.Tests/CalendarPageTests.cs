@@ -125,4 +125,36 @@ public sealed class CalendarPageTests
         Assert.DoesNotContain("rk-card", body);
         await app.StopAsync();
     }
+
+    [Fact]
+    public async Task ASearchByTitleStaysThroughEveryViewAndSaysWhenItFindsNothing()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await using var app = await DownloadsPageTests.StartAsync(db, b => b.Services.Replace(ServiceDescriptor.Singleton<TimeProvider>(new Noon())));
+        var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
+        await JularrSchema.ProfilesAsync(db);
+        await db.ExecAsync(Seed);
+        async Task<string> Page(string path)
+        {
+            var (status, body) = await DownloadsPageTests.GetAsync(app, path, member);
+            Assert.True(status == HttpStatusCode.OK, path + ": " + status);
+            return WebUtility.HtmlDecode(body);
+        }
+
+        foreach (var view in new[] { "week", "day", "month" })
+        {
+            var found = await Page("/calendar?view=" + view + "&q=anime");
+            Assert.Contains("Example Anime", found);
+            Assert.DoesNotContain("Example Film", found);
+            Assert.DoesNotContain("Kein Titel gefunden", found);
+            // the arrows and the other views keep the words
+            Assert.True(Regex.Matches(found, "href=\"/calendar\\?view=[^\"]*&q=anime\"").Count >= 4, view);
+            var none = await Page("/calendar?view=" + view + "&q=nowhere");
+            Assert.Contains("Kein Titel gefunden", none);
+            Assert.Contains("Suche löschen", none);
+        }
+        Assert.Contains("q=anime", await Page("/calendar-days?list=mine&q=anime"));
+        await app.StopAsync();
+    }
 }
