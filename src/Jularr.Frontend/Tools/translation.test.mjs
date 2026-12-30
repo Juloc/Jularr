@@ -7,11 +7,12 @@ import ts from './transpile.mjs';
 const source = readFileSync(new URL('../Modules/Reader/Translation/translation.ts', import.meta.url), 'utf8');
 const script = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 const exports = {};
-// The Codex bar of the old page is stubbed: the translator hands it the chapter, nothing else of it runs here.
+// The keys of Codex are stubbed: the translator hands the frame the chapter, nothing else of them runs here.
 const bars = [];
+const shows = [];
 const lifetime = {
     require: name => name.includes('Frame')
-        ? { frame: () => ({ old: { codexShow: () => undefined, codexBar: (_reader, view) => bars.push(view) } }) }
+        ? { frame: () => ({ codexShow: (_reader, visible) => shows.push(visible), codexBar: (_reader, view) => bars.push(view) }) }
         : { readerLifetime: () => new AbortController().signal }
 };
 runInNewContext(script, { exports, ...lifetime });
@@ -466,11 +467,13 @@ test('without a local model Codex is never asked by itself: its bar gets the cha
     };
     const content = { querySelectorAll: () => blocks, innerText: 'English original text' };
     bars.length = 0;
+    shows.length = 0;
     const { choose } = localExports.translator(reader, content, () => { throw new Error('No worker is needed'); });
     await choose('de');
 
     assert.deepEqual(requests, ['GET /local/de/codex%3Agpt-one?sourceLanguage=en']);
     assert.equal(bars.length, 1);
+    assert.deepEqual(shows, [true], 'Choosing a translation shows the keys of Codex.');
     const view = bars[0];
     assert.equal(view.model, 'codex:gpt-one');
     assert.equal(view.target, 'de');
