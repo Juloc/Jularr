@@ -1,6 +1,6 @@
 # Fix slice S9: resuming direct downloads, issue #1625 (from the review of 2026-12-13)
 
-Builder brief. Findings: `docs/reviews/2026-12-13-acquisition.md` B1-B6. Works on the local branch `direct-download-resume` (one commit with the feature, not pushed; the owner wants it kept local until its step), in its own worktree.
+Builder brief. B1 to B6 are the findings the steps below close. Works on the branch `offen/direct-download-resume` (one commit with the feature), in its own worktree.
 
 GOAL: a kept part survives a source that stays down for longer than a minute, is never adopted from a foreign file, and the resume loop ends after a bounded number of rounds.
 
@@ -19,4 +19,4 @@ TESTS: foreign file at the destination stays untouched and gets no note; a sourc
 
 CHECK: quick check only through `devq nice -n 10` (build + `DirectDownloadResumeTests`, `SourceTests`, the acquisition job tests); the full check runs before the merge into `dev`.
 
-DONE: five commits on `direct-download-resume`, tests above green, `README.md` resume sentence updated (bounded retries), branch stays local until the owner decides.
+DONE: five commits on `offen/direct-download-resume`, tests above green, `README.md` resume sentence updated (bounded retries).
