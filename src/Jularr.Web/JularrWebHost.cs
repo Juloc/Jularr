@@ -97,6 +97,7 @@ public static class JularrWebHost
         }
 
         AddPersonChanged(builder.Services, configuration);
+        builder.Services.AddPersonBell<PersonBell>();
         // one sign-in: the backend takes base's session, refuses its own passwords, and what it ends or changes reaches base
         builder.Services.AddSingleton<OneSignIn>();
         builder.Services.AddSingleton<HostSignIn>(provider => provider.GetRequiredService<OneSignIn>());

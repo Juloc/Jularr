@@ -1,6 +1,7 @@
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Fields.Notification;
 using Jularr.Backend.Data.Fields.Account;
 using Jularr.Backend.Data.Fields.Acquisition;
 using Jularr.Backend.Data.Fields.Library;
@@ -234,8 +235,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
     // A kept request that is there now and whose requester has not been told.
     internal sealed class RequestNoticeData : BaseData
     {
-        public RequestNoticeData(long id, Guid baseUserId, string canonicalTitle, string locale)
+        public RequestNoticeData(long id, Guid baseUserId, string canonicalTitle, string locale, bool isTold)
         {
+            IsTold = isTold;
             Id = id;
             BaseUserId = baseUserId;
             CanonicalTitle = canonicalTitle;
@@ -253,6 +255,10 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
         [DataField(typeof(UiLocaleFields), nameof(UiLocaleFields.Locale))]
         public string Locale { get; }
+
+        // Told already by the notice that the title is there, or the person muted that kind.
+        [DataField(typeof(NotificationFields), nameof(NotificationFields.IsRead))]
+        public bool IsTold { get; }
     }
 
     // A requester taking back their own request.

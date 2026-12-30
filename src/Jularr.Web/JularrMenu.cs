@@ -24,6 +24,7 @@ internal static class JularrMenu
         Area(PlaybackSettingsPage.Path, "playback.title", Ic.Video, "playback.sub"),
         Area(LanguageSettingsPage.Path, "languages.title", Ic.Globe, "languages.sub"),
         Area(AniListSettingsPage.Path, "anilist.title", Ic.Link, "anilist.sub"),
+        Area(NoticeKindsPage.Path, "notices.title", Ic.Bell, "notices.sub"),
         Area(DevicePairPage.Path, "devices.pair.title", Ic.Monitor, "devices.sub"),
         Area(RemotePage.Path, "remote.title", Ic.Phone, "remote.sub"),
     ];

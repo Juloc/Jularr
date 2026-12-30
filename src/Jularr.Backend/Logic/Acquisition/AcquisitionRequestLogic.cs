@@ -399,7 +399,26 @@ namespace Jularr.Backend.Logic.Acquisition
                     request."Id",
                     person."BaseUserId",
                     work."CanonicalTitle",
-                    locale."Locale"
+                    locale."Locale",
+                    (EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "Notifications" AS told
+                        WHERE
+                            told."ProfileId" = request."RequestedByProfileId"
+                            AND told."WorkId" = request."WorkId"
+                            AND told."NotificationTypeId" = 3
+                            AND told."CreatedAt" >= request."CreatedAt"
+                    ) OR EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "MutedNotificationTypes" AS muted
+                        WHERE
+                            muted."ProfileId" = request."RequestedByProfileId"
+                            AND muted."NotificationTypeId" = 3
+                    )) AS "IsTold"
                 FROM
                     "AcquisitionRequests" AS request
                     JOIN "AccountBaseUsers" AS person ON person."AccountId" = request."RequestedByAccountId"

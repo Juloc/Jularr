@@ -15,6 +15,8 @@ namespace Jularr.Backend.Infrastructure.Sql
         public SqlContext.SqlLogicCommands Sql => _sql.RequireLogicSql();
         public SqlContext.SqlReadCommands ReadSql => _sql.ReadSql;
 
+        public void AnnounceAfterCommit(IEnumerable<long> notificationIds) => _sql.AnnounceAfterCommit(notificationIds);
+
         public Task<T> ReadRequiredAsync<T>(SqlStatement sql, CancellationToken cancellationToken = default) where T : class =>
             _sql.LogicReads.ReadRequiredAsync<T>(sql, cancellationToken);
 
