@@ -167,20 +167,6 @@ namespace Jularr.Backend.Tests
             // Taken over from AniList, the title agrees with it; finished further here it is ahead, further there it is behind.
             var agreed = await ReadWorkAsync(host, 20);
             Assert.AreEqual((true, true, "CURRENT", false, 2, 12, 2, AniListSyncStateType.Synchronized), (agreed.IsConnected, agreed.IsOnList, agreed.Status, agreed.IsVolume, agreed.Progress, agreed.Total, agreed.LocalProgress, agreed.SyncStateId));
-            // The pages: a card per status with entries in Favorites, the entries of one, and the line under the title's progress.
-            using var strip = await host.SendAsync(HttpMethod.Get, "/Favorites");
-            var stripHtml = await strip.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, strip.StatusCode, stripHtml);
-            StringAssert.Contains(stripHtml, "AniList: Current");
-            StringAssert.Contains(stripHtml, "AniList: Completed");
-            Assert.IsFalse(stripHtml.Contains("AniList: Dropped", StringComparison.Ordinal));
-            using var shown = await host.SendAsync(HttpMethod.Get, "/Favorites?anilist=current");
-            var shownHtml = await shown.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, shown.StatusCode, shownHtml);
-            StringAssert.Contains(shownHtml, "Title 7777");
-            StringAssert.Contains(shownHtml, "Not in library");
-            StringAssert.Contains(shownHtml, "/Details/20");
-            StringAssert.Contains(shownHtml, "/Details/" + pending.WorkId);
             using var catalogPage = await host.SendAsync(HttpMethod.Get, "/Details/" + pending.WorkId);
             var catalogHtml = await catalogPage.Content.ReadAsStringAsync();
             Assert.AreEqual(HttpStatusCode.OK, catalogPage.StatusCode, catalogHtml);
@@ -257,11 +243,6 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(8888, planned.MediaId);
             Assert.IsNull(planned.WorkId);
             Assert.IsFalse(planned.IsInLibrary);
-            using var favorites = await host.SendAsync(HttpMethod.Get, "/Favorites?anilist=planning");
-            var favoritesHtml = await favorites.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, favorites.StatusCode, favoritesHtml);
-            StringAssert.Contains(favoritesHtml, "Title 8888");
-            StringAssert.Contains(favoritesHtml, "/?q=Title%208888");
 
             // Enabling the instance cache adds catalog Works, but not managed library or monitored titles.
             await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'DiscoverCache'");
