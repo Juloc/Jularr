@@ -133,7 +133,9 @@ namespace Jularr.E2E.Tests
                 // The reader comes from the Library, not from the title's details.
                 await page.GotoAsync("/Library");
                 var origin = page.Url;
-                await OpenReaderAsync(page, 1440, 900);
+                await page.SetViewportSizeAsync(1440, 900);
+                await page.GotoAsync("/reader/1");
+                await page.WaitForFunctionAsync("() => document.querySelector('.reader')?.dataset.bookReady === 'true'", null, new() { Timeout = 30_000 });
                 var entries = await page.EvaluateAsync<int>("() => history.length");
 
                 // Another chapter opens in place and takes the book's history entry; it adds none.
@@ -142,6 +144,7 @@ namespace Jularr.E2E.Tests
                 Assert.AreEqual(entries, await page.EvaluateAsync<int>("() => history.length"));
 
                 // One press on Back leaves the book for the page it was opened from.
+                await ReadingPathTests.ShowBarsAsync(page);
                 await page.Locator("[data-reader-back]").ClickAsync();
                 await page.WaitForURLAsync(origin);
                 CollectionAssert.AreEqual(Array.Empty<string>(), session.Problems.ToArray());

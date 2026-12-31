@@ -77,7 +77,7 @@ public sealed class ReaderPage(BaseSessionBridge bridge, ReadReadingSourceV1 rea
             catch (ServiceUnavailableException e)
             {
                 // a PDF without text it could show opens as its pages; every other book says what is the matter
-                if (e.Code is "reading_pdf_without_text" or "reading_invalid_file" or "reading_pdf_recognizing" or "reading_pdf_unfit") c.Redirect(Original(id)); else _status = "reader.away";
+                if (e.Code is "reading_pdf_without_text" or "reading_invalid_file" or "reading_pdf_recognizing" or "reading_pdf_unfit") c.Redirect(Original(id)); else _status = e.Code == "reading_drm" ? "reader.drm" : "reader.away";
             }
         });
     }
