@@ -126,8 +126,9 @@ namespace Jularr.Backend.Data.Logic.Reading
     // The analyzer versions a prepared document must have to count as current, for the books the background preparation looks for.
     internal sealed class ReadingPreparationLookupData : BaseData
     {
-        public ReadingPreparationLookupData(int analyzerVersion, int pdfAnalyzerVersion)
+        public ReadingPreparationLookupData(int analyzerVersion, int pdfAnalyzerVersion, string settledFiles)
         {
+            SettledFiles = settledFiles;
             AnalyzerVersion = analyzerVersion;
             PdfAnalyzerVersion = pdfAnalyzerVersion;
         }
@@ -137,6 +138,9 @@ namespace Jularr.Backend.Data.Logic.Reading
 
         [DataField(typeof(ReadingFields), nameof(ReadingFields.AnalyzerVersion))]
         public int PdfAnalyzerVersion { get; }
+
+        [DataField(typeof(ReadingFields), nameof(ReadingFields.SettledFiles))]
+        public string SettledFiles { get; }
     }
 
     internal sealed class ReadingOpenedData : BaseData

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.Logic.Library;
@@ -42,7 +43,8 @@ namespace Jularr.Backend.Service.System.Reading.V1
             }
 
             // Each book's file as a reader would open it (its own EPUB, a current reading copy, a book read through a copy made on opening, else the PDF) without a complete prepared
-            // document of this version, on storage that is not missing and not waiting for recognition; newest books first.
+            // document of this version, on storage that is not missing and not waiting for recognition; newest books first. Files it is done with are left out by the
+            // query itself, so however many there are, the ones behind them are reached.
             var books = await Context.ExecuteBatchAsync((ctx, ct) =>
             {
                 var sql = new SqlStatement();
@@ -101,15 +103,23 @@ namespace Jularr.Backend.Service.System.Reading.V1
                                 AND recognition."SourceSizeBytes" = file."SizeBytes"
                                 AND recognition."SourceModifiedAt" = file."ModifiedAt"
                                 AND recognition."FinishedAt" IS NULL)
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM jsonb_to_recordset(@SettledFiles::jsonb) AS settled ("StoredFileId" bigint, "SizeBytes" bigint, "ModifiedAt" timestamptz)
+                            WHERE
+                                settled."StoredFileId" = file."Id"
+                                AND settled."SizeBytes" = file."SizeBytes"
+                                AND settled."ModifiedAt" = file."ModifiedAt")
                     ORDER BY
                         asset."Id" DESC
-                    LIMIT 20;
+                    LIMIT 1;
                     """;
-                sql.Parameters.Add(new ReadingPreparationLookupData(ReadingHtml.AnalyzerVersion, PdfBook.AnalyzerVersion));
+                var settled = JsonSerializer.Serialize(Settled.Keys.Select(item => new { item.StoredFileId, item.SizeBytes, item.ModifiedAt }));
+                sql.Parameters.Add(new ReadingPreparationLookupData(ReadingHtml.AnalyzerVersion, PdfBook.AnalyzerVersion, settled));
                 return ctx.ReadSql.ReadListAsync<ReadingSourceData>(sql, ct);
             }, CancellationToken);
 
-            var book = books.FirstOrDefault(candidate => !Settled.ContainsKey((candidate.StoredFileId, candidate.SizeBytes, candidate.ModifiedAt)));
+            var book = books.FirstOrDefault();
             if (book is null)
             {
                 return new UpdateResult(false);

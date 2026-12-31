@@ -159,6 +159,32 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Books_BehindManyUnreadableNewerFiles_AreStillPrepared()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true);
+            var (first, _) = await ReadingTests.CreateBooksAsync(host, storage.Path, "First Book", "Second Book");
+            var folder = Path.Combine(storage.Path, "1", "Books", "First Book");
+            for (var index = 0; index < 25; index++)
+            {
+                var name = "broken" + index + ".epub";
+                File.WriteAllText(Path.Combine(folder, name), "not a book " + index);
+                var id = 9000 + index;
+                await host.Fixture.RunSqlAsync($"""
+                    INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") SELECT {id}, "WorkId", "WorkVersionId", 3 FROM "MediaAssets" WHERE "Id" = {first};
+                    INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId")
+                        SELECT {id}, "LibraryRootId", 'First Book/{name}', {new FileInfo(Path.Combine(folder, name)).Length}, now(), now(), {id} FROM "StoredFiles" WHERE "MediaAssetId" = {first} LIMIT 1;
+                    """);
+            }
+
+            for (var round = 0; round < 40 && await PrepareAsync(host); round++)
+            {
+            }
+
+            Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"ReadingDocuments\" WHERE \"CacheCompletedAt\" IS NOT NULL"));
+        }
+
+        [TestMethod]
         [DataRow("The man was sure that it is the end of the day and he went with them to the house of the old woman.", "en")]
         [DataRow("Der Mann sagte, dass er nicht mit ihr zu der Stadt gehen will, und das ist ein Problem, das sich nicht löst.", "de")]
         [DataRow("Le chat est dans la maison et les enfants ne sont pas là, mais une femme que nous aimons est dans le jardin.", "fr")]
