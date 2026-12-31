@@ -1297,8 +1297,8 @@ remote.hint.ended = The connection has ended. Connect again.
 remote.err.invite = This invitation is unknown, expired or already used.
 remote.err.busy = The TV is not answering or is still busy with a command. Try again in a moment.
 
-namesign.title = Name and app icon
-namesign.sub = Your name in Jularr and the colour of the app icon
+namesign.title = Name and icon
+namesign.sub = Your name and the colour of the app
 namesign.f.name = Name
 namesign.f.name_hint = What you are called in Jularr, for example at your requests. The name you sign in with stays.
 namesign.f.colour = Colour of the app icon
