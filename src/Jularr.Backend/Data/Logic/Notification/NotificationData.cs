@@ -87,14 +87,14 @@ namespace Jularr.Backend.Data.Logic.Notification
 
     internal sealed class FailedWorkData : BaseData
     {
-        public FailedWorkData(long workId, string title)
+        public FailedWorkData(long? workId, string title)
         {
             WorkId = workId;
             Title = title;
         }
 
-        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
-        public long WorkId { get; }
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id), false)]
+        public long? WorkId { get; }
 
         [DataField(typeof(WorkFields), nameof(WorkFields.CanonicalTitle))]
         public string Title { get; }

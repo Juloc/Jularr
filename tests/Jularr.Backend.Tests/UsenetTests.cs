@@ -178,6 +178,9 @@ namespace Jularr.Backend.Tests
 
             var exception = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => RunAsync<SearchDueWantedV1>(host));
             Assert.AreSame(denied, exception);
+            // The reservation and the indexer's grab are given back; nothing keeps the target taken.
+            Assert.AreEqual((short)4, await host.ScalarAsync("SELECT \"OperationStatusTypeId\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT coalesce(sum(\"GrabCount\"), 0)::bigint FROM \"AcquisitionConnections\""));
 
             var log = host.Services.GetRequiredService<RecentLogs>().Read(100)
                 .Single(entry => entry.Category == typeof(WantedAcquisition).FullName);
@@ -363,6 +366,33 @@ namespace Jularr.Backend.Tests
             await RunAsync<DownloadUsenetV1>(host);
             Assert.AreEqual("usenet_disk_budget", await host.ScalarAsync("SELECT \"AttentionKey\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"));
             Assert.IsFalse(Directory.EnumerateFiles(staging.Path, "*.mkv", SearchOption.AllDirectories).Any());
+        }
+
+        // An NZB that names nothing to fetch, or a part without its size, is a fault of the release: it is excluded once, not fetched again and again or left waiting for ever.
+        [TestMethod]
+        [DataRow("empty")]
+        [DataRow("not-xml")]
+        [DataRow("no-size")]
+        public async Task Usenet_AnNzbThatCannotBeUsed_FailsTheRelease(string fault)
+        {
+            using var storage = new TemporaryDirectory();
+            using var staging = new TemporaryDirectory();
+            await using var news = new FakeNewsServer("reader", "news-secret");
+            news.Publish(Feature + ".mkv", new byte[100_000], 2);
+            var nzb = fault switch
+            {
+                "empty" => "<nzb />",
+                "not-xml" => "<nzb",
+                _ => System.Text.RegularExpressions.Regex.Replace(news.Nzb(Feature + ".mkv"), " bytes=\"[0-9]+\"", "")
+            };
+            await using var host = await CreateHostAsync(storage.Path, staging.Path, new FakeIndexer(nzb), news.Port);
+            await CreateWantedMovieAsync(host);
+            await RunAsync<SearchDueWantedV1>(host);
+            await RunAsync<DownloadUsenetV1>(host);
+
+            Assert.AreEqual("usenet_nzb_unreadable", await host.ScalarAsync("SELECT \"ReasonKey\" FROM \"AcquisitionReleases\""));
+            Assert.AreEqual((short)3, await host.ScalarAsync("SELECT \"AcquisitionReleaseStatusTypeId\" FROM \"AcquisitionReleases\""));
+            Assert.AreEqual((short)4, await host.ScalarAsync("SELECT \"OperationStatusTypeId\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"));
         }
 
         [TestMethod]

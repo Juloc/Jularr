@@ -26,12 +26,18 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
     // One cycle over Jularr's own torrent downloads. With the module off it reads nothing more and says so, and the worker then waits for a grab.
     public sealed class DownloadTorrentsV1 : SystemService<AcquisitionCycleParametersV1, NoData>
     {
+        private static readonly TimeSpan ReservationGrace = TimeSpan.FromMinutes(2);
+        private static readonly TimeSpan InterruptedRetry = TimeSpan.FromMinutes(30);
+        private readonly DownloadImport _import;
+        private readonly TimeProvider _time;
         private readonly RunTorrentJobV1 _runner;
         private readonly DownloadSpeeds _speeds;
         private readonly WantedAcquisition _acquisition;
 
-        internal DownloadTorrentsV1(RunTorrentJobV1 runner, DownloadSpeeds speeds, WantedAcquisition acquisition)
+        internal DownloadTorrentsV1(RunTorrentJobV1 runner, DownloadSpeeds speeds, WantedAcquisition acquisition, DownloadImport import, TimeProvider time)
         {
+            _import = import;
+            _time = time;
             _runner = runner;
             _speeds = speeds;
             _acquisition = acquisition;
@@ -50,15 +56,23 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             _speeds.Torrent.BytesPerSecond = settings.MaxBytesPerSecond ?? 0;
 
             var jobs = new List<DownloadData>();
-            foreach (var group in downloads.Where(download => download.ExternalId == TorrentJob.ExternalId || download.ProtectedDownloadUrl is not null).GroupBy(download => download.AcquisitionConnectionId))
+            var now = _time.GetUtcNow().UtcDateTime;
+            foreach (var group in downloads.GroupBy(download => download.AcquisitionConnectionId))
             {
                 var connection = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadAcquisitionConnectionAsync(group.Key, ct), CancellationToken);
                 if (connection.AcquisitionConnectionTypeId != AcquisitionConnectionType.Torrent) continue;
 
-                // A grab its indexer limited is fetched again once the pause is over.
+                // A grab its indexer limited is fetched again once the pause is over; any other reservation without its magnet or .torrent was interrupted.
                 foreach (var waiting in group.Where(download => download.ExternalId is null))
                 {
-                    await _acquisition.ResumeLimitedGrabAsync(Context, waiting, AcquisitionConnectionType.Torrent, CancellationToken);
+                    if (waiting.ProtectedDownloadUrl is not null)
+                    {
+                        await _acquisition.ResumeLimitedGrabAsync(Context, waiting, AcquisitionConnectionType.Torrent, CancellationToken);
+                    }
+                    else if (now - waiting.StartedAt > ReservationGrace)
+                    {
+                        await _import.FailAsync(Context, waiting.OperationId, DownloadLogic.InterruptedReasonKey, now + InterruptedRetry, CancellationToken);
+                    }
                 }
 
                 jobs.AddRange(group.Where(download => download.ExternalId == TorrentJob.ExternalId));

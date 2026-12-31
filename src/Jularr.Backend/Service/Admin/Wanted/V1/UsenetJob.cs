@@ -53,6 +53,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
     {
         public const string NzbName = "job.nzb";
         public const string ExternalId = "usenet";
+        private const string UnreadableNzbKey = "usenet_nzb_unreadable";
         private const string StateName = "job.state";
         private const string RepairedName = "job.repaired";
         private const string UnpackedName = "job.unpacked";
@@ -86,7 +87,15 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             NzbContent content;
             await using (var nzb = File.OpenRead(Path.Combine(staging, NzbName)))
             {
-                content = NzbReader.Read(nzb);
+                try
+                {
+                    content = NzbReader.Read(nzb);
+                }
+                catch (UsenetException exception) when (exception.Failure == UsenetFailure.InvalidResponse)
+                {
+                    // The same file would be read the same way again: the release is at fault, not the news server.
+                    return new UsenetPassResult(UsenetPassState.Failed, 0, 0, 0, UnreadableNzbKey);
+                }
             }
 
             var files = content.Files;
@@ -99,7 +108,13 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             {
                 foreach (var segment in file.Segments)
                 {
-                    if (maximumJobBytes <= 0 || segment.Bytes <= 0 || segment.Bytes > maximumJobBytes - announced)
+                    // A part without its size is a fault of the NZB; waiting would not change it.
+                    if (segment.Bytes <= 0)
+                    {
+                        return new UsenetPassResult(UsenetPassState.Failed, 0, 0, 0, UnreadableNzbKey);
+                    }
+
+                    if (maximumJobBytes <= 0 || segment.Bytes > maximumJobBytes - announced)
                     {
                         return new UsenetPassResult(UsenetPassState.Waiting, 0, 0, 0, "usenet_disk_budget", progressed: false);
                     }
