@@ -50,6 +50,35 @@ public sealed class UserSettingsPageTests
     }
 
     [Fact]
+    public async Task AMemberChangesTheNameAndTheColourOfTheSignAndTheLanguagesStay()
+    {
+        var (db, app, member) = await StartAsync();
+        await using var _ = db;
+        await using var __ = app;
+        const string Mine = "FROM \"Profiles\" WHERE \"DisplayName\" = 'Mika B.'";
+        await DownloadsPageTests.PostAsync(app, LanguageSettingsPage.Path, member, ("first", "de"), ("second", "en"), ("original", "1"));
+        var (status, body) = await DownloadsPageTests.GetAsync(app, NameSettingsPage.Path, member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("Farbe des App-Symbols", body);
+        Assert.Contains("data-apart", body);
+
+        (string, string)[] Fields(string name, string colour) => [("name", name), ("accent", colour), ("accent_custom", "#888888"), ("accent_custom_was", "#888888")];
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await DownloadsPageTests.PostAsync(app, NameSettingsPage.Path, member, Fields("  ", "#2e7d32"))).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await DownloadsPageTests.PostAsync(app, NameSettingsPage.Path, member, Fields(new string('x', 101), "#2e7d32"))).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await DownloadsPageTests.PostAsync(app, NameSettingsPage.Path, member, Fields("Mika B.", "red"))).Status);
+        Assert.Equal("0", await OneAsync(db, "SELECT count(*)::text " + Mine));
+
+        var (saved, _, location) = await DownloadsPageTests.PostAsync(app, NameSettingsPage.Path, member, Fields("Mika B.", "#2e7d32"));
+        Assert.True(saved is HttpStatusCode.Redirect or HttpStatusCode.SeeOther, saved.ToString());
+        Assert.Equal(NameSettingsPage.Path, location);
+        Assert.Equal("#2e7d32 de en true", await OneAsync(db, "SELECT \"AccentHex\" || ' ' || \"FirstContentLanguage\" || ' ' || \"SecondContentLanguage\" || ' ' || \"LanguageUsesOriginal\"::text " + Mine));
+        // the first swatch is Jularr's own colour
+        await DownloadsPageTests.PostAsync(app, NameSettingsPage.Path, member, Fields("Mika B.", ""));
+        Assert.Equal("#8040f7", await OneAsync(db, "SELECT \"AccentHex\" " + Mine));
+        await app.StopAsync();
+    }
+
+    [Fact]
     public async Task AMemberOpensLanguagesAndSavesAndAStrangerGetsNoAccount()
     {
         var (db, app, member) = await StartAsync();

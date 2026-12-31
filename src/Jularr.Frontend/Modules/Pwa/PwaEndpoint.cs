@@ -11,6 +11,7 @@ namespace Jularr.Frontend.Modules.Pwa
         // The default accent seed and the surface of the shared tokens (Theme.scss, Palette.ts).
         private const string ThemeColor = "#8040f7";
         private const string BackgroundColor = "#ffffff";
+        public const string AppleIcon = "/pwa/apple-touch-icon.png";
 
         private static readonly Lazy<string> Worker = new(() =>
         {
@@ -29,6 +30,14 @@ namespace Jularr.Frontend.Modules.Pwa
                 http.Response.Headers.CacheControl = accent is null ? "no-cache" : "private, no-store";
                 http.Response.Headers.Vary = "Cookie";
                 return Results.Text(Manifest(assets, accent), "application/manifest+json");
+            }).AllowAnonymous();
+            // What an iPhone or iPad takes for the home screen: base's pages name one fixed address, which leads here (JularrHost), so it has the colour of the person who asks.
+            endpoints.MapGet(AppleIcon, async (HttpContext http) =>
+            {
+                var accent = await PwaIconRenderer.AccountAccentAsync(http);
+                http.Response.Headers.CacheControl = "private, no-store";
+                http.Response.Headers.Vary = "Cookie";
+                return Results.File(PwaIconRenderer.Render("apple-180", accent ?? ThemeColor[1..]), "image/png");
             }).AllowAnonymous();
             endpoints.MapGet("/pwa/icons/{kind}/{color}.png", (HttpContext http, string kind, string color) =>
             {

@@ -1298,6 +1298,14 @@ remote.hint.ended = Die Verbindung ist beendet. Verbinde dich neu.
 remote.err.invite = Diese Einladung ist unbekannt, abgelaufen oder schon benutzt.
 remote.err.busy = Der Fernseher antwortet gerade nicht oder bearbeitet noch einen Befehl. Versuche es gleich noch einmal.
 
+namesign.title = Name und Symbol
+namesign.sub = Dein Name und die Farbe der App
+namesign.f.name = Name
+namesign.f.name_hint = So heißt du in Jularr, zum Beispiel bei deinen Anfragen. Dein Name zum Anmelden bleibt.
+namesign.f.colour = Farbe des App-Symbols
+namesign.f.colour_hint = Für das Symbol von Jularr, wenn du es als App installiert hast. Eine schon installierte App übernimmt die Farbe erst nach einiger Zeit oder wenn du sie neu installierst.
+namesign.saved = Gespeichert.
+namesign.err.save = Das konnte nicht gespeichert werden.
 playback.title = Wiedergabe
 playback.sub = Ton, Untertitel und Tempo
 playback.off = Wiedergabe ist aus

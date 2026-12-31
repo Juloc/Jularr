@@ -119,7 +119,17 @@ public static class JularrHost
         }
 
         app.UseJularrHttpsRedirection();
-        if (pages.IsOn) app.UseBaseRequests();
+        if (pages.IsOn)
+        {
+            // before the routing: this one file of base's has the colour the person chose for the app's sign
+            app.Use((context, next) =>
+            {
+                if (HttpMethods.IsGet(context.Request.Method) && context.Request.Path == "/apple-touch-icon.png") context.Request.Path = PwaEndpoint.AppleIcon;
+                return next(context);
+            });
+            app.UseBaseRequests();
+        }
+
         app.UseResponseCompression();
         // EmulatorJS cores are .data files; pdf.js loads character maps, standard fonts and colour profiles.
         var contentTypes = new FileExtensionContentTypeProvider();

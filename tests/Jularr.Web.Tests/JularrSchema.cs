@@ -24,6 +24,7 @@ internal static class JularrSchema
               FOR a IN SELECT "Id" FROM "Accounts" WHERE "Id" NOT IN (SELECT "AccountId" FROM "AccountProfiles") LOOP
                 INSERT INTO "Profiles" ("OwnerAccountId", "DisplayName", "UiLocaleId") SELECT a, 'p', "Id" FROM "UiLocales" ORDER BY "Id" LIMIT 1 RETURNING "Id" INTO p;
                 INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (a, p);
+                UPDATE "Accounts" SET "PwaMainProfileId" = p WHERE "Id" = a;
               END LOOP; END $$
             """);
     }
