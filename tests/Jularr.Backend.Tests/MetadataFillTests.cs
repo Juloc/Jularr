@@ -9,6 +9,7 @@ using Jularr.Backend.Data.User.Library.V1;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.System.Media.V1;
 using Jularr.Integrations.Logic.Tmdb;
+using Jularr.Integrations.Logic.Tvdb;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jularr.Backend.Tests
@@ -84,6 +85,27 @@ namespace Jularr.Backend.Tests
             var requests = catalog.Requests;
             Assert.IsFalse((await FillAsync(host)).Success);
             Assert.AreEqual(requests, catalog.Requests);
+        }
+
+        [TestMethod]
+        public async Task Fill_SeriesAreStillFilled_WhenTheTvdbBudgetIsSmallerThanOneImportAsks()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var providers = new MediaImportTests.FakeProviders();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, services: services =>
+                services.AddHttpClient<TvdbClient>().ConfigurePrimaryHttpMessageHandler(() => providers));
+            var tvdb = (long)(await host.ScalarAsync("""SELECT "Id" FROM "Providers" WHERE "Key" = 'tvdb'"""))!;
+            using var secret = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/providers/" + tvdb + "/secret", new SaveProviderSecretDataV1("tvdb-key"));
+            Assert.AreEqual(HttpStatusCode.OK, secret.StatusCode, await secret.Content.ReadAsStringAsync());
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "ExternalWorkSyncs" SET "RequestsPerMinute" = 5 WHERE "Namespace" = 'tvdb';
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (9001, 2, 'Fake Show');
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (9001, 'tvdb', '81189');
+                INSERT INTO "WantedItems" ("WorkId") VALUES (9001);
+                """);
+
+            await FillAsync(host);
+            Assert.AreEqual(1L, await host.ScalarAsync("""SELECT count(*) FROM "Works" WHERE "Id" = 9001 AND "MetadataTriedAt" IS NOT NULL"""));
         }
 
         [TestMethod]

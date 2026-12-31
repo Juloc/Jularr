@@ -18,7 +18,8 @@ namespace Jularr.Backend.Service.System.Media.V1
     {
         private const int PassSize = 3;
 
-        // A series import asks TheTVDB a few times and looks up the people it credits; it starts only while this much of the minute's budget is left.
+        // A series import asks TheTVDB a few times and looks up the people it credits; it starts only while this much of the minute's budget is left, or all of
+        // a smaller budget, which slows series down instead of stopping them.
         private const int SeriesRequests = 10;
         private readonly WorkMetadata _metadata;
         private readonly BookMetadata _books;
@@ -143,7 +144,7 @@ namespace Jularr.Backend.Service.System.Media.V1
                 // A catalog that is not there now holds back only its own kind of title; series also wait while TheTVDB's budget of this minute runs low.
                 if (filled == PassSize) break;
                 if (unavailable.Contains(work.MediaTypeId)) continue;
-                if (work.MediaTypeId == MediaType.Series && !_tvdb.HasBudget(budget, SeriesRequests))
+                if (work.MediaTypeId == MediaType.Series && (budget <= 0 || !_tvdb.HasBudget(budget, Math.Min(SeriesRequests, budget))))
                 {
                     unavailable.Add(MediaType.Series);
                     continue;
