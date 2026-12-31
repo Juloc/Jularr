@@ -71,7 +71,7 @@ public sealed record LibraryTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnly
 
     public LibraryFilterOptionsV1 Choices { get; init; } = new([], [], []);
 
-    private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, FirstLanguage, SecondLanguage);
+    private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x, FirstLanguage, SecondLanguage);
 
     public MediaCard[] Cards(TextSet texts, MediaListQuery query) => [.. Items.Select(x => MediaCards.Card(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, query.Here), back: query.Here, library: true))];
 

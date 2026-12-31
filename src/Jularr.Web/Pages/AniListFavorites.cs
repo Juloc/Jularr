@@ -64,7 +64,7 @@ public sealed record AniListShelf((string Status, int Count)[] Counts, string? S
             return;
         }
         var missing = MediaCards.Plain(texts, "favorites.anilist.not-here");
-        LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second);
+        LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x, first, second);
         // a title the library does not know is searched on Discover, where it is added
         string Href(AniListEntryV1 x) => x.WorkId is { } work ? MediaCards.DetailsHref(work) : DiscoverQuery.Route + (x.IsManga ? "/manga" : "/anime") + "?q=" + Uri.EscapeDataString(x.Title);
         string Kind(AniListEntryV1 x) => MediaCards.Plain(texts, "works.kind." + (x.IsManga ? "manga" : "anime"));

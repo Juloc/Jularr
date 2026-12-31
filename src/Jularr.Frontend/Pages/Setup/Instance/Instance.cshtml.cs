@@ -1,3 +1,4 @@
+using Jularr.Backend.Service.Core;
 using System.Globalization;
 using System.Text.Json;
 using Jularr.Backend.Data;
@@ -15,7 +16,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Jularr.Frontend.Pages.Setup.Instance
 {
     public sealed class InstanceModel(ReadInstanceSettingsV1 readSettings, ReadSetupModulesV1 readModules, ReadInstanceModulesV1 readDetails, ReadCachingSettingsV1 readCaching, ReadInstanceMediaV1 readMedia,
-        ReadSetupProgressV1 readProgress, ReadWorksV1 readWorks, SaveSetupModulesV1 save, FrontendAssets assets, IAntiforgery antiforgery, UiText texts) : JularrPage
+        ReadSetupProgressV1 readProgress, ReadWorksV1 readWorks, SaveSetupModulesV1 save, FrontendAssets assets, IAntiforgery antiforgery, UiText texts, HostSignIn signIn) : JularrPage
     {
         // The basic functions, as tinted cards in a grid.
         private static readonly string[] Basics = ["Library", "Playback", "Reading", "Requests", "Acquisition"];
@@ -92,6 +93,13 @@ namespace Jularr.Frontend.Pages.Setup.Instance
             void ModuleOption(Form<SaveSetupModulesDataV1> fields, string key)
             {
                 if (!details.ContainsKey(key) || key == CachingModule.FullCatalogKey) return;
+                if (key == SignUpElsewhere.Module && signIn.IsBase)
+                {
+                    if (ids.TryGetValue(key, out var kept)) fields.Rows(item => item.Modules, (row, _) => row.Hidden(item => item.Id).Hidden(item => item.Version).Hidden(item => item.IsEnabled), module => module.Id == kept);
+                    fields.Content(SignUpElsewhere.Note());
+                    return;
+                }
+
                 if (key != CachingModule.Key)
                 {
                     ModuleRow(fields, key, control => Option(key, control).Card());
@@ -116,6 +124,7 @@ namespace Jularr.Frontend.Pages.Setup.Instance
             {
                 var modulesList = moduleKeys.ToList();
                 var mediaList = mediaKeys.ToList();
+                modulesList.RemoveAll(key => key == SignUpElsewhere.Module && signIn.IsBase);
                 var on = modulesList.Count(key => enabled.GetValueOrDefault(key)) + mediaList.Count(key => mediaOn.GetValueOrDefault(key));
                 return string.Format(CultureInfo.CurrentCulture, texts["setup.group.active"], on, modulesList.Count + mediaList.Count);
             }

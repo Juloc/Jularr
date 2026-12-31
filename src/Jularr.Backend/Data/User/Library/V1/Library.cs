@@ -103,11 +103,11 @@ namespace Jularr.Backend.Data.User.Library.V1
     {
         [JsonConstructor]
         public LibraryItemV1(long id, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, string title, int? releaseYear, string? posterUrl, decimal? rating, MediaStateType mediaStateTypeId, bool isWatchlisted,
-            MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits, string[] audioLanguages, string[] subtitleLanguages, ProgressStateType progressStateId, int progressPercent,
+            MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits, string[] audioLanguages, string[] subtitleLanguages, string[] readingLanguages, ProgressStateType progressStateId, int progressPercent,
             string? overview, string[]? genres, int? runtimeMinutes, int? seasonCount, int? unitCount, DateTime? addedAt, long? playAssetId, MediaAssetType? playAssetTypeId, WorkUnitType? playUnitTypeId,
             decimal? playUnitNumber, decimal? playParentUnitNumber, long? positionMs, long? durationMs, decimal? progression)
             : this(id, mediaTypeId, mediaSubtypeId, title, releaseYear, posterUrl, rating, mediaStateTypeId, isWatchlisted, availabilityStateId, availableUnits, monitoredUnits, audioLanguages, subtitleLanguages,
-                progressStateId, progressPercent)
+                readingLanguages, progressStateId, progressPercent)
         {
             Overview = overview;
             Genres = genres;
@@ -126,7 +126,7 @@ namespace Jularr.Backend.Data.User.Library.V1
         }
 
         public LibraryItemV1(long id, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, string title, int? releaseYear, string? posterUrl, decimal? rating, MediaStateType mediaStateTypeId, bool isWatchlisted,
-            MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits, string[] audioLanguages, string[] subtitleLanguages, ProgressStateType progressStateId, int progressPercent)
+            MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits, string[] audioLanguages, string[] subtitleLanguages, string[] readingLanguages, ProgressStateType progressStateId, int progressPercent)
         {
             Id = id;
             MediaTypeId = mediaTypeId;
@@ -142,6 +142,7 @@ namespace Jularr.Backend.Data.User.Library.V1
             MonitoredUnits = monitoredUnits;
             AudioLanguages = audioLanguages;
             SubtitleLanguages = subtitleLanguages;
+            ReadingLanguages = readingLanguages;
             ProgressStateId = progressStateId;
             ProgressPercent = progressPercent;
         }
@@ -190,6 +191,9 @@ namespace Jularr.Backend.Data.User.Library.V1
 
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Languages))]
         public string[] SubtitleLanguages { get; }
+
+        // The languages of the books that are there ("de"); a book has no tracks.
+        public string[] ReadingLanguages { get; }
 
         // Where the profile stands with the title; the percentage is of its units or of its position.
         [DataField(typeof(WorkFields), nameof(WorkFields.ProgressStateId))]

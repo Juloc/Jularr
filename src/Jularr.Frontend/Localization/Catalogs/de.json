@@ -15901,6 +15901,14 @@
    "Pair TVs, phones and apps by code.",
    "Fernseher, Handys und Apps per Code koppeln."
   ],
+  "settings.signup": [
+   "Who may sign up is set here:",
+   "Wer sich registrieren darf, stellst du hier ein:"
+  ],
+  "settings.signup.installation": [
+   "Installation",
+   "Installation"
+  ],
   "setup.module.help.Registration": [
    "Visitors can ask for an account; an administrator enables it.",
    "Besucher können ein Konto beantragen; ein Administrator schaltet es frei."

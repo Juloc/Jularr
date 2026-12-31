@@ -3,8 +3,10 @@ using Base.Core;
 using Base.Service;
 using Base.Ui;
 using Jularr.Backend.Data.Enums.Acquisition;
+using Jularr.Backend.Data.User.Live.V1;
 using Jularr.Backend.Data.User.Request.V1;
 using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.User.Live.V1;
 using Jularr.Backend.Service.User.Request.V1;
 
 namespace Jularr.Web.Pages;
@@ -27,7 +29,12 @@ public sealed record RequestList(LibraryKind? Kind, string List, int Number, int
     public const string ListId = "requests-list";
     public const int PageSize = 25;
 
+    /// <summary>The region of the list: the host's live stream names it when one of the person's own requests changes (<c>/live/events</c>), and base asks <see cref="RequestsLive"/> for the list again.</summary>
+    public const string Region = "requests", Stream = "/live/events";
+
     public IReadOnlyList<RequestDetailsV1> Items { get; private init; } = [];
+    // the phase and, while it downloads, the percent of the requests that are under way
+    private IReadOnlyDictionary<long, LiveRequestV1> Live { get; init; } = new Dictionary<long, LiveRequestV1>();
     private bool More { get; init; }
 
     public static RequestList Of(PageContext c, LibraryKind? kind, int size)
@@ -64,7 +71,7 @@ public sealed record RequestList(LibraryKind? Kind, string List, int Number, int
     public static string SortName(RequestSortType sort) => SortWord(sort) is { Length: > 0 } word ? word : "newest";
 
     /// <summary>The same list with its requests; null after <see cref="PageContext.Fail"/>.</summary>
-    public async Task<RequestList?> ReadAsync(PageContext c, BaseSessionBridge bridge, ReadRequestsV1 read, TextSet texts)
+    public async Task<RequestList?> ReadAsync(PageContext c, BaseSessionBridge bridge, ReadRequestsV1 read, ReadLiveV1 live, TextSet texts)
     {
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return null; }
@@ -78,7 +85,7 @@ public sealed record RequestList(LibraryKind? Kind, string List, int Number, int
             if (filters.Length == 1)
             {
                 var items = await Page(filters[0], Number, PageSize);
-                return this with { Items = items, More = items.Count == PageSize };
+                return await UnderWay(this with { Items = items, More = items.Count == PageSize });
             }
             var rows = new List<RequestDetailsV1>();
             foreach (var filter in filters)
@@ -90,7 +97,12 @@ public sealed record RequestList(LibraryKind? Kind, string List, int Number, int
                 }
             var ordered = Ordered(rows.DistinctBy(x => x.Id), texts);
             var from = (Number - 1) * PageSize;
-            return this with { Items = [.. ordered.Skip(from).Take(PageSize)], More = rows.Count > from + PageSize };
+            return await UnderWay(this with { Items = [.. ordered.Skip(from).Take(PageSize)], More = rows.Count > from + PageSize });
+
+            async Task<RequestList> UnderWay(RequestList list) =>
+                list.Items.Any(x => x.AcquisitionRequestStatusTypeId < AcquisitionRequestStatusType.Completed)
+                    ? list with { Live = (await live.ExecuteAsync<Jularr.Backend.Data.Common.BaseDataList<LiveRequestV1>>(new ReadLiveParametersV1(), c.Ct)).ToDictionary(x => x.Id) }
+                    : list;
         }
         // an account without its one profile cannot use the user services: the same answer as no account
         catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); return null; }
@@ -114,6 +126,10 @@ public sealed record RequestList(LibraryKind? Kind, string List, int Number, int
         };
     }
 
+    /// <summary>The address of <see cref="RequestsLive"/> for this list.</summary>
+    public string PartAddress() => RequestsLive.Route + "?" + (Kind is null ? "" : "kind=" + Kind.Key + "&") + "list=" + List + (Sort == RequestSortType.Newest ? "" : "&sort=" + SortWord(Sort)) +
+        (Number == 1 ? "" : "&page=" + Number.ToString(CultureInfo.InvariantCulture));
+
     /// <summary>The next requests: the page's own address without script, the part that adds them in place with it.</summary>
     public Pager Next()
     {
@@ -125,12 +141,25 @@ public sealed record RequestList(LibraryKind? Kind, string List, int Number, int
         };
     }
 
-    public MediaItem[] Rows(TextSet texts) => [.. Items.Select(x => new MediaItem(x.CanonicalTitle, MediaCards.DetailsHref(x.WorkId))
+    /// <summary>The list as the page and <see cref="RequestsLive"/> write it.</summary>
+    public IComponent View(TextSet texts) => new MediaItemList(Rows(texts)) { ListId = ListId, Beside = true, Size = Size, EagerFirst = MediaListQuery.FirstSeen }.Add(Next());
+
+    public MediaItem[] Rows(TextSet texts) => [.. Items.Select(Row(texts))];
+
+    private Func<RequestDetailsV1, MediaItem> Row(TextSet texts) => x =>
     {
+        var live = Live.GetValueOrDefault(x.Id);
+        var status = live?.AcquisitionRequestStatusTypeId ?? x.AcquisitionRequestStatusTypeId;
+        int? percent = status == AcquisitionRequestStatusType.Downloading ? live?.ProgressPercent : null;
+        return new MediaItem(x.CanonicalTitle, MediaCards.DetailsHref(x.WorkId))
+        {
         Image = MediaCards.Image(x.PosterUrl, MediaCards.PosterWidth), Sources = MediaCards.Sources(x.PosterUrl, MediaCards.PosterWidth), Kind = MediaCards.KindWord(texts, x.MediaTypeId, x.MediaSubtypeId),
-        KindIcon = MediaCards.KindIcon(x.MediaTypeId, x.MediaSubtypeId), State = Status(x.AcquisitionRequestStatusTypeId),
+        KindIcon = MediaCards.KindIcon(x.MediaTypeId, x.MediaSubtypeId), State = percent is null ? Status(status) : null,
+        // how far a download is, in base's words for it
+        Availability = percent is null ? MediaAvailability.None : MediaAvailability.Downloading, AvailabilityPercent = percent,
         Line = new Compose((ref Html h) => { if (MediaCards.AskedParts(texts, x.UnitKeys) is { } parts) { h.Text(parts); h.Text(" · "); } h.T("requests.asked"); h.Text(" "); h.Ago(new DateTimeOffset(DateTime.SpecifyKind(x.CreatedAt, DateTimeKind.Utc))); }),
-    })];
+        };
+    };
 
     private static Badge Status(AcquisitionRequestStatusType status) => status switch
     {
@@ -151,7 +180,7 @@ public sealed record RequestList(LibraryKind? Kind, string List, int Number, int
 /// and one row of media per request (the cover, the title, its kind, when it was asked for and its state) that leads to the title. The next ones are added in place (<see cref="RequestsRows"/>).
 /// Every signed-in role may open it (<see cref="Permissions.Session"/>); the backend checks <c>profile.requests.read</c> itself for the mapped account, and a person with no mapped Jularr account gets the same "no account" answer as the title page.
 /// </summary>
-public abstract class RequestsBase(BaseSessionBridge bridge, ReadRequestsV1 read, TextCatalog catalog) : Page
+public abstract class RequestsBase(BaseSessionBridge bridge, ReadRequestsV1 read, ReadLiveV1 live, TextCatalog catalog) : Page
 {
     private RequestList _list = null!;
     private TextSet _texts = TextSet.Empty;
@@ -159,7 +188,7 @@ public abstract class RequestsBase(BaseSessionBridge bridge, ReadRequestsV1 read
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
-        if (await RequestList.Of(c, kind, await MediaSizes.OfAsync(c)).ReadAsync(c, bridge, read, _texts) is { } list) _list = list;
+        if (await RequestList.Of(c, kind, await MediaSizes.OfAsync(c)).ReadAsync(c, bridge, read, live, _texts) is { } list) _list = list;
     }
 
     public override void Define(PageBody page)
@@ -172,23 +201,24 @@ public abstract class RequestsBase(BaseSessionBridge bridge, ReadRequestsV1 read
             .. RequestList.Sorts.Select(x => MenuItem.Link("requests.sort." + RequestList.SortName(x.Sort), RequestList.Address(_list.Kind, _list.List, x.Sort), current: x.Sort == _list.Sort))])
         { IconName = Ic.Sort, ShowLabel = true, Kind = ButtonKind.Neutral, AlignStart = true });
         if (_list.Items.Count == 0) { page.Add(new EmptyState(Ic.Inbox, "requests.empty", "requests.empty_text", LibraryKind.PlaceOf(DiscoverQuery.Route, _list.Kind), "requests.discover", Ic.Search)); return; }
-        page.Add(new MediaItemList(_list.Rows(_texts)) { ListId = RequestList.ListId, Beside = true, Size = _list.Size, EagerFirst = MediaListQuery.FirstSeen }).Add(_list.Next());
+        // the list follows the person's own requests: how far a download is and what state a request is in change without a reload
+        page.Add(new LiveRegion(RequestList.Region, _list.PartAddress(), RequestList.Stream, _list.View(_texts)) { Waiting = true });
     }
 }
 
-// the account, and one read per filter (Open is two: waiting for approval, and being fetched, each read whole)
-[Budget(Calls = 6, Trips = 14, Kb = 150)]
+// the account, one read per filter (Open is two: waiting for approval, and being fetched, each read whole) and how far those under way are
+[Budget(Calls = 7, Trips = 18, Kb = 150)]
 [Page(Path, Permissions.Session)]
-public sealed class RequestsPage(BaseSessionBridge bridge, ReadRequestsV1 read, TextCatalog catalog) : RequestsBase(bridge, read, catalog)
+public sealed class RequestsPage(BaseSessionBridge bridge, ReadRequestsV1 read, ReadLiveV1 live, TextCatalog catalog) : RequestsBase(bridge, read, live, catalog)
 {
     public const string Path = "/requests";
 
     public override ValueTask Load(PageContext c) => LoadKind(c, null);
 }
 
-[Budget(Calls = 6, Trips = 14, Kb = 150)]
+[Budget(Calls = 7, Trips = 18, Kb = 150)]
 [Page(RequestsPage.Path + "/{kind}", Permissions.Session)]
-public sealed class RequestsKindPage(BaseSessionBridge bridge, ReadRequestsV1 read, TextCatalog catalog) : RequestsBase(bridge, read, catalog)
+public sealed class RequestsKindPage(BaseSessionBridge bridge, ReadRequestsV1 read, ReadLiveV1 live, TextCatalog catalog) : RequestsBase(bridge, read, live, catalog)
 {
     public override ValueTask Load(PageContext c)
     {
@@ -199,9 +229,9 @@ public sealed class RequestsKindPage(BaseSessionBridge bridge, ReadRequestsV1 re
 }
 
 /// <summary>The next requests for base's Pager: one list with the rows and, while more may come, the next pager.</summary>
-[Budget(Calls = 3, Trips = 8, Kb = 100)]
+[Budget(Calls = 4, Trips = 12, Kb = 100)]
 [Part(Route, Permissions.Session)]
-public sealed class RequestsRows(BaseSessionBridge bridge, ReadRequestsV1 read, TextCatalog catalog) : Part
+public sealed class RequestsRows(BaseSessionBridge bridge, ReadRequestsV1 read, ReadLiveV1 live, TextCatalog catalog) : Part
 {
     public const string Route = "/requests-rows";
 
@@ -211,8 +241,27 @@ public sealed class RequestsRows(BaseSessionBridge bridge, ReadRequestsV1 read, 
     public override async ValueTask Load(PageContext c)
     {
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
-        if (await RequestList.Of(c, LibraryKind.All.FirstOrDefault(k => k.Key == c.Query("kind")), MediaView.SizeOf(c)).ReadAsync(c, bridge, read, _texts) is { } list) _list = list;
+        if (await RequestList.Of(c, LibraryKind.All.FirstOrDefault(k => k.Key == c.Query("kind")), MediaView.SizeOf(c)).ReadAsync(c, bridge, read, live, _texts) is { } list) _list = list;
     }
 
     public override IComponent Define() => new El(Tag.Ul, [.. _list.Rows(_texts).Select(x => (IComponent)new El(Tag.Li, x)), _list.Next()]).Class("media-items");
+}
+
+/// <summary>The list of the requests page again, for its live region: the same markup the page wrote.</summary>
+[Budget(Calls = 7, Trips = 18, Kb = 150)]
+[Part(Route, Permissions.Session)]
+public sealed class RequestsLive(BaseSessionBridge bridge, ReadRequestsV1 read, ReadLiveV1 live, TextCatalog catalog) : Part
+{
+    public const string Route = "/requests-live";
+
+    private RequestList _list = null!;
+    private TextSet _texts = TextSet.Empty;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
+        if (await RequestList.Of(c, LibraryKind.All.FirstOrDefault(k => k.Key == c.Query("kind")), await MediaSizes.OfAsync(c)).ReadAsync(c, bridge, read, live, _texts) is { } list) _list = list;
+    }
+
+    public override IComponent Define() => _list.Items.Count == 0 ? new El(Tag.Div) : _list.View(_texts);
 }

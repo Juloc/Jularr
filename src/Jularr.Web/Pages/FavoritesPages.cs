@@ -108,7 +108,7 @@ public sealed record FavoriteTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnl
     public int? Total { get; init; }
     public LibraryFilterOptionsV1 Choices { get; init; } = new([], [], []);
 
-    private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, FirstLanguage, SecondLanguage);
+    private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x, FirstLanguage, SecondLanguage);
 
     private static MediaHeart? Heart(LibraryItemV1 x, MediaListQuery query, bool selecting) => selecting ? null : FavoriteHearts.Of(x, query.Here);
 

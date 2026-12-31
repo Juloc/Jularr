@@ -65,6 +65,9 @@ public static class MediaCards
         }
     }
 
+    /// <summary>The flags of a title's card: what its files sound like or, for a book, are written in, and what they have as subtitles.</summary>
+    public static LanguageFlag[] Languages(LibraryItemV1 x, string? first, string? second) => Languages([.. x.AudioLanguages, .. x.ReadingLanguages], x.SubtitleLanguages, first, second);
+
     /// <summary>The flags of the person's own languages (first, second; at most two): a language in the audio is a flag, one only in the subtitles a flag with <c>Audio: false</c>, one in neither none. The data holds lower-case codes of two letters; a tag like "pt-BR" is read as "pt".</summary>
     public static LanguageFlag[] Languages(string[] audio, string[] subtitles, string? first, string? second)
     {

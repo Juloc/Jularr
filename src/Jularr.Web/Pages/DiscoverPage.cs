@@ -199,10 +199,10 @@ public static class DiscoverEntries
     public const string Route = "/discover-rows";
 
     public static MediaCard[] Cards(IReadOnlyList<LibraryItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) => [.. items.Select(x =>
-        MediaCards.Card(x, texts, query.Query.Kind is null, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second), FavoriteHearts.Of(x, query.Query.Here), back: query.Query.Here))];
+        MediaCards.Card(x, texts, query.Query.Kind is null, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x, first, second), FavoriteHearts.Of(x, query.Query.Here), back: query.Query.Here))];
 
     public static MediaItem[] Rows(IReadOnlyList<LibraryItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) => [.. items.Select(x =>
-        MediaCards.Item(x, texts, query.Query.Kind is null, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second), FavoriteHearts.Of(x, query.Query.Here), genres: x is DiscoverStoredItemV1 stored ? GenreWords.Of(stored.GenreIds) : null, back: query.Query.Here))];
+        MediaCards.Item(x, texts, query.Query.Kind is null, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x, first, second), FavoriteHearts.Of(x, query.Query.Here), genres: x is DiscoverStoredItemV1 stored ? GenreWords.Of(stored.GenreIds) : null, back: query.Query.Here))];
 
     /// <summary>The titles as entries of a list that is there already (the next page).</summary>
     public static IComponent[] Of(IReadOnlyList<DiscoverStoredItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) =>
@@ -514,7 +514,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             : new MediaRow([.. titles.Select(card)]) { TitleKey = titleKey, Title = title, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first };
     }
 
-    private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, _first, _second);
+    private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x, _first, _second);
 
     private MediaCard Card(LibraryItemV1 x, bool mixed, int? rank = null) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, _query.Query.Here), rank: rank, back: _query.Query.Here);
 

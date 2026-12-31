@@ -1099,6 +1099,8 @@ namespace Jularr.Frontend.Localization
             new("setup.module.help.AniList", "Keep AniList's relations of titles; profiles can connect their AniList account."),
             new("setup.module.help.Devices", "Pair TVs, phones and apps by code."),
             new("setup.module.help.Registration", "Visitors can ask for an account; an administrator enables it."),
+            new("settings.signup", "Who may sign up is set here:"),
+            new("settings.signup.installation", "Installation"),
             new("setup.title", "Setup"),
             new("setup.steps", "Setup steps"),
             new("setup.step.Storage", "Storage"),

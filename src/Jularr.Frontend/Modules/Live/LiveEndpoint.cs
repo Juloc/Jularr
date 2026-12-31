@@ -64,19 +64,27 @@ namespace Jularr.Frontend.Modules.Live
             await http.Response.StartAsync(cancellationToken);
             await WriteAsync(http, "retry: 5000\n\n", cancellationToken);
 
-            string? last = null;
+            string? last = null, lastOwn = null;
             try
             {
                 while (!cancellationToken.IsCancellationRequested)
                 {
                     // The version is taken before reading, so a change during the read is not lost.
                     var seen = changes.Sequence;
-                    var payload = await ReadAsync(http, texts, reads, own, admin, queue, menu, new DownloadReads(clients, newsServers), cancellationToken);
+                    var (payload, mine) = await ReadAsync(http, texts, reads, own, admin, queue, menu, new DownloadReads(clients, newsServers), cancellationToken);
                     if (payload != last)
                     {
                         await WriteAsync(http, "event: " + (last is null ? "snapshot" : "update") + "\ndata: " + payload + "\n\n", cancellationToken);
                         last = payload;
                     }
+
+                    // The pages of base ask their list of the person's own requests again (Base.Ui.LiveRegion "requests"); they ask once by themselves when the stream opens.
+                    if (lastOwn is not null && mine != lastOwn)
+                    {
+                        await WriteAsync(http, "event: region\ndata: requests\n\n", cancellationToken);
+                    }
+
+                    lastOwn = mine;
 
                     // Until something changes; a quiet stream says it is alive.
                     while (await changes.WaitForChangeAsync(seen, changes.HeartbeatInterval, cancellationToken) <= seen)
@@ -95,7 +103,8 @@ namespace Jularr.Frontend.Modules.Live
             }
         }
 
-        private static async Task<string> ReadAsync(HttpContext http, UiText texts, Reads reads, ReadLiveV1 own, ReadLiveAdminV1 admin, ReadActivitySummaryV1 queue, AdminMenuCounters menu,
+        // The whole picture, and apart from it the part that is the person's own requests.
+        private static async Task<(string Payload, string Own)> ReadAsync(HttpContext http, UiText texts, Reads reads, ReadLiveV1 own, ReadLiveAdminV1 admin, ReadActivitySummaryV1 queue, AdminMenuCounters menu,
             DownloadReads downloads, CancellationToken cancellationToken)
         {
             var entities = new Dictionary<string, LiveEntity>(StringComparer.Ordinal);
@@ -111,6 +120,8 @@ namespace Jularr.Frontend.Modules.Live
                     entities.TryAdd(LiveKeys.RequestOfWork(request.WorkId), entity);
                 }
             }
+
+            var mine = JsonSerializer.Serialize(entities, Json);
 
             // An administrator also sees every request, the queue and the targets.
             if (reads.Admin)
@@ -143,7 +154,7 @@ namespace Jularr.Frontend.Modules.Live
                 }
             }
 
-            return JsonSerializer.Serialize(new { entities }, Json);
+            return (JsonSerializer.Serialize(new { entities }, Json), mine);
         }
 
         private static async Task WriteAsync(HttpContext http, string text, CancellationToken cancellationToken)

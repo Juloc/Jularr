@@ -4,6 +4,14 @@
  "reviewed": false,
  "enabled": false,
  "texts": {
+  "settings.signup": [
+   "Who may sign up is set here:",
+   "登録できる人はここで設定します:"
+  ],
+  "settings.signup.installation": [
+   "Installation",
+   "インストール"
+  ],
   "progress.saveFailed": [
    "Progress could not be saved. Jularr will retry temporary failures.",
    "進捗を保存できませんでした。一時的な失敗の場合、Jularr は再試行します。"

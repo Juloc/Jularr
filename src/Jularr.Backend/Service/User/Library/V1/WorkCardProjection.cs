@@ -45,6 +45,7 @@ namespace Jularr.Backend.Service.User.Library.V1
             availability."MonitoredUnits",
             coalesce(tracks."AudioLanguages", '{}') AS "AudioLanguages",
             coalesce(tracks."SubtitleLanguages", '{}') AS "SubtitleLanguages",
+            availability."ReadingLanguages",
             workProgress."ProgressStateId",
             workProgress."ProgressPercent"
             """;
@@ -188,7 +189,9 @@ namespace Jularr.Backend.Service.User.Library.V1
                     count(*) FILTER (WHERE present."Present" IS TRUE)::integer AS "AvailableUnits",
                     coalesce(bool_and(present."HasPreferredLanguage") FILTER (WHERE present."Present"), FALSE) AS "HasProfileAudio",
                     coalesce(bool_or(present."HasKnownLanguage" AND NOT present."HasPreferredLanguage" AND NOT present."HasUnknownLanguage" AND NOT present."HasPreferredSubtitles"), FALSE) AS "HasOtherAudio",
-                    coalesce(bool_or(present."HasKnownLanguage" AND NOT present."HasPreferredLanguage" AND NOT present."HasUnknownLanguage" AND present."HasPreferredSubtitles"), FALSE) AS "HasPreferredSubtitles"
+                    coalesce(bool_or(present."HasKnownLanguage" AND NOT present."HasPreferredLanguage" AND NOT present."HasUnknownLanguage" AND present."HasPreferredSubtitles"), FALSE) AS "HasPreferredSubtitles",
+                    -- The languages of the books that are there, from what the language check reads anyway.
+                    coalesce(string_to_array(string_agg(present."ReadingLanguages", ',') FILTER (WHERE present."Present"), ','), '{}') AS "ReadingLanguages"
                 FROM (
                     -- The units the profile monitors; a unit that groups others is no unit of its own.
                     -- A Work without a monitored unit is the title itself: the outer join keeps its one empty row.
@@ -220,7 +223,8 @@ namespace Jularr.Backend.Service.User.Library.V1
                         coalesce(bool_or(language."HasPreferredLanguage"), FALSE) AS "HasPreferredLanguage",
                         coalesce(bool_or(language."HasKnownLanguage"), FALSE) AS "HasKnownLanguage",
                         coalesce(bool_or(NOT language."HasKnownLanguage"), FALSE) AS "HasUnknownLanguage",
-                        coalesce(bool_or(subtitles."HasPreferredSubtitles"), FALSE) AS "HasPreferredSubtitles"
+                        coalesce(bool_or(subtitles."HasPreferredSubtitles"), FALSE) AS "HasPreferredSubtitles",
+                        string_agg(DISTINCT language."ReadingLanguage", ',') AS "ReadingLanguages"
                     FROM (
                         SELECT
                             candidate."Id"
@@ -265,7 +269,8 @@ namespace Jularr.Backend.Service.User.Library.V1
                                 CASE WHEN asset."MediaAssetTypeId" IN (3, 4) THEN coalesce(reading."Language" = ANY(profileLanguage."Languages"), FALSE)
                                     ELSE asset."MediaAssetTypeId" IN (1, 2) AND file."AudioLanguageCodes" && profileLanguage."PreferredCodes" END AS "HasPreferredLanguage",
                                 CASE WHEN asset."MediaAssetTypeId" IN (3, 4) THEN reading."Language" IS NOT NULL
-                                    ELSE asset."MediaAssetTypeId" IN (1, 2) AND file."AudioLanguageCodes" && profileLanguage."KnownCodes" END AS "HasKnownLanguage"
+                                    ELSE asset."MediaAssetTypeId" IN (1, 2) AND file."AudioLanguageCodes" && profileLanguage."KnownCodes" END AS "HasKnownLanguage",
+                                CASE WHEN asset."MediaAssetTypeId" IN (3, 4) THEN reading."Language" END AS "ReadingLanguage"
                             FROM (
                                 SELECT
                                     @LanguageAliases::jsonb ->> lower(split_part(replace(coalesce(nullif(document."Language", 'und'), edition."LanguageCode"), '_', '-'), '-', 1)) AS "Language"
@@ -275,7 +280,8 @@ namespace Jularr.Backend.Service.User.Library.V1
                             UNION ALL
                             SELECT
                                 FALSE,
-                                FALSE
+                                FALSE,
+                                NULL::text
                             WHERE
                                 profileLanguage."Language" IS NULL
                         ) AS language

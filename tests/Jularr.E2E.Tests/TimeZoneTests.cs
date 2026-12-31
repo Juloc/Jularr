@@ -56,6 +56,10 @@ namespace Jularr.E2E.Tests
             await Assertions.Expect(americanTime.Locator(".local-time__label")).ToHaveTextAsync(americanFormatted);
             Assert.AreNotEqual(germanText, americanFormatted, "The same UTC instant must be shown with two different hours.");
 
+            // Base tells the server a device's zone in the background, with the first page it shows there (base's design): that first page may still be in the
+            // zone known before. So one page is opened and the post waited for; every page after it is in New York.
+            await americanPage.RunAndWaitForResponseAsync(() => americanPage.GotoAsync("/calendar?view=month"),
+                response => response.Request.Method == "POST" && (response.Request.PostData ?? "").Contains("America%2FNew_York", StringComparison.Ordinal));
             await CheckCalendarTodayAsync(americanPage, "America/New_York");
         }
 
