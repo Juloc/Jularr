@@ -54,7 +54,7 @@ export function initializeComicPages(reader: HTMLElement): void {
             element.addEventListener('load', () => {
                 if (element!.naturalWidth > element!.naturalHeight && !wide.has(index)) {
                     wide.add(index);
-                    if (settings.mode === 'paged' && (index === page || index === page + 1)) render();
+                    if (settings.mode === 'paged' && (index === page || index === page + 1)) { book?.finish(); render(); }
                 }
             });
             images.set(index, element);
@@ -173,7 +173,7 @@ export function initializeComicPages(reader: HTMLElement): void {
         if (anchor && top !== undefined) stage.scrollTop += anchor.getBoundingClientRect().top - top;
         for (const index of images.keys()) if (index < first - 3 || index > last + 3) images.delete(index);
     }, { passive: true });
-    new ResizeObserver(() => { if (settings.mode === 'paged') render(); }).observe(canvas);
+    new ResizeObserver(() => { if (settings.mode === 'paged') { book?.finish(); render(); } }).observe(canvas);
     motion.addEventListener('change', render);
     window.addEventListener('pagehide', () => { if (moved) report(true); });
     function report(leaving: boolean): void {

@@ -182,6 +182,7 @@ export function initializePaperPages(reader: HTMLElement, content: HTMLElement, 
         if (signal.aborted) return;
         const anchor = placed() ?? current(), version = navigation;
         frame = requestAnimationFrame(() => {
+            book?.finish();
             // A pending view resize must not restore an anchor superseded by a seek/turn.
             const latest = version === navigation ? anchor : placed() ?? current();
             const width = canvas.clientWidth - parseFloat(getComputedStyle(canvas).paddingLeft) - parseFloat(getComputedStyle(canvas).paddingRight);
