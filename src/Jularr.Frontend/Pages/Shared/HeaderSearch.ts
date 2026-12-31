@@ -1,6 +1,6 @@
 import { inserted } from "../../Modules/Navigation/PageSwap";
 
-// The header search on every page: from two letters, titles Discover keeps open under the field grouped by type (Pages/User/Discover, handler Suggestions),
+// The header search on every page: from two letters, titles Discover keeps open under the field grouped by type (Pages/Account/HeaderSearch, handler Suggestions),
 // asked once typing pauses and only the latest answer shown. Each group shows as many titles as the room allows, from six down to two. Arrow keys walk them,
 // Escape and leaving close them, Enter searches every type. The shell is swapped with every page, so the handlers are delegated.
 const pause = 150;
@@ -46,7 +46,7 @@ async function suggest(input: HTMLInputElement): Promise<void> {
     request?.abort();
     request = new AbortController();
     const signal = request.signal;
-    const address = new URL(input.form.action);
+    const address = new URL("/HeaderSearch", input.form.action);
     new FormData(input.form).forEach((value, name) => {
         if (typeof value === "string" && value.trim()) address.searchParams.set(name, value.trim());
     });

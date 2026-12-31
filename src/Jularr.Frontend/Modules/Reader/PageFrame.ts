@@ -4,6 +4,8 @@ import { landing, pagesBefore } from './LineMath';
 import { fractionInSection } from './ProgressMath';
 import { flushUndo, initializeUndo, removeWithUndo } from './Undo';
 import type { Frame } from './Frame';
+import { codexBar, showCodexBar } from './Translation/CodexBar';
+import { initializeRetranslation } from './Translation/Retranslate';
 import { readerLifetime } from './Lifetime';
 import { initializeVoice } from './Voice';
 
@@ -27,6 +29,9 @@ export async function readToken(): Promise<void> {
 }
 
 export const pageFrame: Frame = {
+    retranslation: initializeRetranslation,
+    codexShow: showCodexBar,
+    codexBar,
     first: () => phone.matches ? { paging: 'flat' } : {},
     chrome(reader) {
         reader.dataset.antiforgery = token;

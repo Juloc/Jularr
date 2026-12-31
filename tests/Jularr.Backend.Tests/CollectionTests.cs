@@ -69,44 +69,15 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
             Assert.AreEqual(1, (await ReadAsync<BaseDataList<CollectionV1>>(host, Route)).Count);
 
-            // Details offers the hand-picked ones; removing works there too.
+            // Details offers the hand-picked ones; a title is taken out and put back.
             using var details = await host.SendAsync(HttpMethod.Get, "/Details/10");
             StringAssert.Contains(await details.Content.ReadAsStringAsync(), "Favorites");
-            // The collection page names it in the tab and removes a title; deleting asks first.
-            using var page = await host.SendAsync(HttpMethod.Get, "/Collections/" + favorites);
-            var html = await page.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, page.StatusCode, html);
-            StringAssert.Contains(html, "<title>Favorites · ");
-            using var removed = await host.SendAsync(HttpMethod.Post, "/Collections/" + favorites + "?handler=Remove&workId=10",
-                new Dictionary<string, string> { ["__RequestVerificationToken"] = LibraryTests.Token(html) });
-            Assert.AreEqual(HttpStatusCode.Redirect, removed.StatusCode, await removed.Content.ReadAsStringAsync());
+            using var removed = await host.SendAsync(HttpMethod.Delete, Route + "/" + favorites + "/works/10");
+            Assert.AreEqual(HttpStatusCode.OK, removed.StatusCode, await removed.Content.ReadAsStringAsync());
             Assert.AreEqual(0, (await WorksAsync(host, favorites)).Length);
-            using var confirm = await host.SendAsync(HttpMethod.Get, "/Collections/" + favorites + "?delete=true");
-            StringAssert.Contains(await confirm.Content.ReadAsStringAsync(), "The titles themselves stay.");
-
-            // A wanted title without a file is not offered by the library search.
-            await host.Fixture.RunSqlAsync("""
-                INSERT INTO "WantedItems" ("WorkId") VALUES (20);
-                INSERT INTO "WorkTitles" ("WorkId", "Title", "IsManual") VALUES (20, 'New Film', TRUE);
-                """);
-            using var unavailable = await host.SendAsync(HttpMethod.Get, "/Collections/" + favorites + "?q=New");
-            Assert.AreEqual(HttpStatusCode.OK, unavailable.StatusCode);
-            Assert.IsFalse((await unavailable.Content.ReadAsStringAsync()).Contains("New Film", StringComparison.Ordinal));
-
-            // Own requested titles can be found and added before a file is available.
-            await host.Fixture.RunSqlAsync("""
-                INSERT INTO "AcquisitionRequests" ("WorkId", "RequestedByProfileId", "RequestedByAccountId", "UiLocaleId")
-                    SELECT 20, 101, 41, "Id" FROM "UiLocales" ORDER BY "Id" LIMIT 1;
-                """);
-            using var found = await host.SendAsync(HttpMethod.Get, "/Collections/" + favorites + "?q=New");
-            var foundHtml = await found.Content.ReadAsStringAsync();
-            StringAssert.Contains(foundHtml, "New Film");
-            using var addedByPage = await host.SendAsync(HttpMethod.Post, "/Collections/" + favorites + "?handler=Add&workId=20",
-                new Dictionary<string, string> { ["__RequestVerificationToken"] = LibraryTests.Token(foundHtml) });
-            Assert.AreEqual(HttpStatusCode.Redirect, addedByPage.StatusCode, await addedByPage.Content.ReadAsStringAsync());
+            using var back = await host.SendAsync(HttpMethod.Put, Route + "/" + favorites + "/works/20");
+            Assert.AreEqual(HttpStatusCode.OK, back.StatusCode, await back.Content.ReadAsStringAsync());
             CollectionAssert.Contains(await WorksAsync(host, favorites), 20L);
-            using var again = await host.SendAsync(HttpMethod.Get, "/Collections/" + favorites + "?q=New");
-            StringAssert.Contains(await again.Content.ReadAsStringAsync(), "In this collection");
 
             // A profile keeps at most 100 collections, so lists are always complete.
             await host.Fixture.RunSqlAsync("INSERT INTO \"Collections\" (\"ProfileId\", \"Name\", \"IsSmart\") SELECT 101, 'List ' || n, FALSE FROM generate_series(1, 100) AS n");
@@ -193,47 +164,15 @@ namespace Jularr.Backend.Tests
             CollectionAssert.AreEqual(new[] { 30L, 10L }, await InAsync(next, "?librarySortTypeId=1"));
             CollectionAssert.AreEqual(new[] { 30L }, await InAsync(next, "?mediaTypeIds=3"));
 
-            // The page shows the chosen collection with the collections of each title; the old address leads to it.
-            using var page = await host.SendAsync(HttpMethod.Get, "/Favorites?type=books&collection=" + next);
-            var html = await page.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, page.StatusCode, html);
-            StringAssert.Contains(html, "data-favorites-entry=\"30\"");
-            StringAssert.Contains(html, "data-collections=\"" + next + "," + shelf + "\"");
-            Assert.IsFalse(html.Contains("New Series", StringComparison.Ordinal));
-            using var films = await host.SendAsync(HttpMethod.Get, "/Favorites?type=movies");
-            var filmHtml = await films.Content.ReadAsStringAsync();
-            StringAssert.Contains(filmHtml, "Old Film");
-            Assert.IsFalse(filmHtml.Contains("A Book", StringComparison.Ordinal));
-
-            // Checked collections take the titles, unchecked ones that held all of them let go, and a new name makes a collection.
-            var token = LibraryTests.Token(html);
-            using var assigned = await host.SendAsync(HttpMethod.Post, "/Favorites?handler=Lists", new FormUrlEncodedContent(
-            [
-                new("__RequestVerificationToken", token), new("workIds", "20"), new("workIds", "30"), new("collectionIds", next.ToString()), new("newName", "Fresh")
-            ]));
-            Assert.AreEqual(HttpStatusCode.Redirect, assigned.StatusCode, await assigned.Content.ReadAsStringAsync());
-            CollectionAssert.AreEqual(new[] { 10L, 30L, 20L }, await InAsync(next, ""));
-
-            // Shelf held only one of the two titles, so it keeps it; the new collection holds both.
-            CollectionAssert.AreEqual(new[] { 30L }, await InAsync(shelf, ""));
-            var fresh = (await ReadAsync<BaseDataList<CollectionV1>>(host, Route)).Single(item => item.Name == "Fresh");
-            CollectionAssert.AreEquivalent(new[] { 20L, 30L }, await InAsync(fresh.Id, ""));
-            using var letGo = await host.SendAsync(HttpMethod.Post, "/Favorites?handler=Lists", new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("workIds", "30"), new("collectionIds", next.ToString())]));
-            Assert.AreEqual(HttpStatusCode.Redirect, letGo.StatusCode);
-            Assert.AreEqual(0, (await InAsync(shelf, "")).Length);
-            CollectionAssert.AreEqual(new[] { 20L }, await InAsync(fresh.Id, ""));
-
             // Renaming and deleting keep the titles in the favorites.
             var version = (await ReadAsync<CollectionV1>(host, Route + "/" + next)).Version;
-            using var renamed = await host.SendAsync(HttpMethod.Post, "/Favorites?handler=Rename&collectionId=" + next,
-                new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("Name", "Soon"), new("Version", version.ToString())]));
-            Assert.AreEqual(HttpStatusCode.Redirect, renamed.StatusCode, await renamed.Content.ReadAsStringAsync());
+            using var renamed = await host.SendAsync(HttpMethod.Put, Route + "/" + next, new UpdateCollectionDataV1("Soon", version, null));
+            Assert.AreEqual(HttpStatusCode.OK, renamed.StatusCode, await renamed.Content.ReadAsStringAsync());
             Assert.AreEqual("Soon", (await ReadAsync<CollectionV1>(host, Route + "/" + next)).Name);
-            using var deleted = await host.SendAsync(HttpMethod.Post, "/Favorites?handler=DeleteCollection&collectionId=" + next, new FormUrlEncodedContent([new("__RequestVerificationToken", token)]));
-            Assert.AreEqual(HttpStatusCode.Redirect, deleted.StatusCode, await deleted.Content.ReadAsStringAsync());
+            using var deleted = await host.SendAsync(HttpMethod.Delete, Route + "/" + next);
+            Assert.AreEqual(HttpStatusCode.OK, deleted.StatusCode, await deleted.Content.ReadAsStringAsync());
             Assert.AreEqual(3, (await FavoritesAsync("")).Length);
-            using var old = await host.SendAsync(HttpMethod.Get, "/Collections");
-            Assert.AreEqual("/Favorites", old.Headers.Location?.OriginalString);
+
         }
 
         private static async Task<long> CreateAsync(Host host, CreateCollectionDataV1 data)

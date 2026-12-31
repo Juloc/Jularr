@@ -162,4 +162,54 @@ namespace Jularr.Backend.Data.Logic.Notification
         [DataField(typeof(NotificationFields), nameof(NotificationFields.Link))]
         public string? Link { get; }
     }
+
+    internal sealed class NotificationWrittenData : BaseData
+    {
+        public NotificationWrittenData(long id)
+        {
+            Id = id;
+        }
+
+        [DataField(typeof(NotificationFields), nameof(NotificationFields.Id))]
+        public long Id { get; }
+    }
+
+    internal sealed class NotificationWrittenListData : BaseData
+    {
+        public NotificationWrittenListData(long[] ids)
+        {
+            Ids = ids;
+        }
+
+        [DataField(typeof(NotificationFields), nameof(NotificationFields.Ids))]
+        public long[] Ids { get; }
+    }
+
+    // One written notice and the base person who reads it.
+    internal sealed class NotificationPersonData : BaseData
+    {
+        public NotificationPersonData(Guid baseUserId, NotificationType notificationTypeId, long? workId, string subject, string? link)
+        {
+            BaseUserId = baseUserId;
+            NotificationTypeId = notificationTypeId;
+            WorkId = workId;
+            Subject = subject;
+            Link = link;
+        }
+
+        [DataField(typeof(AccountBaseUserFields), nameof(AccountBaseUserFields.BaseUserId))]
+        public Guid BaseUserId { get; }
+
+        [DataField(typeof(NotificationFields), nameof(NotificationFields.NotificationTypeId))]
+        public NotificationType NotificationTypeId { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id), false)]
+        public long? WorkId { get; }
+
+        [DataField(typeof(NotificationFields), nameof(NotificationFields.Subject))]
+        public string Subject { get; }
+
+        [DataField(typeof(NotificationFields), nameof(NotificationFields.Link))]
+        public string? Link { get; }
+    }
 }

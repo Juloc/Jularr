@@ -312,19 +312,11 @@ namespace Jularr.Backend.Tests
             code = Regex.Match(await fresh.Content.ReadAsStringAsync(), "aria-live=\"polite\">([0-9]{6})<").Groups[1].Value;
             Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"DevicePairings\""));
 
-            // Opening the QR address shows the device and its code; it does not pair by itself.
-            using var form = await host.SendAsync(HttpMethod.Get, "/Devices/Pair?code=" + code);
-            var pairHtml = await form.Content.ReadAsStringAsync();
-            StringAssert.Contains(pairHtml, "Browser (Web) asks to be paired");
-            StringAssert.Contains(pairHtml, ">" + code + "<");
+            // Showing a code pairs nothing; only the approval of the signed-in person does (the pages for it are the new ones').
             Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"DevicePairings\" WHERE \"ApprovedAccountId\" IS NOT NULL"));
-            using var approved = await host.SendAsync(HttpMethod.Post, "/Devices/Pair", new Dictionary<string, string>
-            {
-                ["__RequestVerificationToken"] = LibraryTests.Token(pairHtml),
-                ["Id"] = Regex.Match(pairHtml, "name=\"Id\" value=\"([0-9]+)\"").Groups[1].Value,
-                ["Code"] = code
-            });
-            Assert.AreEqual(HttpStatusCode.Redirect, approved.StatusCode, await approved.Content.ReadAsStringAsync());
+            var pairingId = Convert.ToInt64(await host.ScalarAsync("SELECT \"Id\" FROM \"DevicePairings\""));
+            using var approved = await host.SendAsync(HttpMethod.Post, Approvals, new ApproveDevicePairingDataV1(pairingId, code));
+            Assert.AreEqual(HttpStatusCode.OK, approved.StatusCode, await approved.Content.ReadAsStringAsync());
 
             // Another browser without that cookie gets nothing; the asking one is signed in.
             var cookie = host.Cookies["jularr.device_pairing"];

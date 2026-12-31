@@ -32,7 +32,7 @@ export function initializeRetranslation(reader: HTMLElement, translation: Retran
         list.replaceChildren(...(models ?? []).map(({ id }) => {
             const button = document.createElement('button');
             button.type = 'button';
-            button.className = 'button';
+            button.className = area!.dataset.modelClass ?? 'button';
             button.textContent = modelName(id);
             button.dataset.retranslateModel = id;
             button.setAttribute('aria-pressed', String(id === chosen));
@@ -62,7 +62,8 @@ export function initializeRetranslation(reader: HTMLElement, translation: Retran
 
     // Only while the server's translation shows, and only with a model besides the one that translates the book.
     async function refresh() {
-        if (panel!.hidden || !translation.showsServer()) {
+        const open = panel!.hasAttribute('popover') ? panel!.matches(':popover-open') : !panel!.hidden;
+        if (!open || !translation.showsServer()) {
             if (!running) area!.hidden = true;
             return;
         }
@@ -73,6 +74,7 @@ export function initializeRetranslation(reader: HTMLElement, translation: Retran
     }
 
     new MutationObserver(() => void refresh()).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+    panel.addEventListener('toggle', () => void refresh());
     new MutationObserver(() => void refresh()).observe(reader, { attributes: true, attributeFilter: ['data-translation-state', 'data-reading-language'] });
 
     actions.forEach(action => action.addEventListener('click', async () => {

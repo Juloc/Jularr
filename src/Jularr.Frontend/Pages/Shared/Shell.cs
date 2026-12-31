@@ -21,25 +21,25 @@ namespace Jularr.Frontend.Pages.Shared
 
             if (texts.CanReadMedia())
             {
-                var library = new ShellLink("nav.library", "/Library", "library");
+                var library = new ShellLink("nav.library", "/library", "library");
                 primary.Add(library);
                 if (texts.CanSeeCalendar())
                 {
-                    primary.Add(new ShellLink("calendar.title", "/Calendar", "calendar"));
+                    primary.Add(new ShellLink("calendar.title", "/calendar", "calendar"));
                 }
 
                 if (texts.CanSeeStatistics())
                 {
-                    secondary.Add(new ShellLink("statistics.title", "/Statistics", "activity"));
+                    secondary.Add(new ShellLink("statistics.title", "/statistics", "activity"));
                 }
 
-                var favorites = new ShellLink("favorites.title", "/Favorites", "heart");
+                var favorites = new ShellLink("favorites.title", "/favorites", "heart");
                 primary.Add(favorites);
             }
 
             if (texts.CanRequest())
             {
-                primary.Add(new ShellLink("requests.title", "/Requests", "requests"));
+                primary.Add(new ShellLink("requests.title", "/requests", "requests"));
             }
 
             // Administration is its own sidebar mode: every group open, the user entries out of the way; the user menu has one link per area, taken from the same menu.
@@ -92,8 +92,8 @@ namespace Jularr.Frontend.Pages.Shared
             {
                 var unread = texts.UnreadNotifications;
                 tools.Add(new A([new Icon("bell", assets), .. unread > 0 ? new IUiComponent[] { new Span(new ValueText(unread > 99 ? "99+" : unread.ToString(CultureInfo.CurrentCulture))).Class("app-notifications__count") } : []])
-                    .Class("app-notifications" + (currentPath.StartsWith("/Notifications", StringComparison.OrdinalIgnoreCase) ? " is-active" : ""))
-                    .Attribute("href", "/Notifications")
+                    .Class("app-notifications" + (currentPath.StartsWith("/notifications", StringComparison.OrdinalIgnoreCase) ? " is-active" : ""))
+                    .Attribute("href", "/notifications")
                     .Attribute("aria-label", unread > 0 ? string.Format(CultureInfo.CurrentCulture, texts["notifications.unread"], unread) : texts["notifications.title"]));
             }
 
@@ -103,7 +103,7 @@ namespace Jularr.Frontend.Pages.Shared
             if (texts.IsAuthenticated)
             {
                 tools.Add(new A(texts.ProfileName is { Length: > 0 } name ? new Span(new ValueText(Initials(name))) : new Icon("user", assets, 16))
-                    .Class("app-avatar").Attribute("href", "/Settings").Attribute("aria-label", texts["nav.profile"]));
+                    .Class("app-avatar").Attribute("href", "/account").Attribute("aria-label", texts["nav.profile"]));
             }
 
             header.Add(new Div([.. tools]).Class("app-header__tools"));
@@ -251,7 +251,7 @@ namespace Jularr.Frontend.Pages.Shared
     public sealed class ShellNavigation(NewPages? newPages = null)
     {
         // The new administration is served beside this one (JULARR_NEW_PAGES).
-        public bool HasNewAdministration => newPages?.Has(NewPageAreas.Admin) == true;
+        public bool HasNewAdministration => newPages?.Administration == true;
         public IReadOnlyList<ShellLink> Primary { get; } =
         [
             new("nav.home", "/", "home")
@@ -259,7 +259,7 @@ namespace Jularr.Frontend.Pages.Shared
 
         public IReadOnlyList<ShellLink> Secondary { get; } =
         [
-            new("nav.settings", "/Settings", "settings")
+            new("nav.settings", "/account", "settings")
         ];
 
     }

@@ -57,13 +57,15 @@ namespace Jularr.E2E.Tests
                     window.jularrWatcher ??= new MutationObserver(() => { window.jularrChangedAt = performance.now(); });
                     window.jularrWatcher.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
                     document.getElementById('app-content')?.setAttribute('data-followed', '');
+                    // the pages on base have no such frame: their content is the main part
+                    if (!document.getElementById('app-content')) document.querySelector('main')?.setAttribute('data-followed-main', '');
                     document.querySelectorAll('[data-region]').forEach(region => region.setAttribute('data-followed', ''));
                     window.jularrRegions = document.querySelectorAll('[data-region]').length;
                 }
                 """);
             await element.ClickAsync();
             await page.WaitForFunctionAsync("""
-                () => (!window.jularrFollowing || !!document.getElementById('app-content') && (!document.querySelector('#app-content[data-followed]')
+                () => (!window.jularrFollowing || !!document.querySelector('#app-content, main') && (!document.querySelector('#app-content[data-followed], main[data-followed-main]')
                         || document.querySelectorAll('[data-region][data-followed]').length < window.jularrRegions))
                     && document.readyState !== 'loading' && !document.querySelector('.htmx-request, .htmx-swapping')
                     && (!window.jularrWatcher || performance.now() - window.jularrChangedAt > 150 || performance.now() - window.jularrStartedAt > 5000)
@@ -196,31 +198,57 @@ namespace Jularr.E2E.Tests
             await SubmitAsync(page, page.Locator("dialog#connection-editor form"));
         }
 
-        // Found in Discover and requested from its card; the Owner's request is approved at once.
+        // The one sign-in: base's page, name and password together. A page that asked for it leads on to where the person wanted to go.
+        public static async Task SignInAsync(IPage page, string username, string password)
+        {
+            if (!page.Url.Contains("/sign-in", StringComparison.Ordinal)) await page.GotoAsync("/sign-in");
+            await page.FillAsync("[name=user]", username);
+            await page.FillAsync("[name=password]", password);
+            await page.Locator("form button[type=submit]").First.ClickAsync();
+            await page.WaitForURLAsync(url => !url.Contains("/sign-in", StringComparison.Ordinal));
+        }
+
+        // A second person through base: the Owner invites them as a member; at the link they choose a password, leave the second factor for later and are signed in on user.
+        public static async Task InviteAsync(IPage owner, IPage user, string username, string password)
+        {
+            await owner.GotoAsync("/people/new");
+            await owner.FillAsync("[name=name]", username);
+            await owner.Locator("button[form=add-person-form]").ClickAsync();
+            var link = new Uri((await owner.Locator(".link-box").InnerTextAsync()).Trim());
+            await user.GotoAsync(link.PathAndQuery);
+            await user.FillAsync("[name=password]", password);
+            await user.Locator("form:has([name=password]) button[type=submit]").ClickAsync();
+            await user.Locator("form:has([name=later]) button[type=submit]").ClickAsync();
+            await user.WaitForURLAsync(url => !url.Contains("/invite/", StringComparison.Ordinal));
+        }
+
+        public static async Task SignOutAsync(IPage page)
+        {
+            await page.GotoAsync("/account");
+            await page.Locator("main").GetByRole(AriaRole.Button, new() { Name = "Sign out", Exact = true }).ClickAsync();
+            await page.WaitForURLAsync(url => url.Contains("/sign-in", StringComparison.Ordinal));
+        }
+
+        // Found in Discover and requested by its card's cover; the Owner's request is approved at once.
         public static async Task RequestAsync(IPage page, string query, string title)
         {
-            await page.GotoAsync("/?scope=all&q=" + Uri.EscapeDataString(query));
-            var card = page.Locator(".media-card", new() { HasText = title });
-            await RequestOnCardAsync(card);
+            await page.GotoAsync("/discover?q=" + Uri.EscapeDataString(query));
+            await RequestByCoverAsync(page, title);
         }
 
-        // Found in its catalog on Discover and requested from its card.
-        public static async Task RequestFromCatalogAsync(IPage page, string type, string title)
+        // Found in its catalog on Discover and requested by its card's cover. The medium is the word of its address there ("anime", "buecher").
+        public static async Task RequestFromCatalogAsync(IPage page, string medium, string title)
         {
-            await page.GotoAsync("/?type=" + type + "&q=" + Uri.EscapeDataString(title));
-            var card = page.Locator(".media-card", new() { HasText = title }).First;
-            await RequestOnCardAsync(card);
+            await page.GotoAsync("/discover/" + medium + "?q=" + Uri.EscapeDataString(title));
+            await RequestByCoverAsync(page, title);
         }
 
-        // The round icon of a card requests at once with the defaults; the icon then takes the request's phase.
-        private static async Task RequestOnCardAsync(ILocator card)
+        // The cover of a title that is not there requests it with the defaults; the page comes back and says so. What the net finds comes after the page.
+        private static async Task RequestByCoverAsync(IPage page, string title)
         {
-            await card.HoverAsync();
-            var button = card.GetByRole(AriaRole.Button, new() { Name = "Request", Exact = true });
-            await button.ClickAsync();
-            await Assertions.Expect(button).ToHaveAttributeAsync("data-phase", new System.Text.RegularExpressions.Regex(".+"));
-            await Assertions.Expect(button).Not.ToHaveAttributeAsync("aria-busy", "true", new() { Timeout = 15000 });
-            await Assertions.Expect(button).ToHaveAttributeAsync("data-phase", new System.Text.RegularExpressions.Regex(".+"));
+            var key = page.Locator(".media-card", new() { HasText = title }).First.GetByRole(AriaRole.Button, new() { Name = "Request " + title, Exact = true });
+            await key.ClickAsync();
+            await Assertions.Expect(page.GetByText("Requested", new() { Exact = true }).First).ToBeVisibleAsync(new() { Timeout = 15000 });
         }
 
         // Runs a background job now, as the Owner's Run now on the Jobs page does, instead of waiting for its schedule; a pass already running is followed by
@@ -315,26 +343,22 @@ namespace Jularr.E2E.Tests
                 .Filter(new() { Has = page.GetByRole(AriaRole.Button, new() { Name = "In queue" }) }));
         }
 
-        // The details page of a work once something of it can be played or read. A test of the automatic path (or a page without the Owner's rights)
+        // The title page of a work once something of it can be played or read. A test of the automatic path (or a page without the Owner's rights)
         // leaves the download monitor to its own ticks.
         public static async Task<string> WaitForAvailableAsync(IPage page, string title, string action = "Play", bool asksMonitor = true)
         {
             string? details = null;
+            var words = action == "Read" ? "(Read|Continue reading)" : System.Text.RegularExpressions.Regex.Escape(action);
             await WaitForDownloadMonitorAsync(page, async () =>
             {
-                // The Library shows one mode at a time: look in each until the title shows.
-                var card = page.GetByRole(AriaRole.Link, new() { Name = title });
-                foreach (var mode in new[] { "watch", "animanga", "read", "hear", "play" })
-                {
-                    await page.GotoAsync("/Library?mode=" + mode);
-                    if (await card.CountAsync() > 0) break;
-                }
-
+                await page.GotoAsync("/library?q=" + Uri.EscapeDataString(title));
+                var card = page.Locator("main a.media-link", new() { HasText = title });
                 if (await card.CountAsync() == 0) return false;
-                await FollowAsync(page, card.First);
+                await card.First.ClickAsync();
+                await page.WaitForURLAsync("**/title/*");
 
                 // The primary action may name the unit it opens ("Read · Volume 1").
-                if (await page.GetByRole(AriaRole.Link, new() { NameRegex = new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(action) + "( · .*)?$") }).CountAsync() == 0) return false;
+                if (await page.Locator("main").GetByRole(AriaRole.Link, new() { NameRegex = new System.Text.RegularExpressions.Regex("^" + words + "( · .*)?$") }).CountAsync() == 0) return false;
                 details = new Uri(page.Url).PathAndQuery;
                 return true;
             }, title + " did not become available", TimeSpan.FromMinutes(2), asksMonitor);
@@ -404,17 +428,21 @@ namespace Jularr.E2E.Tests
             }
 
             await SubmitAsync(page, result.First.Locator("form"));
-            var details = "/Details/" + new Uri(page.Url).Segments.Last();
+            var details = "/title/" + new Uri(page.Url).Segments.Last();
             await page.GotoAsync(details);
-            await page.Locator("summary.action-menu__button", new() { HasText = "Request" }).ClickAsync();
-            await SubmitAsync(page, FormWith(page, "Request this work"));
+            var main = page.Locator("main");
+            var request = main.GetByRole(AriaRole.Button, new() { Name = "Request", Exact = true }).Or(main.GetByRole(AriaRole.Link, new() { Name = "Request", Exact = true }));
+            await request.First.ClickAsync();
+            // a book asks which edition is wanted; the ebook is chosen already
+            if (type == "Book" && subtype is null) await page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Request", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.GetByText("Requested", new() { Exact = true }).First).ToBeVisibleAsync(new() { Timeout = 15000 });
             return details;
         }
 
         public static async Task OpenReaderAsync(IPage page, string details)
         {
             await page.GotoAsync(details);
-            await page.GetByRole(AriaRole.Link, new() { NameRegex = new System.Text.RegularExpressions.Regex("^Read( · .*)?$") }).First.ClickAsync();
+            await page.Locator("main").GetByRole(AriaRole.Link, new() { NameRegex = new System.Text.RegularExpressions.Regex("^(Read|Continue reading)( · .*)?$") }).First.ClickAsync();
         }
 
         // Opens the next section and reads a little in it; the reader saves the position shortly after scrolling.
@@ -579,13 +607,13 @@ namespace Jularr.E2E.Tests
 
         public static async Task SignOutAndInAsync(IPage page)
         {
-            await page.GotoAsync("/Account/Logout");
-            await SubmitAsync(page, FormWith(page, "Sign out"));
-            await page.GotoAsync("/Account/Login");
-            await page.FillAsync("[name=Username]", Owner.Username);
-            await page.FillAsync("[name=Password]", Owner.Password);
+            // every session of the browser is dropped; base's sign-in is the one sign-in
+            await page.Context.ClearCookiesAsync();
+            await page.GotoAsync("/sign-in");
+            await page.FillAsync("[name=user]", Owner.Username);
+            await page.FillAsync("[name=password]", Owner.Password);
             await page.Locator("form button[type=submit]").First.ClickAsync();
-            await page.WaitForURLAsync(url => !url.Contains("/Account/Login", StringComparison.Ordinal));
+            await page.WaitForURLAsync(url => !url.Contains("/sign-in", StringComparison.Ordinal));
         }
 
         // Continues and reports where playback starts.

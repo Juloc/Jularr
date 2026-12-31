@@ -21,6 +21,8 @@ namespace Jularr.E2E.Tests
             await Owner.SetUpAndSignInAsync(germanPage);
             await germanPage.GotoAsync("/Account/Sessions");
 
+            const string ReadZone = "() => document.cookie.split('; ').find(c => c.startsWith('jularr_time_zone='))?.split('=')[1] ?? ''";
+            Assert.AreEqual("Europe/Berlin", await germanPage.EvaluateAsync<string>(ReadZone));
             var germanTime = germanPage.Locator("time[data-local-time]").First;
             await Assertions.Expect(germanTime).ToBeVisibleAsync();
             var instant = await germanTime.GetAttributeAsync("datetime");
@@ -44,6 +46,9 @@ namespace Jularr.E2E.Tests
             var americanPage = await newYork.NewPageAsync();
             await americanPage.GotoAsync("/Account/Sessions");
 
+            // The cookie of the session before is corrected to this browser's zone.
+            await Assertions.Expect(americanPage.Locator("time[data-local-time]").First).ToBeVisibleAsync();
+            Assert.AreEqual("America/New_York", await americanPage.EvaluateAsync<string>(ReadZone));
             var americanTime = americanPage.Locator("time[data-local-time]").First;
             await Assertions.Expect(americanTime).ToBeVisibleAsync();
             Assert.AreEqual(instant, await americanTime.GetAttributeAsync("datetime"));
@@ -51,26 +56,21 @@ namespace Jularr.E2E.Tests
             await Assertions.Expect(americanTime.Locator(".local-time__label")).ToHaveTextAsync(americanFormatted);
             Assert.AreNotEqual(germanText, americanFormatted, "The same UTC instant must be shown with two different hours.");
 
+            // Base tells the server a device's zone in the background, with the first page it shows there (base's design): that first page may still be in the
+            // zone known before. So one page is opened and the post waited for; every page after it is in New York.
+            await americanPage.RunAndWaitForResponseAsync(() => americanPage.GotoAsync("/calendar?view=month"),
+                response => response.Request.Method == "POST" && (response.Request.PostData ?? "").Contains("America%2FNew_York", StringComparison.Ordinal));
             await CheckCalendarTodayAsync(americanPage, "America/New_York");
         }
 
+        // The calendar's "today" is the one of the device that looks (base's zone "as this device", the default of a person).
         private static async Task CheckCalendarTodayAsync(IPage page, string expectedZone)
         {
-            await page.GotoAsync("/Calendar");
-            var cell = page.Locator(".calendar__cell--today");
+            await page.GotoAsync("/calendar?view=month");
+            var cell = page.Locator(".rk-ta.today");
             await Assertions.Expect(cell).ToHaveCountAsync(1);
-            var day = await page.EvaluateAsync<string>("() => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); }");
-            Assert.AreEqual(day, await cell.GetAttributeAsync("data-calendar-day"));
-            var cookieZone = await page.EvaluateAsync<string>("() => document.cookie.split('; ').find(c => c.startsWith('jularr_time_zone='))?.split('=')[1] ?? ''");
-            Assert.AreEqual(expectedZone, cookieZone);
-
-            // HTMX keeps the document and page in place; correcting a stale cookie never reloads it.
-            await page.EvaluateAsync("() => { window.__timeZoneDocumentMarker = true; document.cookie = 'jularr_time_zone=UTC; Path=/'; }");
-            var link = page.Locator(".calendar__navigation a[href]").First;
-            await link.ClickAsync();
-            await Assertions.Expect(page.Locator(".calendar__grid")).ToBeVisibleAsync();
-            Assert.IsTrue(await page.EvaluateAsync<bool>("() => window.__timeZoneDocumentMarker === true"));
-            Assert.AreEqual(expectedZone, await page.EvaluateAsync<string>("() => document.cookie.split('; ').find(c => c.startsWith('jularr_time_zone='))?.split('=')[1] ?? ''"));
+            var day = await page.EvaluateAsync<string>("() => String(new Date().getDate())");
+            StringAssert.Matches((await cell.Locator(".rk-k").InnerTextAsync()).Trim(), new System.Text.RegularExpressions.Regex("(^|\\D)" + day + "(\\D|$)"), expectedZone);
         }
     }
 }

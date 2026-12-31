@@ -45,36 +45,28 @@ namespace Jularr.E2E.Tests
                 await Steps.SubmitAsync(page, page.Locator("tr", new() { HasText = "/Games" }).Locator("form").Filter(new() { Has = page.GetByRole(AriaRole.Button, new() { Name = "Scan" }) }));
                 // Until the scan has made the file a game, its row plays the bare file, whose saves stay in the browser.
                 var file = page.Locator("tr", new() { HasText = "Jularr Homebrew.nds" });
-                var play = file.GetByRole(AriaRole.Link, new() { Name = "Play", Exact = true });
+                var play = file.Locator("a[href^='/play/']");
                 await Steps.WaitUntilAsync(async () =>
                 {
-                    await page.GotoAsync("/Games/Files");
-                    return await file.GetByRole(AriaRole.Link, new() { Name = "Jularr Homebrew", Exact = true }).CountAsync() > 0;
+                    await page.GotoAsync("/games/files");
+                    return await play.CountAsync() > 0;
                 }, "The scan did not make the file a game.", TimeSpan.FromMinutes(1));
-                await play.ClickAsync();
-                await page.WaitForURLAsync("**/Game/*");
+                // the row has the link twice, one of them for the narrow layout
+                await file.GetByRole(AriaRole.Link, new() { Name = "Play", Exact = true }).ClickAsync();
+                await page.WaitForURLAsync("**/play/*");
                 var game = new Uri(page.Url).AbsolutePath;
 
-                // The second person asks for an account; the Owner enables it.
-                await Steps.SetModuleAsync(page, "Let visitors ask for an account", true);
-                await SignOutAsync(page);
-                await page.GotoAsync("/Account/Register");
-                var form = Steps.FormWith(page, "Create account & request access");
-                await form.Locator("[name=Username]").FillAsync(Username);
-                await form.Locator("[name=Password]").FillAsync(Password);
-                await form.Locator("[name=PasswordConfirmation]").FillAsync(Password);
-                await Steps.SubmitAsync(page, form);
-                await SignInAsync(page, Owner.Username, Owner.Password);
-                await page.GotoAsync("/Admin/Accounts");
-                await Steps.FollowAsync(page, page.Locator("tr", new() { HasText = Username }).GetByRole(AriaRole.Link, new() { Name = "Edit" }));
-                var account = page.Locator("main form", new() { Has = page.Locator("[name=IsEnabled]") });
-                await account.Locator("[name=IsEnabled]").SelectOptionAsync("True");
-                await Steps.SubmitAsync(page, account);
+                // The second person joins by the Owner's invitation, in a browser of their own that is gone afterwards.
+                await using (var joining = await BrowserSession.StartAsync(jularr))
+                {
+                    await Steps.InviteAsync(page, joining.Page, Username, Password);
+                }
 
                 // The first person plays and saves.
                 await page.GotoAsync(game);
-                await GamePathTests.StartAsync(page, tap: false);
-                await page.RunAndWaitForResponseAsync(() => page.EvaluateAsync($$"""
+                var running = (await GamePathTests.StartPlayAsync(page)).Frame;
+                // the frame of the emulator reads the memory every few seconds, and the page stores what changed
+                await page.RunAndWaitForResponseAsync(() => running.EvaluateAsync($$"""
                     () => {
                         const game = window.EJS_emulator.gameManager;
                         const path = game.getSaveFilePath();
@@ -84,49 +76,33 @@ namespace Jularr.E2E.Tests
                             if (!game.FS.analyzePath(folder).exists) game.FS.mkdir(folder);
                         }
                         game.FS.writeFile(path, new Uint8Array([{{Memory}}]));
-                        game.saveSaveFiles();
+                        game.loadSaveFiles();
                     }
-                    """), response => response.Url.EndsWith("/saves/Memory", StringComparison.Ordinal) && response.Request.Method == "PUT" && response.Ok);
-                await page.EvaluateAsync("() => new Promise(done => window.EJS_emulator.gameManager.FS.syncfs(false, done))");
+                    """), response => response.Url.Contains("/memory?basedOn=", StringComparison.Ordinal) && response.Request.Method == "PUT" && response.Ok);
 
                 // The second person, in the same browser, finds nothing of the first and uploads nothing.
-                await SignOutAsync(page);
-                await SignInAsync(page, Username, Password);
+                await Steps.SignOutAsync(page);
+                await Steps.SignInAsync(page, Username, Password);
                 await page.GotoAsync(game);
-                await GamePathTests.StartAsync(page, tap: false);
-                Assert.AreEqual("", await page.EvaluateAsync<string>(ReadMemory), "The second person got the save of the first.");
-                await page.EvaluateAsync("() => window.EJS_emulator.gameManager.saveSaveFiles()");
-                await page.WaitForTimeoutAsync(1000);
+                running = (await GamePathTests.StartPlayAsync(page)).Frame;
+                Assert.AreEqual("", await running.EvaluateAsync<string>(ReadMemory), "The second person got the save of the first.");
+                // longer than the frame waits between two looks at the memory
+                await page.WaitForTimeoutAsync(6000);
                 await jularr.RunSqlAsync("""
                     DO $$ BEGIN IF (SELECT count(*) FROM "GameSaves") <> 1 THEN RAISE EXCEPTION 'The second person has a save.'; END IF; END $$
                     """);
 
-                await SignOutAsync(page);
-                await SignInAsync(page, Owner.Username, Owner.Password);
+                await Steps.SignOutAsync(page);
+                await Steps.SignInAsync(page, Owner.Username, Owner.Password);
                 await page.GotoAsync(game);
-                await GamePathTests.StartAsync(page, tap: false);
-                Assert.AreEqual(Memory, await page.EvaluateAsync<string>(ReadMemory), "The first person lost the save.");
+                running = (await GamePathTests.StartPlayAsync(page)).Frame;
+                Assert.AreEqual(Memory, await running.EvaluateAsync<string>(ReadMemory), "The first person lost the save.");
             }
             catch (Exception exception) when (exception is not AssertInconclusiveException)
             {
                 await Evidence.SaveAsync(page, "game-saves");
                 throw;
             }
-        }
-
-        private static async Task SignOutAsync(IPage page)
-        {
-            await page.GotoAsync("/Account/Logout");
-            await Steps.SubmitAsync(page, Steps.FormWith(page, "Sign out"));
-        }
-
-        private static async Task SignInAsync(IPage page, string username, string password)
-        {
-            await page.GotoAsync("/Account/Login");
-            await page.FillAsync("[name=Username]", username);
-            await page.FillAsync("[name=Password]", password);
-            await page.Locator("form button[type=submit]").First.ClickAsync();
-            await page.WaitForURLAsync(url => !url.Contains("/Account/Login", StringComparison.Ordinal));
         }
     }
 }

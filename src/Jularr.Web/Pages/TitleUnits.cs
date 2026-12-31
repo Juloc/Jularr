@@ -51,7 +51,7 @@ public static class TitleUnits
 
     private static string Id(long id) => id.ToString(CultureInfo.InvariantCulture);
 
-    private static string Place(bool reads, long asset) => reads ? ReaderPage.AddressOf(asset) : "/Player/" + Id(asset);
+    private static string Place(bool reads, long asset) => reads ? ReaderPage.AddressOf(asset) : ListenPage.AddressOf(asset);
 
     /// <summary>The page about one unit (a sheet on a phone).</summary>
     public static string SheetHref(TitleUnitContext on, long unit, int? season = null) =>

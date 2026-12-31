@@ -60,7 +60,7 @@ NIGHTLY_E2E = ("ReaderCodexTests", "SetupFlowTests", "DownloadPagesTests", "Manu
                "AdminPhoneFitTests", "DiscoverSearchTests", "AiPageTests", "DiscoverFilterTests", "PlayerBarTests",
                "WorkAddTests", "AdminPageSmokeTests", "TranslatedEpubTests", "CoverDeliveryTests", "ContinueMenuTests",
                "PhoneShellTests", "DiscoverRecommendationsTests", "RequestsPhoneTests", "UserListScrollTests",
-               "WorkRelationsTests", "StackingTests", "MatchesTests", "DiscoverFeedTests", "PhoneLayoutTests",
+               "WorkRelationsTests", "StackingTests", "MatchesTests", "PhoneLayoutTests",
                "StartupStatusPageTests",
                # Quarantine (AGENTS.md): red on main without a code cause; each gets its own fix PR. None at the moment.
                )

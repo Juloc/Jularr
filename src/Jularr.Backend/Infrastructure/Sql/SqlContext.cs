@@ -24,6 +24,7 @@ namespace Jularr.Backend.Infrastructure.Sql
         private bool _commandFailed;
         private bool _disposed;
         private string? _borrowedPath;
+        private List<long>? _notices;
 
         public SqlReadCommands ReadSql { get; }
 
@@ -174,7 +175,17 @@ namespace Jularr.Backend.Infrastructure.Sql
 
             await _transaction!.CommitAsync(cancellationToken);
             _finished = true;
+
+            // what was written for people is told now that it is there for certain
+            if (_notices is { } notices && _lane?.NoticesCommitted is { } tell)
+            {
+                _notices = null;
+                tell(notices);
+            }
         }
+
+        // Rows of "Notifications" written in this transaction; after the commit the lane's listener hears their ids.
+        internal void AnnounceAfterCommit(IEnumerable<long> notificationIds) => (_notices ??= []).AddRange(notificationIds);
 
         // A read service that has read everything ends its transaction early and gives the connection back before slow work; no SQL may follow.
         internal async Task EndReadAsync(CancellationToken cancellationToken)
@@ -267,6 +278,7 @@ namespace Jularr.Backend.Infrastructure.Sql
 
             var transaction = _transaction;
             var connection = _connection;
+            _notices = null;
             _transaction = null;
             _connection = null;
             _mode = null;

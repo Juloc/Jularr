@@ -445,9 +445,6 @@ namespace Jularr.Backend.Tests
                 new AssignLibraryFileDataV1(null, "Film", null, null, null));
             Assert.AreEqual(HttpStatusCode.OK, assigned.StatusCode, await assigned.Content.ReadAsStringAsync());
             var assetId = (await assigned.Content.ReadFromJsonAsync<AssignLibraryFileResultV1>())!.MediaAssetId;
-            using var player = await host.SendAsync(HttpMethod.Get, "/Player/" + assetId);
-            Assert.AreEqual(HttpStatusCode.OK, player.StatusCode, await player.Content.ReadAsStringAsync());
-
             var capabilities = new StartPlaybackDataV1(["mp4"], ["h264"], ["aac"]);
             using var started = await host.SendAsync(HttpMethod.Post, "/api/v1/playback/assets/" + assetId + "/sessions", capabilities);
             Assert.AreEqual(HttpStatusCode.OK, started.StatusCode, await started.Content.ReadAsStringAsync());

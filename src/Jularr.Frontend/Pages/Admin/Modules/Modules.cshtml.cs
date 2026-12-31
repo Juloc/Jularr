@@ -1,6 +1,7 @@
 using Jularr.Backend.Data.Admin.Instance.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Service.Admin.Instance.V1;
+using Jularr.Backend.Service.Core;
 using Jularr.Frontend.Framework;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +11,7 @@ namespace Jularr.Frontend.Pages.Admin.Modules
     // Every module as a card with its switch; the switches are one form, saved together by the page's pill, so a module and what it needs change in one step.
     // The Caching module's card holds its settings and its sub-option modules, saved with the switches.
     public sealed class ModulesModel(ReadInstanceModulesV1 read, ReadCachingSettingsV1 readCaching, UpdateInstanceModulesV1 update, FrontendAssets assets, IAntiforgery antiforgery,
-        UiText texts) : JularrPage
+        UiText texts, HostSignIn signIn) : JularrPage
     {
         private const string Address = "/Admin/Instance/Modules";
 
@@ -48,6 +49,13 @@ namespace Jularr.Frontend.Pages.Admin.Modules
                 foreach (var module in _modules)
                 {
                     if (module.Key == CachingModule.FullCatalogKey) continue;
+                    if (module.Key == SignUpElsewhere.Module && signIn.IsBase)
+                    {
+                        fields.Rows(item => item.Modules, (row, _) => row.Hidden(data => data.Id).Hidden(data => data.Version).Hidden(data => data.IsEnabled), item => item.Id == module.Id);
+                        fields.Content(SignUpElsewhere.Note());
+                        continue;
+                    }
+
                     if (module.Key != CachingModule.Key)
                     {
                         Row(fields, module, (control, isOn) => ModuleCard.Build(module, _modules, control, isOn, enabled, assets, texts));

@@ -249,6 +249,13 @@ export function initializeBookRenderer(reader: HTMLElement) {
         if (active) { try { paintBook(); } catch { fail(); return false; } }
         return true;
     };
+    // Before the pages are laid out anew: a turn that is still in the air is made first, or laying out would drop it.
+    const finish = (): void => {
+        const to = target;
+        if (to === page) return;
+        cancel();
+        adapter.commit(to);
+    };
     root.addEventListener('pointerdown', event => {
         if (!enabled() || event.button !== 0 || flights.length || !(event.target as Element).closest('[data-book-sheet]')) return;
         const right = root.querySelector<HTMLElement>('[data-book-sheet=right]')!.getBoundingClientRect();
@@ -304,5 +311,5 @@ export function initializeBookRenderer(reader: HTMLElement) {
         prints.clear(); root.querySelectorAll<HTMLElement>('[data-book-page]').forEach(element => delete element.dataset.print);
         try { paintBook(); } catch { fail(); }
     }).observe(reader, { attributes: true, attributeFilter: ['data-book-page-count', 'data-book-page-before', 'data-book-thick-pages', 'data-book-thick-before', 'data-paper-binding', 'data-paper-cover'] });
-    return { update, turn, enabled, target: () => target };
+    return { update, turn, enabled, finish, target: () => target };
 }

@@ -117,8 +117,8 @@ namespace Jularr.Frontend.Framework
         // The pager of the primary list goes into the page's dock (the page's own, else a dock of its own).
         public void Attach(Page page)
         {
-            // The reader and the player have no dock; their pagers stay in place.
-            if (page.IsReader || page.IsPlayer) return;
+            // The reader has no dock; its pagers stay in place.
+            if (page.IsReader) return;
             var primary = _lists.FirstOrDefault(list => list.InfiniteTarget is null && list.IsPrimary) ?? _lists.FirstOrDefault(list => list.InfiniteTarget is null);
             if (primary?.Paging is not { } paging) return;
             primary.IsDocked = true;

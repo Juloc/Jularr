@@ -259,6 +259,7 @@ namespace Jularr.E2E.Tests
             start.Environment["Storage__MountRoot"] = _storage;
             start.Environment["Storage__RequireMountPoint"] = "false";
             start.Environment["DataPath"] = _data;
+            start.Environment["BASE_SETUP_CODE"] = Owner.SetupCode;
 
             // The providers that need no key would otherwise be asked on the internet by the catalog worker and fill the Works with real titles
             // (colliding with the ids and counts a test seeds); a test points them at its fakes with its settings.

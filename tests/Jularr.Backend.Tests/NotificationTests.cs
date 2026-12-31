@@ -37,17 +37,15 @@ namespace Jularr.Backend.Tests
                 """);
             await DecideAsync(host, 103, AcquisitionRequestStatusType.Approved);
             Assert.AreEqual(2, await UnreadAsync(host));
-            var notice = (await ReadAsync<PageResult<NotificationV1>>(host, "/api/v1/notifications")).Items.Single(item => item.Link == "/Details/10");
+            var notice = (await ReadAsync<PageResult<NotificationV1>>(host, "/api/v1/notifications")).Items.Single(item => item.Link == "/title/10");
             Assert.AreEqual(NotificationType.RequestApproved, notice.NotificationTypeId);
             Assert.AreEqual("<Work>", notice.Subject);
-            Assert.AreEqual("/Details/10", notice.Link);
+            Assert.AreEqual("/title/10", notice.Link);
             Assert.AreEqual((short)2, await host.ScalarAsync("SELECT \"NotificationTypeId\" FROM \"Notifications\" WHERE \"ProfileId\" = 202"));
 
-            // The shell shows the count; the inbox encodes the subject.
+            // The shell of the old pages shows the count.
             using var home = await host.SendAsync(HttpMethod.Get, "/");
             StringAssert.Contains(await home.Content.ReadAsStringAsync(), "class=\"app-notifications__count\">2<");
-            using var inbox = await host.SendAsync(HttpMethod.Get, "/Notifications");
-            StringAssert.Contains(await inbox.Content.ReadAsStringAsync(), "Your request for &lt;Work&gt; was approved.");
 
             // A muted kind stays silent; read notices leave the count.
             using var muted = await host.SendAsync(HttpMethod.Put, "/api/v1/notifications/settings", new UpdateNotificationSettingDataV1(NotificationType.RequestApproved, true));

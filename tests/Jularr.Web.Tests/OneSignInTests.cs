@@ -57,11 +57,11 @@ public sealed class OneSignInTests
     }
 
     [Fact]
-    public async Task APasswordSessionFromBeforeOpensNothingIsKeptAndWorksAgainWithTheSwitchOff()
+    public async Task APasswordSessionFromBeforeOpensNothingIsKeptAndWorksAgainInTheVersionBefore()
     {
         await using var install = await Install.ExistingAsync();
         Browser before;
-        await using (var old = await install.StartAsync(null))
+        await using (var old = await install.StartAsync(null, before: true))
         {
             before = old.Browser();
             using var login = await before.ApiAsync(HttpMethod.Post, "/api/v1/auth/login", new { username = "olivia", password = Install.OwnerPassword });
@@ -74,14 +74,14 @@ public sealed class OneSignInTests
         {
             var browser = before.Copy(program.App);
             Assert.False(await browser.OldIsSignedInAsync());
-            Assert.StartsWith("/Account/Login", (await browser.GetAsync("/Settings")).Location);
+            Assert.StartsWith("/Account/Login", (await browser.GetAsync("/Account/Sessions")).Location);
             using (var profiles = await browser.ApiAsync(HttpMethod.Get, "/api/v1/profiles")) Assert.Equal(HttpStatusCode.Unauthorized, profiles.StatusCode);
             // nothing was taken from it: it stays the browser's proof of its account
             Assert.NotNull(browser.OldCookie);
         }
 
         Assert.Equal(row, await install.ScalarAsync("select \"ExpiresAt\"::text || coalesce(\"RevokedAt\"::text, '-') from \"AccountSessions\""));
-        await using var back = await install.StartAsync(null);
+        await using var back = await install.StartAsync(null, before: true);
         Assert.True(await before.Copy(back.App).OldIsSignedInAsync());
     }
 
@@ -95,7 +95,7 @@ public sealed class OneSignInTests
         Assert.True(await browser.OldIsSignedInAsync());
         var copy = browser.Copy();
 
-        using (var logout = await browser.SubmitOldFormAsync("/Account/Logout", "/Account/Logout")) Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
+        using (var logout = await browser.SubmitOldFormAsync("/Account/Sessions", "/Account/Logout")) Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
 
         Assert.Null(browser.BaseCookie);
         Assert.False(await copy.BaseIsSignedInAsync());
@@ -109,7 +109,7 @@ public sealed class OneSignInTests
     {
         await using var install = await Install.ExistingAsync();
         Browser before;
-        await using (var old = await install.StartAsync(null))
+        await using (var old = await install.StartAsync(null, before: true))
         {
             before = old.Browser();
             using var login = await before.ApiAsync(HttpMethod.Post, "/api/v1/auth/login", new { username = "olivia", password = Install.OwnerPassword });
@@ -131,8 +131,8 @@ public sealed class OneSignInTests
             Assert.Equal("0", await LiveRowsAsync(install, install.Owner));
         }
 
-        // switched off again, the old cookie of before the sign-out opens nothing either
-        await using var back = await install.StartAsync(null);
+        // back on the version before, the old cookie of before the sign-out opens nothing either
+        await using var back = await install.StartAsync(null, before: true);
         var returned = back.Browser();
         returned.Cookies[Browser.OldCookieName] = oldCookie;
         Assert.False(await returned.OldIsSignedInAsync());
@@ -303,7 +303,7 @@ public sealed class OneSignInTests
             Assert.True(response.StatusCode == HttpStatusCode.BadRequest && answer.Contains("sign_in_elsewhere", StringComparison.Ordinal), $"{path}: {(int)response.StatusCode} {answer}");
         }
 
-        using (var page = await owner.SubmitOldFormAsync("/Settings", "/Settings?handler=Password", ("currentPassword", Install.OwnerPassword), ("newPassword", "made-up-new-password-3"), ("newPasswordConfirmation", "made-up-new-password-3")))
+        using (var page = await owner.SubmitOldFormAsync("/Account/Sessions", "/Settings?handler=Password", ("currentPassword", Install.OwnerPassword), ("newPassword", "made-up-new-password-3"), ("newPasswordConfirmation", "made-up-new-password-3")))
         {
             Assert.Equal("/account/password", page.Headers.Location?.OriginalString);
         }

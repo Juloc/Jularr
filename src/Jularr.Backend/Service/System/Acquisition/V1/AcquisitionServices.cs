@@ -104,7 +104,10 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             {
                 try
                 {
-                    await _notices.SendAvailableAsync(notice, CancellationToken);
+                    if (!notice.IsTold)
+                    {
+                        await _notices.SendAvailableAsync(notice, CancellationToken);
+                    }
                 }
                 catch (NpgsqlException)
                 {

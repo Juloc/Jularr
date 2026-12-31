@@ -49,38 +49,34 @@ namespace Jularr.E2E.Tests
                     Assert.AreEqual(1, await page.Locator("main").CountAsync(), link + " has no page content");
                 }
 
-                // Menu entries are pills; the wordmark follows the theme switch with the same colour transition as the other elements.
-                await page.GotoAsync("/");
+                // On the pages that stay here the menu entries are pills; the wordmark follows the theme switch with the same colour transition as the other elements.
+                await page.GotoAsync("/Account/Sessions");
                 Assert.AreEqual("999px", await page.Locator(".nav-link").First.EvaluateAsync<string>("link => getComputedStyle(link).borderRadius"));
                 StringAssert.Contains(await page.Locator(".sidebar-brand .shell-brand__name").EvaluateAsync<string>("name => getComputedStyle(name).transitionProperty"), "color");
+                await page.GotoAsync("/Admin/System");
 
-                // The user menu has one link per administration area, each opening its first page at once; there an entry does the same.
-                await page.Locator(".sidebar-secondary .nav-link", new() { HasText = "Maintenance" }).ClickAsync();
-                await Assertions.Expect(page).ToHaveURLAsync(new Regex("/Admin/System$"));
+                // An entry of the administration's menu opens its page at once.
                 await page.Locator(".app-sidebar--admin .menu-entry", new() { HasText = "Works" }).First.ClickAsync();
                 await Assertions.Expect(page).ToHaveURLAsync(new Regex("/Admin/Works$"));
 
-                // The calendar shows its month, switches to the week and the day in place, and opens its filter as a dialog.
-                await page.GotoAsync("/Calendar");
-                await Assertions.Expect(page.Locator(".calendar__grid")).ToBeVisibleAsync();
-
-                // On a phone the status menu opens inside the screen.
-                await page.SetViewportSizeAsync(375, 812);
-                await page.GotoAsync("/Calendar");
-                await page.Locator(".calendar__toolbar .select-link-menu__button").ClickAsync();
-                var statusList = await page.Locator(".calendar__toolbar .select-link-menu[open] .select-link-menu__list").BoundingBoxAsync();
-                Assert.IsNotNull(statusList);
-                Assert.IsTrue(statusList.X >= 0 && statusList.X + statusList.Width <= 375.5, "The status menu leaves the phone screen: " + statusList.X + " + " + statusList.Width);
-                await page.SetViewportSizeAsync(1280, 720);
-                await page.GotoAsync("/Calendar");
-                await page.GetByRole(AriaRole.Link, new() { Name = "Week", Exact = true }).ClickAsync();
-                await Assertions.Expect(page).ToHaveURLAsync(new Regex("view=week"));
-                await Assertions.Expect(page.Locator(".calendar__week")).ToBeVisibleAsync();
-                await page.GetByRole(AriaRole.Link, new() { Name = "Day", Exact = true }).ClickAsync();
+                // The calendar shows its week and switches to the month and the day.
+                await page.GotoAsync("/calendar");
+                var views = page.Locator(".calbar-segs");
+                await Assertions.Expect(page.Locator(".rk-head").First).ToBeVisibleAsync();
+                await views.Locator("a[href*='view=month']").ClickAsync();
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("view=month"));
+                await Assertions.Expect(page.Locator(".rk-ta.today")).ToBeVisibleAsync();
+                await views.Locator("a[href*='view=day']").ClickAsync();
                 await Assertions.Expect(page).ToHaveURLAsync(new Regex("view=day"));
-                await Assertions.Expect(page.Locator(".calendar__strip-dates")).ToBeVisibleAsync();
-                await page.GetByRole(AriaRole.Button, new() { Name = "Filter", Exact = true }).ClickAsync();
-                await Assertions.Expect(page.Locator("dialog.filter-dialog[open]")).ToBeVisibleAsync();
+                await Assertions.Expect(page.Locator("#calendar-days .rk-day").First).ToBeAttachedAsync();
+
+                // On a phone the choice of the view stays inside the screen.
+                await page.SetViewportSizeAsync(375, 812);
+                await page.GotoAsync("/calendar?view=week");
+                var choice = await page.Locator(".calbar-segs").BoundingBoxAsync();
+                Assert.IsNotNull(choice);
+                Assert.IsTrue(choice.X >= 0 && choice.X + choice.Width <= 375.5, "The choice of the view leaves the phone screen: " + choice.X + " + " + choice.Width);
+                await page.SetViewportSizeAsync(1280, 720);
 
                 CollectionAssert.AreEqual(Array.Empty<string>(), problems.ToArray(), string.Join(Environment.NewLine, problems));
             }

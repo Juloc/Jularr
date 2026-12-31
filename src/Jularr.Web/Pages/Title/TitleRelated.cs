@@ -40,7 +40,7 @@ public static class TitleRelated
     {
         // an adaptation on screen has its own word
         string Word(RelatedTitle x) => MediaCards.Plain(texts, x.Relation is { WorkRelationTypeId: WorkRelationType.Adaptation, MediaTypeId: MediaType.Movie or MediaType.Series } ? "title.related.kind.film" : KindKey(x.Relation.WorkRelationTypeId));
-        LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, profile?.FirstContentLanguage, profile?.SecondContentLanguage);
+        LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x, profile?.FirstContentLanguage, profile?.SecondContentLanguage);
         MenuItem? Line(RelatedTitle x) => mayRemove ? Remove(work, x.Relation) : null;
         return list
             ? new MediaItemList([.. titles.Select(x => x.Title is { } title

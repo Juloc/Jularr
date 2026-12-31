@@ -112,7 +112,7 @@ namespace Jularr.Backend.Tests
             var code = await ShowCodeAsync(host);
             using var proxied = await LinkAsync(host, "10.0.0.2", code);
             var shown = ShownQrPath(await proxied.Content.ReadAsStringAsync());
-            Assert.AreEqual(QrPath("https://jularr.example.com/Devices/Pair?code="), shown);
+            Assert.AreEqual(QrPath("https://jularr.example.com/settings/devices?code="), shown);
 
             // A configured public address comes first.
             using var publicUrl = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/instance/settings",
@@ -120,7 +120,7 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.OK, publicUrl.StatusCode, await publicUrl.Content.ReadAsStringAsync());
             using var preferred = await LinkAsync(host, "10.0.0.2", code);
             shown = ShownQrPath(await preferred.Content.ReadAsStringAsync());
-            Assert.AreEqual(QrPath("https://home.example.net/jularr/Devices/Pair?code="), shown);
+            Assert.AreEqual(QrPath("https://home.example.net/jularr/settings/devices?code="), shown);
         }
 
         // The QR code's modules for an address ending in the shown code.

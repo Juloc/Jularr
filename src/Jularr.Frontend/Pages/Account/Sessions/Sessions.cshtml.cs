@@ -20,7 +20,7 @@ namespace Jularr.Frontend.Pages.Account.Sessions
         protected override void Define(Page page)
         {
             page.Title("settings.sessions");
-            page.Parent("settings.title", "/Settings");
+            page.Parent("settings.title", "/account");
             page.Navigation("nav.settings");
             if (FormError is not null) page.Content.Add(new P(new Text(FormError.ResourceKey)).Class("field-error").Attribute("role", "alert"));
             if (_sessions is not null)
@@ -60,7 +60,7 @@ namespace Jularr.Frontend.Pages.Account.Sessions
                 page.Content.Add(new Span().Paged(_sessions.Items.Count, _sessions.PageSize));
             }
 
-            page.Content.Add(new A(new Text("nav.settings")).Attribute("href", "/Settings"));
+            page.Content.Add(new A(new Text("nav.settings")).Attribute("href", "/account"));
         }
 
         public async Task<IActionResult> OnGetAsync(int pageNumber = 1)

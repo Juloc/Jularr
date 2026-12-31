@@ -81,7 +81,7 @@ namespace Jularr.Backend.Logic.Notification
         {
             if (recipients.FirstOrDefault() is { } work)
             {
-                await ctx.NotifyProfilesAsync(new NotificationBatchData(type, [.. recipients.Select(recipient => recipient.ProfileId)], work.WorkId, work.Subject, "/Details/" + work.WorkId), ct);
+                await ctx.NotifyProfilesAsync(new NotificationBatchData(type, [.. recipients.Select(recipient => recipient.ProfileId)], work.WorkId, work.Subject, "/title/" + work.WorkId), ct);
             }
         }
 
@@ -120,10 +120,36 @@ namespace Jularr.Backend.Logic.Notification
                 ON CONFLICT ("ProfileId", "NotificationTypeId", (coalesce("WorkId", 0)), "Subject") WHERE "ReadAt" IS NULL DO UPDATE
                 SET
                     "Occurrences" = "Notifications"."Occurrences" + 1,
-                    "CreatedAt" = now();
+                    "CreatedAt" = now()
+                RETURNING
+                    "Notifications"."Id" AS "Id";
                 """;
             sql.Parameters.Add(data);
-            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+            var written = await ctx.Sql.ReadListAsync<NotificationWrittenData>(sql, ct);
+            ctx.AnnounceAfterCommit(written.Select(row => row.Id));
+        }
+
+        // Whom the bell tells about these rows: one line per base person and thing, however many profiles of theirs were written.
+        public static Task<IReadOnlyList<NotificationPersonData>> ReadNotificationPeopleAsync(this LogicContext ctx, NotificationWrittenListData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT DISTINCT
+                    person."BaseUserId",
+                    notification."NotificationTypeId",
+                    notification."WorkId",
+                    notification."Subject",
+                    notification."Link"
+                FROM
+                    "Notifications" AS notification
+                    JOIN "Profiles" AS profile ON profile."Id" = notification."ProfileId"
+                    JOIN "AccountBaseUsers" AS person ON person."AccountId" = profile."OwnerAccountId"
+                WHERE
+                    notification."Id" = ANY(@Ids);
+                """;
+            sql.Parameters.Add(data);
+            return ctx.ReadSql.ReadListAsync<NotificationPersonData>(sql, ct);
         }
 
         public static async Task MarkNotificationsReadAsync(this LogicContext ctx, ProfileParameters data, CancellationToken ct)

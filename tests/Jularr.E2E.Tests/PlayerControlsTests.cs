@@ -98,11 +98,6 @@ namespace Jularr.E2E.Tests
                 session.Problems.Clear();
                 await page.SetViewportSizeAsync(1400, 900);
                 await page.GotoAsync("/watch/" + asset);
-                // the new pages have a sign-in of their own
-                await page.GetByLabel("User name").FillAsync(Owner.Username);
-                await page.GetByLabel("Password", new() { Exact = true }).FillAsync(Owner.Password);
-                await page.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
-                await page.WaitForURLAsync("**/watch/*");
                 await page.WaitForFunctionAsync("() => document.querySelector('video').currentTime > 0.5");
 
                 // The chapters open from the key at the top right; a row jumps there, and the line has a gap at each start.

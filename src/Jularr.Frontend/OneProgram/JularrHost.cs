@@ -19,8 +19,8 @@ using Npgsql;
 
 namespace Jularr.Frontend.OneProgram;
 
-// The program: the old pages and API, and with JULARR_NEW_PAGES on also base's pages in the same process. Off, nothing of base is registered, mapped or
-// run. Program.cs calls the steps in this order: AddServices, PrepareDatabaseAsync, UsePipeline.
+// The program: the old administration and the API, and base's pages in the same process: the pages a person uses, base's sign-in as the one sign-in and,
+// with JULARR_NEW_PAGES, the new administration too. Program.cs calls the steps in this order: AddServices, PrepareDatabaseAsync, UsePipeline.
 public static class JularrHost
 {
     // Base's two pools and the pool of the sessions read for the old pages stay together with the old lanes under PostgreSQL's connections.
@@ -53,7 +53,7 @@ public static class JularrHost
         // short grace. compose.yaml gives the container a few seconds more before it is killed.
         builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(15));
 
-        if (pages.IsOn) AddNewPages(builder, pages);
+        AddNewPages(builder, pages);
     }
 
     private static void AddNewPages(WebApplicationBuilder builder, NewPages pages)
@@ -64,7 +64,7 @@ public static class JularrHost
         JularrWebHost.Add(builder, hostHasJularrServices: true, options => options with
         {
             Places = pages.Places(options.Places),
-            Setup = pages.Has(NewPageAreas.Admin) ? options.Setup : null,
+            Setup = pages.Administration ? options.Setup : null,
             PoolSize = BasePoolSize,
             BeforeMigrations = start.BackUpAsync
         });
@@ -73,44 +73,21 @@ public static class JularrHost
         services.AddKeyedSingleton<NpgsqlDataSource>(ServiceApi.BaseDataSource, (_, _) => Base.Data.Database.Create(
             new NpgsqlConnectionStringBuilder(database) { SearchPath = null, MaxPoolSize = BaseSessionPoolSize }.ConnectionString, null, JularrWebHost.Schema));
 
-        // an address both sides have leads to the old page unless it is written as the new one is; a new page of an area that is off is never chosen
+        // an address both sides have leads to the old page unless it is written as the new one is; a page of the new administration is never chosen while that is off
         services.AddSingleton<MatcherPolicy>(new HostRoutePolicy(BaseEndpoint.Is,
             endpoint => endpoint is RouteEndpoint route && !pages.Serves(route.RoutePattern.RawText ?? "")));
     }
 
-    // The database update, then (new pages on) base's own. Null: both are current. A failure is what the maintenance page shows; nothing else starts.
+    // The database update, then base's own. Null: both are current. A failure is what the maintenance page shows; nothing else starts.
     public static async Task<DatabaseUpgradeFailure?> PrepareDatabaseAsync(WebApplication app, Action<DatabaseUpgradeProgress>? progress, CancellationToken ct)
     {
         if (PreviewMode.IsOn(app.Configuration))
             app.Logger.LogWarning("{Setting} is on: a preview to click through. No background job runs but the rows of Discover, and no other machine is reached.", PreviewMode.Setting);
-        var failure = await DatabaseUpgrade.RunAsync(app.Services, ct, progress);
-        if (failure is not null) return failure;
-        if (app.Services.GetRequiredService<NewPages>().IsOn) return await app.Services.GetRequiredService<NewPagesStart>().RunAsync(app, progress, ct);
-        await WarnOfPasswordsReplacedOnBaseAsync(app, ct);
-        return null;
-    }
-
-    // With the new pages off again the passwords of before the switch count: say once per start for whom that is another one than on the new pages.
-    private static async Task WarnOfPasswordsReplacedOnBaseAsync(WebApplication app, CancellationToken ct)
-    {
-        try
-        {
-            var ids = await app.Services.GetRequiredService<PersonChangeAccounts>().ReadAccountsWithPasswordReplacedOnBaseAsync(ct);
-            if (ids.Count > 0)
-            {
-                app.Logger.LogWarning("{Setting} is off: the account(s) {Accounts} replaced their password on the new pages and sign in here with the one from before.",
-                    NewPages.Setting, string.Join(", ", ids));
-            }
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            app.Logger.LogDebug(exception, "Passwords replaced on the new pages could not be looked up.");
-        }
+        return await DatabaseUpgrade.RunAsync(app.Services, ct, progress) ?? await app.Services.GetRequiredService<NewPagesStart>().RunAsync(app, progress, ct);
     }
 
     public static void UsePipeline(WebApplication app)
     {
-        var pages = app.Services.GetRequiredService<NewPages>();
         app.UseExceptionHandler();
         app.UseTrustedProxies();
         if (!app.Environment.IsDevelopment())
@@ -119,7 +96,7 @@ public static class JularrHost
         }
 
         app.UseJularrHttpsRedirection();
-        if (pages.IsOn) app.UseBaseRequests();
+        app.UseBaseRequests();
         app.UseResponseCompression();
         // EmulatorJS cores are .data files; pdf.js loads character maps, standard fonts and colour profiles.
         var contentTypes = new FileExtensionContentTypeProvider();
@@ -141,16 +118,18 @@ public static class JularrHost
                     : "public,no-cache";
 
                 // the play screen of the new pages runs the emulator in a frame without an origin, which reads these files
-                if (pages.IsOn && context.Context.Request.Path.StartsWithSegments("/emulator")) GameFrame.AllowFrame(context.Context);
+                if (context.Context.Request.Path.StartsWithSegments("/emulator")) GameFrame.AllowFrame(context.Context);
             }
         });
         app.UseJularrErrorPages();
-        // With the new pages on, a request was routed before this and is not routed twice; an error page shown again is routed here.
+        // A request was routed before this and is not routed twice; an error page shown again is routed here.
         app.UseRouting();
         app.UseRateLimiter();
         app.UseAuthentication();
-        if (pages.IsOn) app.UseOneSignInAddresses();
+        app.UseOneSignInAddresses();
         app.UseJularrSetupGate();
+        // behind the gate, so an unfinished setup still leads to it; before authorization, so a visitor signs in on the way to the new address
+        app.UseOldPageAddresses();
         app.UseAuthorization();
 
         // Every page's server time against its budget; the shell and the page handler report their parts.
@@ -190,16 +169,11 @@ public static class JularrHost
         app.MapJularrPwa();
         app.MapRazorPages();
         // the old host serves the covers and the emulator's files itself: one owner per address
-        if (!pages.IsOn) return;
         JularrWebHost.MapEndpoints(app, hostServesFiles: true);
-        MapWaysToTheOldPages(app, pages);
-    }
-
-    // The new pages link to a title and to a work everywhere. With that area off its address leads on to the old host's page of the same thing.
-    private static void MapWaysToTheOldPages(WebApplication app, NewPages pages)
-    {
-        void Lead(string from, string to) => app.MapGet(from + "{id:long}", (long id) => Results.Redirect(to + id.ToString(CultureInfo.InvariantCulture))).AllowAnonymous();
-        if (!pages.Has(NewPageAreas.Title)) Lead("/title/", "/Details/");
-        if (!pages.Has(NewPageAreas.Admin)) Lead("/works/", "/Admin/Works/");
+        // The new pages link to a work of the administration everywhere. With that off its address leads on to the old page of the same thing.
+        if (!app.Services.GetRequiredService<NewPages>().Administration)
+        {
+            app.MapGet("/works/{id:long}", (long id) => Results.Redirect("/Admin/Works/" + id.ToString(CultureInfo.InvariantCulture))).AllowAnonymous();
+        }
     }
 }

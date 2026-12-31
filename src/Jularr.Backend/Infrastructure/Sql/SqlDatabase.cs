@@ -20,6 +20,9 @@ namespace Jularr.Backend.Infrastructure.Sql
         // Every connection of the lane starts with JIT off, so no statement has to switch it off for itself.
         internal bool IsJitOff { get; private init; }
 
+        // Told the ids of the notices a committed transaction of this lane wrote (NoticeDelivery); it returns at once and never throws.
+        internal Action<IReadOnlyList<long>>? NoticesCommitted { get; set; }
+
         // How the lane's connections appear in pg_stat_activity and in the log.
         internal string ApplicationName { get; } = new NpgsqlConnectionStringBuilder(dataSource.ConnectionString).ApplicationName is { Length: > 0 } name ? name : Name(lane);
         internal int PoolSize { get; } = new NpgsqlConnectionStringBuilder(dataSource.ConnectionString).MaxPoolSize;

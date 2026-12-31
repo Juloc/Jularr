@@ -119,7 +119,7 @@ namespace Jularr.Backend.Tests
             using var settings = await host.SendAsync(HttpMethod.Get, "/Settings");
             html = await settings.Content.ReadAsStringAsync();
             StringAssert.Contains(html, "lang=\"de-DE\"");
-            StringAssert.Contains(html, "href=\"/Favorites\"");
+            StringAssert.Contains(html, "href=\"/favorites\"");
             StringAssert.Contains(html, "href=\"/Admin/Dashboard\"");
 
             // Library and the modules that build on it go off in one save of the Modules page.
@@ -131,10 +131,10 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.Redirect, disabled.StatusCode, await disabled.Content.ReadAsStringAsync());
             using var updated = await host.SendAsync(HttpMethod.Get, "/Settings");
             html = await updated.Content.ReadAsStringAsync();
-            Assert.IsFalse(html.Contains("href=\"/Favorites\"", StringComparison.Ordinal));
+            Assert.IsFalse(html.Contains("href=\"/favorites\"", StringComparison.Ordinal));
             StringAssert.Contains(html, "href=\"/Admin/Dashboard\"");
             Assert.IsFalse(html.Contains("href=\"/Admin/Works\"", StringComparison.Ordinal));
-            using var denied = await host.SendAsync(HttpMethod.Get, "/Favorites");
+            using var denied = await host.SendAsync(HttpMethod.Get, "/api/v1/watchlist");
             Assert.AreEqual(HttpStatusCode.Forbidden, denied.StatusCode);
             using var stillEditable = await host.SendAsync(HttpMethod.Get, "/Admin/Instance/Modules");
             Assert.AreEqual(HttpStatusCode.OK, stillEditable.StatusCode);

@@ -23,10 +23,10 @@ namespace Jularr.Web.Pages;
 internal static class TitleShelf
 {
     public static MediaCard Card(LibraryItemV1 x, TextSet texts, ReadProfileResultV1? profile, string back) =>
-        MediaCards.Card(x, texts, true, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, profile?.FirstContentLanguage, profile?.SecondContentLanguage), FavoriteHearts.Of(x, back), back: back);
+        MediaCards.Card(x, texts, true, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x, profile?.FirstContentLanguage, profile?.SecondContentLanguage), FavoriteHearts.Of(x, back), back: back);
 
     public static MediaItem Row(LibraryItemV1 x, TextSet texts, ReadProfileResultV1? profile, string back) =>
-        MediaCards.Item(x, texts, true, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, profile?.FirstContentLanguage, profile?.SecondContentLanguage), FavoriteHearts.Of(x, back),
+        MediaCards.Item(x, texts, true, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x, profile?.FirstContentLanguage, profile?.SecondContentLanguage), FavoriteHearts.Of(x, back),
             genres: x is DiscoverStoredItemV1 stored ? GenreWords.Of(stored.GenreIds) : null, back: back);
 
     /// <summary>The profile whose languages the flags show; null when there is none or no right to it.</summary>

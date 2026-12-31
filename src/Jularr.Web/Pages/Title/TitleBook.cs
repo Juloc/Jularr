@@ -29,7 +29,7 @@ internal static class TitleBook
     {
         public bool Listens => Edition.EditionFormatId is EditionFormat.Audiobook or EditionFormat.AudioPlay || File?.MediaAssetTypeId == MediaAssetType.Audio;
         public bool Here => File is not null;
-        public string? Href => File is null ? null : Listens ? "/Player/" + File.Id.ToString(Plain) : ReaderPage.AddressOf(File.Id);
+        public string? Href => File is null ? null : Listens ? ListenPage.AddressOf(File.Id) : ReaderPage.AddressOf(File.Id);
     }
 
     private static Copy[] Copies(TitleBody t) => [.. t.BookEditions.Select(e =>

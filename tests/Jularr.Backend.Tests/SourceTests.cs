@@ -836,10 +836,6 @@ namespace Jularr.Backend.Tests
                 Assert.AreEqual(HttpStatusCode.NotFound, other.StatusCode);
             }
 
-            using var page = await host.SendAsync(HttpMethod.Get, "/Requests?type=books");
-            var html = await page.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, page.StatusCode, html);
-            StringAssert.Contains(html, "handler=SourceLink");
             using var confirmed = await host.SendAsync(HttpMethod.Post, "/api/v1/requests/710/source-link", link);
             Assert.AreEqual(HttpStatusCode.OK, confirmed.StatusCode, await confirmed.Content.ReadAsStringAsync());
 

@@ -24,14 +24,12 @@ export const oldFrame: Frame = {
     newVersion: html => hasNewBuild(document.documentElement.dataset.build, html),
     noted: () => undefined,
     swapped: () => regionSwapped(),
+    retranslation: initializeRetranslation,
+    codexShow: showCodexBar,
+    codexBar,
     old: {
         originalPages: initializeOriginalPages,
-        textExtras(reader, translation, place, pdfPage) {
-            initializeViewChoice(reader, pdfPage);
-            if (translation) initializeRetranslation(reader, translation, place);
-        },
-        codexShow: showCodexBar,
-        codexBar
+        viewChoice: initializeViewChoice
     }
 };
 

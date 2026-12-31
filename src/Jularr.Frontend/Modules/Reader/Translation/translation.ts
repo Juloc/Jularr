@@ -366,7 +366,7 @@ export function translator(reader: HTMLElement, content: HTMLElement, createWork
         const alive = () => current === target && revision === generation && runs === run;
         // Codex that cannot translate now (not connected, its limit reached): the bar says why, nothing is asked.
         if (!model && prefix && source && reader.parentElement?.querySelector("[data-role=codex][data-problem]:not([data-problem=''])")) {
-            frame().old?.codexBar(reader, { model: "", source, target, list: [], translated: () => false, put: () => undefined, top: () => 0, alive });
+            frame().codexBar(reader, { model: "", source, target, list: [], translated: () => false, put: () => undefined, top: () => 0, alive });
             return;
         }
         if (!model || !prefix || !source) throw new Error("Local translation is unavailable.");
@@ -403,7 +403,7 @@ export function translator(reader: HTMLElement, content: HTMLElement, createWork
 
         // Codex never starts by itself: the bar under the Reader offers its button for this chapter and the next one.
         if (!reader.dataset.localModel) {
-            frame().old?.codexBar(reader, {
+            frame().codexBar(reader, {
                 model, source, target, list,
                 translated: index => result[index].trim().length > 0 && !bridge[index],
                 put: blocks => {
@@ -485,7 +485,7 @@ export function translator(reader: HTMLElement, content: HTMLElement, createWork
         restore();
         say(undefined);
         reader.dataset.translationState = 'ready';
-        frame().old?.codexShow(reader, target !== "" && !!source && source !== target);
+        frame().codexShow(reader, target !== "" && !!source && source !== target);
         if (target === "" || !source || source === target) return;
         reader.dataset.translationState = 'loading';
         try {

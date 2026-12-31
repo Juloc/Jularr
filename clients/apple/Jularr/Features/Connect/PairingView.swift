@@ -64,7 +64,7 @@ struct PairingView: View {
 
     /// The server's own pairing page with the code filled in; it signs in first if it has to.
     private func openPairingPage(_ code: String) {
-        guard let server = model.server, let url = URL(string: "\(server.string)/Devices/Pair?code=\(code)") else { return }
+        guard let server = model.server, let url = URL(string: "\(server.string)/settings/devices?code=\(code)") else { return }
         openURL(url)
     }
 }

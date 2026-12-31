@@ -52,11 +52,11 @@ namespace Jularr.E2E.Tests
                 new() { Timeout = 15_000 });
             await page.UnrouteAsync("**/api/v1/admin/translation/models");
 
-            var response = await page.GotoAsync("/Read/1");
+            var response = await page.GotoAsync("/reader/1");
             Assert.AreEqual(200, response!.Status);
             await Assertions.Expect(page.Locator("[data-role=content]")).ToContainTextAsync("Chapter One");
             // The language choices live inside the initially closed language panel; the server's TranslateGemma is the only translator.
-            await page.Locator("[data-action=language]").ClickAsync();
+            await OpenLanguageAsync(page);
             await Assertions.Expect(page.Locator("[data-language-choice=de]")).ToBeVisibleAsync();
             await Assertions.Expect(page.Locator("[data-local-quality-toggle]")).ToHaveCountAsync(0);
             // A German profile immediately applies its default reading language.
@@ -83,7 +83,7 @@ namespace Jularr.E2E.Tests
             Assert.AreEqual("de", await jularr.ScalarAsync(
                 """SELECT "Language" FROM "ReadingPreferences" WHERE "WorkId" = (SELECT "WorkId" FROM "MediaAssets" WHERE "Id" = 1)"""),
                 "The language must remain persisted for the same book.");
-            response = await page.GotoAsync("/Read/1?s=1");
+            response = await page.GotoAsync("/reader/1?s=1");
             Assert.AreEqual(200, response!.Status);
             var nextReader = page.Locator(".reader");
             await Assertions.Expect(nextReader).ToHaveAttributeAsync("data-reading-language", "de");
@@ -102,7 +102,7 @@ namespace Jularr.E2E.Tests
             await page.WaitForFunctionAsync("() => document.querySelector('.reader')?.dataset.translationState === 'ready'", null, new() { Timeout = 120_000 });
             Assert.IsTrue(ollama.Generations > firstCount, "A second section must be translated too.");
             await page.SetViewportSizeAsync(390, 844);
-            await Assertions.Expect(page.Locator(".reader__footer")).ToBeVisibleAsync();
+            await Assertions.Expect(page.Locator(".reader__foot")).ToBeVisibleAsync();
             await Assertions.Expect(page.Locator("[data-role=seek]")).ToBeVisibleAsync();
 
             response = await page.ReloadAsync();
@@ -131,8 +131,8 @@ namespace Jularr.E2E.Tests
             await jularr.RunSqlAsync("UPDATE \"InstanceSettings\" SET \"TranslationModel\" = 'ollama:translategemma:4b' WHERE \"Id\" = 1");
 
             // The book in German, with the Owner's default model; the re-translation shows only while the server's translation does.
-            Assert.AreEqual(200, (await page.GotoAsync("/Read/1"))!.Status);
-            await page.Locator("[data-action=language]").ClickAsync();
+            Assert.AreEqual(200, (await page.GotoAsync("/reader/1"))!.Status);
+            await OpenLanguageAsync(page);
             var area = page.Locator("[data-role=retranslate]");
             await page.Locator("[data-language-choice=original]").ClickAsync();
             await Assertions.Expect(area).ToBeHiddenAsync();
@@ -171,13 +171,7 @@ namespace Jularr.E2E.Tests
             await Assertions.Expect(page.Locator("[data-role=content] [data-translation-model='ollama:translategemma:12b']")).ToHaveCountAsync(1);
             await Assertions.Expect(page.Locator("[data-role=content]")).ToContainTextAsync("Erstes Kapitel");
             await Evidence.SaveAsync(page, "reader-retranslate-result-phone");
-            var tool = page.Locator(".reader__top [data-action=language]");
-            if (!await tool.IsVisibleAsync())
-            {
-                await page.Locator("[data-action=more]").ClickAsync();
-                tool = page.Locator("[data-panel=more] [data-overflow-for=language]");
-            }
-            await tool.ClickAsync();
+            await OpenLanguageAsync(page);
             await Assertions.Expect(area).ToBeVisibleAsync();
             var box = await page.Locator("[data-panel=language]").BoundingBoxAsync();
             Assert.IsNotNull(box);
@@ -188,6 +182,15 @@ namespace Jularr.E2E.Tests
                 Assert.IsTrue(size is { Height: >= 32 } && size.X + size.Width <= 390, "A re-translation button fits the phone.");
             }
             await Evidence.SaveAsync(page, "reader-retranslate-menu-phone");
+        }
+
+        // The reading language stands behind More; the bars come with the mouse near the top edge.
+        private static async Task OpenLanguageAsync(IPage page)
+        {
+            await ReadingPathTests.ShowBarsAsync(page);
+            await page.Locator(".reader__tools [popovertarget=reader-more]").ClickAsync();
+            await page.Locator("#reader-more [popovertarget=reader-language]").ClickAsync();
+            await Assertions.Expect(page.Locator("#reader-language")).ToBeVisibleAsync();
         }
 
         // The machines are checked every thirty seconds; Check now on the translation page asks them at once.

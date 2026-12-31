@@ -139,12 +139,12 @@ namespace Jularr.Backend.Tests
         {
             // No cookies: a page visit is sent to sign in, a script's fetch only learns it is signed out.
             await using var host = await Host.CreateAsync(razor: true);
-            using var visit = new HttpRequestMessage(HttpMethod.Get, "/Continue/Reading");
+            using var visit = new HttpRequestMessage(HttpMethod.Get, "/Account/Sessions");
             visit.Headers.Add("Sec-Fetch-Mode", "navigate");
             using var visited = await host.Client.SendAsync(visit);
             Assert.AreEqual(HttpStatusCode.Redirect, visited.StatusCode);
             StringAssert.Contains(visited.Headers.Location!.OriginalString, "/Account/Login");
-            using var fetch = new HttpRequestMessage(HttpMethod.Get, "/Continue/Reading");
+            using var fetch = new HttpRequestMessage(HttpMethod.Get, "/Account/Sessions");
             fetch.Headers.Add("Sec-Fetch-Mode", "cors");
             using var fetched = await host.Client.SendAsync(fetch);
             Assert.AreEqual(HttpStatusCode.Unauthorized, fetched.StatusCode);
@@ -223,7 +223,7 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.Redirect, signedIn.StatusCode);
 
             // Folder moves preserve URLs.
-            foreach (var path in new[] { "/", "/Details/101", "/Favorites", "/Settings", "/Account/Sessions", "/Account/Logout" })
+            foreach (var path in new[] { "/", "/Details/101", "/Settings", "/Account/Sessions", "/Account/Logout" })
             {
                 using var page = await host.SendAsync(HttpMethod.Get, path);
                 Assert.AreEqual(HttpStatusCode.OK, page.StatusCode, path);
@@ -243,18 +243,6 @@ namespace Jularr.Backend.Tests
                 }
             }
 
-            // The watchlist is Favorites now; old links keep their choices.
-            using var watchlist = await host.SendAsync(HttpMethod.Get, "/Watchlist?type=movies&sort=Title");
-            Assert.AreEqual(HttpStatusCode.MovedPermanently, watchlist.StatusCode);
-            Assert.AreEqual("/Favorites?type=movies&sort=Title", watchlist.Headers.Location?.OriginalString);
-
-            // Player routes take canonical asset identities.
-            using var player = await host.SendAsync(HttpMethod.Get, "/Player/101");
-            Assert.AreEqual(HttpStatusCode.NotFound, player.StatusCode);
-
-            using var discover = await host.SendAsync(HttpMethod.Get, "/Discover?media=movie");
-            Assert.AreEqual(HttpStatusCode.MovedPermanently, discover.StatusCode);
-            Assert.AreEqual("/?media=movie", discover.Headers.Location!.OriginalString);
         }
 
         [TestMethod]

@@ -576,8 +576,7 @@ namespace Jularr.Backend.Tests
                 ("search-api-all", "/api/v1/discover/search", 500.0),
                 ("search-api-films", "/api/v1/discover/search", 500.0),
                 ("search-page", "/?q=Dune", 500.0),
-                ("requests-api", "/api/v1/requests", 300.0),
-                ("requests-page", "/Requests", 300.0)
+                ("requests-api", "/api/v1/requests", 300.0)
             })
             {
                 var local = new List<double>();
@@ -722,12 +721,12 @@ namespace Jularr.Backend.Tests
             for (var iteration = 0; iteration < 6; iteration++)
             {
                 var frameBegin = Stopwatch.GetTimestamp();
-                using var library = await host.SendAsync(HttpMethod.Get, "/Library");
+                using var library = await host.SendAsync(HttpMethod.Get, "/Account/Sessions");
                 await library.Content.ReadAsStringAsync();
                 if (iteration >= 2) frame.Add(Stopwatch.GetElapsedTime(frameBegin).TotalMilliseconds);
             }
 
-            TestContext.WriteLine($"PERF library page for comparison: median {frame.Order().ElementAt(frame.Count / 2):F1} ms, fastest {frame.Min():F1} ms");
+            TestContext.WriteLine($"PERF a plain page for comparison: median {frame.Order().ElementAt(frame.Count / 2):F1} ms, fastest {frame.Min():F1} ms");
             foreach (var (name, id, series) in new[] { ("film", 1L, false), ("series", 301L, true), ("catalog-detailed", 1000050L, false), ("catalog-library-series", interleaved, true) })
             {
                 var paths = new List<(string Name, HttpMethod Method, string Path)>

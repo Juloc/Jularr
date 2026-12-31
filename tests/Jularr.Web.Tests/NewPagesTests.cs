@@ -4,23 +4,22 @@ using Jularr.Frontend.OneProgram;
 
 namespace Jularr.Web.Tests;
 
-/// <summary>The switch JULARR_NEW_PAGES: its words, the areas of the pages and the menu of an area that is off.</summary>
+/// <summary>The switch JULARR_NEW_PAGES: its words, which pages are the administration's and the menu while the new administration is off.</summary>
 public sealed class NewPagesTests
 {
+    // the words that named single user areas are accepted and do nothing, so an existing setting never stops the start
     [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("  ")]
-    [InlineData("off")]
-    [InlineData("OFF")]
-    public void NothingIsOnByDefault(string? value) => Assert.False(NewPages.Parse(value).IsOn);
-
-    [Fact]
-    public void AListNamesItsAreasAndAllNamesEveryOne()
-    {
-        Assert.Equal(NewPageAreas.Admin | NewPageAreas.Title, NewPages.Parse(" admin , Title ").Areas);
-        Assert.Equal(NewPageAreas.All, NewPages.Parse("all").Areas);
-    }
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("  ", false)]
+    [InlineData("off", false)]
+    [InlineData("OFF", false)]
+    [InlineData("calendar", false)]
+    [InlineData("discover,library,favorites,requests,statistics,title", false)]
+    [InlineData("admin", true)]
+    [InlineData(" admin , Title ", true)]
+    [InlineData("all", true)]
+    public void OnlyAdminAndAllTurnOnTheNewAdministration(string? value, bool administration) => Assert.Equal(administration, NewPages.Parse(value).Administration);
 
     [Theory]
     [InlineData("on")]
@@ -34,40 +33,40 @@ public sealed class NewPagesTests
         Assert.StartsWith(NewPages.Setting + ":", error.Message);
     }
 
-    // a new page must be put into an area (or be one that is always there) before it can ship
+    // with the administration off no user page is missing, and no page of the administration is there
     [Fact]
-    public void EveryPageOfJularrOnBaseHasItsArea()
+    public void EveryPageOutsideTheAdministrationIsAlwaysServed()
     {
+        var off = NewPages.Parse("off");
         var routes = typeof(JularrWebHost).Assembly.GetTypes()
             .SelectMany(type => new[] { type.GetCustomAttribute<PageAttribute>()?.Route, type.GetCustomAttribute<PartAttribute>()?.Route })
             .OfType<string>().ToList();
-        Assert.NotEmpty(routes);
-        var always = routes.Where(route => NewPages.AreasOf(route) == NewPageAreas.None)
-            .Where(route => !(route.StartsWith("/settings/", StringComparison.Ordinal) || route.StartsWith("/admin/people/", StringComparison.Ordinal)
-                || route.StartsWith("/Account/", StringComparison.Ordinal) || route.StartsWith("/Error/", StringComparison.Ordinal)
-                || route is "/Player/{id}" or "/Read/{id}")).ToList();
-        Assert.Empty(always);
-    }
+        var missing = routes.Where(route => !off.Serves(route)).ToList();
 
-    [Theory]
-    [InlineData("title")]
-    [InlineData("calendar")]
-    public void TheMenuLeadsToTheOldPageForEveryAreaThatIsOff(string only)
-    {
-        var pages = NewPages.Parse(only);
-        var places = JularrWebHost.Options.Places;
-        var shown = pages.Places(places);
-        // the media under a place of an area that is off are not shown: the old page chooses the medium
-        var kept = places.Where(p => pages.Serves(p.Path) || p.Under is null).ToList();
-        Assert.True(kept.Count < places.Count, "every medium is still shown");
-        Assert.Equal(kept.Count, shown.Count);
-        for (var i = 0; i < kept.Count; i++)
+        Assert.All(missing, route => Assert.True(NewPages.IsAdministration(route) || route is "/Account/{name}" or "/Error/{code?}" or "/Read/{id}", route));
+        foreach (var route in new[] { "/discover", "/library", "/title/{id}", "/series/{id}", "/person/{id}", "/watch/{mediaAssetId:long}", "/listen", "/settings/remote", "/admin/people/{id:guid}/jularr" })
         {
-            if (pages.Serves(kept[i].Path)) Assert.Equal(kept[i].Path, shown[i].Path);
-            else Assert.True(shown[i].Path != kept[i].Path && shown[i].Path is "/" or ['/', >= 'A' and <= 'Z', ..], kept[i].Path + " leads to " + shown[i].Path);
+            Assert.True(off.Serves(route), route);
         }
 
-        Assert.All(shown.Where(p => p.Under is not null), p => Assert.Contains(shown, head => head.Path == p.Under));
+        foreach (var route in new[] { "/admin", "/works", "/downloads", "/activity", "/admin/settings", "/maintenance/logs" })
+        {
+            Assert.False(off.Serves(route), route);
+        }
+    }
+
+    [Fact]
+    public void TheMenuLeadsToTheOldAdministrationWhileTheNewOneIsOff()
+    {
+        var places = JularrWebHost.Options.Places;
+        var shown = NewPages.Parse("off").Places(places);
+
+        Assert.Equal(places.Count, shown.Count);
+        for (var i = 0; i < places.Count; i++)
+        {
+            if (NewPages.IsAdministration(places[i].Path)) Assert.StartsWith("/Admin", shown[i].Path);
+            else Assert.Equal(places[i].Path, shown[i].Path);
+        }
 
         Assert.Equal(places.Select(p => p.Path), NewPages.Parse("all").Places(places).Select(p => p.Path));
     }

@@ -117,7 +117,7 @@ public sealed class OneProgramAddressTests
     }
 
     [Fact]
-    public async Task AnAreaThatIsOffIsNotReachableAndItsMenuPlaceLeadsToTheOldPage()
+    public async Task WithTheNewAdministrationOffTheUserPagesAreThereAndTheMenuLeadsToTheOldAdministration()
     {
         await using var install = await Install.ExistingAsync();
         await using var program = await install.StartAsync("calendar");
@@ -125,37 +125,77 @@ public sealed class OneProgramAddressTests
 
         var calendar = await browser.GetAsync("/calendar");
         Assert.Equal(HttpStatusCode.OK, calendar.Status);
-        Assert.Contains("href=\"/account\"", calendar.Body);
-        Assert.Contains("href=\"/Favorites\"", calendar.Body);
-        Assert.DoesNotContain("href=\"/favorites\"", calendar.Body);
+        Assert.Contains("href=\"/favorites", calendar.Body);
+        Assert.DoesNotContain("href=\"/Favorites", calendar.Body);
         // the administration is a menu of its own, on base's own page of the people too
         var people = await browser.GetAsync("/people");
         Assert.Contains("href=\"/Admin/Works\"", people.Body);
         Assert.DoesNotContain("href=\"/works\"", people.Body);
 
-        // the old page where one has the address, nothing otherwise
-        foreach (var (path, old) in new[] { ("/favorites", "/build/assets/"), ("/library", "/build/assets/"), ("/admin/ai", "/build/assets/"), ("/requests", "/build/assets/") })
+        foreach (var path in new[] { "/discover", "/library", "/favorites", "/requests", "/statistics", "/account", "/settings/appearance" })
         {
-            var page = await browser.GetAsync(path);
-            Assert.True(page.Status == HttpStatusCode.OK && page.Body.Contains(old, StringComparison.Ordinal), $"{path}: {(int)page.Status}");
+            Assert.True((await browser.GetAsync(path)).Status == HttpStatusCode.OK, path);
         }
 
-        foreach (var path in new[] { "/works", "/works/matches", "/downloads", "/activity", "/admin/setup/start", "/play/1" })
+        foreach (var path in new[] { "/works", "/works/matches", "/downloads", "/activity", "/admin/setup/start" })
         {
             Assert.True((await browser.GetAsync(path)).Status == HttpStatusCode.NotFound, path);
         }
 
-        // a link to a title or a work leads on to the old page of the same thing
-        foreach (var (path, old) in new[] { ("/title/1", "/Details/1"), ("/works/1", "/Admin/Works/1") })
+        using var led = await browser.SendAsync(HttpMethod.Get, "/works/1");
+        Assert.Equal((HttpStatusCode.Found, "/Admin/Works/1"), (led.StatusCode, led.Headers.Location?.ToString()));
+    }
+
+    // an old address answers with a redirect a browser asks again; what a handler reads stays on the old page
+    [Fact]
+    public async Task OldAddressesOfTheUserPagesLeadOnForAReadAlone()
+    {
+        await using var install = await Install.ExistingAsync();
+        await install.Db.ExecAsync("""
+            insert into "Works" ("Id", "MediaTypeId", "CanonicalTitle") values (501, 1, 'Made-up Film');
+            insert into "WorkEditions" ("Id", "WorkId") values (501, 501);
+            insert into "WorkVersions" ("Id", "WorkId", "WorkEditionId") values (501, 501, 501);
+            insert into "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") values (501, 501, 501, 1);
+            update "InstanceModules" set "IsEnabled" = true where "Key" in ('Devices', 'Library', 'Requests', 'Calendar', 'Statistics', 'Notifications', 'Playback', 'Emulation');
+            """);
+        await using var program = await install.StartAsync(null);
+        var visitor = program.Browser();
+        using (var led = await visitor.SendAsync(HttpMethod.Get, "/Library?type=anime"))
         {
-            using var led = await browser.SendAsync(HttpMethod.Get, path);
-            Assert.Equal((HttpStatusCode.Found, old), (led.StatusCode, led.Headers.Location?.ToString()));
+            Assert.Equal((HttpStatusCode.MovedPermanently, "/library/anime"), (led.StatusCode, led.Headers.Location?.ToString()));
+            Assert.True(led.Headers.CacheControl?.NoCache);
         }
 
-        using var post = await browser.PostBaseAsync("/favorites/heart/1", ("liked", "true"));
-        Assert.Equal(HttpStatusCode.NotFound, post.StatusCode);
-        // base's own pages are there whatever the areas
-        foreach (var path in new[] { "/account", "/people", "/settings/appearance" }) Assert.True((await browser.GetAsync(path)).Status == HttpStatusCode.OK, path);
+        var browser = await program.SignedInAsync("olivia", Install.OwnerPassword);
+        Assert.Equal("/watch/501", (await browser.GetAsync("/Player/501")).Location);
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync("/Player/999999")).Status);
+        // a visitor signs in on the way and comes back: to the address asked for, which then leads to the new one, in any spelling
+        foreach (var asked in new[] { "/Player/501", "/player/501" })
+        {
+            var turned = await program.Browser().GetAsync(asked);
+            Assert.StartsWith("/sign-in?next=", turned.Location);
+            var next = Uri.UnescapeDataString(turned.Location!["/sign-in?next=".Length..]);
+            Assert.Equal(asked, next);
+            var coming = program.Browser();
+            using var signedIn = await coming.PostBaseAsync("/sign-in", ("user", "olivia"), ("password", Install.OwnerPassword), ("next", next));
+            Assert.Equal(asked, signedIn.Headers.Location?.OriginalString);
+            Assert.Equal("/watch/501", (await coming.GetAsync(asked)).Location);
+        }
+        // what the new player reads while casting, and a file of the big player: an audiobook or a film stays on its address
+        var (queued, _, queue) = await browser.GetAsync("/watch/501/queue?count=1");
+        Assert.Equal(HttpStatusCode.OK, queued);
+        Assert.Contains("\"assetId\":501", queue);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/listen?file=501")).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await visitor.GetAsync("/watch/501/queue")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/Devices/Link")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/Account/Sessions")).Status);
+        // no redirect goes round in circles: every new address of the table answers itself
+        foreach (var old in new[] { "/", "/Library", "/Requests", "/Favorites", "/Calendar", "/Statistics", "/Settings", "/Notifications", "/Companion", "/Devices/Pair", "/Account/Logout", "/Games/Files" })
+        {
+            var led = (await browser.GetAsync(old)).Location!;
+            var there = await browser.GetAsync(led);
+            Assert.True(there.Status == HttpStatusCode.OK, $"{old} -> {led}: {(int)there.Status} {there.Location}");
+        }
     }
 
     [Fact]

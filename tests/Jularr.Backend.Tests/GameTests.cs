@@ -554,15 +554,7 @@ namespace Jularr.Backend.Tests
             using var discContent = await host.SendAsync(HttpMethod.Get, "/api/v1/games/files/" + disc.StoredFileId + "/content/disc.chd");
             Assert.AreEqual(HttpStatusCode.NotFound, discContent.StatusCode);
 
-            // The page lists them with Play or the reason; a file without its game opens the player with browser saves, one with its game goes to the game.
-            using var list = await host.SendAsync(HttpMethod.Get, "/Games/Files");
-            var listHtml = await list.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, list.StatusCode, listHtml);
-            StringAssert.Contains(listHtml, "href=\"/Game/Files/" + twin.StoredFileId + "\"");
-            StringAssert.Contains(listHtml, "href=\"/Game/" + homebrew.MediaAssetId + "\"");
-            StringAssert.Contains(listHtml, "Needs a BIOS");
-            using var library = await host.SendAsync(HttpMethod.Get, "/Library?type=games");
-            StringAssert.Contains(await library.Content.ReadAsStringAsync(), "href=\"/Games/Files\"");
+            // A file without its game opens the player with browser saves, one with its game goes to the game.
             using var player = await host.SendAsync(HttpMethod.Get, "/Game/Files/" + twin.StoredFileId);
             var playerHtml = await player.Content.ReadAsStringAsync();
             Assert.AreEqual(HttpStatusCode.OK, player.StatusCode, playerHtml);

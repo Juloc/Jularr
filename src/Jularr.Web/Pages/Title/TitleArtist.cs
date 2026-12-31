@@ -308,7 +308,7 @@ public sealed class PersonPlayPage(BaseSessionBridge bridge, StartPlayQueueV1 st
             long? from = TitlePage.TryId(form.Get("start"), out var song) ? song : null;
             await start.ExecuteAsync<PlayQueueVersionV1>(new MusicParametersV1(), new StartPlayQueueDataV1(artistId: id, startWorkUnitId: from, shuffle: form.Get("shuffle") == "1"), c.Ct);
             var queue = await read.ExecuteAsync<PlayQueueV1>(new MusicParametersV1(), c.Ct);
-            return Base.Ui.PageResult.Redirect(queue.Items.FirstOrDefault(x => x.ItemId == queue.CurrentItemId)?.Song.MediaAssetId is { } asset ? "/Player/" + asset.ToString(CultureInfo.InvariantCulture) : back);
+            return Base.Ui.PageResult.Redirect(queue.Items.Any(x => x.ItemId == queue.CurrentItemId && x.Song.MediaAssetId is not null) ? ListenPage.Path : back);
         }, new() { Missing = Error.NotFound("person_not_found", "No such person."), Off = Error.Forbidden("module_off", "Playback is off."), SignedOut = true, Invalid = _ => Base.Ui.PageResult.Redirect(back, "title.hint.play_none") });
     }
 }

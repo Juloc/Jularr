@@ -18,9 +18,9 @@ namespace Jularr.Web.Pages;
 /// The backend limits guessing on every host: a wrong approval counts for the account (five in ten minutes), for the pairing (three end it) and toward one cap of all approvals (fifty in ten minutes);
 /// a look-up has the account's own budget (twenty wrong ones, then only "code not found"), so opening a link with a wrong code never uses up approvals and locks nobody out. No per-address limit is needed on top.
 /// </summary>
-// four trips: the mapped account, the capabilities, the pairing
-[Page(Path, Permissions.Session, MaxBody = 2048), Budget(Trips = 4)]
-public sealed class DevicePairPage(BaseSessionBridge bridge, ReadInstanceCapabilitiesV1 capabilities, InspectDevicePairingV1 inspect, ApproveDevicePairingV1 approve) : JularrPage(bridge)
+// the mapped account, the capabilities, the pairing and the paired devices
+[Page(Path, Permissions.Session, MaxBody = 2048), Budget(Trips = 6)]
+public sealed class DevicePairPage(BaseSessionBridge bridge, ReadInstanceCapabilitiesV1 capabilities, InspectDevicePairingV1 inspect, ApproveDevicePairingV1 approve, Jularr.Backend.Service.User.Session.V1.ReadSessionsV1 sessions) : JularrPage(bridge)
 {
     public const string Path = "/settings/devices";
 
@@ -29,6 +29,7 @@ public sealed class DevicePairPage(BaseSessionBridge bridge, ReadInstanceCapabil
 
     private DevicePairingRequestV1? _device;
     private string? _problem;
+    private IReadOnlyList<Jularr.Backend.Data.User.Session.V1.SessionDetailsV1> _paired = [];
 
     internal static string Show(string code) => Path + "?code=" + Uri.EscapeDataString(code);
 
@@ -50,6 +51,8 @@ public sealed class DevicePairPage(BaseSessionBridge bridge, ReadInstanceCapabil
                 if (!await CanAsync(c.Ct)) { c.Fail(Missing); return; }
                 if (c.Query("code")?.Trim() is { Length: > 0 } code)
                     _device = await inspect.ExecuteAsync<DevicePairingRequestV1>(new ApproveDevicePairingParametersV1(), new InspectDevicePairingDataV1(code), c.Ct);
+                else
+                    _paired = await PairedDevices.ReadAsync(sessions, c.Ct);
             }
             catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
             catch (SecurityException) { c.Fail(Missing); }
@@ -81,7 +84,7 @@ public sealed class DevicePairPage(BaseSessionBridge bridge, ReadInstanceCapabil
 
     public override void Define(PageBody page)
     {
-        page.Title("devices.pair.title").Back("/settings").Layout("narrow stack");
+        page.Title("devices.area").Back("/account").Layout("narrow stack");
         if (_problem is not null) page.Add(Notice.Danger(new Compose((ref Html h) => h.T(KnownProblems.Contains(_problem) ? "devices.err." + _problem : "err.failed"))));
         if (_device is { } device)
         {
@@ -97,11 +100,12 @@ public sealed class DevicePairPage(BaseSessionBridge bridge, ReadInstanceCapabil
             return;
         }
 
-        page.Add(new Card(null,
+        if (_paired.Count > 0) page.Add(PairedDevices.ListCard(_paired));
+        page.Add(new Card("devices.pair.title",
             new Form(Path,
                 new HiddenField("do", "show"),
                 new FormControl("code", "devices.pair.code", Form, ControlKind.Text, CodeLength).Required().Hints("one-time-code", "numeric"),
-                new ActionBar(null, null, new Button("devices.pair.show", ButtonKind.Primary)))));
+                new Button("devices.pair.show", ButtonKind.Primary))));
     }
 
     private static readonly HashSet<string> KnownProblems = ["invalid_code", "pairing_expired", "device_pairing_busy", "device_pairing_attempts"];

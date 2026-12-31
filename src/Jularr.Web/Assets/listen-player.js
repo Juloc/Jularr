@@ -783,7 +783,7 @@ function start(root) {
         if (now.kind === 'music') mine = rows.find(row => row.id === `u${now.workUnitId}`);
         else {
             const chapter = now.chapters[chapterAt(now.chapters, state.place)];
-            if (chapter) mine = rows.find(row => row.id === `a${chapter.number}` && link(row)?.getAttribute('href')?.startsWith(`/Player/${now.assetId}?`));
+            if (chapter) mine = rows.find(row => row.id === `a${chapter.number}` && link(row)?.getAttribute('href')?.startsWith(`/listen?file=${now.assetId}&`));
         }
         const here = document.querySelector('.episode-row .episode-here')?.textContent || document.documentElement.dataset.here;
         if (here) document.documentElement.dataset.here = here;
@@ -979,11 +979,11 @@ function start(root) {
         }
     }, true);
 
-    // the title page (/title/{id}) and the artist page (/person/{id}): a link to /Player/{asset} is a song's row of an album, else a recording's key or chapter; the play form (play, shuffle, from here) becomes the queue
+    // the title page (/title/{id}) and the artist page (/person/{id}): a link to /listen?file={asset} is a song's row of an album, else a recording's key or chapter; the play form (play, shuffle, from here) becomes the queue
     document.addEventListener('click', event => {
-        const link = event.target instanceof Element ? event.target.closest('a[href*="/Player/"]') : null;
+        const link = event.target instanceof Element ? event.target.closest('a[href*="/listen?file="]') : null;
         if (!link || inside(link) || event.button || event.ctrlKey || event.metaKey || event.shiftKey) return;
-        const url = new URL(link.href, location.href), asset = url.pathname.match(/^\/Player\/(\d+)$/)?.[1];
+        const url = new URL(link.href, location.href), asset = url.pathname === '/listen' ? url.searchParams.get('file')?.match(/^\d+$/)?.[0] : null;
         if (!asset) return;
         event.preventDefault();
         event.stopPropagation();
@@ -1024,11 +1024,26 @@ function start(root) {
         startMusic({ ...(to[1] === 'title' ? { albumWorkId: Number(to[2]) } : { artistId: Number(to[2]) }), startWorkUnitId: Number(data.get('start')) || null, shuffle: data.get('shuffle') === '1' });
     }, true);
 
+    // a link to the big player says what to start: an album from a song on, or a recording's file
+    let opened = false;
+    function startAsked() {
+        const asked = new URLSearchParams(location.search), file = asked.get('file'), album = Number(asked.get('album'));
+        if (!stage() || !(album || /^\d+$/.test(file ?? ''))) return false;
+        // once: a reload goes on where the player then stands
+        history.replaceState(history.state, '', location.pathname);
+        opened = true;
+        // the page has just been loaded: a read comes first, it brings the token the write of the queue needs
+        if (album) api('/api/v1/music/queue').catch(() => {}).then(() => startMusic({ albumWorkId: album, startWorkUnitId: Number(asked.get('song')) || null, shuffle: false }));
+        else load(file, true, asked.has('t') ? Number(asked.get('t')) * 1000 : undefined);
+        return true;
+    }
+
     onPage(() => {
         // under the big player nothing of the frame is in reach of the keyboard
         if (stage()) side(!!localStorage.getItem('jularr.listen.side'));
         if (stage()) for (const part of document.querySelectorAll('.side, .shell-head, .shell-tabs, .skip')) part.inert = true;
         show();
+        if (startAsked()) return;
         if (!item()) { bar.hidden = true; markEmpty(); if (!film() && sessionStorage.getItem('jularr.listen') === 'music') loadQueue({}); }
         else { render(); if (isMusic()) refreshQueue(); }
     });
@@ -1037,5 +1052,5 @@ function start(root) {
     addEventListener('pagehide', () => sessionStorage.setItem('jularr.place', JSON.stringify([location.pathname + location.search, scrollY])));
 
     const last = sessionStorage.getItem('jularr.listen');
-    (film() ? Promise.resolve() : last && /^\d+$/.test(last) ? load(last, false) : loadQueue({})).finally(() => { state.looked = true; markEmpty(); });
+    (film() || opened ? Promise.resolve() : last && /^\d+$/.test(last) ? load(last, false) : loadQueue({})).finally(() => { state.looked = true; markEmpty(); });
 }

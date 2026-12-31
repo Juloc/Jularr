@@ -181,16 +181,6 @@ namespace Jularr.Backend.Tests
             CollectionAssert.AreEqual(new[] { 0, 1, 2, 3 }, chapters.Select(chapter => chapter.ChapterIndex).ToArray());
             CollectionAssert.AreEqual(new string?[] { "Cold open", "Intro", null, "Credits" }, chapters.Select(chapter => chapter.Title).ToArray());
 
-            // The player page carries them: markers for the skip button, one button per chapter for the menu.
-            using var player = await host.SendAsync(HttpMethod.Get, "/Player/" + assets[0]);
-            var html = await player.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, player.StatusCode, html);
-            StringAssert.Contains(html, "data-markers=");
-            StringAssert.Contains(html, "&quot;kind&quot;:&quot;Intro&quot;,&quot;start&quot;:28");
-            Assert.AreEqual(4, System.Text.RegularExpressions.Regex.Matches(html, "player__chapter\"[^>]*data-chapter=\"").Count);
-            Assert.AreEqual(3, System.Text.RegularExpressions.Regex.Matches(html, "player__mark\" data-chapter=\"").Count, "A tick for every chapter after the first.");
-            StringAssert.Contains(html, "data-skip-intro=\"Button\"");
-
             // A manual marker beats the sidecar on every file of the episode.
             var route = $"/api/v1/admin/works/{workId}/units/{units[0]}/markers";
             using var set = await host.SendAsync(HttpMethod.Put, route, new SaveWorkMarkerDataV1(MediaMarkerKind.Intro, 40m, 95.5m));
@@ -221,7 +211,7 @@ namespace Jularr.Backend.Tests
 
             // The page lists the season's episodes with their markers and the editor of the chosen one.
             using var page = await host.SendAsync(HttpMethod.Get, $"/Admin/Works/{workId}/Markers?Season=1&Unit={units[0]}");
-            html = await page.Content.ReadAsStringAsync();
+            var html = await page.Content.ReadAsStringAsync();
             Assert.AreEqual(HttpStatusCode.OK, page.StatusCode, html);
             StringAssert.Contains(html, "0:41 &#x2013; 1:36");
             StringAssert.Contains(html, "name=\"StartSeconds\"");

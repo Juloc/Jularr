@@ -273,7 +273,8 @@ function initializeText(reader: HTMLElement, address: URL): void {
     // Existing translation and annotation services remain the only data owners.
     translation = reader.dataset.localTranslationUrl ? translator(reader, content, createTranslationWorker, () => paging!.ahead()) : undefined;
     const translate = translation?.choose;
-    frame().old?.textExtras(reader, translation, () => paging!.current(), () => pdfPageOf(paging!.current(), reader));
+    frame().old?.viewChoice(reader, () => pdfPageOf(paging!.current(), reader));
+    if (translation) frame().retranslation(reader, translation, () => paging!.current());
     const localModel = reader.dataset.localModel || reader.dataset.codexModel;
     const provider = reader.querySelector<HTMLElement>('[data-translation-provider]');
     const showProvider = () => {

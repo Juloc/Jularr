@@ -4,6 +4,14 @@
  "reviewed": false,
  "enabled": false,
  "texts": {
+  "settings.signup": [
+   "Who may sign up is set here:",
+   "Siapa yang boleh mendaftar diatur di sini:"
+  ],
+  "settings.signup.installation": [
+   "Installation",
+   "Instalasi"
+  ],
   "progress.saveFailed": [
    "Progress could not be saved. Jularr will retry temporary failures.",
    "Progres tidak dapat disimpan. Jularr akan mencoba lagi jika kegagalannya bersifat sementara."

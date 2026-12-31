@@ -5,7 +5,6 @@
     var currentPage = ViewContext.ViewData.Model as JularrPage;
     var showShell = User.Identity?.IsAuthenticated == true
         && (currentPage?.Definition.Shell ?? true);
-    var isPlayer = currentPage?.Definition.IsPlayer ?? false;
     var isReader = currentPage?.Definition.IsReader ?? false;
     // The first-run setup stands alone: the steps and the page, without the application's menus.
     var isSetup = Context.Request.Path.StartsWithSegments("/Setup");
@@ -18,7 +17,7 @@
     var faviconSvg = pwaAccent is null ? Assets.ImageUrl("Assets/Shared/favicon.svg") : "/pwa/icons/favicon/" + pwaAccent + ".svg";
     var faviconPng = pwaAccent is null ? Assets.ImageUrl("Assets/Shared/icon-32.png") : Jularr.Frontend.Modules.Pwa.PwaIconRenderer.IconUrl("favicon-32", pwaAccent);
     // The Reader keeps document-lifetime rendering resources; leaving it is a full navigation.
-    var inPlace = (showShell || isPlayer) && !isReader;
+    var inPlace = showShell && !isReader;
     // The hint of an action a page without script answered; a script's request got it in the HX-Trigger header instead.
     var hint = TempData[JularrPage.HintKey] as string;
 }
@@ -53,19 +52,14 @@
     {
         @Assets.Scripts("Modules/Navigation/navigation.entry.ts")
     }
-    @if (showShell && !isReader)
-    {
-        @Assets.Scripts("Framework/Components/ContinueReadingBar.entry.ts")
-    }
     @if (!isReader)
     {
         @Assets.Scripts("Framework/Components/Form.entry.ts")
         @Assets.Scripts("Framework/Components/Dropdown.entry.ts")
     }
-    @* The player stays while the app is browsed around it, in the page of the app or in the player's own page after it was minimized: both carry the app's scripts. *@
-    @if ((showShell || isPlayer) && !isReader)
+    @* The app's own scripts; the reader page carries none of them. *@
+    @if (showShell && !isReader)
     {
-        @Assets.Scripts("Modules/Player/launcher.entry.ts")
         @Assets.Scripts("Framework/Components/SavePill.entry.ts")
         @Assets.Scripts("Framework/Components/ActionToast.entry.ts")
         @Assets.Scripts("Framework/Components/Modal.entry.ts")
@@ -82,8 +76,8 @@
     }
     @await RenderSectionAsync("Head", required: false)
 </head>
-@* App pages swap #app-content in place (with their own assets); the player page keeps its player beside it. *@
-<body class="@(isReader ? "app-page reader-page" : isPlayer ? "player-page" : showShell ? "app-page" : isSetup ? "auth-page setup-page" : "auth-page")" hx-boost:inherited="@(inPlace ? "true" : null)"
+@* App pages swap #app-content in place (with their own assets); the reader page does not. *@
+<body class="@(isReader ? "app-page reader-page" : showShell ? "app-page" : isSetup ? "auth-page setup-page" : "auth-page")" hx-boost:inherited="@(inPlace ? "true" : null)"
     hx-target:inherited="@(inPlace ? "#app-content" : null)" hx-select:inherited="@(inPlace ? "#app-content" : null)" hx-swap:inherited="@(inPlace ? "outerHTML" : null)">
     <a class="skip-link" href="#main-content">@T["shell.skip"]</a>
     @(new UiHtml(new NoCoverTemplate(Assets), T))
@@ -101,11 +95,6 @@
         {
             @(new UiHtml(new ActionToast(string.IsNullOrEmpty(hint) ? null : hint), T))
         }
-    }
-    else if (isPlayer)
-    {
-        <div id="app-content" class="app-content" data-shell="player" hx-history-elt></div>
-        <main class="player-main" id="main-content" tabindex="-1">@RenderBody()</main>
     }
     else
     {

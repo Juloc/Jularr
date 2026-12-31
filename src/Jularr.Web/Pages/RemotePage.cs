@@ -143,11 +143,13 @@ public sealed class RemotePage(BaseSessionBridge bridge, TimeProvider time, Read
 
     public override void Define(PageBody page)
     {
-        page.Title("remote.title").Back("/settings").Layout("narrow stack");
+        page.Title("remote.title").Back("/account").Layout("narrow stack");
         if (_off) { page.Add(new EmptyState(Ic.Phone, "remote.off", "remote.off_text")); return; }
         if (_grant is { } grant && _state is { } state) { Controls(page, grant, state); return; }
 
         if (_ended) page.Add(Notice.Warn("remote.ended"));
+        // the invite of a TV's QR code is kept for this tab by the public page it opens (companion-pair.js); this puts it into the form and sends it
+        page.Add(new Compose((ref Html h) => h.Use("remote.js")));
         page.Add(new Card(null,
             new Muted(new T("remote.intro")),
             new Form(Path,

@@ -12,9 +12,8 @@
 - `src/Jularr.Workers`: background timers and queues. `src/Jularr.Integrations`: external providers.
 - `database`: frozen baseline and `migrations/`. `tests`: Backend tests and Playwright browser tests.
 - `clients/android`: phone and TV apps. `clients/apple`: iPhone and iPad app (SwiftUI, no packages). `scripts`, `.github/workflows`: tooling and CI.
-- `JULARR_NEW_PAGES` (off by default) adds the pages of `src/Jularr.Web` to the program, beside the old ones and with base's sign-in as the one sign-in: a comma list of `admin`, `calendar`, `discover`, `library`, `favorites`, `requests`, `statistics`, `title`, or `all`. The way back is to set it to `off` and restart: data is as it was and base's tables stay in the schema `base`, unused.
-  **Passwords replaced on the new pages count as before the switch then**: that person signs in with the old one again (each such start logs their account ids).
-  At a start with the switch on, what changed meanwhile is brought to base: changed passwords, ended sessions, disabled and lowered accounts. The start ends on the
+- The pages a person uses are the ones of `src/Jularr.Web`, served in the program with base's sign-in as the one sign-in. The addresses of the old user pages lead to them (one table: `OneProgram/OldPageAddresses.cs`). `JULARR_NEW_PAGES` decides about the administration alone: `admin` or `all` serve the new one beside the old one, `off` (the default) leaves the old one; the words of single user areas (`calendar`, `discover`, `library`, `favorites`, `requests`, `statistics`, `title`) are accepted and do nothing. The way back is the version before: data is as it was and base's tables stay in the schema `base`, unused.
+  At each start, what changed meanwhile is brought to base: changed passwords, ended sessions, disabled and lowered accounts. The start ends on the
   maintenance page when no enabled Owner can administer base, or when base would keep more for somebody than the account allows. A backup holds base's
   `secret.key` too; after restoring one, restart.
 - `JULARR_PREVIEW=true` starts a Jularr to click through on a copy of the data: no background job runs and no other machine is reached (only covers come from the providers' public image

@@ -100,10 +100,10 @@ namespace Jularr.Backend.Data.User.Discover.V1
     public sealed class DiscoverStoredItemV1 : LibraryItemV1
     {
         public DiscoverStoredItemV1(long id, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, string title, int? releaseYear, string? posterUrl, decimal? rating, MediaStateType mediaStateTypeId,
-            bool isWatchlisted, MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits, string[] audioLanguages, string[] subtitleLanguages, ProgressStateType progressStateId,
+            bool isWatchlisted, MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits, string[] audioLanguages, string[] subtitleLanguages, string[] readingLanguages, ProgressStateType progressStateId,
             int progressPercent, string? backdropUrl, Genre[] genreIds)
             : base(id, mediaTypeId, mediaSubtypeId, title, releaseYear, posterUrl, rating, mediaStateTypeId, isWatchlisted, availabilityStateId, availableUnits, monitoredUnits, audioLanguages,
-                subtitleLanguages, progressStateId, progressPercent)
+                subtitleLanguages, readingLanguages, progressStateId, progressPercent)
         {
             BackdropUrl = backdropUrl;
             GenreIds = genreIds;
@@ -111,11 +111,11 @@ namespace Jularr.Backend.Data.User.Discover.V1
 
         [JsonConstructor]
         public DiscoverStoredItemV1(long id, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, string title, int? releaseYear, string? posterUrl, decimal? rating, MediaStateType mediaStateTypeId,
-            bool isWatchlisted, MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits, string[] audioLanguages, string[] subtitleLanguages, ProgressStateType progressStateId,
+            bool isWatchlisted, MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits, string[] audioLanguages, string[] subtitleLanguages, string[] readingLanguages, ProgressStateType progressStateId,
             int progressPercent, string? overview, string[]? genres, int? runtimeMinutes, int? seasonCount, int? unitCount, DateTime? addedAt, long? playAssetId, MediaAssetType? playAssetTypeId,
             WorkUnitType? playUnitTypeId, decimal? playUnitNumber, decimal? playParentUnitNumber, long? positionMs, long? durationMs, decimal? progression, string? backdropUrl, Genre[] genreIds)
             : base(id, mediaTypeId, mediaSubtypeId, title, releaseYear, posterUrl, rating, mediaStateTypeId, isWatchlisted, availabilityStateId, availableUnits, monitoredUnits, audioLanguages,
-                subtitleLanguages, progressStateId, progressPercent, overview, genres, runtimeMinutes, seasonCount, unitCount, addedAt, playAssetId, playAssetTypeId, playUnitTypeId, playUnitNumber,
+                subtitleLanguages, readingLanguages, progressStateId, progressPercent, overview, genres, runtimeMinutes, seasonCount, unitCount, addedAt, playAssetId, playAssetTypeId, playUnitTypeId, playUnitNumber,
                 playParentUnitNumber, positionMs, durationMs, progression)
         {
             BackdropUrl = backdropUrl;

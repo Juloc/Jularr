@@ -4,6 +4,14 @@
  "reviewed": false,
  "enabled": false,
  "texts": {
+  "settings.signup": [
+   "Who may sign up is set here:",
+   "Kto może się zarejestrować, ustawisz tutaj:"
+  ],
+  "settings.signup.installation": [
+   "Installation",
+   "Instalacja"
+  ],
   "progress.saveFailed": [
    "Progress could not be saved. Jularr will retry temporary failures.",
    "Nie udało się zapisać postępu. Jularr ponowi próbę przy błędach tymczasowych."

@@ -1,3 +1,4 @@
+using Base.Accounts;
 using Microsoft.Playwright;
 
 namespace Jularr.E2E.Tests
@@ -37,58 +38,64 @@ namespace Jularr.E2E.Tests
                 await Steps.AddLibraryAsync(page, folders.Library, new LibraryPath("Movies", "Movie"));
                 await Steps.AddUsenetAsync(page, fakes, "2000,2040");
 
-                // Without the Registration module the sign-in page offers no account and the page does not exist.
-                await visitor.GotoAsync("/Account/Login");
-                Assert.AreEqual(0, await visitor.GetByRole(AriaRole.Link, new() { Name = "Request access" }).CountAsync());
-                Assert.AreEqual(404, (await visitor.GotoAsync("/Account/Register"))!.Status);
-                CollectionAssert.AreEqual(Array.Empty<string>(), viewer.Problems.Where(problem => !problem.Contains("404", StringComparison.Ordinal)).ToArray());
+                // While sign-up is closed (the installation's mode is "invite"), the sign-in page offers no account and there is no form.
+                await SetSignUpAsync(page, "invite");
+                await visitor.GotoAsync("/sign-in");
+                await Assertions.Expect(visitor.Locator("[name=user]")).ToBeVisibleAsync();
+                Assert.AreEqual(0, await visitor.Locator("a[href='/register']").CountAsync());
+                Assert.AreEqual(404, (await visitor.GotoAsync("/register"))!.Status);
+                Assert.AreEqual(0, await visitor.Locator("[name=password]").CountAsync());
+
+                // A form that was loaded while it was open is refused once it is closed.
+                await SetSignUpAsync(page, "approval");
+                await visitor.GotoAsync("/register");
+                await visitor.FillAsync("[name=user]", Username);
+                await visitor.FillAsync("[name=password]", Password);
+                await SetSignUpAsync(page, "invite");
+                var refused = await visitor.RunAndWaitForResponseAsync(() => visitor.Locator("form button[type=submit]").First.ClickAsync(),
+                    response => new Uri(response.Url).AbsolutePath == "/register" && response.Request.Method == "POST");
+                Assert.AreEqual(404, refused.Status);
+                Assert.AreEqual(0L, (long)(await jularr.ScalarAsync("SELECT count(*) FROM base.users WHERE name = '" + Username + "'"))!);
                 viewer.Problems.Clear();
-                await Steps.SetModuleAsync(page, "Let visitors ask for an account", true);
 
-                // The visitor asks for an account; it cannot sign in before the Owner enables it.
-                await visitor.GotoAsync("/Account/Login");
-                await visitor.GetByRole(AriaRole.Link, new() { Name = "Request access" }).ClickAsync();
-                var form = Steps.FormWith(visitor, "Create account & request access");
-                await form.Locator("[name=Username]").FillAsync(Username);
-                await form.Locator("[name=Password]").FillAsync(Password);
-                await form.Locator("[name=PasswordConfirmation]").FillAsync(Password + "-typo");
-                await form.Locator("button[type=submit]").ClickAsync();
-                await Assertions.Expect(visitor.Locator("main [role=alert]")).ToBeVisibleAsync(new() { Timeout = 30_000 });
-                Assert.AreEqual("", await form.Locator("[name=Password]").InputValueAsync());
-                Assert.AreEqual(Username, await form.Locator("[name=Username]").InputValueAsync());
-                await form.Locator("[name=Password]").FillAsync(Password);
-                await form.Locator("[name=PasswordConfirmation]").FillAsync(Password);
-                await Steps.SubmitAsync(visitor, form);
-                await Assertions.Expect(visitor.Locator("main [role=status]")).ToContainTextAsync("waiting for an administrator to approve it");
-                await Assertions.Expect(visitor.Locator("main [role=status]")).ToContainTextAsync(Username);
-                await visitor.GotoAsync("/Account/Login");
-                var cardHeight = await CardHeightAsync(visitor);
-                await SignInAsync(visitor);
-                Assert.IsTrue(new Uri(visitor.Url).AbsolutePath.StartsWith("/Account/Login", StringComparison.Ordinal), "A pending account signed in.");
-
-                // The refusal stands in the password's own line and the card keeps its height; an empty field is told the same way, not by the browser.
-                await Assertions.Expect(visitor.Locator(".ui-field:has([name=Password]) > .field-error")).ToHaveTextAsync("Wrong username or password.");
-                Assert.AreEqual(cardHeight, await CardHeightAsync(visitor));
-                await visitor.Locator("[name=Password]").FillAsync(Password);
-                await visitor.Locator("[name=Username]").FillAsync("");
+                // The visitor asks for an account: a password, then an authenticator and its recovery codes.
+                await SetSignUpAsync(page, "approval");
+                await visitor.GotoAsync("/sign-in");
+                await visitor.Locator("a[href='/register']").ClickAsync();
+                await visitor.FillAsync("[name=user]", Username);
+                await visitor.FillAsync("[name=password]", Password);
                 await visitor.Locator("form button[type=submit]").First.ClickAsync();
-                await Assertions.Expect(visitor.Locator(".ui-field:has([name=Username]) > .field-error")).ToBeVisibleAsync();
-                Assert.AreEqual(cardHeight, await CardHeightAsync(visitor));
+                var secret = (await visitor.Locator("code.secret").First.InnerTextAsync()).Replace(" ", "");
+                var step = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / Totp.StepSeconds;
+                await visitor.Locator("[name=saved]").CheckAsync();
+                await visitor.FillAsync("[name=totp]", Totp.Hotp(Base32.Decode(secret), step));
+                await visitor.Locator("form:has([name=totp]) button[type=submit]").ClickAsync();
+                await Assertions.Expect(visitor.Locator("a[href='/sign-in']")).ToBeVisibleAsync();
 
-                await page.GotoAsync("/Admin/Accounts");
-                await Steps.FollowAsync(page, page.Locator("tr", new() { HasText = Username }).GetByRole(AriaRole.Link, new() { Name = "Edit" }));
-                var account = page.Locator("main form", new() { Has = page.Locator("[name=IsEnabled]") });
-                await account.Locator("[name=IsEnabled]").SelectOptionAsync("True");
-                await Steps.SubmitAsync(page, account);
+                // It cannot sign in before the Owner lets it in.
+                await visitor.GotoAsync("/sign-in");
+                await visitor.FillAsync("[name=user]", Username);
+                await visitor.FillAsync("[name=password]", Password);
+                await visitor.Locator("form button[type=submit]").First.ClickAsync();
+                await visitor.WaitForLoadStateAsync();
+                await visitor.GotoAsync("/discover");
+                Assert.AreEqual("/sign-in", new Uri(visitor.Url).AbsolutePath, "A waiting person signed in.");
 
-                // Enabled, the same credentials work; administration stays closed.
-                await SignInAsync(visitor);
-                Assert.IsFalse(new Uri(visitor.Url).AbsolutePath.StartsWith("/Account/Login", StringComparison.Ordinal), "The enabled account could not sign in.");
-                // Only the refused confirmation (400), the empty sign-in field (400) and the pending sign-in (401) answered with errors.
-                CollectionAssert.AreEqual(Array.Empty<string>(), viewer.Problems.Where(problem =>
-                    !(problem.Contains("/Account/Register", StringComparison.Ordinal) && problem.Contains("400", StringComparison.Ordinal))
-                    && !(problem.Contains("/Account/Login", StringComparison.Ordinal) && (problem.Contains("400", StringComparison.Ordinal) || problem.Contains("401", StringComparison.Ordinal)))).ToArray(),
-                    string.Join(Environment.NewLine, viewer.Problems));
+                var person = await jularr.ScalarAsync("SELECT id::text FROM base.users WHERE name = '" + Username + "'");
+                await page.GotoAsync("/people/" + person + "/approve");
+                await page.GetByRole(AriaRole.Button, new() { Name = "Let in", Exact = true }).ClickAsync();
+                await page.WaitForURLAsync(url => new Uri(url).AbsolutePath == "/people/" + person);
+
+                // Let in, the same password and the authenticator's next code work; administration stays closed.
+                await visitor.GotoAsync("/sign-in");
+                await visitor.FillAsync("[name=user]", Username);
+                await visitor.FillAsync("[name=password]", Password);
+                await visitor.Locator("form button[type=submit]").First.ClickAsync();
+                // a code works once: the one after that of the sign-up
+                await visitor.FillAsync("[name=code]", Totp.Hotp(Base32.Decode(secret), step + 1));
+                await visitor.Locator("form:has([name=code]) button[type=submit]").First.ClickAsync();
+                await visitor.WaitForURLAsync(url => !url.Contains("/sign-in", StringComparison.Ordinal));
+                viewer.Problems.Clear();
                 var admin = await visitor.GotoAsync("/Admin/Accounts");
                 Assert.AreEqual(403, admin!.Status);
                 StringAssert.Contains(new Uri(visitor.Url).AbsolutePath, "/Account/AccessDenied");
@@ -96,8 +103,8 @@ namespace Jularr.E2E.Tests
 
                 // The user's request waits for the Owner; once approved it is searched, downloaded and arrives.
                 await Steps.RequestAsync(visitor, "Bunny", FakeServices.MovieTitle);
-                await visitor.GotoAsync("/Requests");
-                await Assertions.Expect(visitor.Locator(".request-row", new() { HasText = FakeServices.MovieTitle })).ToContainTextAsync("Waiting for approval");
+                await visitor.GotoAsync("/requests?list=all");
+                await Assertions.Expect(visitor.Locator("#requests-list .media-item", new() { HasText = FakeServices.MovieTitle })).ToContainTextAsync("Waiting");
                 await page.GotoAsync("/Admin/Requests");
                 await Steps.SubmitAsync(page, Steps.ListRow(page, FakeServices.MovieTitle).Locator("form")
                     .Filter(new() { Has = page.GetByRole(AriaRole.Button, new() { Name = "Approve" }) }));
@@ -105,8 +112,8 @@ namespace Jularr.E2E.Tests
                 await Steps.OpenSearchAsync(page, FakeServices.MovieTitle);
                 await Steps.GrabAsync(page, film);
                 await Steps.WaitForAvailableAsync(page, FakeServices.MovieTitle);
-                await visitor.GotoAsync("/Requests");
-                await Assertions.Expect(visitor.Locator(".request-row", new() { HasText = FakeServices.MovieTitle })).ToContainTextAsync("Available");
+                await visitor.GotoAsync("/requests?list=all");
+                await Assertions.Expect(visitor.Locator("#requests-list .media-item", new() { HasText = FakeServices.MovieTitle })).ToContainTextAsync("Available");
 
                 CollectionAssert.AreEqual(Array.Empty<string>(), owner.Problems.ToArray());
                 CollectionAssert.AreEqual(Array.Empty<string>(), viewer.Problems.ToArray());
@@ -119,15 +126,16 @@ namespace Jularr.E2E.Tests
             }
         }
 
-        private static async Task SignInAsync(IPage page)
+        // The installation's mode of sign-up, saved by the Owner on its page.
+        private static async Task SetSignUpAsync(IPage page, string mode)
         {
-            await page.GotoAsync("/Account/Login");
-            await page.FillAsync("[name=Username]", Username);
-            await page.FillAsync("[name=Password]", Password);
-            await page.Locator("form button[type=submit]").First.ClickAsync();
-            await page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
+            await page.GotoAsync("/settings/installation");
+            var choice = "input[name='people.registration'][value=" + mode + "]";
+            await page.Locator("label:has(" + choice + ")").ClickAsync();
+            await page.RunAndWaitForResponseAsync(() => page.Locator("form[action='/settings/installation'] button[type=submit]").ClickAsync(),
+                response => new Uri(response.Url).AbsolutePath == "/settings/installation" && response.Request.Method == "POST");
+            await page.GotoAsync("/settings/installation");
+            await Assertions.Expect(page.Locator(choice)).ToBeCheckedAsync();
         }
-
-        private static Task<double> CardHeightAsync(IPage page) => page.Locator(".login-card").EvaluateAsync<double>("card => card.getBoundingClientRect().height");
     }
 }

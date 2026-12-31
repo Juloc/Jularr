@@ -71,7 +71,7 @@ public sealed record LibraryTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnly
 
     public LibraryFilterOptionsV1 Choices { get; init; } = new([], [], []);
 
-    private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, FirstLanguage, SecondLanguage);
+    private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x, FirstLanguage, SecondLanguage);
 
     public MediaCard[] Cards(TextSet texts, MediaListQuery query) => [.. Items.Select(x => MediaCards.Card(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, query.Here), back: query.Here, library: true))];
 
@@ -116,6 +116,8 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
     {
         var titles = _titles!;
         MediaPages.Head(page, "mylibrary.title", MyLibraryPage.Path, _query.Kind, _texts);
+        // every file of the games libraries, also one that no title holds: this is the one way to it
+        if (_query.Kind?.Type == MediaType.Game) page.Action(new LinkButton(GameFilesPage.Path, "game.files.title", ButtonKind.Quiet) { IconName = Ic.Folder });
 
         page.Add(new MediaListBar(_query.Path, "mylibrary.lists")
         {

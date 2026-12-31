@@ -7,6 +7,10 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The one-time code of an authenticator (base's own), for the walk of the sign-up. -->
+    <ProjectReference Include="../../base/src/Base.Accounts/Base.Accounts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Fake TMDB, indexer and download client served on loopback. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />

@@ -50,7 +50,7 @@ internal static class TitleAlbum
         var name = string.IsNullOrWhiteSpace(x.Title) ? MediaCards.UnitText(t.Texts, WorkUnitType.Track, x.Number, null)! : x.Title;
         var artists = string.Join(", ", x.Artists);
         var album = string.Join(", ", t.Artists.Select(artist => artist.Name));
-        return new Track(TitleUnits.Number(x.Number), name, x.MediaAssetId is { } asset ? "/Player/" + asset.ToString(CultureInfo.InvariantCulture) : null, x.DurationMs is > 0 and { } length ? TitleUnits.Clock(length) : null)
+        return new Track(TitleUnits.Number(x.Number), name, x.MediaAssetId is { } asset ? ListenPage.AddressOf(asset) : null, x.DurationMs is > 0 and { } length ? TitleUnits.Clock(length) : null)
         {
             Id = "u" + id, Current = t.Song is { } asked ? x.WorkUnitId == asked : x.WorkUnitId == t.Known.Next?.UnitId && t.Work.ProgressStateId == ProgressStateType.InProgress, Artists = artists.Length > 0 && artists != album ? artists : null, Note = MediaCards.Plain(t.Texts, "title.unit.missing"),
             Heart = new MediaHeart(SongHeartPage.Door(x.WorkUnitId), x.IsLiked, ("back", here)),
@@ -92,7 +92,7 @@ public sealed class TitlePlayPage(BaseSessionBridge bridge, StartPlayQueueV1 sta
             }
             await start.ExecuteAsync<PlayQueueVersionV1>(new MusicParametersV1(), new StartPlayQueueDataV1(albumWorkId: id, startWorkUnitId: Song("start"), shuffle: form.Get("shuffle") == "1"), c.Ct);
             var queue = await read.ExecuteAsync<PlayQueueV1>(new MusicParametersV1(), c.Ct);
-            return Base.Ui.PageResult.Redirect(queue.Items.FirstOrDefault(x => x.ItemId == queue.CurrentItemId)?.Song.MediaAssetId is { } asset ? "/Player/" + asset.ToString(CultureInfo.InvariantCulture) : back);
+            return Base.Ui.PageResult.Redirect(queue.Items.Any(x => x.ItemId == queue.CurrentItemId && x.Song.MediaAssetId is not null) ? ListenPage.Path : back);
         }, new() { Missing = Error.NotFound("title_not_found", "No such title."), Off = Error.Forbidden("module_off", "Playback is off."), SignedOut = true, Invalid = _ => Base.Ui.PageResult.Redirect(back, "title.hint.play_none") });
     }
 }
