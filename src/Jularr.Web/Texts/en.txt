@@ -185,6 +185,7 @@ downloads.reason.search_failed = The search failed; it is tried again later
 downloads.reason.acquisition_download_path_unconfigured = Download workspace is not configured or is unavailable
 downloads.reason.usenet_disk_budget = Download exceeds the configured size limit
 downloads.reason.usenet_incomplete = Articles are missing and there is no repair data
+downloads.reason.usenet_nzb_unreadable = The NZB file cannot be used; another release is searched
 downloads.reason.usenet_repair_failed = The repair of the download failed
 downloads.reason.usenet_extract_failed = The archives could not be unpacked
 downloads.reason.import_no_media = The download holds no video file

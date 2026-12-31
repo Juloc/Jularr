@@ -1,5 +1,6 @@
 using System.Globalization;
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Logic.Storage;
 using Jularr.Integrations.Logic.Storage;
 
 namespace Jularr.Backend.Service.Core
@@ -36,27 +37,32 @@ namespace Jularr.Backend.Service.Core
 
         public IReadOnlyList<Candidate> Candidates(DownloadStoragePaths paths, DateTime now)
         {
-            // Keep two lazy directory enumerators, not an unbounded array of folder names.
-            // Each maintenance pass reads at most 32 entries per workspace root.
+            // Keep lazy directory enumerators, not an unbounded array of folder names.
+            // Each maintenance pass reads at most 32 entries per workspace root and per media folder below it.
             lock (_cursorGate)
             {
-                var roots = new[] { paths.IncompleteRoot, paths.CompleteRoot };
-                foreach (var obsolete in _cursors.Keys.Except(roots, StringComparer.Ordinal).ToArray())
+                // Jobs lie below their media type; older ones directly in the workspace root.
+                var folders = new[] { paths.IncompleteRoot, paths.CompleteRoot }
+                    .SelectMany(root => DownloadWorkspaceLayout.Categories.Prepend("")
+                        .Select(category => (Root: root, Category: category, Folder: Path.Combine(root, category))))
+                    .ToArray();
+                foreach (var obsolete in _cursors.Keys.Except(folders.Select(item => item.Folder), StringComparer.Ordinal).ToArray())
                     Reset(obsolete);
 
                 var found = new List<Candidate>();
-                foreach (var root in roots)
+                foreach (var (root, category, folder) in folders)
                 {
-                    if (!Directory.Exists(root))
+                    var container = new DirectoryInfo(folder);
+                    if (!container.Exists || (container.Attributes & FileAttributes.ReparsePoint) != 0)
                     {
-                        Reset(root);
+                        Reset(folder);
                         continue;
                     }
 
-                    if (!_cursors.TryGetValue(root, out var cursor))
+                    if (!_cursors.TryGetValue(folder, out var cursor))
                     {
-                        cursor = Directory.EnumerateDirectories(root).GetEnumerator();
-                        _cursors[root] = cursor;
+                        cursor = Directory.EnumerateDirectories(folder).GetEnumerator();
+                        _cursors[folder] = cursor;
                     }
 
                     try
@@ -65,12 +71,12 @@ namespace Jularr.Backend.Service.Core
                         {
                             if (!cursor.MoveNext())
                             {
-                                Reset(root);
+                                Reset(folder);
                                 break;
                             }
 
                             var path = cursor.Current;
-                            var name = Path.GetFileName(path);
+                            var name = Path.Combine(category, Path.GetFileName(path));
                             if (!TryParseName(name, out var operationId)) continue;
                             var entry = new DirectoryInfo(path);
                             if (!entry.Exists || (entry.Attributes & FileAttributes.ReparsePoint) != 0) continue;
@@ -80,7 +86,7 @@ namespace Jularr.Backend.Service.Core
                     }
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                     {
-                        Reset(root);
+                        Reset(folder);
                         throw;
                     }
                 }
@@ -102,16 +108,27 @@ namespace Jularr.Backend.Service.Core
             }
         }
 
+        // Only the names Jularr gives: "j-<id>" below a media folder, "<id>" from older versions and the half-published "partial-" copy of either. Anything else stays.
         public static bool TryParseName(string name, out long operationId)
         {
             operationId = 0;
-            var id = name.StartsWith("partial-", StringComparison.Ordinal) ? name[8..] : name;
+            var parts = name.Split(Path.DirectorySeparatorChar);
+            if (parts.Length > 2 || parts.Length == 2 && !DownloadWorkspaceLayout.Categories.Contains(parts[0], StringComparer.Ordinal)) return false;
+            var id = parts[^1];
+            var isPartial = id.StartsWith("partial-", StringComparison.Ordinal);
+            if (isPartial) id = id[8..];
+            var isNamed = id.StartsWith("j-", StringComparison.Ordinal);
+            if (isNamed) id = id[2..];
+            // At the root a job is named by its number alone; below a media folder only by "j-".
+            if (parts.Length == 2 ? !isNamed : isNamed && !isPartial) return false;
             return id.Length > 0 && id.Length <= 19 && id.All(char.IsAsciiDigit)
                 && long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out operationId) && operationId > 0;
         }
 
+        // A "j-" folder goes only while its row says it is finished: rows also leave with the history, and the folder may then still seed or be kept on purpose.
+        // Only the old layout, a bare number, is taken as forgotten without its row.
         public static bool CanRemove(Candidate candidate, bool isFinished, bool isMissing, DateTime now) =>
-            isFinished && now - candidate.ModifiedAt >= (isMissing ? MissingGrace : TerminalGrace);
+            isFinished && !(isMissing && Path.GetFileName(candidate.Name).Contains("j-", StringComparison.Ordinal)) && now - candidate.ModifiedAt >= (isMissing ? MissingGrace : TerminalGrace);
 
         public static long Remove(DownloadStoragePaths paths, Candidate candidate, DateTime now, bool isMissing)
         {

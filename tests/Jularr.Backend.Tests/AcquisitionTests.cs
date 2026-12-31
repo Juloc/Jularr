@@ -865,6 +865,33 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"ActivityEvents\" WHERE \"ActivityEventTypeId\" = 2 AND \"ReasonKey\" = 'download_removed' AND \"ReleaseTitle\" IS NOT NULL"));
         }
 
+        // A download sent without a work (Prowlarr's download) is taken out like any other, and its failure is told like any other.
+        [TestMethod]
+        public async Task QueueAction_ADownloadWithoutAWork_CanBeRemoved_AndItsFailureIsTold()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var usenet = new FakeUsenet();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, usenet);
+            var operation = await GrabbedOperationAsync(host, usenet);
+            await host.Fixture.RunSqlAsync("UPDATE \"AcquisitionReleases\" SET \"WantedItemId\" = NULL");
+
+            using var removed = await host.SendAsync(HttpMethod.Post, $"/api/v1/admin/activity/{operation}/remove", new RemoveActivityDownloadDataV1(false));
+            Assert.AreEqual(HttpStatusCode.OK, removed.StatusCode, await removed.Content.ReadAsStringAsync());
+            Assert.AreEqual((short)4, await host.ScalarAsync($"SELECT \"OperationStatusTypeId\" FROM \"Operations\" WHERE \"Id\" = {operation}"));
+            Assert.AreEqual((short)5, await host.ScalarAsync("SELECT \"AcquisitionReleaseStatusTypeId\" FROM \"AcquisitionReleases\""));
+            using var again = await host.SendAsync(HttpMethod.Post, $"/api/v1/admin/activity/{operation}/remove", new RemoveActivityDownloadDataV1(false));
+            Assert.AreEqual(HttpStatusCode.NotFound, again.StatusCode);
+
+            await host.Fixture.RunSqlAsync($"UPDATE \"Operations\" SET \"OperationStatusTypeId\" = 2, \"ErrorKey\" = NULL, \"DismissedAt\" = NULL, \"FinishedAt\" = NULL WHERE \"Id\" = {operation}; DELETE FROM \"ActivityEvents\"");
+            var import = host.Services.GetRequiredService<Service.System.Acquisition.V1.DownloadImport>();
+            await using var sql = new Jularr.Backend.Infrastructure.Sql.SqlContext(host.Fixture.Database);
+            var context = new Jularr.Backend.Infrastructure.Sql.LogicContext(sql);
+            context.SetTransactionalAccessCheck((_, _, _) => Task.CompletedTask);
+            await import.FailAsync(context, operation, "download_failed", DateTime.UtcNow, CancellationToken.None);
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"ActivityEvents\" WHERE \"ActivityEventTypeId\" = 2 AND \"ReasonKey\" = 'download_failed'"));
+        }
+
         [TestMethod]
         public async Task QueueAction_PauseAndResume_AreForSabnzbdAndShowAtOnce()
         {
@@ -4074,6 +4101,82 @@ namespace Jularr.Backend.Tests
             Assert.IsTrue(File.Exists(Path.Combine(JobFolder(usenetRoot, 1, 24), "part.bin")), "An interruption keeps the files.");
             Assert.AreEqual(3L, await host.ScalarAsync("SELECT count(*) FROM \"DownloadClientCleanups\" WHERE \"CompletedAt\" IS NOT NULL"));
             Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"DownloadClientCleanups\" WHERE \"OperationId\" IN (22, 24)"));
+        }
+
+        // Jularr's own downloaders name every job "usenet" or "torrent": each faulty release is still cleared, also a second one and a retry of the same download.
+        [TestMethod]
+        public async Task NativeReleaseFaults_AreClearedEveryTime_OnTheSameConnection_AndAfterARetry()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            using var usenetArea = new TemporaryDirectory();
+            var usenet = new FakeUsenet();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, usenet, downloadAreas: [usenetArea.Path]);
+            await DownloadStorageTests.ConfigureAsync(host, usenetArea.Path, Data.Enums.Storage.DownloadStorageArea.Usenet);
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "Host", "Port", "UseSsl", "MaxConnections") VALUES (952, 'News', 6, 'news.example.test', 563, TRUE, 20);
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") SELECT 820 + n, 1, 'Film ' || n FROM generate_series(1, 2) AS n;
+                INSERT INTO "WantedItems" ("Id", "WorkId", "NextSearchAt") SELECT 820 + n, 820 + n, now() + interval '1 day' FROM generate_series(1, 2) AS n;
+                INSERT INTO "AcquisitionReleases" ("Id", "WantedItemId", "ReleaseIdentity", "Title", "AcquisitionReleaseStatusTypeId") SELECT 20 + n, 820 + n, 'release-' || n, 'Film.' || n || '.1080p', 1 FROM generate_series(1, 2) AS n;
+                INSERT INTO "Operations" ("Id", "OperationTypeId", "OperationStatusTypeId", "AcquisitionReleaseId", "AcquisitionConnectionId", "ExternalId", "StartedAt")
+                VALUES (21, 2, 2, 21, 952, 'usenet', now()), (22, 2, 2, 22, 952, 'usenet', now());
+                """);
+            var area = Path.Combine(usenetArea.Path, "Incomplete", ".jularr-" + ((Guid)(await host.ScalarAsync("SELECT \"WorkspaceId\" FROM \"DownloadStorageSettings\" WHERE \"DownloadStorageAreaId\" = 1"))!).ToString("N"), "movie");
+            string Job(int id)
+            {
+                var folder = Path.Combine(area, "j-" + id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, "part.bin"), "data");
+                return folder;
+            }
+
+            var import = host.Services.GetRequiredService<Service.System.Acquisition.V1.DownloadImport>();
+            await using var sql = new Jularr.Backend.Infrastructure.Sql.SqlContext(host.Fixture.Database);
+            var context = new Jularr.Backend.Infrastructure.Sql.LogicContext(sql);
+            context.SetTransactionalAccessCheck((_, _, _) => Task.CompletedTask);
+            foreach (var id in new[] { 21, 22, 21 })
+            {
+                await host.Fixture.RunSqlAsync($"UPDATE \"Operations\" SET \"OperationStatusTypeId\" = 2, \"ErrorKey\" = NULL, \"FinishedAt\" = NULL, \"DismissedAt\" = NULL, \"ExternalId\" = 'usenet' WHERE \"Id\" = {id}");
+                var folder = Job(id);
+                await import.FailAsync(context, id, "usenet_incomplete", DateTime.UtcNow, CancellationToken.None);
+                await RunAsync<MonitorDownloadsV1>(host);
+                Assert.IsFalse(Directory.Exists(folder), $"The faulty release of download {id} is cleared.");
+            }
+
+            // A cleanup that is still open leaves a download alone that runs again.
+            var running = Job(22);
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "DownloadClientCleanups" SET "CompletedAt" = NULL, "RetryAt" = now() - interval '1 minute', "LeaseUntil" = NULL WHERE "OperationId" = 22;
+                UPDATE "Operations" SET "OperationStatusTypeId" = 2, "ErrorKey" = NULL, "FinishedAt" = NULL, "DismissedAt" = NULL WHERE "Id" = 22;
+                """);
+            await RunAsync<MonitorDownloadsV1>(host);
+            Assert.IsTrue(Directory.Exists(running));
+        }
+
+        // A reservation of Jularr's own torrent downloader that never got its magnet or .torrent is let go, so its target can be taken again.
+        [TestMethod]
+        public async Task Torrent_AReservationThatNeverGotItsFile_IsLetGo()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var usenet = new FakeUsenet();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, usenet);
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" IN ('Acquisition', 'Torrent');
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId") VALUES (953, 'Torrents', 12);
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") SELECT 820 + n, 1, 'Film ' || n FROM generate_series(1, 2) AS n;
+                INSERT INTO "WantedItems" ("Id", "WorkId") SELECT 820 + n, 820 + n FROM generate_series(1, 2) AS n;
+                INSERT INTO "AcquisitionReleases" ("Id", "WantedItemId", "ReleaseIdentity", "Title", "AcquisitionReleaseStatusTypeId") SELECT 20 + n, 820 + n, 'release-' || n, 'Film.' || n || '.1080p', 1 FROM generate_series(1, 2) AS n;
+                INSERT INTO "Operations" ("Id", "OperationTypeId", "OperationStatusTypeId", "AcquisitionReleaseId", "AcquisitionConnectionId", "StartedAt")
+                VALUES (21, 2, 1, 21, 953, now() - interval '1 hour'), (22, 2, 1, 22, 953, now());
+                """);
+
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<DownloadTorrentsV1>().ExecuteAsync<TorrentCycleResultV1>(new AcquisitionCycleParametersV1(), default);
+            }
+
+            Assert.AreEqual("4:download_interrupted,1:-", await host.ScalarAsync("SELECT string_agg(\"OperationStatusTypeId\" || ':' || coalesce(\"ErrorKey\", '-'), ',' ORDER BY \"Id\") FROM \"Operations\""));
         }
 
         // The Activity entry's other views follow the type bar too: History lists the events of the chosen types, Blocked the blocked releases (by hand or by a fault) with the button that allows one again.

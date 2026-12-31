@@ -2537,6 +2537,7 @@ namespace Jularr.Frontend.Localization
             new("acquisition.workspace.manageHint", "To change these paths and the limit, update the server configuration and restart Jularr. In-app editing is not available yet."),
             new("acquisition.outcome.usenet_disk_budget", "Download exceeds the configured size limit"),
             new("acquisition.outcome.usenet_incomplete", "Articles are missing and there is no repair data"),
+            new("acquisition.outcome.usenet_nzb_unreadable", "The NZB file cannot be used"),
             new("acquisition.outcome.usenet_repair_failed", "The repair of the download failed"),
             new("acquisition.outcome.usenet_extract_failed", "The archives could not be unpacked"),
             new("acquisition.outcome.import_no_media", "The download holds no video file"),
