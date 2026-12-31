@@ -142,7 +142,7 @@ namespace Jularr.E2E.Tests
                 await page.GotoAsync(details);
                 await page.GetByRole(AriaRole.Link, new() { Name = "Play", Exact = true }).First.ClickAsync();
                 var status = page.Locator("[data-role=status]");
-                await Assertions.Expect(status).ToHaveTextAsync("The storage holding this file is unavailable.", new() { Timeout = Steps.MediaTimeout });
+                await Assertions.Expect(status).ToHaveTextAsync("The storage with this file is not there right now.", new() { Timeout = Steps.MediaTimeout });
                 Assert.IsTrue(session.Problems.All(problem => problem.Contains("503", StringComparison.Ordinal)), string.Join(Environment.NewLine, session.Problems));
                 session.Problems.Clear();
 
