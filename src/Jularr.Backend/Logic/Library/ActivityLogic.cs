@@ -8,7 +8,7 @@ namespace Jularr.Backend.Logic.Library
     {
         public static async Task RecordActivityAsync(this LogicContext ctx, ActivityEventData data, CancellationToken ct)
         {
-            // The file names its Work and unit, a download its release, client and the account that asked for it.
+            // The file names its Work and unit, a download its release, client and the account that asked for it. A download without a Work goes by its release's name.
             var sql = new SqlStatement();
             sql.Statement =
                 """
@@ -22,7 +22,7 @@ namespace Jularr.Backend.Logic.Library
                     release."Id",
                     file."Id",
                     COALESCE(@AccountId, operation."RequestedByAccountId"),
-                    work."CanonicalTitle",
+                    COALESCE(work."CanonicalTitle", left(release."Title", 500)),
                     unit."WorkUnitTypeId",
                     parent."Number",
                     unit."Number",
@@ -45,7 +45,9 @@ namespace Jularr.Backend.Logic.Library
                     LEFT JOIN "WorkUnits" AS parent ON parent."Id" = unit."ParentWorkUnitId"
                     LEFT JOIN "AcquisitionConnections" AS indexer ON indexer."Id" = release."AcquisitionConnectionId"
                     LEFT JOIN "AcquisitionConnections" AS client ON client."Id" = operation."AcquisitionConnectionId"
-                    JOIN "Works" AS work ON work."Id" = COALESCE(@WorkId, asset."WorkId", wanted."WorkId");
+                    LEFT JOIN "Works" AS work ON work."Id" = COALESCE(@WorkId, asset."WorkId", wanted."WorkId")
+                WHERE
+                    COALESCE(work."CanonicalTitle", release."Title") IS NOT NULL;
                 """;
             sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
