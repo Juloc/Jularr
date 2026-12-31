@@ -225,7 +225,7 @@ namespace Jularr.E2E.Tests
             try
             {
                 await AddBookAsync(page, folders, "Spread stacks");
-                await page.GotoAsync("/Read/1", new() { Timeout = 30_000 });
+                await page.GotoAsync("/reader/1", new() { Timeout = 30_000 });
                 await page.WaitForFunctionAsync("() => document.querySelector('.reader').dataset.bookReady === 'true' && document.querySelectorAll('.reader__page-print').length >= 2");
                                 // Long running text in both columns, so both pages of a spread are full.
                 await page.Locator("[data-role=content]").EvaluateAsync("""
@@ -257,14 +257,12 @@ namespace Jularr.E2E.Tests
                     await page.WaitForFunctionAsync("() => document.querySelector('.reader').dataset.columns === '2'");
                     await AssertSpreadAsync(page, $"{width}x{height} first spread", "unread");
                 }
-                // The theater view hides the sidebar, so even the small window shows two pages.
-                await page.Locator("[data-reader-theater]").ClickAsync();
-                await page.WaitForFunctionAsync("() => document.querySelector('.reader').dataset.view === 'theater'");
+                // Larger and smaller windows, up to a very wide one.
                 foreach (var (width, height) in new[] { (909, 561), (1024, 768), (1920, 1080) })
                 {
                     await page.SetViewportSizeAsync(width, height);
                     await page.WaitForFunctionAsync("() => document.querySelector('.reader').dataset.columns === '2'");
-                    await AssertSpreadAsync(page, $"{width}x{height} theater first spread", "unread");
+                    await AssertSpreadAsync(page, $"{width}x{height} first spread", "unread");
                 }
                 // The same first spread read to half and to the end: the stacks trade places, the text follows each paper.
                 foreach (var (before, stacks) in new[] { (749, "even"), (1499, "read") })
@@ -279,7 +277,7 @@ namespace Jularr.E2E.Tests
                             pin();
                         }
                         """, before);
-                    await AssertSpreadAsync(page, $"1920x1080 theater {stacks}", stacks);
+                    await AssertSpreadAsync(page, $"1920x1080 {stacks}", stacks);
                 }
 
                 CollectionAssert.AreEqual(Array.Empty<string>(), session.Problems.ToArray());
@@ -309,7 +307,7 @@ namespace Jularr.E2E.Tests
             try
             {
                 await AddBookAsync(page, folders, "Long words");
-                await page.GotoAsync("/Read/1", new() { Timeout = 30_000 });
+                await page.GotoAsync("/reader/1", new() { Timeout = 30_000 });
                 await page.WaitForFunctionAsync("() => { const r = document.querySelector('.reader'); return r.dataset.bookReady === 'true' && Number(r.dataset.pageCount) > 6 && r.dataset.bookState === 'idle'; }");
                 var overlaps = new List<string>();
                 foreach (var (width, height, size, spacing) in new[] { (1280, 720, 16, 1.65), (1117, 700, 19, 1.1), (700, 900, 17, 1.0), (390, 844, 20, 1.05) })
@@ -338,7 +336,8 @@ namespace Jularr.E2E.Tests
                         }
 
                         if (await page.EvaluateAsync<bool>("() => { const r = document.querySelector('.reader'); return Number(r.dataset.page) + Number(r.dataset.columns) > Number(r.dataset.pageCount); }")) break;
-                        await page.Locator("[data-turn='1']").ClickAsync();
+                        await page.Locator(".reader__canvas").FocusAsync();
+                        await page.Keyboard.PressAsync("ArrowRight");
                         await page.WaitForFunctionAsync("page => document.querySelector('.reader').dataset.page !== page && document.querySelector('.reader').dataset.bookState === 'idle'", first);
                     }
 
@@ -376,6 +375,16 @@ namespace Jularr.E2E.Tests
             for (var turn = 0; turn < 3 && await page.EvaluateAsync<string>(Current) != mode; turn++)
                 await page.EvaluateAsync("() => document.querySelector('[data-reader-mode]').click()");
             Assert.AreEqual(mode, await page.EvaluateAsync<string>(Current));
+        }
+
+        // The bars of the new reader come with the mouse near the top edge.
+        internal static async Task ShowBarsAsync(IPage page)
+        {
+            // Not before the program listens, and with a move: a mouse that already stands there says nothing.
+            await page.WaitForFunctionAsync("() => { const r = document.querySelector('.reader'); return r && (r.dataset.format === 'comic' || r.dataset.placed === 'true'); }", null, new() { Timeout = 30_000 });
+            var size = page.ViewportSize!;
+            await page.Mouse.MoveAsync(size.Width / 2, size.Height / 2);
+            await page.Mouse.MoveAsync(size.Width / 2, 10);
         }
 
         internal static Task SeekAsync(IPage page, int value) => page.Locator("[data-role=seek] input[type=range]").EvaluateAsync(
@@ -420,13 +429,13 @@ namespace Jularr.E2E.Tests
             try
             {
                 await AddBookAsync(page, folders, "Night Train");
-                var response = await page.GotoAsync("/Read/1", new() { Timeout = 30_000 });
+                var response = await page.GotoAsync("/reader/1", new() { Timeout = 30_000 });
                 Assert.AreEqual(200, response!.Status);
                 await Assertions.Expect(page.Locator("[data-role=content]")).ToContainTextAsync("The night train left at nine", new() { Timeout = 30_000 });
                 await Assertions.Expect(page.Locator("[data-role=content] em")).ToHaveTextAsync("slowly");
                 await Evidence.SaveAsync(page, "reader-fb2-desktop");
                 await page.SetViewportSizeAsync(390, 844);
-                await page.GotoAsync("/Read/1");
+                await page.GotoAsync("/reader/1");
                 await page.WaitForFunctionAsync("() => document.querySelector('.reader').dataset.columns === '1'");
                 await Assertions.Expect(page.Locator("[data-role=content]")).ToContainTextAsync("The night train left at nine");
                 await Assertions.Expect(page.Locator("[data-role=content]")).ToBeInViewportAsync();
@@ -436,13 +445,13 @@ namespace Jularr.E2E.Tests
                 // A Kindle book whose header says it is encrypted is imported, but the Reader says why it cannot open it.
                 File.WriteAllBytes(Path.Combine(folders.Library, "Books", "locked.azw3"), ProtectedKindleBook());
                 await IdentifyNextBookAsync(page, "Locked Book");
-                response = await page.GotoAsync("/Read/2", new() { Timeout = 30_000 });
-                Assert.AreEqual(503, response!.Status);
-                await Assertions.Expect(page.Locator(".ui-page-error")).ToContainTextAsync("This book is DRM-protected and cannot be read in Jularr.");
+                response = await page.GotoAsync("/reader/2", new() { Timeout = 30_000 });
+                Assert.AreEqual(200, response!.Status);
+                await Assertions.Expect(page.Locator("main")).ToContainTextAsync("This book is DRM-protected and cannot be read in Jularr.");
                 await Evidence.SaveAsync(page, "reader-drm-desktop");
                 await page.SetViewportSizeAsync(390, 844);
-                await page.GotoAsync("/Read/2");
-                await Assertions.Expect(page.Locator(".ui-page-error")).ToBeInViewportAsync();
+                await page.GotoAsync("/reader/2");
+                await Assertions.Expect(page.GetByText("This book is DRM-protected and cannot be read in Jularr.")).ToBeInViewportAsync();
                 await Evidence.SaveAsync(page, "reader-drm-phone");
             }
             catch
@@ -517,13 +526,14 @@ namespace Jularr.E2E.Tests
             try
             {
                 await AddBookAsync(page, folders, "Night Atlas");
-                var response = await page.GotoAsync("/Read/1", new() { Timeout = 30_000 });
+                var response = await page.GotoAsync("/reader/1", new() { Timeout = 30_000 });
                 Assert.AreEqual(200, response!.Status);
                 await page.WaitForFunctionAsync("() => { const r = document.querySelector('.reader'); return r.dataset.format === 'comic' && r.dataset.bookReady === 'true' && r.dataset.columns === '1'; }");
                 await page.WaitForFunctionAsync(Shown, null, new() { Timeout = 30_000 });
                 Assert.AreEqual(1, await page.Locator(".reader-book__print img").CountAsync());
-                StringAssert.Contains(await page.Locator(".reader-book__print img").First.GetAttributeAsync("src"), "handler=Page");
-                await Assertions.Expect(page.Locator("[data-role=position]")).ToHaveTextAsync("1 / 3");
+                StringAssert.Contains(await page.Locator(".reader-book__print img").First.GetAttributeAsync("src"), "/reader/1/page?");
+                await Assertions.Expect(page.Locator("[data-role=line-at]")).ToHaveTextAsync("1");
+                await Assertions.Expect(page.Locator("[data-role=line-of]")).ToHaveTextAsync("3");
                 await Evidence.SaveAsync(page, "reader-djvu-desktop");
 
                 // The next page is drawn too; on a wide screen the second and third stand side by side.
@@ -537,10 +547,10 @@ namespace Jularr.E2E.Tests
 
                 // A phone shows one page at a time, inside the screen.
                 await page.SetViewportSizeAsync(390, 844);
-                await page.GotoAsync("/Read/1?p=1");
-                await page.WaitForFunctionAsync("() => { const r = document.querySelector('.reader'); return r.dataset.bookReady === 'true' && r.dataset.columns === '1' && r.dataset.page === '1'; }");
-                await page.WaitForFunctionAsync(Shown, null, new() { Timeout = 30_000 });
-                await Assertions.Expect(page.Locator("[data-role=position]")).ToHaveTextAsync("2 / 3");
+                await page.GotoAsync("/reader/1?p=1");
+                await page.WaitForFunctionAsync("() => { const r = document.querySelector('.reader'); return r.dataset.paging === 'flat' && r.dataset.columns === '1' && r.dataset.page === '1'; }");
+                await page.WaitForFunctionAsync("() => { const images = [...document.querySelectorAll('.reader__images img')]; return images.length === 1 && images[0].complete && images[0].naturalWidth > 0; }", null, new() { Timeout = 30_000 });
+                await Assertions.Expect(page.Locator("[data-role=line-at]")).ToHaveTextAsync("2");
                 Assert.IsTrue(await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= innerWidth"));
                 await Evidence.SaveAsync(page, "reader-djvu-phone");
                 CollectionAssert.AreEqual(Array.Empty<string>(), session.Problems.ToArray());
@@ -776,7 +786,7 @@ namespace Jularr.E2E.Tests
                 }
                 await page.Locator("form [name=Title]").FillAsync("Reader images");
                 await Steps.SubmitAsync(page, Steps.FormWith(page, "Create work and identify"));
-                await page.GotoAsync("/Read/1");
+                await page.GotoAsync("/reader/1");
                 await page.WaitForFunctionAsync("() => { const r=document.querySelector('.reader'); return r.dataset.bookReady === 'true' && r.dataset.columns === '1'; }");
                 Assert.AreEqual(1, await page.Locator(".reader-book__print img").CountAsync());
                 await page.Locator("[data-turn='1']").ClickAsync();
@@ -787,15 +797,17 @@ namespace Jularr.E2E.Tests
                 await Evidence.SaveAsync(page, "reader-image-spread");
                 // The same button marks the spread's page; the list sits in the page panel.
                 var imageMark = page.Locator(".reader__tools [data-reader-bookmark]");
+                await ShowBarsAsync(page);
                 await imageMark.ClickAsync();
                 await Assertions.Expect(imageMark).ToHaveAttributeAsync("aria-pressed", "true");
-                await page.Locator("[data-action=contents]").ClickAsync();
+                await ShowBarsAsync(page);
+                await page.Locator(".reader__tools [popovertarget=reader-contents]").ClickAsync();
                 var imageEntry = page.Locator("[data-role=bookmark-list] li[data-bookmark-id]");
-                await Assertions.Expect(imageEntry.Locator("a")).ToHaveTextAsync("Page 2");
+                await Assertions.Expect(imageEntry.Locator("[data-page-of]")).ToHaveTextAsync("Page 2");
                 await imageEntry.Locator("[data-bookmark-delete]").ClickAsync();
                 await Assertions.Expect(imageEntry).ToHaveCountAsync(0);
                 await Assertions.Expect(imageMark).ToHaveAttributeAsync("aria-pressed", "false");
-                await page.Locator("[data-reader-close=contents]").ClickAsync();
+                await page.Locator("#reader-contents .over-head button").ClickAsync();
                 await page.SetViewportSizeAsync(390, 844);
                 await page.WaitForFunctionAsync("() => document.querySelector('.reader').dataset.columns === '1'");
                 Assert.AreEqual(1, await page.Locator(".reader-book__print img").CountAsync());

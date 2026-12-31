@@ -247,6 +247,43 @@ namespace Jularr.E2E.Tests
             }
         }
 
+        [TestMethod]
+        [Timeout(600_000)]
+        public async Task ATurn_IsNotLost_WhenThePageIsLaidOutAgainWhileTheLeafIsInTheAir()
+        {
+            using var reader = await NewReader.StartAsync();
+            var page = reader.Page;
+            var book = reader.Reader;
+            try
+            {
+                // A font or a picture that arrives, a word that is translated: the text is laid out again at any moment after the press.
+                await reader.OpenAsync(reader.Book, "?s=1&f=0", "book", "ltr");
+                var expected = 1;
+                foreach (var after in new[] { 0, 30, 80, 150 })
+                {
+                    await page.EvaluateAsync("after => document.addEventListener('keydown', () => setTimeout(() => document.querySelector('.reader__content').append(document.createTextNode('')), after), { once: true })", after);
+                    await page.Keyboard.PressAsync("ArrowRight");
+                    expected += 2;
+                    await Assertions.Expect(book).ToHaveAttributeAsync("data-page", N(expected));
+                    await page.WaitForTimeoutAsync(500);
+                    Assert.AreEqual(N(expected), await book.GetAttributeAsync("data-page"), $"Laid out again {after} ms after the press, one spread on and no more.");
+                }
+
+                // A window that changes its size in the same moment, over pictures.
+                await reader.OpenAsync(reader.Comic, "?p=0", "book", "ltr");
+                await page.Keyboard.PressAsync("ArrowRight");
+                await page.SetViewportSizeAsync(1438, 900);
+                await ExpectPageAsync(page, "1", "manga, resized while turning");
+
+                CollectionAssert.AreEqual(Array.Empty<string>(), reader.Problems);
+            }
+            catch
+            {
+                await Evidence.SaveAsync(page, "new-reader-relayout-failed");
+                throw;
+            }
+        }
+
         // While another chapter comes in, two readers stand on the page for a moment.
         private static Task ChapterAsync(IPage page, string section) => page.WaitForFunctionAsync(
             "section => { const all = document.querySelectorAll('.reader'); return all.length === 1 && all[0].dataset.section === section && all[0].dataset.placed === 'true'; }", section, new() { Timeout = 20_000 });
