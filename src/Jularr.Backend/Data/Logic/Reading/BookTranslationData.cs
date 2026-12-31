@@ -119,6 +119,17 @@ namespace Jularr.Backend.Data.Logic.Reading
     }
 
     // One model's cached translation of a section.
+    internal sealed class ReadingSourceLanguageData : BaseData
+    {
+        public ReadingSourceLanguageData(string sourceLanguage)
+        {
+            SourceLanguage = sourceLanguage;
+        }
+
+        [DataField(typeof(TranslationFields), nameof(TranslationFields.Language))]
+        public string SourceLanguage { get; }
+    }
+
     internal sealed class ReadingTranslationCacheData : BaseData
     {
         public ReadingTranslationCacheData(string path, string cache)

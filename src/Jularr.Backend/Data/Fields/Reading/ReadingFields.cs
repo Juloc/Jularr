@@ -12,6 +12,8 @@ namespace Jularr.Backend.Data.Fields.Reading
         // Stable source fingerprint plus completed extraction revision for client layout caches.
         public static readonly StringField Revision = new(NpgsqlDbType.Varchar) { MaximumLength = 160, AllowBlank = false };
         public static readonly IntField AnalyzerVersion = new() { Minimum = 1 };
+        // JSON rows of the files the preparation is done with.
+        public static readonly StringField SettledFiles = new() { AllowBlank = false };
         public static readonly EnumField ReadingFormatTypeId = new(typeof(ReadingFormatType));
         public static readonly StringField Title = new(NpgsqlDbType.Varchar) { MaximumLength = 500, Required = false };
         public static readonly StringField Language = new(NpgsqlDbType.Varchar) { MaximumLength = 35, Required = false };

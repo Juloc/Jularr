@@ -51,7 +51,8 @@ namespace Jularr.Backend.Service.User.Translation.V1
             var pending = PassageTranslation.Pending(nodes, _ => true);
             if (pending.Count == 0) return new LocalReadingRetranslationV1(0, 0);
             var (machine, digest) = await PassageTranslation.ChooseAsync(_providers, setup, Parameters.Model, CancellationToken);
-            var done = await PassageTranslation.TranslateAsync(machine, section, nodes, pending, Data.SourceLanguage, Parameters.Language, _lanes, CancellationToken);
+            var sourceLanguage = await LocalReadingPaths.SourceLanguageAsync(Context.ReadSql, Parameters.DocumentId, Data.SourceLanguage, CancellationToken);
+            var done = await PassageTranslation.TranslateAsync(machine, section, nodes, pending, sourceLanguage, Parameters.Language, _lanes, CancellationToken);
 
             // Nothing translated at all: the Owner is told why, and nothing was changed.
             if (done.Count == 0) throw new ServiceUnavailableException("translation_local_unavailable");
@@ -60,7 +61,7 @@ namespace Jularr.Backend.Service.User.Translation.V1
             var blocks = JsonSerializer.Serialize(done.Keys.Order());
             await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
-                await LocalReadingPaths.StoreAsync(ctx, Parameters.DocumentId, path, section.Html, Data.SourceLanguage, digest, nodes.Length, done, ct, replace: true);
+                await LocalReadingPaths.StoreAsync(ctx, Parameters.DocumentId, path, section.Html, sourceLanguage, digest, nodes.Length, done, ct, replace: true);
                 var sql = new SqlStatement();
                 sql.Statement =
                     """
@@ -116,10 +117,11 @@ namespace Jularr.Backend.Service.User.Translation.V1
             try { (machine, digest) = await PassageTranslation.ChooseAsync(_providers, setup, Parameters.Model, CancellationToken); }
             catch (ServiceUnavailableException exception) { throw new ServiceUnavailableException(await PassageTranslation.ProblemAsync(batch, setup, CancellationToken), exception); }
             var path = LocalReadingPaths.Cache(Parameters.SectionIndex, Parameters.Language, Parameters.Model);
+            var sourceLanguage = await LocalReadingPaths.SourceLanguageAsync(Context.ReadSql, Parameters.DocumentId, Data.SourceLanguage, CancellationToken);
             var cached = await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 var row = await ctx.ReadOptionalAsync<ReadingTranslationCacheData>(LocalReadingPaths.Read(Parameters.DocumentId, path), ct);
-                return row is null ? null : LocalReadingPaths.Parse(row.Cache, section.Html, Data.SourceLanguage, digest, nodes.Length);
+                return row is null ? null : LocalReadingPaths.Parse(row.Cache, section.Html, sourceLanguage, digest, nodes.Length);
             }, CancellationToken);
             var pending = PassageTranslation.Pending(nodes, index => string.IsNullOrWhiteSpace(cached?.Texts[index]) && !Data.Skip.Contains(index));
             if (pending.Count == 0) return new LocalReadingChunkV1([], [], 0, 0, 0, 0);
@@ -135,7 +137,7 @@ namespace Jularr.Backend.Service.User.Translation.V1
                 var blocks = new Dictionary<int, string>();
                 while (waiting.TryDequeue(out var item)) blocks[item.Key] = item.Value;
                 if (blocks.Count > 0)
-                    await Context.ExecuteBatchAsync((ctx, ct) => LocalReadingPaths.StoreAsync(ctx, Parameters.DocumentId, path, section.Html, Data.SourceLanguage, digest, nodes.Length, blocks, ct), CancellationToken);
+                    await Context.ExecuteBatchAsync((ctx, ct) => LocalReadingPaths.StoreAsync(ctx, Parameters.DocumentId, path, section.Html, sourceLanguage, digest, nodes.Length, blocks, ct, keepOtherSource: !TranslationProviders.MayUseAdminOnly(Auth)), CancellationToken);
             }
 
             using var saving = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
@@ -155,7 +157,7 @@ namespace Jularr.Backend.Service.User.Translation.V1
             try
             {
                 using var run = batch.BeginChapter(machine, section.SectionIndex + 1, section.Title);
-                await PassageTranslation.TranslateChunkAsync(machine, nodes, chunk, Data.SourceLanguage, Parameters.Language, (index, text) =>
+                await PassageTranslation.TranslateChunkAsync(machine, nodes, chunk, sourceLanguage, Parameters.Language, (index, text) =>
                 {
                     if (done.TryAdd(index, text)) waiting.Enqueue(new KeyValuePair<int, string>(index, text));
                 }, CancellationToken);

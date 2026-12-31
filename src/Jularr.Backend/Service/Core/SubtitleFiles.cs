@@ -177,6 +177,8 @@ namespace Jularr.Backend.Service.Core
                     AND file."MissingSince" IS NULL
                     AND NOT file."IsSubtitle"
                     AND coalesce(state."StorageAvailabilityTypeId", 1) = 1
+                    -- The automatic pass writes beside the video, which a read-only connection forbids; a search by hand may still look.
+                    AND (@StoredFileId IS NOT NULL OR NOT mount."IsReadOnly")
                     AND (work."MediaTypeId" = 1 OR unit."WorkUnitTypeId" = 2 AND parent."Number" IS NOT NULL)
                     AND EXISTS (
                         SELECT

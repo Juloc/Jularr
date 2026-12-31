@@ -145,9 +145,11 @@ namespace Jularr.Backend.Service.Admin.Media.V1
         private readonly AniListMetadata _aniList;
         private readonly MusicMetadata _music;
         private readonly GameMetadata _games;
+        private readonly NarouMetadata _narou;
 
-        internal RefreshWorksMetadataV1(WorkMetadata metadata, BookMetadata books, AniListMetadata aniList, MusicMetadata music, GameMetadata games)
+        internal RefreshWorksMetadataV1(WorkMetadata metadata, BookMetadata books, AniListMetadata aniList, MusicMetadata music, GameMetadata games, NarouMetadata narou)
         {
+            _narou = narou;
             _metadata = metadata;
             _books = books;
             _aniList = aniList;
@@ -175,7 +177,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
 
                 outcomes.Add(await WorkBulkOutcomes.TryAsync(id, target.CanonicalTitle, async () =>
                 {
-                    await RefreshWorkMetadataV1.RefreshAsync(Context, _metadata, _books, _aniList, _music, _games, id, CancellationToken);
+                    await RefreshWorkMetadataV1.RefreshAsync(Context, _metadata, _books, _aniList, _music, _games, _narou, id, CancellationToken);
                     return "done";
                 }));
             }

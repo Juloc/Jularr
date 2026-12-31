@@ -64,6 +64,8 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             // Large imports finish title/author matching in the server-owned job.
             // Do not block their preview on hundreds of per-ISBN provider calls.
             var lookups = new Budget(items.Count >= 100 ? 8 : LookupsPerPlan);
+            // IMDb ids have their own allowance of the same size: neither the ISBN lookups nor an Open Library failure uses it up.
+            var imdbLookups = new Budget(items.Count >= 100 ? 8 : LookupsPerPlan);
             var conflicts = new HashSet<int>();
             var resolvedAny = false;
             string? providerFailure = null;
@@ -129,7 +131,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                 var item = items[index];
                 if (item.Problem is not null || IsBookChoice(choices.GetValueOrDefault(index)?.Choice)
                     || Hits(identities[index], known).Count > 0 || Preferred(item, identities[index]) is not null) continue;
-                if (await FindCatalogIdAsync(context, item, identities[index], lookups, ct) is { } entry)
+                if (await FindCatalogIdAsync(context, item, identities[index], imdbLookups, ct) is { } entry)
                 {
                     found[index] = entry;
                     identities[index].Add(entry);

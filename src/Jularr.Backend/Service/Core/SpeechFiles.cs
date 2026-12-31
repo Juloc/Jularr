@@ -75,7 +75,8 @@ namespace Jularr.Backend.Service.Core
 
         internal async Task SaveDiscoveredAsync(IReadOnlyList<SpeechModel> discovered, CancellationToken ct)
         {
-            var merged = Merge(await CatalogAsync(ct), discovered);
+            // Only what discovery itself said is kept, never a copy of the shipped or ordered models: one a later release drops must not live on here.
+            var merged = Merge(discovered, await DiscoveredAsync(ct));
             var json = JsonSerializer.Serialize(new { models = merged }, CatalogJson);
             // The same strict reader validates persisted and externally supplied metadata.
             if (SpeechCatalog.Parse(json).Count != merged.Count) throw new ServiceUnavailableException("speech_discovery_failed");

@@ -18,7 +18,8 @@ namespace Jularr.Backend.Service.System.Media.V1
     {
         private const int PassSize = 3;
 
-        // A series import asks TheTVDB a few times and looks up the people it credits; it starts only while this much of the minute's budget is left.
+        // A series import asks TheTVDB a few times and looks up the people it credits; it starts only while this much of the minute's budget is left, or all of
+        // a smaller budget, which slows series down instead of stopping them.
         private const int SeriesRequests = 10;
         private readonly WorkMetadata _metadata;
         private readonly BookMetadata _books;
@@ -26,9 +27,11 @@ namespace Jularr.Backend.Service.System.Media.V1
         private readonly MusicMetadata _music;
         private readonly GameMetadata _games;
         private readonly TvdbMetadata _tvdb;
+        private readonly NarouMetadata _narou;
 
-        internal FillWorkMetadataV1(WorkMetadata metadata, BookMetadata books, AniListMetadata aniList, MusicMetadata music, GameMetadata games, TvdbMetadata tvdb)
+        internal FillWorkMetadataV1(WorkMetadata metadata, BookMetadata books, AniListMetadata aniList, MusicMetadata music, GameMetadata games, TvdbMetadata tvdb, NarouMetadata narou)
         {
+            _narou = narou;
             _metadata = metadata;
             _books = books;
             _aniList = aniList;
@@ -141,7 +144,7 @@ namespace Jularr.Backend.Service.System.Media.V1
                 // A catalog that is not there now holds back only its own kind of title; series also wait while TheTVDB's budget of this minute runs low.
                 if (filled == PassSize) break;
                 if (unavailable.Contains(work.MediaTypeId)) continue;
-                if (work.MediaTypeId == MediaType.Series && !_tvdb.HasBudget(budget, SeriesRequests))
+                if (work.MediaTypeId == MediaType.Series && (budget <= 0 || !_tvdb.HasBudget(budget, Math.Min(SeriesRequests, budget))))
                 {
                     unavailable.Add(MediaType.Series);
                     continue;
@@ -180,7 +183,7 @@ namespace Jularr.Backend.Service.System.Media.V1
             var known = await Context.ExecuteBatchAsync((ctx, ct) => WorkMetadataQueries.ReadProviderIdentityAsync(ctx, workId, ct), CancellationToken);
             if (known is not null)
             {
-                await RefreshWorkMetadataV1.RefreshAsync(Context, _metadata, _books, _aniList, _music, _games, workId, CancellationToken);
+                await RefreshWorkMetadataV1.RefreshAsync(Context, _metadata, _books, _aniList, _music, _games, _narou, workId, CancellationToken);
                 return;
             }
 

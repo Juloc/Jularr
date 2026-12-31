@@ -165,6 +165,20 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task ImportPreview_AnOpenLibraryOutageDoesNotStopTheImdbLookups()
+        {
+            var providers = new FakeProviders { IsOpenLibraryDown = true };
+            await using var host = await CreateHostAsync(providers);
+
+            var preview = await PreviewAsync(host, """
+                {"version":1,"items":[{"type":"book","title":"Some Novel","author":"Some Author","ids":{"isbn":"9780141439518"}},{"type":"movie","title":"The Matrix Reloaded","ids":{"imdb":"tt0234215"}}]}
+                """);
+
+            Assert.AreEqual("unavailable", preview.ProviderFailure);
+            Assert.IsTrue(providers.Requests.Any(request => request.Contains("/3/find/tt0234215", StringComparison.Ordinal)), string.Join('\n', providers.Requests));
+        }
+
+        [TestMethod]
         public async Task ImportPreview_WhenProviderRateLimits_ExplainsWhyRemainingBooksAreNotSearched()
         {
             var providers = new FakeProviders { IsRateLimited = true };
@@ -880,6 +894,7 @@ namespace Jularr.Backend.Tests
             public List<string> Requests { get; } = [];
             public bool IsUnavailable { get; set; }
             public bool IsRateLimited { get; set; }
+            public bool IsOpenLibraryDown { get; set; }
             public bool AudioIsbn { get; set; }
 
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -889,6 +904,7 @@ namespace Jularr.Backend.Tests
                 if (IsUnavailable) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
                 if (uri.Host == "openlibrary.org")
                 {
+                    if (IsOpenLibraryDown) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
                     if (IsRateLimited) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests));
                     return Task.FromResult(uri.AbsolutePath switch
                     {

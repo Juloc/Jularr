@@ -9456,6 +9456,10 @@
    "The folder's storage connection is read-only. An import moves its files, so it cannot import from here.",
    "Die Speicherverbindung des Ordners ist schreibgeschützt. Ein Import verschiebt die Dateien, deshalb kann von hier nicht importiert werden."
   ],
+  "errors.validation.subtitle_library_read_only": [
+   "The video's storage connection is read-only, so no subtitle can be saved beside it.",
+   "Die Speicherverbindung des Videos ist schreibgeschützt, deshalb kann kein Untertitel daneben gespeichert werden."
+  ],
   "errors.import_target_conflict": [
    "Every name for this file is taken in the library. Nothing was overwritten.",
    "Jeder Name für diese Datei ist in der Bibliothek schon vergeben. Nichts wurde überschrieben."

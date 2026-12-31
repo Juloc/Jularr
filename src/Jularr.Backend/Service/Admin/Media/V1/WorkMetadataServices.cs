@@ -88,9 +88,11 @@ namespace Jularr.Backend.Service.Admin.Media.V1
         private readonly AniListMetadata _aniList;
         private readonly MusicMetadata _music;
         private readonly GameMetadata _games;
+        private readonly NarouMetadata _narou;
 
-        internal RefreshWorkMetadataV1(WorkMetadata metadata, BookMetadata books, AniListMetadata aniList, MusicMetadata music, GameMetadata games)
+        internal RefreshWorkMetadataV1(WorkMetadata metadata, BookMetadata books, AniListMetadata aniList, MusicMetadata music, GameMetadata games, NarouMetadata narou)
         {
+            _narou = narou;
             _metadata = metadata;
             _books = books;
             _aniList = aniList;
@@ -105,12 +107,12 @@ namespace Jularr.Backend.Service.Admin.Media.V1
 
         protected override async Task<IServiceOutput> OnExecute()
         {
-            await RefreshAsync(Context, _metadata, _books, _aniList, _music, _games, Parameters.WorkId, CancellationToken);
+            await RefreshAsync(Context, _metadata, _books, _aniList, _music, _games, _narou, Parameters.WorkId, CancellationToken);
             return await Context.ExecuteBatchAsync((ctx, ct) => WorkMetadataQueries.ReadWorkAsync(ctx, Parameters.WorkId, ct), CancellationToken);
         }
 
-        // Only Works mapped to TMDB, TheTVDB, Open Library, AniList, MusicBrainz or IGDB can be refreshed; the mass editor does the same for each chosen title.
-        internal static async Task RefreshAsync(LogicContext context, WorkMetadata metadata, BookMetadata books, AniListMetadata aniList, MusicMetadata music, GameMetadata games, long workId, CancellationToken ct)
+        // Only Works mapped to TMDB, TheTVDB, Open Library, AniList, MusicBrainz, IGDB or Narō can be refreshed; the mass editor does the same for each chosen title.
+        internal static async Task RefreshAsync(LogicContext context, WorkMetadata metadata, BookMetadata books, AniListMetadata aniList, MusicMetadata music, GameMetadata games, NarouMetadata narou, long workId, CancellationToken ct)
         {
             var (work, identity) = await context.ExecuteBatchAsync(async (ctx, token) => (await WorkMetadataQueries.ReadWorkAsync(ctx, workId, token),
                 await WorkMetadataQueries.ReadProviderIdentityAsync(ctx, workId, token)), ct);
@@ -122,6 +124,12 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             if (identity.Namespace == BookMetadata.Namespace)
             {
                 await books.ImportAsync(context, work.MediaSubtypeId, identity.Value, ct);
+            }
+            else if (identity.Namespace == NarouMetadata.Namespace)
+            {
+                // The Owner's provider switch decides here as it does for Discover: a switched-off Narō is not asked.
+                if (!await NarouMetadata.IsEnabledAsync(context, ct)) throw new KeyNotFoundException("Narō is switched off.");
+                await narou.ImportAsync(context, identity.Value, ct);
             }
             else if (identity.Namespace == AniListMetadata.Namespace)
             {

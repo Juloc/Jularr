@@ -117,7 +117,8 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.OK, refresh.StatusCode, await refresh.Content.ReadAsStringAsync());
             Assert.AreEqual((2, 0), (source.MetadataRequests, source.Downloads));
             var persisted = await File.ReadAllTextAsync(Path.Combine(models.Path, "discovered.json"));
-            Assert.AreEqual(4, SpeechCatalog.Parse(persisted).Count);
+            // Only the discovered package: no copy of the shipped models, which a later release may drop.
+            Assert.AreEqual(Hash, SpeechCatalog.Parse(persisted).Single().Sha256);
             using var again = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/speech/models/refresh", new { });
             Assert.AreEqual(HttpStatusCode.OK, again.StatusCode);
             Assert.AreEqual(2, source.MetadataRequests, "Repeated clicks share a bounded metadata refresh.");

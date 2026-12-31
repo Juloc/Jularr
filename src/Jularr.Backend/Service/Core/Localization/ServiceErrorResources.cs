@@ -58,6 +58,7 @@ namespace Jularr.Backend.Service.Core.Localization
             new("errors.import_source_unavailable", "The folder cannot be read."),
             new("errors.validation.import_platform_required", "This game was requested without a platform. Request it again for a platform to import it."),
             new("errors.validation.import_source_read_only", "The folder's storage connection is read-only. An import moves its files, so it cannot import from here."),
+            new("errors.validation.subtitle_library_read_only", "The video's storage connection is read-only, so no subtitle can be saved beside it."),
             new("errors.import_target_conflict", "Every name for this file is taken in the library. Nothing was overwritten."),
             new("errors.import_book_language_unknown", "The EPUB does not declare a verifiable language. Review it manually."),
             new("errors.import_book_language_mismatch", "The EPUB declares a language not permitted by the strict profile. Review it manually."),

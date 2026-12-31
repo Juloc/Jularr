@@ -104,6 +104,10 @@ namespace Jularr.Backend.Data.Logic.Media
         [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.OriginalLanguage))]
         public string? OriginalLanguage { get; init; }
 
+        // The translated titles stored before stay: this read has none to replace them with.
+        [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.KeepsEditions))]
+        public bool KeepsEditions { get; init; }
+
         // The subtype the provider's data suggests (Japanese animation as Anime); it names the subtype of a new title only, a refresh never changes one.
         [DataField(typeof(WorkFields), nameof(WorkFields.MediaSubtypeId))]
         public MediaSubtype? ClassifiedSubtypeId { get; init; }
@@ -203,9 +207,12 @@ namespace Jularr.Backend.Data.Logic.Media
         [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.PersonNamespace))]
         public string Namespace { get; }
 
-        // JSON rows of ExternalId, Name, ImageUrl, PersonRoleId, Position, Credit and, for a unit, WorkUnitTypeId, ParentNumber and Number.
-        [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.People))]
+        // JSON rows of ExternalId, Name, ImageUrl, PersonRoleId, Position, Credit and, for a unit, WorkUnitTypeId, ParentNumber and Number.        [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.People))]
         public string People { get; }
+
+        // The people stored for editions stay: this read knows none of them.
+        [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.KeepsEditions))]
+        public bool KeepsEditions { get; init; }
     }
 
     // People a provider credits, by its ids: JSON rows of ExternalId, Name and ImageUrl and, once looked up, the TmdbId and ImdbId other catalogs know them by.

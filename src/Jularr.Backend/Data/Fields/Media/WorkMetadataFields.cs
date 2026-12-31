@@ -7,6 +7,8 @@ namespace Jularr.Backend.Data.Fields.Media
     {
         public static readonly StringField Query = new() { MaximumLength = 200, AllowBlank = false, Trim = true, Format = StringFormat.SingleLine };
         public static readonly BoolField Monitor = new();
+        // A refresh that could not read a book's editions leaves what they said before.
+        public static readonly BoolField KeepsEditions = new();
         public static readonly BoolField SearchNow = new();
         public static readonly IntField TmdbId = new() { Minimum = 1 };
         public static readonly IntField TvdbId = new() { Minimum = 1 };

@@ -581,6 +581,7 @@ namespace Jularr.Backend.Logic.Media
                         AND title."ProviderId" = replaced."Id"
                         AND (replaced."Key" = @ProviderKey OR @MediaTypeId = 2 AND replaced."Key" = 'tmdb')
                         AND NOT title."IsManual"
+                        AND (NOT @KeepsEditions OR title."UiLocaleId" IS NULL)
                 )
                 INSERT INTO
                     "WorkTitles" ("WorkId", "Title", "ProviderId", "IsManual")
