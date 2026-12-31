@@ -312,11 +312,7 @@ namespace Jularr.E2E.Tests
                 await context.RouteAsync(url => new Uri(url) is { IsLoopback: false, Scheme: "http" or "https" } uri && uri.Host != Host, route => route.AbortAsync());
                 await context.RouteAsync("https://www.gstatic.com/cv/js/sender/v1/cast_sender.js*", route => route.FulfillAsync(new() { ContentType = "text/javascript", Body = FakeSender }));
                 var page = await context.NewPageAsync();
-                await page.GotoAsync("/Account/Login");
-                await page.FillAsync("[name=Username]", Owner.Username);
-                await page.FillAsync("[name=Password]", Owner.Password);
-                await page.Locator("form button[type=submit]").First.ClickAsync();
-                await page.WaitForURLAsync(url => !url.Contains("/Account/Login", StringComparison.Ordinal));
+                await Steps.SignInAsync(page, Owner.Username, Owner.Password);
                 return new CastBrowser(playwright, browser, page);
             }
 

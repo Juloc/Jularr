@@ -37,13 +37,15 @@ namespace Jularr.E2E.Tests
                 await Steps.FollowAsync(page, page.Locator(".feature-card", new() { HasText = "Library" }).GetByRole(AriaRole.Link, new() { Name = "Edit", Exact = true }));
                 await Steps.SubmitAsync(page, page.Locator("tr", new() { HasText = "/Games" }).Locator("form").Filter(new() { Has = page.GetByRole(AriaRole.Button, new() { Name = "Scan" }) }));
 
-                // The scan makes the DS file a game of its own; the library leads to every file.
+                // The scan makes the DS file a game of its own; the library of the games leads to every file.
                 var ds = page.Locator("tr", new() { HasText = "Jularr Homebrew.nds" });
                 await WaitForAsync(async () =>
                 {
-                    await page.GotoAsync("/Library?type=games");
-                    await Steps.FollowAsync(page, page.GetByRole(AriaRole.Link, new() { Name = "All game files", Exact = true }));
-                    return await ds.GetByRole(AriaRole.Link, new() { Name = "Jularr Homebrew", Exact = true }).CountAsync() > 0;
+                    await page.GotoAsync("/library/spiele");
+                    await page.GetByRole(AriaRole.Link, new() { Name = "Game files", Exact = true }).ClickAsync();
+                    await page.WaitForURLAsync("**/games/files");
+                    // a file with its game plays on the game's page, one without it on the old player
+                    return await ds.Locator("a[href^='/play/']").CountAsync() > 0;
                 }, "The scan did not make the DS file a game.");
                 await Assertions.Expect(ds).ToContainTextAsync("NDS");
                 var twin = page.Locator("tr", new() { HasText = "Twin Game.gba" });
@@ -51,9 +53,9 @@ namespace Jularr.E2E.Tests
 
                 // The DS shows both screens; a press on the lower one is its touch.
                 await ds.GetByRole(AriaRole.Link, new() { Name = "Play", Exact = true }).ClickAsync();
-                await page.WaitForURLAsync("**/Game/*");
+                await page.WaitForURLAsync("**/play/*");
                 var game = page.Url;
-                var screen = await StartAsync(page, tap: false);
+                var screen = (await StartPlayAsync(page)).Picture;
                 var top = DsScreen(screen, upper: true);
                 var bottom = DsScreen(screen, upper: false);
                 Assert.AreEqual(Colour.Purple, await ColourAsync(page, top));
@@ -65,7 +67,7 @@ namespace Jularr.E2E.Tests
                 await WaitForAsync(async () => await ColourAsync(page, bottom) == Colour.Green, "The touch did not end.");
 
                 // A file without its game plays with the browser's saves.
-                await page.GotoAsync("/Games/Files");
+                await page.GotoAsync("/games/files");
                 await twin.GetByRole(AriaRole.Link, new() { Name = "Play", Exact = true }).ClickAsync();
                 await page.WaitForURLAsync("**/Game/Files/*");
                 await Assertions.Expect(page.Locator(".game__note")).ToContainTextAsync("its saves stay in this browser");
@@ -85,8 +87,8 @@ namespace Jularr.E2E.Tests
                 var mobile = await phone.NewPageAsync();
                 var problems = Steps.Watch(mobile);
                 await mobile.GotoAsync(game);
-                var small = await StartAsync(mobile, tap: true);
-                await Assertions.Expect(mobile.Locator(".ejs_virtualGamepad_button").First).ToBeVisibleAsync();
+                var small = (await StartPlayAsync(mobile)).Picture;
+                await Assertions.Expect(mobile.Locator("[data-touch] .tp-round").First).ToBeVisibleAsync();
                 var lower = DsScreen(small, upper: false);
                 Assert.AreEqual(Colour.Green, await ColourAsync(mobile, lower));
                 var touch = await phone.NewCDPSessionAsync(mobile);
@@ -110,7 +112,7 @@ namespace Jularr.E2E.Tests
         private static bool Expected(string problem) => problem.Contains("cdn.emulatorjs.org", StringComparison.Ordinal)
             || problem.Contains("EmulatorJS.checkForUpdates", StringComparison.Ordinal)
             || problem.Contains("Wake Lock permission request denied", StringComparison.Ordinal)
-            || System.Text.RegularExpressions.Regex.IsMatch(problem, @"/Game/\d+: Failed to load resource: the server responded with a status of 404");
+            || System.Text.RegularExpressions.Regex.IsMatch(problem, @"/(Game/Files|play)/\d+: Failed to load resource: the server responded with a status of 404");
 
         private enum Colour
         {
@@ -120,7 +122,16 @@ namespace Jularr.E2E.Tests
             Red
         }
 
-        // Starts the emulator as a person does and gives the place of its picture.
+        // The game's page starts the emulator by itself, in a frame of its own; the page's status line goes away once it runs. Gives that frame and the place of its picture.
+        internal static async Task<(IFrame Frame, LocatorBoundingBoxResult Picture)> StartPlayAsync(IPage page)
+        {
+            await Assertions.Expect(page.Locator("[data-status]")).ToBeHiddenAsync(new() { Timeout = 60_000 });
+            var frame = page.Frames.Single(found => found.Url.EndsWith("/game-frame", StringComparison.Ordinal));
+            await page.WaitForTimeoutAsync(1500);
+            return (frame, (await frame.Locator("canvas.ejs_canvas").BoundingBoxAsync())!);
+        }
+
+        // Starts the old host's emulator (a file without its game) as a person does and gives the place of its picture.
         internal static async Task<LocatorBoundingBoxResult> StartAsync(IPage page, bool tap)
         {
             var start = page.Locator(".ejs_start_button");

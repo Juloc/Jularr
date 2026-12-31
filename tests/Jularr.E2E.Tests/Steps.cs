@@ -208,6 +208,20 @@ namespace Jularr.E2E.Tests
             await page.WaitForURLAsync(url => !url.Contains("/sign-in", StringComparison.Ordinal));
         }
 
+        // A second person through base: the Owner invites them as a member; at the link they choose a password, leave the second factor for later and are signed in on user.
+        public static async Task InviteAsync(IPage owner, IPage user, string username, string password)
+        {
+            await owner.GotoAsync("/people/new");
+            await owner.FillAsync("[name=name]", username);
+            await owner.Locator("button[form=add-person-form]").ClickAsync();
+            var link = new Uri((await owner.Locator(".link-box").InnerTextAsync()).Trim());
+            await user.GotoAsync(link.PathAndQuery);
+            await user.FillAsync("[name=password]", password);
+            await user.Locator("form:has([name=password]) button[type=submit]").ClickAsync();
+            await user.Locator("form:has([name=later]) button[type=submit]").ClickAsync();
+            await user.WaitForURLAsync(url => !url.Contains("/invite/", StringComparison.Ordinal));
+        }
+
         public static async Task SignOutAsync(IPage page)
         {
             await page.GotoAsync("/account");

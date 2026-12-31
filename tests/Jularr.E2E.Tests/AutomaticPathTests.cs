@@ -182,7 +182,7 @@ namespace Jularr.E2E.Tests
                 await Steps.AddLibraryAsync(page, folders.Library, new LibraryPath("Movies", "Movie"), new LibraryPath("Anime", "Series", "Anime"));
                 await Steps.AddUsenetAsync(page, fakes, "2000,2040,5000,5070", searchesAutomatically: true);
                 await CreateProfileAsync(page, "Movie", "German", mustContain: "German");
-                await RegisterAsync(page, user);
+                await Steps.InviteAsync(page, user, Username, Password);
 
                 // The user asks for both; the Owner approves them; nobody searches by hand.
                 fakes.Offer(english, german, opening, ending);
@@ -197,8 +197,8 @@ namespace Jularr.E2E.Tests
                 var film = await Steps.WaitForAvailableAsync(user, FakeServices.MovieTitle, asksMonitor: false);
                 var anime = await Steps.WaitForAvailableAsync(user, FakeServices.AnimeTitle, asksMonitor: false);
                 Assert.AreEqual(2, Directory.EnumerateFiles(Path.Combine(folders.Library, "Anime"), "*.webm", SearchOption.AllDirectories).Count(), "The anime episodes were not imported.");
-                await user.GotoAsync("/Requests?mode=watch");
-                await Assertions.Expect(user.Locator(".request-row", new() { HasText = FakeServices.MovieTitle })).ToContainTextAsync("Available");
+                await user.GotoAsync("/requests?list=all");
+                await Assertions.Expect(user.Locator("#requests-list .media-item", new() { HasText = FakeServices.MovieTitle })).ToContainTextAsync("Available");
 
                 if (ffmpeg is null)
                 {
@@ -252,7 +252,7 @@ namespace Jularr.E2E.Tests
                 await Owner.SetUpAndSignInAsync(page);
                 await Steps.AddLibraryAsync(page, folders.Library, new LibraryPath("Books", "Book"));
                 await Steps.AddUsenetAsync(page, fakes, "7000,7020", searchesAutomatically: true);
-                await RegisterAsync(page, user);
+                await Steps.InviteAsync(page, user, Username, Password);
 
                 // The user asks for the novel; once approved, nobody searches by hand.
                 fakes.Offer(pdf);
@@ -315,28 +315,6 @@ namespace Jularr.E2E.Tests
             await form.Locator("[name=MinimumFormatScore]").FillAsync("100");
             await Steps.SaveAsync(page);
             await Assertions.Expect(page.Locator("main [role=alert]")).ToHaveCountAsync(0);
-        }
-
-        // A visitor asks for an account and the Owner enables it; the user signs in.
-        private static async Task RegisterAsync(IPage page, IPage user)
-        {
-            await Steps.SetModuleAsync(page, "Let visitors ask for an account", true);
-            await user.GotoAsync("/Account/Register");
-            var form = Steps.FormWith(user, "Create account & request access");
-            await form.Locator("[name=Username]").FillAsync(Username);
-            await form.Locator("[name=Password]").FillAsync(Password);
-            await form.Locator("[name=PasswordConfirmation]").FillAsync(Password);
-            await Steps.SubmitAsync(user, form);
-            await page.GotoAsync("/Admin/Accounts");
-            await Steps.FollowAsync(page, page.Locator("tr", new() { HasText = Username }).GetByRole(AriaRole.Link, new() { Name = "Edit" }));
-            var account = page.Locator("main form", new() { Has = page.Locator("[name=IsEnabled]") });
-            await account.Locator("[name=IsEnabled]").SelectOptionAsync("True");
-            await Steps.SubmitAsync(page, account);
-            await user.GotoAsync("/Account/Login");
-            await user.FillAsync("[name=Username]", Username);
-            await user.FillAsync("[name=Password]", Password);
-            await user.Locator("form button[type=submit]").First.ClickAsync();
-            await user.WaitForURLAsync(url => !url.Contains("/Account/Login", StringComparison.Ordinal));
         }
 
         private static async Task ApproveAsync(IPage page, string title)
