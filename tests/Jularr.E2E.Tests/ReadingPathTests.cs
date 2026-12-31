@@ -790,6 +790,7 @@ namespace Jularr.E2E.Tests
                 await Evidence.SaveAsync(page, "reader-image-spread");
                 // The same button marks the spread's page; the list sits in the page panel.
                 var imageMark = page.Locator(".reader__tools [data-reader-bookmark]");
+                await ShowBarsAsync(page);
                 await imageMark.ClickAsync();
                 await Assertions.Expect(imageMark).ToHaveAttributeAsync("aria-pressed", "true");
                 await ShowBarsAsync(page);
