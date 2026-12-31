@@ -99,12 +99,9 @@ namespace Jularr.E2E.Tests
             await using var browser = await BrowserSession.StartAsync(jularr);
             var page = browser.Page;
 
-            // The first page (setup) already offers the manifest and the worker takes over before anyone signs in.
+            // The worker takes over on the first page, before anyone signs in.
             await page.GotoAsync("/");
             await page.WaitForURLAsync("**/setup**");
-            await Assertions.Expect(page.Locator("link[rel=manifest]")).ToHaveAttributeAsync("href", "/manifest.webmanifest");
-            await Assertions.Expect(page.Locator("meta[name=apple-mobile-web-app-capable]")).ToHaveAttributeAsync("content", "yes");
-            await Assertions.Expect(page.Locator("meta[name=theme-color]")).ToHaveCountAsync(1);
             Assert.AreEqual("activated", await page.EvaluateAsync<string>("""
                 async () => {
                     const registration = await navigator.serviceWorker.ready;
@@ -114,13 +111,15 @@ namespace Jularr.E2E.Tests
                 """));
             Assert.AreEqual("/", await page.EvaluateAsync<string>("async () => new URL((await navigator.serviceWorker.ready).scope).pathname"));
 
-            // Setup and sign-in work with the worker registered. Base's sign-in page names no manifest; a page after it carries the tags.
+            // Setup and sign-in work with the worker registered. Base's setup and sign-in pages name no manifest; a page after them carries the tags.
             await Owner.SetUpAndSignInAsync(page);
             await Steps.SignOutAsync(page);
             await Steps.SignInAsync(page, Owner.Username, Owner.Password);
             await page.GotoAsync("/discover");
             await Assertions.Expect(page.Locator("link[rel=manifest]")).ToHaveAttributeAsync("href", "/manifest.webmanifest");
             await Assertions.Expect(page.Locator("link[rel=apple-touch-icon]")).ToHaveCountAsync(1);
+            await Assertions.Expect(page.Locator("meta[name=apple-mobile-web-app-capable]")).ToHaveAttributeAsync("content", "yes");
+            await Assertions.Expect(page.Locator("meta[name=theme-color]")).ToHaveCountAsync(1);
 
             // The manifest names the app and every icon it lists resolves to an image.
             var manifest = await page.EvaluateAsync<System.Text.Json.JsonElement>("""

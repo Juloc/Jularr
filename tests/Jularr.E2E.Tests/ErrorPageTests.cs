@@ -16,16 +16,9 @@ namespace Jularr.E2E.Tests
             var page = browser.Page;
             await Owner.SetUpAndSignInAsync(page);
 
-            // A person's address that leads nowhere answers with the error card of the pages on base, which leads back.
-            var response = await page.GotoAsync("/does-not-exist");
-            Assert.AreEqual(404, response!.Status);
-            await Assertions.Expect(page.Locator(".auth-card h1")).ToHaveTextAsync("Page not found");
-            await page.GetByRole(AriaRole.Link, new() { Name = "Back to the start", Exact = true }).ClickAsync();
-            await Assertions.Expect(page.Locator(".auth-card")).ToHaveCountAsync(0);
-
-            // The administration keeps its own error page. Clean, inside the application shell: the mark large above the bold title, the line and the two actions.
-            const string Missing = "/Admin/Works/99999999";
-            response = await page.GotoAsync(Missing);
+            // Clean, inside the application shell: the mark large above the bold title, the line and the two actions.
+            const string Missing = "/does-not-exist";
+            var response = await page.GotoAsync(Missing);
             Assert.AreEqual(404, response!.Status);
             await Assertions.Expect(page.Locator(".app-layout .error-state")).ToBeVisibleAsync();
             await Assertions.Expect(page.Locator(".error-state__title")).ToHaveTextAsync("404 Not Found");

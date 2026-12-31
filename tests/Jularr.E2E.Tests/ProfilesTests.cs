@@ -39,6 +39,7 @@ namespace Jularr.E2E.Tests
                 await Steps.AddUsenetAsync(page, fakes, "2000,2040");
 
                 // While sign-up is closed (the installation's mode is "invite"), the sign-in page offers no account and there is no form.
+                await SetSignUpAsync(page, "invite");
                 await visitor.GotoAsync("/sign-in");
                 await Assertions.Expect(visitor.Locator("[name=user]")).ToBeVisibleAsync();
                 Assert.AreEqual(0, await visitor.Locator("a[href='/register']").CountAsync());

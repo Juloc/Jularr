@@ -51,7 +51,8 @@ namespace Jularr.E2E.Tests
                     await page.GotoAsync("/games/files");
                     return await play.CountAsync() > 0;
                 }, "The scan did not make the file a game.", TimeSpan.FromMinutes(1));
-                await play.ClickAsync();
+                // the row has the link twice, one of them for the narrow layout
+                await file.GetByRole(AriaRole.Link, new() { Name = "Play", Exact = true }).ClickAsync();
                 await page.WaitForURLAsync("**/play/*");
                 var game = new Uri(page.Url).AbsolutePath;
 

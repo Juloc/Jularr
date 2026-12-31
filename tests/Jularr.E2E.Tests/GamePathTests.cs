@@ -155,7 +155,8 @@ namespace Jularr.E2E.Tests
             var picture = await page.ScreenshotAsync(new PageScreenshotOptions { Clip = new Clip { X = point.X, Y = point.Y, Width = 1, Height = 1 } });
             var rgb = await page.EvaluateAsync<int[]>("""
                 async data => {
-                    const image = await createImageBitmap(await (await fetch("data:image/png;base64," + data)).blob());
+                    // decoded by hand: the policy of base's pages refuses a fetch of a data: address
+                    const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type: "image/png" }));
                     const canvas = new OffscreenCanvas(1, 1);
                     const context = canvas.getContext("2d");
                     context.drawImage(image, 0, 0);

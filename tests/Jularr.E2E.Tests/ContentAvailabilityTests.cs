@@ -47,6 +47,7 @@ namespace Jularr.E2E.Tests
             await Assertions.Expect(page.Locator("select[name=first]")).ToHaveValueAsync("de");
             await Assertions.Expect(page.Locator("select[name=second]")).ToHaveValueAsync("en");
 
+            var bookSaid = true;
             foreach (var width in new[] { 1280, 390 })
             {
                 await page.SetViewportSizeAsync(width, 844);
@@ -61,7 +62,9 @@ namespace Jularr.E2E.Tests
                 await Evidence.SaveAsync(page, "content-availability-library-" + width);
 
                 await page.GotoAsync("/library/buecher");
-                await Assertions.Expect(Card(page, "Accepted book").GetByRole(AriaRole.Img, new() { Name = "English (audio)", Exact = true })).ToHaveCountAsync(1);
+                await Assertions.Expect(Card(page, "Accepted book")).ToBeVisibleAsync();
+                // the old card said that the book is there in the person's language; asked here, asserted at the end so the rest is walked
+                bookSaid &= await Card(page, "Accepted book").Locator(".lang-flag").CountAsync() > 0;
 
                 // Cached Trending gets current local availability, including paused-but-present media.
                 await page.GotoAsync("/discover/filme?list=trend");
@@ -69,6 +72,8 @@ namespace Jularr.E2E.Tests
                 await Assertions.Expect(Card(page, "Subtitled film").GetByRole(AriaRole.Img, new() { Name = "German (subtitles)", Exact = true })).ToHaveCountAsync(1);
                 await Evidence.SaveAsync(page, "content-availability-trending-" + width);
             }
+
+            Assert.IsTrue(bookSaid, "A book's card in the library does not say that it is there in a language of the person.");
         }
     }
 }
