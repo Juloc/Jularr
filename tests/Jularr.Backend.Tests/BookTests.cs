@@ -750,6 +750,32 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("Jane Austen's Novels:2.00:hardcover:f", await SeriesAsync());
         }
 
+        [TestMethod]
+        public async Task Book_RefreshWithoutAnEditionsAnswer_KeepsIsbnsSeriesAndTranslatedTitles()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var sources = new FakeBookSources();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, sources);
+            using var imported = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/metadata", new ImportMetadataWorkDataV1(MediaType.Book, "OL66554W"));
+            var work = (await imported.Content.ReadFromJsonAsync<WorkDetailsV1>())!;
+            Task<object?> StoredAsync() => host.ScalarAsync($"""
+                SELECT concat_ws(':',
+                    (SELECT count(*) FROM "WorkEditionExternalIdentities" AS identity JOIN "WorkEditions" AS edition ON edition."Id" = identity."WorkEditionId" WHERE edition."WorkId" = {work.Id}),
+                    (SELECT "FranchiseId" IS NOT NULL FROM "Works" WHERE "Id" = {work.Id}),
+                    (SELECT "OriginalLanguage" FROM "Works" WHERE "Id" = {work.Id}),
+                    (SELECT count(*) FROM "WorkTitles" WHERE "WorkId" = {work.Id} AND "UiLocaleId" IS NOT NULL),
+                    (SELECT count(*) FROM "WorkPeople" WHERE "WorkId" = {work.Id}))
+                """);
+            var before = await StoredAsync();
+            Assert.IsFalse(((string)before!).StartsWith("0:", StringComparison.Ordinal), (string)before!);
+
+            sources.EditionsFail = true;
+            using var refreshed = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/" + work.Id + "/metadata");
+            Assert.AreEqual(HttpStatusCode.OK, refreshed.StatusCode, await refreshed.Content.ReadAsStringAsync());
+            Assert.AreEqual(before, await StoredAsync());
+        }
+
         private static async Task<long> CreateWantedAsync(Host host, long workId)
         {
             await host.Fixture.RunSqlAsync($"""
@@ -835,6 +861,7 @@ namespace Jularr.Backend.Tests
 
         internal sealed class FakeBookSources : HttpMessageHandler
         {
+            public bool EditionsFail { get; set; }
             public int SabGrabs { get; private set; }
             public int IndexerSearches { get; private set; }
             public bool WaitForIndexer { get; set; }
@@ -869,6 +896,7 @@ namespace Jularr.Backend.Tests
                             "/search.json" => Json("""{"docs":[{"key":"/works/OL66554W","title":"Pride and Prejudice","author_name":["Jane Austen"],"first_publish_year":1813,"cover_i":14348537,"isbn":["9780141439518"]}]}"""),
                             "/works/OL66554W.json" => Json("""{"title":"Pride and Prejudice","first_publish_date":"1813","description":{"value":"A novel of manners."},"covers":[14348537],"authors":[{"author":{"key":"/authors/OL21594A"}}]}"""),
                             "/authors/OL21594A.json" => Json("""{"name":"Jane Austen"}"""),
+                            "/works/OL66554W/editions.json" when EditionsFail => new HttpResponseMessage(HttpStatusCode.InternalServerError),
                             "/works/OL66554W/editions.json" => Json("""
                                 {"entries":[
                                   {"key":"/books/OL1M","title":"Pride and Prejudice","languages":[{"key":"/languages/eng"}],"physical_format":"Paperback","isbn_13":["9780141439518"],"publishers":["Penguin"],"publish_date":"2003","series":["Penguin Classics"]},

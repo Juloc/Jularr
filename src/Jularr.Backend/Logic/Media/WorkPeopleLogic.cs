@@ -231,6 +231,7 @@ namespace Jularr.Backend.Logic.Media
                         "WorkPeople" AS credit
                     WHERE
                         credit."WorkId" = @Id
+                        AND (NOT @KeepsEditions OR credit."WorkEditionId" IS NULL)
                         AND NOT (credit."PersonRoleId" = 11 AND EXISTS (
                             SELECT
                                 1
