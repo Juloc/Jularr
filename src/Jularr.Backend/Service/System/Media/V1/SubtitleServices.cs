@@ -7,6 +7,7 @@ using Jularr.Backend.Data.System.Media.V1;
 using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
+using Jularr.Integrations.Data.Nas;
 using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Data.Subtitles;
 using Microsoft.Extensions.Logging;
@@ -103,7 +104,7 @@ namespace Jularr.Backend.Service.System.Media.V1
                         {
                             await SubtitleFiles.SaveAsync(Context, source, folder, SubtitleFiles.FileName(source, language), bytes, CancellationToken);
                         }
-                        catch (IOException exception)
+                        catch (Exception exception) when (exception is IOException or NasMountException or UnauthorizedAccessException)
                         {
                             _logger.LogWarning(exception, "The subtitle beside stored file {StoredFileId} could not be written.", source.Id);
                             return true;

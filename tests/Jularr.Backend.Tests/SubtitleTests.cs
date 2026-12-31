@@ -161,6 +161,51 @@ namespace Jularr.Backend.Tests
             Assert.IsNotInstanceOfType<DBNull>(await host.ScalarAsync("SELECT \"SubtitlesCheckedAt\" FROM \"StoredFiles\" WHERE \"Id\" = " + fileId));
         }
 
+        [TestMethod]
+        public async Task Subtitles_AReadOnlyLibrary_IsNotWritten_AndARefusedWriteDoesNotStall()
+        {
+            var provider = new FakeOpenSubtitles();
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var (host, fileId, folder) = await CreateFilmAsync(storage.Path, provider);
+            await using var _ = host;
+            var files = "/api/v1/admin/library/files/" + fileId + "/subtitles";
+
+            await host.Fixture.RunSqlAsync("UPDATE \"StorageMounts\" SET \"IsReadOnly\" = TRUE");
+            Assert.IsFalse(await FetchAsync(host));
+            Assert.IsNull(provider.Search);
+            using var searched = await host.SendAsync(HttpMethod.Post, files + "/search", new SearchSubtitlesDataV1("de"));
+            var offers = (await searched.Content.ReadFromJsonAsync<BaseDataList<SubtitleOfferV1>>())!;
+            using var chosen = await host.SendAsync(HttpMethod.Post, files, new DownloadSubtitleDataV1(offers[0].OfferId));
+            Assert.AreEqual(HttpStatusCode.BadRequest, chosen.StatusCode, await chosen.Content.ReadAsStringAsync());
+            StringAssert.Contains(await chosen.Content.ReadAsStringAsync(), "subtitle_library_read_only");
+            Assert.IsNull(provider.Downloaded);
+
+            // A folder that refuses the write: the file is set aside like any other, the run goes on.
+            await host.Fixture.RunSqlAsync("UPDATE \"StorageMounts\" SET \"IsReadOnly\" = FALSE");
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                try
+                {
+                    try
+                    {
+                        File.WriteAllText(Path.Combine(folder, "probe"), "");
+                        Assert.Inconclusive("This account writes into a folder without write permission.");
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                    }
+
+                    Assert.IsTrue(await FetchAsync(host));
+                    Assert.IsNotInstanceOfType<DBNull>(await host.ScalarAsync("SELECT \"SubtitlesCheckedAt\" FROM \"StoredFiles\" WHERE \"Id\" = " + fileId));
+                }
+                finally
+                {
+                    File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
+            }
+        }
+
         private static async Task<bool> FetchAsync(AuthenticationTests.Host host)
         {
             await using var scope = host.Services.CreateAsyncScope();

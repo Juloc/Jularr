@@ -6,6 +6,7 @@ using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Logic.Media;
+using Jularr.Backend.Logic.Storage;
 using Jularr.Integrations.Data.Subtitles;
 using Jularr.Integrations.Logic.Storage;
 using Microsoft.Extensions.Caching.Memory;
@@ -71,6 +72,12 @@ namespace Jularr.Backend.Service.Core
             if (source is null || provider is null)
             {
                 throw new KeyNotFoundException("The video or its subtitle provider is gone.");
+            }
+
+            // Refused before the provider is asked, so no allowance is spent on a file that cannot be kept.
+            if ((await context.ExecuteBatchAsync((ctx, token) => ctx.ReadStorageMountAsync(source.StorageMountId, token), ct)).IsReadOnly)
+            {
+                throw new DataValidationException("OfferId", "subtitle_library_read_only");
             }
 
             byte[] bytes;
