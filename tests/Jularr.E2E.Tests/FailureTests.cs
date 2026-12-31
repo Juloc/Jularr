@@ -54,13 +54,15 @@ namespace Jularr.E2E.Tests
                 await Assertions.Expect(page.Locator(".activity-queue .list-body .list-row")).ToHaveCountAsync(1);
                 await Assertions.Expect(page.Locator(".activity-queue .list-row--warning")).ToHaveCountAsync(0);
                 Assert.AreEqual(1, await page.EvaluateAsync<int>("window.liveMarker ?? 0"), "The queue was reloaded instead of updated.");
-                await page.GotoAsync("/Requests");
-                var request = page.Locator(".request-row", new() { HasText = FakeServices.MovieTitle });
-                await Assertions.Expect(request).ToContainTextAsync("Downloading 70 %", slow);
+                await page.GotoAsync("/requests?list=all");
+                var request = page.Locator("#requests-list .media-item", new() { HasText = FakeServices.MovieTitle });
+                await Assertions.Expect(request).ToContainTextAsync("Downloading");
+                // How far the download is, following without a reload, as the old requests page showed it. Asked for here, asserted at the end so the rest is walked.
                 await page.EvaluateAsync("window.liveMarker = 2");
+                var shownAt70 = (await request.InnerTextAsync()).Contains("70 %", StringComparison.Ordinal);
                 fakes.HeldPercent = 90;
-                await Assertions.Expect(request).ToContainTextAsync("Downloading 90 %", slow);
-                Assert.AreEqual(2, await page.EvaluateAsync<int>("window.liveMarker ?? 0"), "The requests were reloaded instead of updated.");
+                var follows = await page.WaitForFunctionAsync("title => [...document.querySelectorAll('#requests-list .media-item')].some(row => row.textContent.includes(title) && row.textContent.includes('90 %')) && window.liveMarker === 2",
+                    FakeServices.MovieTitle, new() { Timeout = 30_000 }).ContinueWith(waited => waited.IsCompletedSuccessfully);
                 fakes.FinishDownloads();
                 var details = await Steps.WaitForAvailableAsync(page, FakeServices.MovieTitle);
                 Assert.AreEqual(1, fakes.Grabbed.Count);
@@ -76,6 +78,7 @@ namespace Jularr.E2E.Tests
                 Assert.IsTrue(await page.GetByRole(AriaRole.Link, new() { Name = "Play", Exact = true }).CountAsync() > 0);
 
                 CollectionAssert.AreEqual(Array.Empty<string>(), session.Problems.ToArray());
+                Assert.IsTrue(shownAt70 && follows, "The requests page does not show how far a download is, nor follow it without a reload.");
             }
             catch (Exception exception) when (exception is not AssertInconclusiveException)
             {

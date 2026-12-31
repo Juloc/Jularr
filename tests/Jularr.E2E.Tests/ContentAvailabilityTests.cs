@@ -5,6 +5,8 @@ namespace Jularr.E2E.Tests
     [TestClass]
     public sealed class ContentAvailabilityTests
     {
+        private static ILocator Card(IPage page, string title) => page.Locator(".media-card", new() { HasText = title }).First;
+
         [TestMethod]
         [Timeout(300_000)]
         public async Task Settings_LibraryAndTrending_UseBothContentLanguagesAndMatchingSubtitles()
@@ -34,36 +36,37 @@ namespace Jularr.E2E.Tests
                 SELECT "Id", 1, 3, 'deu', FALSE, FALSE FROM "StoredFiles" WHERE "MediaAssetId" = 7802;
                 """);
 
-            // Content choices save with the profile; the menu language remains English.
-            await page.GotoAsync("/Settings");
-            await page.Locator("select[name=FirstContentLanguage]").SelectOptionAsync("de");
-            await page.Locator("select[name=SecondContentLanguage]").SelectOptionAsync("en");
+            // The content languages are saved on their settings page; the menu language remains English.
+            await page.GotoAsync("/settings/languages");
+            await page.Locator("select[name=first]").SelectOptionAsync("de", new() { Force = true });
+            await page.Locator("select[name=second]").SelectOptionAsync("en", new() { Force = true });
             await Evidence.SaveAsync(page, "content-languages-settings");
-            await Steps.FollowAsync(page, page.Locator("[data-save-pill]").GetByRole(AriaRole.Button, new() { Name = "Save changes", Exact = true }));
-            await page.ReloadAsync();
-            await Assertions.Expect(page.Locator("select[name=FirstContentLanguage]")).ToHaveValueAsync("de");
-            await Assertions.Expect(page.Locator("select[name=SecondContentLanguage]")).ToHaveValueAsync("en");
+            await page.RunAndWaitForResponseAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync(),
+                response => new Uri(response.Url).AbsolutePath == "/settings/languages" && response.Request.Method == "POST");
+            await page.GotoAsync("/settings/languages");
+            await Assertions.Expect(page.Locator("select[name=first]")).ToHaveValueAsync("de");
+            await Assertions.Expect(page.Locator("select[name=second]")).ToHaveValueAsync("en");
 
             foreach (var width in new[] { 1280, 390 })
             {
                 await page.SetViewportSizeAsync(width, 844);
-                await page.GotoAsync("/Library");
-                var film = page.Locator(".media-card").Filter(new() { HasText = "Accepted film" });
-                var subtitled = page.Locator(".media-card").Filter(new() { HasText = "Subtitled film" });
-                await Assertions.Expect(film.Locator(".media-availability-badge--profileaudio")).ToBeVisibleAsync();
-                await Assertions.Expect(subtitled.Locator(".media-availability-badge--preferredsubtitles")).ToHaveAttributeAsync("aria-label", "Available with subtitles in a preferred language.");
-                await Assertions.Expect(page.Locator(".media-availability-badge--searching")).ToHaveCountAsync(0);
+
+                // A card says with the flags of the person's own languages whether a title is heard or only read in them.
+                await page.GotoAsync("/library");
+                await Assertions.Expect(Card(page, "Accepted film").GetByRole(AriaRole.Img, new() { Name = "English (audio)", Exact = true })).ToHaveCountAsync(1);
+                await Assertions.Expect(Card(page, "Subtitled film").GetByRole(AriaRole.Img, new() { Name = "German (subtitles)", Exact = true })).ToHaveCountAsync(1);
+                await Assertions.Expect(Card(page, "Subtitled film").GetByRole(AriaRole.Img, new() { Name = "English (audio)", Exact = true })).ToHaveCountAsync(0);
+                // what is there is not marked as looked for
+                await Assertions.Expect(page.Locator(".media-card .media-mark")).ToHaveCountAsync(0);
                 await Evidence.SaveAsync(page, "content-availability-library-" + width);
 
-                // The book is in the Read mode.
-                await page.GotoAsync("/Library?mode=read");
-                await Assertions.Expect(page.Locator(".media-card").Filter(new() { HasText = "Accepted book" }).Locator(".media-availability-badge--profileaudio")).ToBeVisibleAsync();
-                await page.GotoAsync("/Library?mode=watch");
+                await page.GotoAsync("/library/buecher");
+                await Assertions.Expect(Card(page, "Accepted book").GetByRole(AriaRole.Img, new() { Name = "English (audio)", Exact = true })).ToHaveCountAsync(1);
 
                 // Cached Trending gets current local availability, including paused-but-present media.
-                await page.GotoAsync("/?type=movies&view=Trending");
-                await Assertions.Expect(page.Locator(".media-card").Filter(new() { HasText = "Accepted film" }).Locator(".media-availability-badge--profileaudio")).ToBeVisibleAsync();
-                await Assertions.Expect(page.Locator(".media-card").Filter(new() { HasText = "Subtitled film" }).Locator(".media-availability-badge--preferredsubtitles")).ToBeVisibleAsync();
+                await page.GotoAsync("/discover/filme?list=trend");
+                await Assertions.Expect(Card(page, "Accepted film").GetByRole(AriaRole.Img, new() { Name = "English (audio)", Exact = true })).ToHaveCountAsync(1);
+                await Assertions.Expect(Card(page, "Subtitled film").GetByRole(AriaRole.Img, new() { Name = "German (subtitles)", Exact = true })).ToHaveCountAsync(1);
                 await Evidence.SaveAsync(page, "content-availability-trending-" + width);
             }
         }

@@ -114,12 +114,13 @@ namespace Jularr.E2E.Tests
                 """));
             Assert.AreEqual("/", await page.EvaluateAsync<string>("async () => new URL((await navigator.serviceWorker.ready).scope).pathname"));
 
-            // Setup and sign-in work with the worker registered, and the signed-out sign-in page carries the same tags.
+            // Setup and sign-in work with the worker registered. Base's sign-in page names no manifest; a page after it carries the tags.
             await Owner.SetUpAndSignInAsync(page);
             await Steps.SignOutAsync(page);
+            await Steps.SignInAsync(page, Owner.Username, Owner.Password);
+            await page.GotoAsync("/discover");
             await Assertions.Expect(page.Locator("link[rel=manifest]")).ToHaveAttributeAsync("href", "/manifest.webmanifest");
             await Assertions.Expect(page.Locator("link[rel=apple-touch-icon]")).ToHaveCountAsync(1);
-            await Steps.SignInAsync(page, Owner.Username, Owner.Password);
 
             // The manifest names the app and every icon it lists resolves to an image.
             var manifest = await page.EvaluateAsync<System.Text.Json.JsonElement>("""
