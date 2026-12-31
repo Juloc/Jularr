@@ -46,7 +46,7 @@ namespace Jularr.Backend.Service.System.Media.V1
             var missing = languages.Where(language => !present.Contains(language)).ToList();
             if (missing.Count > 0 && providers.Count > 0 && !await FetchAsync(source, missing, providers))
             {
-                // Providers that failed or ran out of quota get the file again on the next run.
+                // Where no provider answered (failed, out of quota), the file comes again on the next run.
                 return new UpdateResult(false);
             }
 
@@ -58,7 +58,8 @@ namespace Jularr.Backend.Service.System.Media.V1
             return new UpdateResult(true);
         }
 
-        // Whether every provider answered; unreachable storage waits for the next day.
+        // False while languages are missing and no provider answered: with one answer the file waits for the next day like every other, so one failing
+        // provider holds back neither the others nor the other files. Unreachable storage waits for the next day too.
         private async Task<bool> FetchAsync(SubtitleSourceData source, List<string> missing, IReadOnlyList<AcquisitionConnectionData> providers)
         {
             if (await _files.FolderAsync(Context, source, CancellationToken) is not { } folder)
@@ -66,6 +67,7 @@ namespace Jularr.Backend.Service.System.Media.V1
                 return true;
             }
 
+            var answered = false;
             foreach (var provider in providers)
             {
                 if (missing.Count == 0)
@@ -78,6 +80,7 @@ namespace Jularr.Backend.Service.System.Media.V1
                     // Best per language: the same release, then hearing aids only when nothing else fits, then the most used.
                     var query = SubtitleFiles.Query(source, missing);
                     var offers = await _providers.SearchAsync(provider, query, CancellationToken);
+                    answered = true;
                     foreach (var language in missing.ToArray())
                     {
                         var best = offers.Where(offer => LanguageCodes.ToTwoLetter(offer.Language) == language && !offer.IsForeignOnly)
@@ -112,11 +115,10 @@ namespace Jularr.Backend.Service.System.Media.V1
                 catch (SubtitleException exception)
                 {
                     _logger.LogWarning("Subtitle provider {Provider} failed: {Code}.", provider.Name, exception.Code);
-                    return false;
                 }
             }
 
-            return true;
+            return answered || missing.Count == 0;
         }
 
     }

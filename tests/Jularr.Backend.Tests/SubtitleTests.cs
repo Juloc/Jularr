@@ -139,6 +139,69 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Subtitles_AFailingProvider_HoldsBackNeitherTheOthersNorTheOtherFiles()
+        {
+            var provider = new FakeOpenSubtitles();
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var (host, fileId, folder) = await CreateFilmAsync(storage.Path, provider, services => services.AddHttpClient<SubDlClient>().ConfigurePrimaryHttpMessageHandler(() => new DownSubDl()));
+            await using var _ = host;
+            using var broken = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/acquisition/connections", new SaveAcquisitionConnectionDataV1("SubDL",
+                AcquisitionConnectionType.SubDl, "https://api.subdl.com/api/v1", "key", true, 1, [], null, null, null));
+            Assert.AreEqual(HttpStatusCode.OK, broken.StatusCode, await broken.Content.ReadAsStringAsync());
+
+            // The search by hand lists what the working provider has.
+            using var searched = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/library/files/" + fileId + "/subtitles/search", new SearchSubtitlesDataV1("de"));
+            Assert.AreEqual(HttpStatusCode.OK, searched.StatusCode, await searched.Content.ReadAsStringAsync());
+            Assert.IsTrue((await searched.Content.ReadFromJsonAsync<BaseDataList<SubtitleOfferV1>>())!.Count > 0);
+
+            // A language nobody offers: one provider answered, so the file is done for today.
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceSettings\" SET \"SubtitleLanguages\" = ARRAY['de', 'fr']");
+            Assert.IsTrue(await FetchAsync(host));
+            Assert.IsTrue(File.Exists(Path.Combine(folder, "Film.2001.1080p.WEB-DL-GRP.de.srt")));
+            Assert.IsNotInstanceOfType<DBNull>(await host.ScalarAsync("SELECT \"SubtitlesCheckedAt\" FROM \"StoredFiles\" WHERE \"Id\" = " + fileId));
+        }
+
+        private static async Task<bool> FetchAsync(AuthenticationTests.Host host)
+        {
+            await using var scope = host.Services.CreateAsyncScope();
+            return (await scope.ServiceProvider.GetRequiredService<FetchSubtitlesV1>().ExecuteAsync<UpdateResult>(new SubtitleParametersV1(), default, CancellationToken.None)).Success;
+        }
+
+        // A film that misses German subtitles, with OpenSubtitles connected.
+        private static async Task<(AuthenticationTests.Host Host, long FileId, string Folder)> CreateFilmAsync(string storage, FakeOpenSubtitles provider, Action<IServiceCollection>? more = null)
+        {
+            var host = await LibraryTests.CreateHostAsync(storage, services: services =>
+            {
+                services.AddHttpClient<OpenSubtitlesClient>().ConfigurePrimaryHttpMessageHandler(() => provider);
+                more?.Invoke(services);
+            });
+            var mountId = await LibraryTests.CreateMountAsync(host);
+            var folder = Path.Combine(storage, mountId.ToString(), "Movies", "Film (2001)");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Film.2001.1080p.WEB-DL-GRP.mkv"), "video");
+            var rootId = await LibraryTests.CreateRootAsync(host, mountId, "Movies", MediaType.Movie);
+            await LibraryTests.ScanAsync(host, rootId);
+            var fileId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"StoredFiles\""))!;
+            using var assigned = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/library/files/" + fileId + "/assignment", new AssignLibraryFileDataV1(null, "Film", null, null, null));
+            await host.Fixture.RunSqlAsync($"""
+                UPDATE "StoredFiles" SET "ProbedAt" = now() WHERE "Id" = {fileId};
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") SELECT "Id", 'imdb', 'tt0133093' FROM "Works";
+                UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'Subtitles';
+                UPDATE "InstanceSettings" SET "SubtitleLanguages" = ARRAY['de'];
+                """);
+            using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/acquisition/connections", new SaveAcquisitionConnectionDataV1("OpenSubtitles",
+                AcquisitionConnectionType.OpenSubtitles, "https://api.opensubtitles.com/api/v1", "consumer-key", true, 25, [], null, null, null, "viewer", null, "account-secret"));
+            Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
+            return (host, fileId, folder);
+        }
+
+        private sealed class DownSubDl : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+                Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        }
+
+        [TestMethod]
         public async Task SubDl_SeasonPack_GivesTheAskedEpisodeInItsLanguage()
         {
             var client = new SubDlClient(new HttpClient(new FakeSubDl()));

@@ -19,7 +19,8 @@ namespace Jularr.Backend.Service.Core
     {
         private const int MaximumFilesPerLanguage = 9;
 
-        // Every provider's offers in that language, the closest release first; the choice is kept for the download.
+        // Every provider's offers in that language, the closest release first; the choice is kept for the download. A failing provider is left out; only
+        // when all of them fail is it said.
         public async Task<IReadOnlyList<HandSubtitleOffer>> SearchAsync(LogicContext context, long storedFileId, string language, string cacheKey, CancellationToken ct)
         {
             var code = LanguageCodes.ToTwoLetter(language) ?? throw new DataValidationException("Language", "invalid_type");
@@ -31,18 +32,23 @@ namespace Jularr.Backend.Service.Core
 
             var query = SubtitleFiles.Query(source, [code]);
             var found = new List<(AcquisitionConnectionData Provider, SubtitleOffer Offer)>();
+            var answered = false;
+            SubtitleException? failure = null;
             foreach (var provider in connections)
             {
                 try
                 {
                     found.AddRange((await providers.SearchAsync(provider, query, ct))
                         .Where(offer => LanguageCodes.ToTwoLetter(offer.Language) == code && !offer.IsForeignOnly).Select(offer => (provider, offer)));
+                    answered = true;
                 }
                 catch (SubtitleException exception)
                 {
-                    throw new ServiceUnavailableException(exception.Code, exception);
+                    failure = exception;
                 }
             }
+
+            if (!answered && failure is not null) throw new ServiceUnavailableException(failure.Code, failure);
 
             var ranked = found.OrderByDescending(item => SubtitleFiles.Similarity(item.Offer.ReleaseName, source)).ThenBy(item => item.Offer.IsHearingImpaired)
                 .ThenByDescending(item => item.Offer.Downloads).Take(50)
