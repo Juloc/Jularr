@@ -146,7 +146,7 @@ namespace Jularr.E2E.Tests
                 // One press on Back leaves the book for the page it was opened from.
                 await ReadingPathTests.ShowBarsAsync(page);
                 await page.Locator("[data-reader-back]").ClickAsync();
-                await page.WaitForURLAsync(origin);
+                await Assertions.Expect(page).ToHaveURLAsync(origin, new() { Timeout = 30_000 });
                 CollectionAssert.AreEqual(Array.Empty<string>(), session.Problems.ToArray());
             }
             catch

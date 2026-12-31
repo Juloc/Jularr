@@ -378,7 +378,14 @@ namespace Jularr.E2E.Tests
         }
 
         // The bars of the new reader come with the mouse near the top edge.
-        internal static Task ShowBarsAsync(IPage page) => page.Mouse.MoveAsync(page.ViewportSize!.Width / 2, 10);
+        internal static async Task ShowBarsAsync(IPage page)
+        {
+            // Not before the program listens, and with a move: a mouse that already stands there says nothing.
+            await page.WaitForFunctionAsync("() => { const r = document.querySelector('.reader'); return r && (r.dataset.format === 'comic' || r.dataset.placed === 'true'); }", null, new() { Timeout = 30_000 });
+            var size = page.ViewportSize!;
+            await page.Mouse.MoveAsync(size.Width / 2, size.Height / 2);
+            await page.Mouse.MoveAsync(size.Width / 2, 10);
+        }
 
         internal static Task SeekAsync(IPage page, int value) => page.Locator("[data-role=seek] input[type=range]").EvaluateAsync(
             "(input, value) => { input.value = String(value); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); }", value);
@@ -541,8 +548,8 @@ namespace Jularr.E2E.Tests
                 // A phone shows one page at a time, inside the screen.
                 await page.SetViewportSizeAsync(390, 844);
                 await page.GotoAsync("/reader/1?p=1");
-                await page.WaitForFunctionAsync("() => { const r = document.querySelector('.reader'); return r.dataset.bookReady === 'true' && r.dataset.columns === '1' && r.dataset.page === '1'; }");
-                await page.WaitForFunctionAsync(Shown, null, new() { Timeout = 30_000 });
+                await page.WaitForFunctionAsync("() => { const r = document.querySelector('.reader'); return r.dataset.paging === 'flat' && r.dataset.columns === '1' && r.dataset.page === '1'; }");
+                await page.WaitForFunctionAsync("() => { const images = [...document.querySelectorAll('.reader__images img')]; return images.length === 1 && images[0].complete && images[0].naturalWidth > 0; }", null, new() { Timeout = 30_000 });
                 await Assertions.Expect(page.Locator("[data-role=line-at]")).ToHaveTextAsync("2");
                 Assert.IsTrue(await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= innerWidth"));
                 await Evidence.SaveAsync(page, "reader-djvu-phone");
@@ -795,7 +802,6 @@ namespace Jularr.E2E.Tests
                 await Assertions.Expect(imageMark).ToHaveAttributeAsync("aria-pressed", "true");
                 await ShowBarsAsync(page);
                 await page.Locator(".reader__tools [popovertarget=reader-contents]").ClickAsync();
-                await page.Locator("#reader-contents button[name=reader-tab][value=bookmarks]").ClickAsync();
                 var imageEntry = page.Locator("[data-role=bookmark-list] li[data-bookmark-id]");
                 await Assertions.Expect(imageEntry.Locator("[data-page-of]")).ToHaveTextAsync("Page 2");
                 await imageEntry.Locator("[data-bookmark-delete]").ClickAsync();
