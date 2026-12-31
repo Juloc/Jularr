@@ -59,7 +59,8 @@ public sealed class OneProgramAddressTests
         var signedIn = await program.SignedInAsync("olivia", Install.OwnerPassword);
         // the sign of the installed app has the colour the person chose, also on an iPhone, which asks for base's address
         var plainSign = (await browser.GetAsync("/apple-touch-icon.png")).Body;
-        using (await signedIn.PostBaseAsync("/settings/name", ("name", "Olivia"), ("accent", "#2e7d32"), ("accent_custom", "#888888"), ("accent_custom_was", "#888888"))) { }
+        using (var named = await signedIn.PostBaseAsync("/settings/name", ("name", "Olivia"), ("accent", "#2e7d32"), ("accent_custom", "#888888"), ("accent_custom_was", "#888888")))
+            Assert.True(named.StatusCode is HttpStatusCode.Redirect or HttpStatusCode.SeeOther, named.StatusCode + " " + await named.Content.ReadAsStringAsync());
         Assert.Contains("/pwa/icons/192/2e7d32.png", (await signedIn.GetAsync("/manifest.webmanifest")).Body);
         Assert.NotEqual(plainSign, (await signedIn.GetAsync("/apple-touch-icon.png")).Body);
         using (var cover = await signedIn.SendAsync(HttpMethod.Get, "/api/v1/covers/999999/none")) Assert.Equal(HttpStatusCode.NotFound, cover.StatusCode);
