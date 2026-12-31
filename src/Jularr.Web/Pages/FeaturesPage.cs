@@ -26,13 +26,17 @@ public sealed class FeaturesPage(BaseSessionBridge bridge, ReadInstanceModulesV1
     // the areas in the order of the page; a module that is in none (a new one) goes to the first
     private static readonly (string Area, string[] Keys)[] Areas =
     [
-        ("general", ["Library", "Requests", "Profiles", "Registration", "Collections", "Calendar", "Statistics", "Notifications", "HomeLayout", "UnitGroups", "Franchises", "DiscoverCache", "LocalDiscovery", "AniList", "Diagnostics"]),
+        ("general", ["Library", "Requests", "Profiles", "Collections", "Calendar", "Statistics", "Notifications", "HomeLayout", "UnitGroups", "Franchises", "DiscoverCache", "LocalDiscovery", "AniList", "Diagnostics"]),
         ("watch", ["Playback", "Trickplay", "Subtitles", "ProgressSync"]),
         ("read", ["Reading", "Translation", "TranslationBrowser", "Ocr", "SmartPdf", "Uploads"]),
         ("play", ["Emulation"]),
         ("acquisition", ["Acquisition", "Browser", "Vpn", "Torrent"]),
         ("devices", ["Devices"]),
     ];
+
+    // the module of the old sign-up: base's sign-up is set on its own page of the installation, so there is no switch here; its row stays as it is
+    private const string OldSignUp = "Registration";
+    private const string Installation = "/settings/installation";
 
     private static string AreaOf(string key) => Areas.FirstOrDefault(a => a.Keys.Contains(key)).Area ?? Areas[0].Area;
 
@@ -55,6 +59,12 @@ public sealed class FeaturesPage(BaseSessionBridge bridge, ReadInstanceModulesV1
             var inputs = new List<InstanceModuleInputV1>();
             foreach (var module in modules)
             {
+                if (module.Key == OldSignUp)
+                {
+                    inputs.Add(new InstanceModuleInputV1(module.Id, module.IsEnabled, module.Version));
+                    continue;
+                }
+
                 if (!TryVersion(form.Get("mv." + module.Key), out var version)) return Unreadable();
                 inputs.Add(new InstanceModuleInputV1(module.Id, form.Get("m." + module.Key) == "1", version));
             }
@@ -114,13 +124,22 @@ public sealed class FeaturesPage(BaseSessionBridge bridge, ReadInstanceModulesV1
         if (types.Length > 0) children.Add(new Card("features.media", [.. types]));
         foreach (var (area, _) in Areas)
         {
-            var rows = _modules.Where(module => AreaOf(module.Key) == area).Select(module => ModuleRow(module)).ToArray();
-            if (rows.Length > 0) children.Add(new Card("features.area." + area, [.. rows]));
+            var rows = _modules.Where(module => module.Key != OldSignUp && AreaOf(module.Key) == area).Select(module => ModuleRow(module)).ToList();
+            if (rows.Count == 0) continue;
+            if (area == Areas[0].Area) rows.Add(SignUpElsewhere());
+            children.Add(new Card("features.area." + area, [.. rows]));
         }
 
         children.Add(new ActionBar(null, null, [new Button("common.save", ButtonKind.Primary)]));
         page.Add(new Form(Path, [.. children]));
     }
+
+    private static IComponent SignUpElsewhere() => new Muted(new Compose((ref Html h) =>
+    {
+        h.T("features.signup");
+        h.Text(" ");
+        h.Open(Tag.A); h.Set(Attr.Href, Installation); h.T("install.title"); h.Close(Tag.A);
+    }));
 
     private IComponent ModuleRow(InstanceModuleDetailsV1 module)
     {

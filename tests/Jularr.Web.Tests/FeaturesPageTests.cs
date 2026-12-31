@@ -134,4 +134,23 @@ public sealed class FeaturesPageTests
         Assert.Equal("true", await OneAsync(db, """SELECT "IsEnabled"::text FROM "MediaCategories" WHERE "Key" = 'Game'"""));
         await app.StopAsync();
     }
+
+    [Fact]
+    public async Task SignUpHasNoSwitchHereALinkToTheInstallationAndTheModuleStaysAsItIs()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+        await db.ColumnAsync("""UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'Registration' RETURNING "Key" """);
+
+        var (_, body) = await DownloadsPageTests.GetAsync(app, Path, admin);
+        Assert.DoesNotContain("m.Registration", body);
+        Assert.Contains("href=\"/settings/installation\"", body);
+
+        var (status, _, _) = await PostAsync(app, admin, true, await FormAsync(db, ("m.Registration", false), ("m.Statistics", false)));
+        Assert.Equal(HttpStatusCode.SeeOther, status);
+        Assert.Equal("true", await OneAsync(db, """SELECT "IsEnabled"::text FROM "InstanceModules" WHERE "Key" = 'Registration'"""));
+        await app.StopAsync();
+    }
 }
