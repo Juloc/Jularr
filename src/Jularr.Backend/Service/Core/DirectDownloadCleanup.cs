@@ -125,8 +125,10 @@ namespace Jularr.Backend.Service.Core
                 && long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out operationId) && operationId > 0;
         }
 
+        // A "j-" folder goes only while its row says it is finished: rows also leave with the history, and the folder may then still seed or be kept on purpose.
+        // Only the old layout, a bare number, is taken as forgotten without its row.
         public static bool CanRemove(Candidate candidate, bool isFinished, bool isMissing, DateTime now) =>
-            isFinished && now - candidate.ModifiedAt >= (isMissing ? MissingGrace : TerminalGrace);
+            isFinished && !(isMissing && Path.GetFileName(candidate.Name).Contains("j-", StringComparison.Ordinal)) && now - candidate.ModifiedAt >= (isMissing ? MissingGrace : TerminalGrace);
 
         public static long Remove(DownloadStoragePaths paths, Candidate candidate, DateTime now, bool isMissing)
         {

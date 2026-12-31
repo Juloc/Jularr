@@ -86,7 +86,8 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 if (!status.TryGetValue(candidate.OperationId, out var state)
                     || !DirectDownloadCleanup.CanRemove(candidate, state.IsFinished, state.IsMissing, now))
                 {
-                    _logger.LogDebug("Direct download cleanup keeps a folder of operation {OperationId}: it is not finished with.", candidate.OperationId);
+                    _logger.LogInformation("Direct download cleanup keeps folder {Folder} of operation {OperationId}: {Reason}.", candidate.Name, candidate.OperationId,
+                        state is { IsMissing: true } ? "its download is no longer recorded" : "it is too new or its download is not finished with");
                     skipped++;
                     continue;
                 }

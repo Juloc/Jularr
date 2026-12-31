@@ -279,7 +279,12 @@ namespace Jularr.Backend.Tests
             using var cleanup = new DirectDownloadCleanup();
             var found = cleanup.Candidates(paths, now);
             CollectionAssert.AreEquivalent(new long[] { 101, 102 }, found.Select(item => item.OperationId).ToArray());
-            foreach (var candidate in found) DirectDownloadCleanup.Remove(paths, candidate, now, isMissing: true);
+            foreach (var candidate in found)
+            {
+                Assert.IsTrue(DirectDownloadCleanup.CanRemove(candidate, true, false, now));
+                Assert.IsFalse(DirectDownloadCleanup.CanRemove(candidate, true, true, now), "Without its row a job folder is kept.");
+                DirectDownloadCleanup.Remove(paths, candidate, now, isMissing: false);
+            }
             Assert.IsFalse(Directory.Exists(job));
             Assert.IsFalse(Directory.Exists(pending));
             foreach (var path in kept) Assert.IsTrue(Directory.Exists(path), path);
@@ -300,7 +305,8 @@ namespace Jularr.Backend.Tests
                 VALUES (1, 2, 4, 1, 960, 'download_failed', now(), now()), (2, 2, 2, 2, 960, NULL, now(), NULL), (3, 2, 4, 3, 960, 'download_removed', now(), now());
                 """);
             var area = Path.Combine(downloads.Path, "Incomplete", ".jularr-" + ((Guid)(await host.ScalarAsync("SELECT \"WorkspaceId\" FROM \"DownloadStorageSettings\" WHERE \"DownloadStorageAreaId\" = 2"))!).ToString("N"), "books");
-            string[] jobs = [Path.Combine(area, "j-1"), Path.Combine(area, "j-2"), Path.Combine(area, "j-3")];
+            // No row is left of download 4 (history cleared or aged out): its folder may still seed or have been kept on purpose.
+            string[] jobs = [Path.Combine(area, "j-1"), Path.Combine(area, "j-2"), Path.Combine(area, "j-3"), Path.Combine(area, "j-4")];
             foreach (var job in jobs)
             {
                 Directory.CreateDirectory(job);
@@ -313,7 +319,7 @@ namespace Jularr.Backend.Tests
                     .ExecuteAsync<Jularr.Backend.Data.Common.UpdateResult>(new Jularr.Backend.Data.System.Acquisition.V1.AcquisitionCycleParametersV1(), default);
             }
 
-            CollectionAssert.AreEqual(new[] { false, true, true }, jobs.Select(Directory.Exists).ToArray());
+            CollectionAssert.AreEqual(new[] { false, true, true, true }, jobs.Select(Directory.Exists).ToArray());
         }
 
         // Publishing to another filesystem replaces the job's bytes: they count once, and their filesystem needs no room for the copy.
