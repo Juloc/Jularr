@@ -116,6 +116,8 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
     {
         var titles = _titles!;
         MediaPages.Head(page, "mylibrary.title", MyLibraryPage.Path, _query.Kind, _texts);
+        // every file of the games libraries, also one that no title holds: this is the one way to it
+        if (_query.Kind?.Type == MediaType.Game) page.Action(new LinkButton(GameFilesPage.Path, "game.files.title", ButtonKind.Quiet) { IconName = Ic.Folder });
 
         page.Add(new MediaListBar(_query.Path, "mylibrary.lists")
         {
