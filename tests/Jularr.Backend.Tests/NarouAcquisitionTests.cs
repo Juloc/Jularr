@@ -166,6 +166,29 @@ namespace Jularr.Backend.Tests
             return workId;
         }
 
+        [TestMethod]
+        public async Task WebNovel_RefreshReadsNaro_NotTheFilmCatalog_AndASwitchedOffNaroIsNotAsked()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var narou = new NarouClientTests.FakeNarou();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, narou);
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle") VALUES (901, 3, 3, 'Old title');
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (901, 'syosetu', '{Ncode}'), (901, 'anilist', '4243');
+                UPDATE "Providers" SET "IsEnabled" = FALSE WHERE "Key" = 'syosetu';
+                """);
+
+            using var off = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/901/metadata");
+            Assert.AreEqual(HttpStatusCode.NotFound, off.StatusCode, await off.Content.ReadAsStringAsync());
+            Assert.AreEqual(0, narou.Requests.Count);
+
+            await host.Fixture.RunSqlAsync("UPDATE \"Providers\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'syosetu'");
+            using var refreshed = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/901/metadata");
+            Assert.AreEqual(HttpStatusCode.OK, refreshed.StatusCode, await refreshed.Content.ReadAsStringAsync());
+            Assert.AreEqual(Title, await host.ScalarAsync("SELECT \"CanonicalTitle\" FROM \"Works\" WHERE \"Id\" = 901"));
+        }
+
         private static async Task<Host> CreateHostAsync(string storage, string downloads, NarouClientTests.FakeNarou narou, FakeAniList? aniList = null)
         {
             var host = await LibraryTests.CreateHostAsync(storage, razor: true, settings: new Dictionary<string, string> { ["Storage:LocalPaths:2"] = downloads }, services: services =>

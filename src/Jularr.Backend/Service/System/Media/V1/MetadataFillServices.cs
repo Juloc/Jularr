@@ -26,9 +26,11 @@ namespace Jularr.Backend.Service.System.Media.V1
         private readonly MusicMetadata _music;
         private readonly GameMetadata _games;
         private readonly TvdbMetadata _tvdb;
+        private readonly NarouMetadata _narou;
 
-        internal FillWorkMetadataV1(WorkMetadata metadata, BookMetadata books, AniListMetadata aniList, MusicMetadata music, GameMetadata games, TvdbMetadata tvdb)
+        internal FillWorkMetadataV1(WorkMetadata metadata, BookMetadata books, AniListMetadata aniList, MusicMetadata music, GameMetadata games, TvdbMetadata tvdb, NarouMetadata narou)
         {
+            _narou = narou;
             _metadata = metadata;
             _books = books;
             _aniList = aniList;
@@ -180,7 +182,7 @@ namespace Jularr.Backend.Service.System.Media.V1
             var known = await Context.ExecuteBatchAsync((ctx, ct) => WorkMetadataQueries.ReadProviderIdentityAsync(ctx, workId, ct), CancellationToken);
             if (known is not null)
             {
-                await RefreshWorkMetadataV1.RefreshAsync(Context, _metadata, _books, _aniList, _music, _games, workId, CancellationToken);
+                await RefreshWorkMetadataV1.RefreshAsync(Context, _metadata, _books, _aniList, _music, _games, _narou, workId, CancellationToken);
                 return;
             }
 
