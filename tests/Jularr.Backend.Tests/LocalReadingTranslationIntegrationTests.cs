@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Jularr.Backend.Data.Admin.Media.V1;
 using Jularr.Backend.Data.Admin.Translation.V1;
+using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Service.Core;
@@ -141,6 +142,58 @@ namespace Jularr.Backend.Tests
             await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = FALSE WHERE \"Key\" = 'Translation'");
             using var unavailable = await host.SendAsync(HttpMethod.Post, request, new LocalReadingBlockDataV1("en"));
             Assert.AreEqual(HttpStatusCode.Forbidden, unavailable.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task SharedTranslation_AReaderCannotThrowItAwayByNamingAnotherSourceLanguage()
+        {
+            using var storage = new TemporaryDirectory();
+            var ollama = new FakeOllama();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path,
+                settings: new Dictionary<string, string> { ["LocalTranslation:Endpoint"] = "http://ollama:11434" },
+                services: services => services.AddHttpClient<OllamaLocalModels>().ConfigurePrimaryHttpMessageHandler(() => ollama));
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'Translation';
+                INSERT INTO "AccountPasswords" ("AccountId", "PasswordHash") SELECT 42, "PasswordHash" FROM "AccountPasswords" WHERE "AccountId" = 41;
+                """);
+            await CheckMachinesAsync(host);
+            var (first, _) = await ReadingTests.CreateBooksAsync(host, storage.Path, "First Book", "Second Book");
+            using var opened = await host.SendAsync(HttpMethod.Post, "/api/v1/reading/assets/" + first + "/open");
+            var document = (await opened.Content.ReadFromJsonAsync<ReadingDocumentV1>())!.DocumentId;
+            var url = "/api/v1/reading/documents/" + document + "/sections/0/local-translations/de/ollama:translategemma:4b";
+            host.Cookies.Clear();
+            using var state = await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
+            using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("b@example.test", "test-password-123"));
+            Assert.AreEqual(HttpStatusCode.OK, login.StatusCode, await login.Content.ReadAsStringAsync());
+
+            async Task<string?> FirstBlockAsync(string source)
+            {
+                using var read = await host.SendAsync(HttpMethod.Get, url + "?sourceLanguage=" + source);
+                Assert.AreEqual(HttpStatusCode.OK, read.StatusCode, await read.Content.ReadAsStringAsync());
+                var texts = JsonSerializer.Deserialize<string?[]>((await read.Content.ReadFromJsonAsync<LocalReadingTranslationV1>(JsonSerializerOptions.Web))!.Blocks)!;
+                return texts.Length == 0 ? null : texts[0];
+            }
+
+            async Task TranslateAsync(int block, string source)
+            {
+                using var made = await host.SendAsync(HttpMethod.Post, url + "/blocks/" + block, new LocalReadingBlockDataV1(source));
+                Assert.AreEqual(HttpStatusCode.OK, made.StatusCode, await made.Content.ReadAsStringAsync());
+            }
+
+            // A book that names its language: the server takes it, whatever the request says.
+            await host.Fixture.RunSqlAsync("UPDATE \"ReadingDocuments\" SET \"Language\" = 'en-US'");
+            await TranslateAsync(0, "en");
+            await TranslateAsync(1, "fr");
+            Assert.AreEqual("Kapitel Eins", await FirstBlockAsync("en"));
+            Assert.AreEqual("Kapitel Eins", await FirstBlockAsync("fr"));
+
+            // A book that names none: a differing request gets its own answer, the shared cache stays.
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "ReadingDocuments" SET "Language" = NULL;
+                UPDATE "Works" SET "OriginalLanguage" = NULL;
+                """);
+            await TranslateAsync(1, "fr");
+            Assert.AreEqual("Kapitel Eins", await FirstBlockAsync("en"));
         }
 
         [TestMethod]

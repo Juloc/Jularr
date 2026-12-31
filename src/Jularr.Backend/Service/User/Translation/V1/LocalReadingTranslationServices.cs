@@ -76,11 +76,33 @@ namespace Jularr.Backend.Service.User.Translation.V1
         public static (string? Text, bool IsStale) Visible(LocalTranslationCache cache, int index) =>
             cache.Texts[index] is { } text ? (text, false) : cache.Stale?.Texts[index] is { } earlier ? (earlier, true) : (null, false);
 
+        // The language a book is in, as the background job takes it: the document's, else the Work's original language. It decides over what a
+        // request says; only for a book that names none, the request's (the Reader detects it from the text) counts.
+        public static async Task<string> SourceLanguageAsync(SqlContext.SqlReadCommands read, long documentId, string requested, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT named."SourceLanguage"
+                FROM (
+                    SELECT lower(split_part(split_part(coalesce(document."Language", work."OriginalLanguage"), '-', 1), '_', 1)) AS "SourceLanguage"
+                    FROM "ReadingDocuments" AS document
+                    JOIN "StoredFiles" AS file ON file."Id" = document."StoredFileId"
+                    JOIN "MediaAssets" AS asset ON asset."Id" = file."MediaAssetId"
+                    JOIN "Works" AS work ON work."Id" = asset."WorkId"
+                    WHERE document."Id" = @DocumentId
+                ) AS named
+                WHERE length(named."SourceLanguage") BETWEEN 2 AND 3;
+                """;
+            sql.Parameters.Add(new ReadingDocumentIdData(documentId));
+            return (await read.ReadOptionalAsync<ReadingSourceLanguageData>(sql, ct))?.SourceLanguage ?? requested;
+        }
+
         // Adds translated blocks to a section's cache under the section's lock, so the Reader, the background job and Codex never lose each other's
         // blocks while other sections of the book are written at the same time; a block already translated stays. Never called while a model runs.
         // A chapter that becomes finished or unfinished counts the book's progress in its language again at once, so the progress shows it before the next.
         public static async Task<string?[]> StoreAsync(LogicContext ctx, long documentId, string path, string html, string sourceLanguage,
-            string digest, int count, IReadOnlyDictionary<int, string> blocks, CancellationToken ct, bool replace = false)
+            string digest, int count, IReadOnlyDictionary<int, string> blocks, CancellationToken ct, bool replace = false, bool keepOtherSource = false)
         {
             await ctx.LockReadingResourceAsync(new ReadingTranslationPathData(documentId, path), ct);
             var documentSql = new SqlStatement();
@@ -94,6 +116,11 @@ namespace Jularr.Backend.Service.User.Translation.V1
             await ctx.ReadRequiredAsync<ReadingDocumentIdData>(documentSql, ct);
 
             var existing = await ctx.ReadOptionalAsync<ReadingTranslationCacheData>(Read(documentId, path), ct);
+            // For a book that names no language, a request cannot throw away this text's cache by naming another one: it gets its own blocks,
+            // unsaved. Only the admin-only right replaces it.
+            if (keepOtherSource && Stored(existing?.Cache) is { AlgorithmVersion: Algorithm } other && other.SourceLanguage != sourceLanguage
+                && other.SourceHash == SourceHash(html, other.SourceLanguage))
+                return [.. Enumerable.Range(0, count).Select(index => blocks.GetValueOrDefault(index))];
             var current = existing is null ? null : Parse(existing.Cache, html, sourceLanguage, digest, count);
             var texts = current?.Texts ?? new string?[count];
             // A section without text still gets its cache in this version, or the job would pick it again and again.
@@ -311,11 +338,12 @@ namespace Jularr.Backend.Service.User.Translation.V1
             query.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             var caches = (await Context.ReadSql.ReadListAsync<ReadingTranslationCacheData>(query, CancellationToken)).ToDictionary(row => row.Path, row => row.Cache, StringComparer.Ordinal);
 
+            var sourceLanguage = await LocalReadingPaths.SourceLanguageAsync(Context.ReadSql, Parameters.DocumentId, Parameters.SourceLanguage, CancellationToken);
             var texts = new string?[section.Blocks];
             var models = new string?[section.Blocks];
             var stale = new bool[section.Blocks];
             if (caches.TryGetValue(paths[Parameters.Model], out var own)
-                && LocalReadingPaths.Parse(own, section.Html, Parameters.SourceLanguage, digest, section.Blocks) is { } current)
+                && LocalReadingPaths.Parse(own, section.Html, sourceLanguage, digest, section.Blocks) is { } current)
             {
                 for (var index = 0; index < section.Blocks; index++)
                 {
@@ -328,7 +356,7 @@ namespace Jularr.Backend.Service.User.Translation.V1
             foreach (var group in choices.GroupBy(choice => choice.Model, StringComparer.Ordinal))
             {
                 if (!caches.TryGetValue(paths[group.Key], out var json)
-                    || LocalReadingPaths.Parse(json, section.Html, Parameters.SourceLanguage, null, section.Blocks) is not { } chosen) continue;
+                    || LocalReadingPaths.Parse(json, section.Html, sourceLanguage, null, section.Blocks) is not { } chosen) continue;
                 foreach (var choice in group)
                 {
                     if (LocalReadingPaths.Visible(chosen, choice.BlockIndex) is ({ } text, var isStale))
@@ -386,26 +414,27 @@ namespace Jularr.Backend.Service.User.Translation.V1
                 {
                     var digest = await machine.Provider.DigestAsync(machine, CancellationToken);
                     var path = LocalReadingPaths.Cache(Parameters.SectionIndex, Parameters.Language, Parameters.Model);
+                    var sourceLanguage = await LocalReadingPaths.SourceLanguageAsync(Context.ReadSql, Parameters.DocumentId, Data.SourceLanguage, CancellationToken);
 
                     // A short authorized read batch; no open SQL transaction while the model runs. Only this version's text counts: an
                     // earlier version's stays visible in the section read until it is replaced.
                     var previous = await Context.ExecuteBatchAsync(async (ctx, ct) =>
                     {
                         var row = await ctx.ReadOptionalAsync<ReadingTranslationCacheData>(LocalReadingPaths.Read(Parameters.DocumentId, path), ct);
-                        return row is null ? null : LocalReadingPaths.Parse(row.Cache, section.Html, Data.SourceLanguage, digest, nodes.Length);
+                        return row is null ? null : LocalReadingPaths.Parse(row.Cache, section.Html, sourceLanguage, digest, nodes.Length);
                     }, CancellationToken);
                     if (previous?.Texts[Parameters.BlockIndex] is { } done && !string.IsNullOrWhiteSpace(done))
                         return new LocalReadingBlockV1(done);
 
                     var context = ReadingHtml.TranslationContext(nodes, Parameters.BlockIndex);
-                    var value = await machine.Provider.TranslateBlockAsync(machine, Data.SourceLanguage, Parameters.Language, source, context, CancellationToken)
+                    var value = await machine.Provider.TranslateBlockAsync(machine, sourceLanguage, Parameters.Language, source, context, CancellationToken)
                         ?? throw new ServiceUnavailableException("translation_local_unverified");
 
                     // Competing writes of this section wait for each other under its lock, which exists even when there is no resource yet. Never lock during inference.
                     return await Context.ExecuteBatchAsync(async (ctx, ct) =>
                     {
-                        var texts = await LocalReadingPaths.StoreAsync(ctx, Parameters.DocumentId, path, section.Html, Data.SourceLanguage, digest, nodes.Length,
-                            new Dictionary<int, string> { [Parameters.BlockIndex] = value }, ct);
+                        var texts = await LocalReadingPaths.StoreAsync(ctx, Parameters.DocumentId, path, section.Html, sourceLanguage, digest, nodes.Length,
+                            new Dictionary<int, string> { [Parameters.BlockIndex] = value }, ct, keepOtherSource: !TranslationProviders.MayUseAdminOnly(Auth));
                         return (IServiceOutput)new LocalReadingBlockV1(texts[Parameters.BlockIndex] ?? value);
                     }, CancellationToken);
                 }
